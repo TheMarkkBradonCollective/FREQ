@@ -10,19 +10,31 @@ import { readAppRole } from './appRole';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended } from './license/extended';
 import { useEngineMics } from './mics';
+import { BroadcastScreen } from './ui/BroadcastScreen';
+import { DigitalScreen } from './ui/DigitalScreen';
 import { HostScreen } from './ui/HostScreen';
+import { ProducerScreen } from './ui/ProducerScreen';
 import { ModerationScreen } from './ui/ModerationScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
 import { MirrorProduction, ProductionScreen } from './ui/ProductionScreen';
 import { MirrorVideo, VideoScreen } from './ui/VideoScreen';
 
 type LiveSource = 'studio' | 'device';
-type ScreenId = 'host' | 'dj' | 'production' | 'video' | 'moderation' | 'settings';
+type ScreenId = 'host' | 'dj' | 'production' | 'video' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
 
 function parseScreenId(value: string | null): ScreenId | null {
-  if (value === 'host' || value === 'dj' || value === 'production' || value === 'video' || value === 'moderation' || value === 'settings') return value;
+  if (value === 'host' || value === 'dj' || value === 'production' || value === 'video' || value === 'moderation' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'settings') return value;
   if (value === 'show') return 'host';
   return null;
+}
+
+function homeScreen(role: ReturnType<typeof readAppRole>): ScreenId {
+  if (role === 'video') return 'video';
+  if (role === 'production') return 'production';
+  if (role === 'broadcast') return 'broadcast';
+  if (role === 'digital') return 'digital';
+  if (role === 'producer') return 'producer';
+  return 'host';
 }
 
 function timer(ms: number) {
@@ -44,9 +56,12 @@ function StudioApp() {
   const [teamDj, setTeamDj] = useState(() => localStorage.getItem('freq.team.dj') !== '0');
   const [teamVideo, setTeamVideo] = useState(() => localStorage.getItem('freq.team.video') !== '0');
   const [teamProduction, setTeamProduction] = useState(() => localStorage.getItem('freq.team.production') !== '0');
+  const [teamBroadcast, setTeamBroadcast] = useState(() => localStorage.getItem('freq.team.broadcast') !== '0');
+  const [teamDigital, setTeamDigital] = useState(() => localStorage.getItem('freq.team.digital') !== '0');
+  const [teamProducer, setTeamProducer] = useState(() => localStorage.getItem('freq.team.producer') !== '0');
   const [screen, setScreen] = useState<ScreenId>(() => {
-    if (role === 'video') return 'video';
-    if (role === 'production') return 'production';
+    const home = homeScreen(role);
+    if (home !== 'host') return home;
     const requested = parseScreenId(new URLSearchParams(window.location.search).get('screen'));
     if (requested) return requested;
     const saved = parseScreenId(localStorage.getItem('freq.screen'));
@@ -120,6 +135,9 @@ function StudioApp() {
       if (event.code === 'Digit3') setScreen('production');
       if (event.code === 'Digit4') setScreen('video');
       if (event.code === 'Digit5' && role === 'host') setScreen('moderation');
+      if (event.code === 'Digit6') setScreen('broadcast');
+      if (event.code === 'Digit7') setScreen('digital');
+      if (event.code === 'Digit8') setScreen('producer');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -460,8 +478,11 @@ function StudioApp() {
   const showDj = showHost && extended && teamDj && !separateDj;
   const showVideo = role === 'video' || (showHost && extended && teamVideo);
   const showProduction = role === 'production' || (showHost && extended && teamProduction);
-  const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ PRODUCTION' : 'FREQ HOST';
-  const screenLabel = screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : 'Video';
+  const showBroadcast = role === 'broadcast' || (showHost && extended && teamBroadcast);
+  const showDigital = role === 'digital' || (showHost && extended && teamDigital);
+  const showProducer = role === 'producer' || (showHost && extended && teamProducer);
+  const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ PRODUCTION' : role === 'broadcast' ? 'FREQ BROADCAST' : role === 'digital' ? 'FREQ DIGITAL' : role === 'producer' ? 'FREQ PRODUCER' : 'FREQ HOST';
+  const screenLabel = screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : screen === 'video' ? 'Video' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
 
   const linkStop = useRef<(() => void) | null>(null);
 
@@ -504,14 +525,22 @@ function StudioApp() {
     localStorage.setItem('freq.team.dj', teamDj ? '1' : '0');
     localStorage.setItem('freq.team.video', teamVideo ? '1' : '0');
     localStorage.setItem('freq.team.production', teamProduction ? '1' : '0');
-  }, [teamDj, teamVideo, teamProduction]);
+    localStorage.setItem('freq.team.broadcast', teamBroadcast ? '1' : '0');
+    localStorage.setItem('freq.team.digital', teamDigital ? '1' : '0');
+    localStorage.setItem('freq.team.producer', teamProducer ? '1' : '0');
+  }, [teamBroadcast, teamDigital, teamDj, teamProducer, teamProduction, teamVideo]);
 
   useEffect(() => {
-    if (screen === 'host' && !showHost) setScreen(role === 'video' ? 'video' : 'production');
-    else if (screen === 'dj' && !showDj) setScreen(showHost ? 'host' : 'production');
-    else if (screen === 'video' && !showVideo) setScreen(showHost ? 'host' : 'production');
-    else if (screen === 'production' && !showProduction) setScreen(showHost ? 'host' : 'video');
-  }, [role, screen, showDj, showHost, showProduction, showVideo]);
+    const home = homeScreen(role);
+    if (screen === 'host' && !showHost) setScreen(home);
+    else if (screen === 'dj' && !showDj) setScreen(showHost ? 'host' : home);
+    else if (screen === 'video' && !showVideo) setScreen(showHost ? 'host' : home);
+    else if (screen === 'production' && !showProduction) setScreen(showHost ? 'host' : home);
+    else if (screen === 'broadcast' && !showBroadcast) setScreen(showHost ? 'host' : home);
+    else if (screen === 'digital' && !showDigital) setScreen(showHost ? 'host' : home);
+    else if (screen === 'producer' && !showProducer) setScreen(showHost ? 'host' : home);
+    else if (screen === 'moderation' && !showHost) setScreen(home);
+  }, [role, screen, showBroadcast, showDigital, showDj, showHost, showProducer, showProduction, showVideo]);
 
   return (
     <div className="shell">
@@ -529,6 +558,9 @@ function StudioApp() {
           {showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Production</button>}
           {showVideo && <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>}
           {showHost && <button type="button" className={`screen-tab ${screen === 'moderation' ? 'screen-on' : ''}`} onClick={() => setScreen('moderation')}>Moderation</button>}
+          {showBroadcast && <button type="button" className={`screen-tab ${screen === 'broadcast' ? 'screen-on' : ''}`} onClick={() => setScreen('broadcast')}>Broadcast</button>}
+          {showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
+          {showProducer && <button type="button" className={`screen-tab ${screen === 'producer' ? 'screen-on' : ''}`} onClick={() => setScreen('producer')}>Producer</button>}
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
         {showHost && extended && showProduction && (
@@ -566,9 +598,11 @@ function StudioApp() {
           <b>{live ? 'ON AIR' : 'OFFLINE'}</b>
           <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
         </div>
-        <button type="button" className={live ? 'btn btn-stop btn-lg' : 'btn btn-go btn-lg'} onClick={() => void goLive()}>
-          {live ? 'STOP STREAM' : status === 'starting' ? 'STARTING…' : 'GO LIVE'}
-        </button>
+        {(showHost || role === 'video' || role === 'production') && (
+          <button type="button" className={live ? 'btn btn-stop btn-lg' : 'btn btn-go btn-lg'} onClick={() => void goLive()}>
+            {live ? 'STOP STREAM' : status === 'starting' ? 'STARTING…' : 'GO LIVE'}
+          </button>
+        )}
       </header>
 
       <main className="workspace">
@@ -587,6 +621,12 @@ function StudioApp() {
             setTeamDj={setTeamDj}
             setTeamVideo={setTeamVideo}
             setTeamProduction={setTeamProduction}
+            teamBroadcast={teamBroadcast}
+            teamDigital={teamDigital}
+            teamProducer={teamProducer}
+            setTeamBroadcast={setTeamBroadcast}
+            setTeamDigital={setTeamDigital}
+            setTeamProducer={setTeamProducer}
           />
         )}
         {screen === 'dj' && showDj && <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />}
@@ -623,6 +663,28 @@ function StudioApp() {
           />
         )}
         {screen === 'moderation' && showHost && <ModerationScreen />}
+        {screen === 'broadcast' && showBroadcast && (
+          <BroadcastScreen
+            onHost={showHost}
+            live={live}
+            status={status}
+            error={errorText}
+            wifiUrls={wifiUrls}
+            devices={devices}
+            controllers={controllers}
+            audioDevice={audioDevice}
+            setAudioDevice={setAudioDevice}
+            source={source}
+            setSource={setSource}
+          />
+        )}
+        {screen === 'digital' && showDigital && <DigitalScreen />}
+        {screen === 'producer' && showProducer && (
+          <ProducerScreen
+            extended={extended}
+            teams={{ dj: teamDj, video: teamVideo, production: teamProduction, broadcast: teamBroadcast, digital: teamDigital, producer: teamProducer }}
+          />
+        )}
         {screen === 'settings' && (
           <SettingsScreen
             role={role}
@@ -654,7 +716,7 @@ function StudioApp() {
         <span className="sb-sep" />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         <div className="spacer" />
-        <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 production' : ''}{showVideo ? ' · Alt+4 video' : ''}{showHost ? ' · Alt+5 moderation' : ''}</span>
+        <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 production' : ''}{showVideo ? ' · Alt+4 video' : ''}{showHost ? ' · Alt+5 moderation' : ''}{showBroadcast ? ' · Alt+6 broadcast' : ''}{showDigital ? ' · Alt+7 digital' : ''}{showProducer ? ' · Alt+8 producer' : ''}</span>
         <span className="sb-sep" />
         <span>v{__APP_VERSION__}</span>
       </footer>

@@ -10,9 +10,15 @@ type Props = {
   teamDj: boolean;
   teamVideo: boolean;
   teamProduction: boolean;
+  teamBroadcast: boolean;
+  teamDigital: boolean;
+  teamProducer: boolean;
   setTeamDj: (on: boolean) => void;
   setTeamVideo: (on: boolean) => void;
   setTeamProduction: (on: boolean) => void;
+  setTeamBroadcast: (on: boolean) => void;
+  setTeamDigital: (on: boolean) => void;
+  setTeamProducer: (on: boolean) => void;
 };
 
 const SHOWN: { key: keyof StationShown; label: string; hint: string }[] = [
@@ -28,7 +34,14 @@ const SHOWN: { key: keyof StationShown; label: string; hint: string }[] = [
 ];
 
 function hereOf(props: Props): Record<CrewRole, boolean> {
-  return { dj: props.teamDj, video: props.teamVideo, production: props.teamProduction };
+  return {
+    dj: props.teamDj,
+    video: props.teamVideo,
+    production: props.teamProduction,
+    broadcast: props.teamBroadcast,
+    digital: props.teamDigital,
+    producer: props.teamProducer,
+  };
 }
 
 export function StationPanel(props: Props) {
@@ -53,9 +66,9 @@ export function StationPanel(props: Props) {
 
   useEffect(() => {
     const linked = desks.map((desk) => ({ role: desk.role, name: desk.name, note: desk.note }));
-    const modes = { dj: props.teamDj, video: props.teamVideo, production: props.teamProduction };
+    const modes = hereOf(props);
     publishStation(details, buildCrew(details.credits, modes, props.extended, linked));
-  }, [bugTitle, details, desks, props.extended, props.teamDj, props.teamProduction, props.teamVideo]);
+  }, [bugTitle, details, desks, props.extended, props.teamBroadcast, props.teamDigital, props.teamDj, props.teamProducer, props.teamProduction, props.teamVideo]);
 
   const patch = (next: Partial<StationDetails>) => setDetails((current) => ({ ...current, ...next }));
   const patchShown = (key: keyof StationShown, on: boolean) =>
@@ -64,6 +77,9 @@ export function StationPanel(props: Props) {
     if (role === 'dj') props.setTeamDj(on);
     if (role === 'video') props.setTeamVideo(on);
     if (role === 'production') props.setTeamProduction(on);
+    if (role === 'broadcast') props.setTeamBroadcast(on);
+    if (role === 'digital') props.setTeamDigital(on);
+    if (role === 'producer') props.setTeamProducer(on);
   };
 
   const previewCrew = formatCrew(
@@ -97,7 +113,7 @@ export function StationPanel(props: Props) {
       {props.extended ? (
         <div className="stack">
           <p className="hint">
-            Each team is its own choice. In this app, you run that desk here. Their app lets them join from DJ Studio, Video Studio, or Production.
+            Each team is its own choice. In this app, you run that desk here. Their app lets them join from DJ Studio, Video Studio, Production, Broadcast, Digital, or Show Production.
             Their name is on the station either way, including before they connect.
           </p>
           {CREW_ROLES.map((role) => {
@@ -132,7 +148,7 @@ export function StationPanel(props: Props) {
         </div>
       ) : (
         <p className="hint">
-          You are running the show from this host app. Turn on Extended in Settings when DJ, Video, or Production should join from their own app, or when you want those desks in this window. Choose each one here before you go live.
+          You are running the show from this host app. Turn on Extended in Settings when a department should join from their own app, or when you want that desk in this window. Choose each one here before you go live.
         </p>
       )}
 

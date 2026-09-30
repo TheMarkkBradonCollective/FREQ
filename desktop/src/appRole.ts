@@ -1,9 +1,11 @@
-export type AppRole = 'host' | 'dj' | 'video' | 'production';
+export type AppRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer';
+
+const ROLES: AppRole[] = ['host', 'dj', 'video', 'production', 'broadcast', 'digital', 'producer'];
 
 export function readAppRole(): AppRole {
   const fromDom = document.documentElement.dataset.freqRole;
-  if (fromDom === 'video' || fromDom === 'production' || fromDom === 'dj' || fromDom === 'host') return fromDom;
+  if (ROLES.includes(fromDom as AppRole)) return fromDom as AppRole;
   const query = new URLSearchParams(window.location.search).get('role');
-  if (query === 'video' || query === 'production' || query === 'dj' || query === 'host') return query;
+  if (ROLES.includes(query as AppRole)) return query as AppRole;
   return 'host';
 }

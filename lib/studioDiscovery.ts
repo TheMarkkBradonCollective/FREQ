@@ -15,6 +15,7 @@ export type StudioInfo = {
   currentTrack?: string;
   crew?: StationCrewMember[];
   shown?: StationShown;
+  clips?: { id: string; title: string; note: string }[];
 };
 
 export async function fetchStudioInfo(base?: string): Promise<StudioInfo | null> {
@@ -51,5 +52,6 @@ export function localStationFromStudio(info: StudioInfo | null): Station {
           videos: info.shown.videos,
         }
       : undefined,
+    clips: Array.isArray(info.clips) ? info.clips : undefined,
   });
 }

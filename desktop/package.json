@@ -11,11 +11,17 @@
     "dev:dj": "FREQ_ROLE=dj vite",
     "dev:video": "FREQ_ROLE=video vite",
     "dev:production": "FREQ_ROLE=production vite",
+    "dev:broadcast": "FREQ_ROLE=broadcast vite",
+    "dev:digital": "FREQ_ROLE=digital vite",
+    "dev:producer": "FREQ_ROLE=producer vite",
     "build": "vite build",
     "dist:win": "npm --prefix .. run build:listener && npm run build && electron-builder --win --x64",
     "dist:dj:win": "npm run build && electron-builder --win --x64 --config electron-builder.dj.cjs",
     "dist:video:win": "npm run build && electron-builder --win --x64 --config electron-builder.video.cjs",
     "dist:production:win": "npm --prefix .. run build:listener && npm run build && electron-builder --win --x64 --config electron-builder.production.cjs",
+    "dist:broadcast:win": "npm run build && electron-builder --win --x64 --config electron-builder.broadcast.cjs",
+    "dist:digital:win": "npm run build && electron-builder --win --x64 --config electron-builder.digital.cjs",
+    "dist:producer:win": "npm run build && electron-builder --win --x64 --config electron-builder.producer.cjs",
     "dist:dir": "npm --prefix .. run build:listener && npm run build && electron-builder --win --x64 --dir"
   },
   "dependencies": {

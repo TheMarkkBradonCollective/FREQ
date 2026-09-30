@@ -32,11 +32,15 @@ function ffmpegPath(): string {
   return 'ffmpeg';
 }
 
-type DeskRole = 'host' | 'dj' | 'video' | 'production';
+type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer';
+
+function isDeskRole(value: string | undefined): value is DeskRole {
+  return value === 'host' || value === 'dj' || value === 'video' || value === 'production' || value === 'broadcast' || value === 'digital' || value === 'producer';
+}
 
 function appRole(): DeskRole {
   const fromEnv = process.env.FREQ_ROLE;
-  if (fromEnv === 'dj' || fromEnv === 'video' || fromEnv === 'production' || fromEnv === 'host') return fromEnv;
+  if (isDeskRole(fromEnv)) return fromEnv;
   const candidates = [
     path.join(process.resourcesPath, 'app-role.json'),
     path.join(__dirname, '../app-role.json'),
@@ -44,7 +48,7 @@ function appRole(): DeskRole {
   for (const file of candidates) {
     try {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { role?: string };
-      if (parsed.role === 'dj' || parsed.role === 'video' || parsed.role === 'production') return parsed.role;
+      if (isDeskRole(parsed.role) && parsed.role !== 'host') return parsed.role;
     } catch {
       /* host build has no role file */
     }
@@ -95,8 +99,8 @@ function openStudioView(view: StudioView) {
 
 function createWindow() {
   const role = appRole();
-  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Production' : 'FREQ Host';
-  const page = role === 'dj' ? 'dj.html' : role === 'video' ? 'video.html' : role === 'production' ? 'production.html' : 'index.html';
+  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Production' : role === 'broadcast' ? 'FREQ Broadcast' : role === 'digital' ? 'FREQ Digital' : role === 'producer' ? 'FREQ Show Production' : 'FREQ Host';
+  const page = role === 'host' ? 'index.html' : `${role}.html`;
   const win = new BrowserWindow({
     width: 1440,
     height: 900,

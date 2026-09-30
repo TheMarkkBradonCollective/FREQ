@@ -469,7 +469,19 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             </ul>
           )}
 
-          {activeTab === 'VIDEOS' && (
+          {activeTab === 'VIDEOS' && station.clips && (
+            <div className="space-y-3 p-4">
+              {station.clips.length === 0 && <p className="text-sm text-tw-muted">No clips published for this show yet.</p>}
+              {station.clips.map((clip) => (
+                <div key={clip.id} className="rounded-lg border border-tw-border bg-tw-card p-4">
+                  <p className="font-semibold text-tw-text">{clip.title}</p>
+                  {clip.note && <p className="mt-1 text-sm text-tw-muted">{clip.note}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {activeTab === 'VIDEOS' && !station.clips && (
             <div className="grid grid-cols-1 gap-x-4 gap-y-6 p-4 sm:grid-cols-2 xl:grid-cols-3">
               {VIDEOS.map((video) => (
                 <button key={video.id} type="button" className="group text-left" onClick={() => interact()}>

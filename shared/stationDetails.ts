@@ -1,6 +1,6 @@
 import type { NowDisplay } from './liveShow';
 
-export const CREW_ROLES = ['dj', 'video', 'production'] as const;
+export const CREW_ROLES = ['dj', 'video', 'production', 'broadcast', 'digital', 'producer'] as const;
 
 export type CrewRole = (typeof CREW_ROLES)[number];
 
@@ -53,12 +53,18 @@ export const ROLE_LABEL: Record<CrewRole, string> = {
   dj: 'DJ',
   video: 'Video',
   production: 'Production',
+  broadcast: 'Broadcast',
+  digital: 'Digital',
+  producer: 'Producer',
 };
 
 export const ROLE_APP: Record<CrewRole, string> = {
   dj: 'DJ Studio',
   video: 'Video Studio',
   production: 'Production',
+  broadcast: 'Broadcast',
+  digital: 'Digital',
+  producer: 'Show Production',
 };
 
 export function defaultShown(): StationShown {
@@ -85,7 +91,7 @@ export function defaultStationDetails(): StationDetails {
     requestsOpen: false,
     display: 'both',
     shown: defaultShown(),
-    credits: { dj: '', video: '', production: '' },
+    credits: { dj: '', video: '', production: '', broadcast: '', digital: '', producer: '' },
   };
 }
 
@@ -127,6 +133,9 @@ export function normalizeStationDetails(raw: unknown): StationDetails {
       dj: text(credits.dj, 60),
       video: text(credits.video, 60),
       production: text(credits.production, 60),
+      broadcast: text(credits.broadcast, 60),
+      digital: text(credits.digital, 60),
+      producer: text(credits.producer, 60),
     },
   };
 }
@@ -137,7 +146,7 @@ export function normalizeCrew(raw: unknown): StationCrewMember[] {
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const role = (item as { role?: string }).role;
-    if (role !== 'dj' && role !== 'video' && role !== 'production') continue;
+    if (role !== 'dj' && role !== 'video' && role !== 'production' && role !== 'broadcast' && role !== 'digital' && role !== 'producer') continue;
     const where = (item as { where?: string }).where === 'app' ? 'app' : 'here';
     crew.push({
       role,

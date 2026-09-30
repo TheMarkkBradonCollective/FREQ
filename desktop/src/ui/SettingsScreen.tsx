@@ -20,7 +20,7 @@ export function SettingsScreen(props: Props) {
   const [status, setStatus] = useState('Not linked');
   const [error, setError] = useState('');
   const isHost = props.role === 'host';
-  const clientRole = props.role === 'dj' || props.role === 'video' || props.role === 'production' ? props.role : null;
+  const clientRole = props.role === 'host' ? null : props.role;
 
   useEffect(() => {
     if (!isHost && !deskId) return;
@@ -57,7 +57,8 @@ export function SettingsScreen(props: Props) {
     setError('');
     writeHostBase(base);
     try {
-      const id = await joinHost(clientRole, clientRole === 'dj' ? 'DJ desk' : clientRole === 'video' ? 'Video desk' : 'Production desk', base);
+      const deskName = clientRole === 'dj' ? 'DJ desk' : clientRole === 'video' ? 'Video desk' : clientRole === 'production' ? 'Production desk' : clientRole === 'broadcast' ? 'Broadcast desk' : clientRole === 'digital' ? 'Digital desk' : 'Producer desk';
+      const id = await joinHost(clientRole, deskName, base);
       setDeskId(id);
       setStatus('Linked to host');
       props.onLink?.(id);
@@ -128,7 +129,7 @@ export function SettingsScreen(props: Props) {
                 }}
                 label="Extended"
               />
-              <p className="hint">Extended unlocks DJ, Video, and Production. On the Host page, before you go live, choose each one: run it in this app, or let that team join from their own app. Their name goes on the station either way. A key will replace this switch later. Linked apps do not need it.</p>
+              <p className="hint">Extended unlocks every department desk: DJ, Video, Audio, Broadcast, Digital, and the Producer. On the Host page, before you go live, choose each one: run it in this app, or let that team join from their own app. Their name goes on the station either way. A key will replace this switch later. Linked apps do not need it.</p>
             </div>
           </Dock>
         )}
