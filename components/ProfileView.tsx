@@ -29,8 +29,8 @@ const ProfileView: React.FC<ProfileViewProps> = ({
         <h1 className="text-3xl font-black text-white mb-4 tracking-tighter">PROFILE</h1>
         <p className="text-gray-500 mb-8">
           {bundledListener
-            ? 'Sign in to follow stations and get alerts. Creator tools stay on the FREQ website and FREQ Studio on PC.'
-            : 'Sign in to follow stations, manage billing, and configure your broadcast settings.'}
+            ? 'Listening is free without an account. Sign in to follow, chat, vote, and request songs.'
+            : 'Listening is free without an account. Sign in to follow, chat, and manage billing or broadcast settings.'}
         </p>
         <button
           onClick={onSignIn}

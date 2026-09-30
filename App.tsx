@@ -124,6 +124,10 @@ const App: React.FC = () => {
       setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
       return;
     }
+    if ((view === AppView.NOTIFICATIONS || view === AppView.BILLING) && !user) {
+      openAuth('signin');
+      return;
+    }
     if (!guardCreatorView(view)) return;
     setCurrentView(view);
   };
@@ -145,13 +149,7 @@ const App: React.FC = () => {
         {['LIVE', 'GENRES', 'FOLLOWING', 'LOCAL', 'SEARCH'].map((tab) => (
           <button
             key={tab}
-            onClick={() => {
-              if (tab === 'FOLLOWING' && !user) {
-                openAuth('signin');
-                return;
-              }
-              setActiveHomeTab(tab as HomeTab);
-            }}
+            onClick={() => setActiveHomeTab(tab as HomeTab)}
             className={`text-xs md:text-sm font-mono font-bold tracking-widest pb-4 px-4 border-b-2 transition-colors whitespace-nowrap ${
               activeHomeTab === tab
                 ? 'border-freq-neon text-freq-neon'
@@ -297,7 +295,9 @@ const App: React.FC = () => {
             <BroadcasterStudio />
           </>
         )}
-        {currentView === AppView.LISTEN && activeStation && <StationListenerView station={activeStation} />}
+        {currentView === AppView.LISTEN && activeStation && (
+          <StationListenerView station={activeStation} onNeedSignIn={() => openAuth('signin')} />
+        )}
         {currentView === AppView.AUTH && (
           <AuthView onClose={() => setCurrentView(AppView.HOME)} initialMode={authMode} />
         )}

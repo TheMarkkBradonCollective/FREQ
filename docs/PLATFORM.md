@@ -21,7 +21,7 @@ Accounts, billing, and stream settings are stored in **Supabase** (`profiles`, `
 
 ## Listener apps
 
-Same account can sign in on web and mobile; listening works without an account, following and creator tools require sign-in.
+Listening and browsing stations work **without** an account on web and in the listener app. Sign-in is required to follow, chat, react, vote, request songs, join voice lines, and other interactions.
 
 ### What talks to the public website?
 

@@ -4,6 +4,7 @@ import { MOCK_CHAT } from '../constants';
 import AudioVisualizer from './AudioVisualizer';
 import LiveShow from './LiveShow';
 import { useAuth } from '../context/AuthContext';
+import { gateInteraction } from '../lib/interactionGate';
 import { 
   Play, Pause, Volume2, Heart, MessageCircle, 
   DollarSign, Share2, Calendar, Clock, Info, Mic2, Send, PlayCircle,
@@ -13,6 +14,7 @@ import {
 
 interface StationListenerViewProps {
   station: Station;
+  onNeedSignIn: () => void;
 }
 
 type Tab = 'CHAT' | 'SCHEDULE' | 'REPLAYS' | 'ABOUT';
@@ -74,8 +76,9 @@ const MOCK_HIGHLIGHTS = [
 
 const QUICK_REACTIONS = ["🔥", "❤️", "💯", "👏"];
 
-const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) => {
+const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn }) => {
   const { user } = useAuth();
+  const interact = () => gateInteraction(user, onNeedSignIn);
   const canWatchPremium = user?.billing.planId === 'pro';
   const [listenError, setListenError] = useState('');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -147,7 +150,14 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                 <h4 className="text-sm font-bold text-white mb-3">{poll.question}</h4>
                 <div className="space-y-2">
                   {poll.options.map((opt, i) => (
-                    <div key={i} className="relative h-8 bg-black rounded overflow-hidden cursor-pointer group hover:bg-zinc-800 transition-colors">
+                    <div
+                      key={i}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => interact()}
+                      onKeyDown={(e) => e.key === 'Enter' && interact()}
+                      className="relative h-8 bg-black rounded overflow-hidden cursor-pointer group hover:bg-zinc-800 transition-colors"
+                    >
                       <div 
                         className="absolute top-0 left-0 h-full bg-zinc-800 transition-all duration-1000 group-hover:bg-zinc-700" 
                         style={{ width: `${opt.percent}%` }}
@@ -196,8 +206,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
               {/* Quick Reactions */}
               <div className="flex gap-2 justify-center">
                  {QUICK_REACTIONS.map((emoji) => (
-                   <button 
+                   <button
                      key={emoji}
+                     type="button"
+                     onClick={() => interact()}
                      className="w-10 h-10 rounded-full bg-zinc-900/80 border border-zinc-800 hover:border-freq-neon hover:scale-110 hover:bg-zinc-800 transition-all text-lg flex items-center justify-center backdrop-blur"
                    >
                      {emoji}
@@ -220,18 +232,30 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                      value={chatInput}
                      onChange={(e) => setChatInput(e.target.value)}
                      className="bg-transparent w-full text-sm focus:outline-none text-white py-2" 
-                     placeholder={requestMode ? "Artist - Track Name" : "Say something..."}
+                     placeholder={
+                       user
+                         ? requestMode
+                           ? 'Artist - Track Name'
+                           : 'Say something...'
+                         : 'Sign in to chat, react, and request songs'
+                     }
                      onKeyDown={(e) => {
-                       if (e.key === 'Enter') {
+                       if (e.key === 'Enter' && chatInput.trim()) {
+                         if (!interact()) return;
                          setChatInput('');
                          setRequestMode(false);
                        }
                      }}
+                     readOnly={!user}
+                     onFocus={() => {
+                       if (!user) onNeedSignIn();
+                     }}
                    />
                    
                    {!requestMode && !studioShow && (
-                     <button 
-                       onClick={() => setRequestMode(true)}
+                     <button
+                       type="button"
+                       onClick={() => interact() && setRequestMode(true)}
                        className="p-2 text-gray-500 hover:text-freq-electric transition-colors"
                        title="Request a Song"
                      >
@@ -240,7 +264,19 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                    )}
                  </div>
 
-                 <button className={`p-3 rounded-full text-black font-bold transition-all shadow-lg hover:scale-105 ${requestMode ? 'bg-freq-electric hover:bg-white' : 'bg-freq-neon hover:bg-white'}`}>
+                 <button
+                   type="button"
+                   onClick={() => {
+                     if (!chatInput.trim()) {
+                       if (!user) onNeedSignIn();
+                       return;
+                     }
+                     if (!interact()) return;
+                     setChatInput('');
+                     setRequestMode(false);
+                   }}
+                   className={`p-3 rounded-full text-black font-bold transition-all shadow-lg hover:scale-105 ${requestMode ? 'bg-freq-electric hover:bg-white' : 'bg-freq-neon hover:bg-white'}`}
+                 >
                    <Send className="w-5 h-5" />
                  </button>
               </div>
@@ -443,10 +479,14 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
 
            {/* Main Controls */}
            <div className="flex items-center gap-6 mb-8 w-full justify-center">
-             <button 
-                onClick={() => setIsFollowing(!isFollowing)}
+             <button
+                type="button"
+                onClick={() => {
+                  if (!interact()) return;
+                  setIsFollowing(!isFollowing);
+                }}
                 className={`p-3 rounded-full border transition-all ${isFollowing ? 'bg-freq-alert border-freq-alert text-white' : 'bg-black/50 border-zinc-700 text-gray-400 hover:text-white hover:border-white'}`}
-                title="Follow"
+                title={user ? 'Follow' : 'Sign in to follow'}
              >
                <Heart className={`w-6 h-6 ${isFollowing ? 'fill-current' : ''}`} />
              </button>
@@ -458,7 +498,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                {isPlaying ? <Pause className="w-8 h-8 md:w-10 md:h-10 fill-black" /> : <Play className="w-8 h-8 md:w-10 md:h-10 fill-black ml-1" />}
              </button>
 
-             <button className="p-3 rounded-full bg-black/50 border border-zinc-700 text-gray-400 hover:text-freq-neon hover:border-freq-neon transition-colors" title="Support">
+             <button
+               type="button"
+               onClick={() => interact()}
+               className="p-3 rounded-full bg-black/50 border border-zinc-700 text-gray-400 hover:text-freq-neon hover:border-freq-neon transition-colors"
+               title={user ? 'Support' : 'Sign in to tip'}
+             >
                <DollarSign className="w-6 h-6" />
              </button>
            </div>
@@ -480,7 +525,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
         </div>
       </div>
 
-      <LiveShow onAvailability={setStudioShow} />
+      <LiveShow onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user)} />
 
       {/* Tabs Navigation */}
       <div className="flex items-center justify-center border-b border-zinc-800 bg-black sticky top-0 z-20">
