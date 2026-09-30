@@ -125,7 +125,7 @@ app.whenReady().then(() => {
     callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex'].includes(String(permission)));
   });
   createWindow();
-  if (appRole() === 'host' || appRole() === 'production') {
+  if (appRole() === 'host') {
     void startWifiShare().catch((err) => {
       console.error('WiFi share server failed:', err);
     });
@@ -181,7 +181,7 @@ ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {
 });
 
 ipcMain.handle('freq:open-view', (_evt, view: StudioView) => {
-  if (!isDjApp()) openStudioView(view === 'video' ? 'video' : 'production');
+  if (appRole() === 'host') openStudioView(view === 'video' ? 'video' : 'production');
 });
 
 ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());

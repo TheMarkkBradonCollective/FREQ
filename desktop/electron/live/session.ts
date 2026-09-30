@@ -253,6 +253,14 @@ export function resetLiveShow() {
   liveShow.requests = fresh.requests;
 }
 
+/** Mix from a linked DJ or Production app. No capture card and no caller ticket. */
+export function ingestDeskPcm(pcm: Buffer, sampleRate: number) {
+  if (pcm.length < 2) return false;
+  const even = pcm.subarray(0, pcm.length - (pcm.length % 2));
+  onAudio?.(even, sampleRate > 0 ? sampleRate : 44100);
+  return true;
+}
+
 export function ingestCallerPcm(clientId: string, pcm: Buffer, sampleRate: number) {
   const live = liveShow.callers.some((caller) => caller.id === clientId && caller.status === 'live');
   if (!live || pcm.length < 2) return false;

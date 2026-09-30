@@ -1,16 +1,9 @@
 import React, { useState } from 'react';
 import HostShowPanel from '../HostShowPanel';
-import { Dock, DockTabs, Switch } from './Dock';
+import { Dock, DockTabs } from './Dock';
 import type { AirChannel } from './ProductionScreen';
 
 type Props = {
-  extended: boolean;
-  teamDj: boolean;
-  teamVideo: boolean;
-  teamProduction: boolean;
-  setTeamDj: (on: boolean) => void;
-  setTeamVideo: (on: boolean) => void;
-  setTeamProduction: (on: boolean) => void;
   channels: AirChannel[];
   playlist: { id: string; title: string }[];
   addTitle: (title: string) => void;
@@ -53,19 +46,7 @@ export function HostScreen(props: Props) {
   return (
     <div className="prod host-layout">
       <div className="prod-side">
-        <Dock title="Teams">
-          {!props.extended ? (
-            <p className="hint">Turn on <strong>Extended</strong> in the top bar to open the DJ, Video, and Production desks. An activation key will replace that switch later.</p>
-          ) : (
-            <div className="stack">
-              <p className="hint">These switches open desks in this host window. Separate teams can also run FREQ DJ Studio, FREQ Video Studio, and FREQ Production.</p>
-              <Switch checked={props.teamDj} onChange={props.setTeamDj} label="DJ" />
-              <Switch checked={props.teamVideo} onChange={props.setTeamVideo} label="Video team" />
-              <Switch checked={props.teamProduction} onChange={props.setTeamProduction} label="Production" />
-            </div>
-          )}
-        </Dock>
-        <Dock title={props.separateDj ? 'DJ is on another computer' : 'On the air'}>
+        <Dock title={props.separateDj ? 'DJ mix is linked' : 'On the air'}>
           <div className="now-grid">
             {props.channels.map((channel) => (
               <div key={channel.id} className={`now-card ${channel.playing ? 'now-on' : ''}`}>

@@ -4,20 +4,21 @@ import { publishSnapshot, subscribeStudio, type StudioSnapshot } from './studioB
 import { StudioEngine } from './studioEngine';
 import { useDesk, type Track } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
-import { Switch } from './ui/Dock';
 import { Meter } from './ui/Meter';
 import { useVideoStudio } from './video/useVideoStudio';
 import { readAppRole } from './appRole';
-import { readExtended, writeExtended } from './license/extended';
+import { attachMixToHost, fetchHost, readHostBase } from './deskLink';
+import { readExtended } from './license/extended';
 import { HostScreen } from './ui/HostScreen';
+import { SettingsScreen } from './ui/SettingsScreen';
 import { MirrorProduction, ProductionScreen } from './ui/ProductionScreen';
 import { MirrorVideo, VideoScreen } from './ui/VideoScreen';
 
 type LiveSource = 'studio' | 'device';
-type ScreenId = 'host' | 'dj' | 'production' | 'video';
+type ScreenId = 'host' | 'dj' | 'production' | 'video' | 'settings';
 
 function parseScreenId(value: string | null): ScreenId | null {
-  if (value === 'host' || value === 'dj' || value === 'production' || value === 'video') return value;
+  if (value === 'host' || value === 'dj' || value === 'production' || value === 'video' || value === 'settings') return value;
   if (value === 'show') return 'host';
   return null;
 }
@@ -403,7 +404,19 @@ function StudioApp() {
   const showVideo = role === 'video' || (showHost && extended && teamVideo);
   const showProduction = role === 'production' || (showHost && extended && teamProduction);
   const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ PRODUCTION' : 'FREQ HOST';
-  const screenLabel = screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : 'Video';
+  const screenLabel = screen === 'settings' ? 'Settings' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : 'Video';
+
+  const linkStop = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (role !== 'host') return;
+    const timer = window.setInterval(() => {
+      void fetchHost('http://127.0.0.1:8787')
+        .then((snap) => setSeparateDj(snap.desks.some((desk) => desk.role === 'dj')))
+        .catch(() => undefined);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [role]);
 
   useEffect(() => {
     localStorage.setItem('freq.team.dj', teamDj ? '1' : '0');
@@ -428,38 +441,18 @@ function StudioApp() {
             <small>{screenLabel}</small>
           </div>
         </div>
-        {showHost && (
-          <Switch
-            checked={extended}
-            onChange={(on) => {
-              writeExtended(on);
-              setExtended(on);
-              if (!on) setScreen('host');
-            }}
-            label="Extended"
-          />
-        )}
         <div className="screens" role="tablist">
           {showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
           {showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
           {showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Production</button>}
           {showVideo && <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>}
+          <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
         {showHost && extended && showProduction && (
           <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('production')}>Sound monitor</button>
         )}
         {showHost && extended && showVideo && (
           <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('video')}>Video monitor</button>
-        )}
-        {showProduction && (
-          <Switch
-            checked={separateDj}
-            onChange={(on) => {
-              setSeparateDj(on);
-              if (on) setScreen(showHost ? 'host' : 'production');
-            }}
-            label="Separate DJ"
-          />
         )}
         <div className="spacer" />
         <div className="wifi">
@@ -498,13 +491,6 @@ function StudioApp() {
       <main className="workspace">
         {screen === 'host' && showHost && (
           <HostScreen
-            extended={extended}
-            teamDj={teamDj}
-            teamVideo={teamVideo}
-            teamProduction={teamProduction}
-            setTeamDj={setTeamDj}
-            setTeamVideo={setTeamVideo}
-            setTeamProduction={setTeamProduction}
             channels={airChannels()}
             playlist={playlist}
             addTitle={(title) => setPlaylist((current) => [...current, { id: `title-${Date.now()}`, title }])}
@@ -540,6 +526,25 @@ function StudioApp() {
             devices={devices}
             controllers={controllers}
             wifiUrls={wifiUrls}
+          />
+        )}
+        {screen === 'settings' && (
+          <SettingsScreen
+            role={role}
+            extended={extended}
+            setExtended={setExtended}
+            teamDj={teamDj}
+            teamVideo={teamVideo}
+            teamProduction={teamProduction}
+            setTeamDj={setTeamDj}
+            setTeamVideo={setTeamVideo}
+            setTeamProduction={setTeamProduction}
+            note={role === 'video' ? video.activeSceneName : ''}
+            onLink={(id) => {
+              linkStop.current?.();
+              linkStop.current = null;
+              if (id && (role === 'dj' || role === 'production')) linkStop.current = attachMixToHost(engine, id, readHostBase());
+            }}
           />
         )}
         {screen === 'video' && showVideo && (

@@ -1,0 +1,75 @@
+import type { StudioEngine } from './studioEngine';
+
+export type DeskRole = 'dj' | 'video' | 'production';
+
+export type LinkedDesk = {
+  id: string;
+  role: DeskRole;
+  name: string;
+  seen: number;
+  note: string;
+};
+
+const HOST_KEY = 'freq.hostBase';
+
+export function readHostBase(): string {
+  return localStorage.getItem(HOST_KEY) || 'http://127.0.0.1:8787';
+}
+
+export function writeHostBase(value: string) {
+  localStorage.setItem(HOST_KEY, value.replace(/\/$/, ''));
+}
+
+export async function fetchHost(base = readHostBase()): Promise<{ ok: boolean; localhost?: string; desks: LinkedDesk[] }> {
+  const response = await fetch(`${base}/api/desk`);
+  if (!response.ok) throw new Error('Host did not answer');
+  return response.json() as Promise<{ ok: boolean; localhost?: string; desks: LinkedDesk[] }>;
+}
+
+export async function joinHost(role: DeskRole, name: string, base = readHostBase()): Promise<string> {
+  const response = await fetch(`${base}/api/desk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'join', role, name }),
+  });
+  if (!response.ok) throw new Error('Could not join the host');
+  const body = (await response.json()) as { desk: { id: string } };
+  return body.desk.id;
+}
+
+export async function leaveHost(id: string, base = readHostBase()) {
+  await fetch(`${base}/api/desk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'leave', id }),
+  });
+}
+
+export async function touchHost(id: string, note: string, base = readHostBase()) {
+  await fetch(`${base}/api/desk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'touch', id, note }),
+  });
+}
+
+/** Posts master audio to the host on localhost or a wired LAN address. */
+export function attachMixToHost(engine: StudioEngine, deskId: string, base = readHostBase()) {
+  let pending = false;
+  engine.linkTap = true;
+  engine.onLinkPcm = (mono, rate) => {
+    if (pending) return;
+    pending = true;
+    const body = mono.buffer.slice(mono.byteOffset, mono.byteOffset + mono.byteLength);
+    void fetch(`${base}/api/desk-pcm?id=${encodeURIComponent(deskId)}&rate=${Math.round(rate)}`, {
+      method: 'POST',
+      body,
+    }).finally(() => {
+      pending = false;
+    });
+  };
+  return () => {
+    engine.linkTap = false;
+    engine.onLinkPcm = null;
+  };
+}

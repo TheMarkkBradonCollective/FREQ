@@ -144,6 +144,9 @@ export class StudioEngine {
   private recorder: MediaRecorder | null = null;
   private recChunks: Blob[] = [];
   private callerPlayhead = 0;
+  /** Send the master mix to a linked host instead of a capture card. */
+  linkTap = false;
+  onLinkPcm: ((mono: Int16Array, sampleRate: number) => void) | null = null;
   private streaming = false;
   private decksLive = true;
   private micStream: MediaStream | null = null;
@@ -280,9 +283,17 @@ export class StudioEngine {
     processor.connect(silent);
     silent.connect(this.ctx.destination);
     processor.onaudioprocess = (event) => {
-      if (!this.streaming || !window.freqStream?.pushPcm) return;
       const left = event.inputBuffer.getChannelData(0);
       const right = event.inputBuffer.getChannelData(1);
+      if (this.linkTap && this.onLinkPcm) {
+        const mono = new Int16Array(left.length);
+        for (let i = 0; i < left.length; i += 1) {
+          const sample = Math.max(-1, Math.min(1, (left[i] + (right[i] ?? left[i])) / 2));
+          mono[i] = sample * 0x7fff;
+        }
+        this.onLinkPcm(mono, this.ctx.sampleRate);
+      }
+      if (!this.streaming || !window.freqStream?.pushPcm) return;
       const pcm = new Int16Array(left.length * 2);
       for (let i = 0; i < left.length; i += 1) {
         const l = Math.max(-1, Math.min(1, left[i]));

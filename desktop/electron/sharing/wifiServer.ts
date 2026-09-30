@@ -4,7 +4,8 @@ import os from 'os';
 import path from 'path';
 import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
-import { applyLiveAction, ingestCallerPcm, publicLiveShow } from '../live/session';
+import { applyLiveAction, ingestCallerPcm, ingestDeskPcm, publicLiveShow } from '../live/session';
+import { hasDesk, joinDesk, leaveDesk, listDesks, touchDesk, type DeskRole } from './deskLink';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -85,6 +86,83 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       const ok = ingestCallerPcm(clientId, Buffer.concat(chunks), rate);
       res.writeHead(ok ? 204 : 403, { 'Access-Control-Allow-Origin': '*' });
       res.end();
+    });
+    return;
+  }
+
+  if (decoded === '/api/desk') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, port: boundPort, localhost: `http://127.0.0.1:${boundPort}`, desks: listDesks() }));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { op?: string; id?: string; role?: DeskRole; name?: string; note?: string };
+          if (body.op === 'join' && (body.role === 'dj' || body.role === 'video' || body.role === 'production')) {
+            const desk = joinDesk(body.role, body.name ?? body.role);
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+            res.end(JSON.stringify({ ok: true, desk }));
+            return;
+          }
+          if (body.op === 'leave' && body.id) {
+            leaveDesk(body.id);
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+            res.end(JSON.stringify({ ok: true }));
+            return;
+          }
+          if (body.op === 'touch' && body.id && touchDesk(body.id, body.note)) {
+            res.writeHead(204, { 'Access-Control-Allow-Origin': '*' }).end();
+            return;
+          }
+          res.writeHead(400, { 'Access-Control-Allow-Origin': '*' }).end('{}');
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
+  if (decoded === '/api/desk-pcm') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(405).end();
+      return;
+    }
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const id = url.searchParams.get('id') ?? '';
+    const rate = Number(url.searchParams.get('rate') || 48000);
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 256000) req.destroy();
+      else chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!hasDesk(id)) {
+        res.writeHead(403, { 'Access-Control-Allow-Origin': '*' }).end();
+        return;
+      }
+      touchDesk(id);
+      ingestDeskPcm(Buffer.concat(chunks), rate);
+      res.writeHead(204, { 'Access-Control-Allow-Origin': '*' }).end();
     });
     return;
   }
