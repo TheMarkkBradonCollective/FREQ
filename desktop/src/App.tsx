@@ -338,6 +338,7 @@ function StudioApp() {
     activeSceneName: 'Scene',
     liveSceneId: '',
     liveSceneName: 'Scene',
+    selectedSourceId: null,
     videoSourceCount: 0,
   }));
   snapRef.current = () => ({
@@ -379,6 +380,7 @@ function StudioApp() {
     activeSceneName: video.activeSceneName,
     liveSceneId: video.liveSceneId,
     liveSceneName: video.liveSceneName,
+    selectedSourceId: video.selectedSourceId,
     videoSourceCount: video.sources.length,
   });
 
@@ -467,6 +469,21 @@ function StudioApp() {
         break;
       case 'videoAddSource':
         void videoRef.current.addSource(command.kind, command.deviceId);
+        break;
+      case 'videoAddText':
+        videoRef.current.addText(command.text);
+        break;
+      case 'videoAddColor':
+        videoRef.current.addColor(command.color);
+        break;
+      case 'videoAddBrowser':
+        videoRef.current.addBrowser(command.url);
+        break;
+      case 'videoUpdateSource':
+        videoRef.current.updateSource(command.id, command.patch);
+        break;
+      case 'videoSelectSource':
+        videoRef.current.setSelectedSourceId(command.id);
         break;
       case 'videoRemoveSource':
         videoRef.current.removeSource(command.id);

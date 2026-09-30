@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { removeShowMic } from '../mics';
-import type { SceneLayer, SourceKind, VideoScene, VideoSource, VideoStudioPersist } from './types';
+import { applySource } from './layers';
+import { deleteMedia, loadMedia, saveMedia } from './mediaStore';
+import { isSourceKind, type SceneLayer, type VideoScene, type VideoSource, type VideoStudioPersist } from './types';
 
 const STORAGE = 'freq.video.studio';
 
@@ -22,7 +24,7 @@ function loadPersist(): VideoStudioPersist {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE) || 'null') as VideoStudioPersist | null;
     if (!raw?.scenes?.length || !raw.activeSceneId) return defaultPersist();
-    const sources = (Array.isArray(raw.sources) ? raw.sources : []).filter((source) => source.kind === 'camera' || source.kind === 'display');
+    const sources = (Array.isArray(raw.sources) ? raw.sources : []).filter((source) => source && isSourceKind(source.kind));
     const sourceIds = new Set(sources.map((source) => source.id));
     const scenes = raw.scenes
       .filter((scene) => scene.id && scene.name)
@@ -55,6 +57,7 @@ export function useVideoStudio() {
   const [activeSceneId, setActiveSceneId] = useState(initial.current.activeSceneId);
   const [liveSceneId, setLiveSceneId] = useState(initial.current.liveSceneId);
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const streamsRef = useRef<Map<string, MediaStream>>(new Map());
   const [streamRevision, bump] = useState(0);
@@ -91,12 +94,33 @@ export function useVideoStudio() {
     streamsRef.current.clear();
   }, []);
 
+  useEffect(() => {
+    let cancel = false;
+    const ids = initial.current.sources.filter((source) => source.kind === 'image' || source.kind === 'video').map((source) => source.id);
+    void Promise.all(ids.map(async (id) => {
+      const blob = await loadMedia(id).catch(() => null);
+      return blob ? ([id, URL.createObjectURL(blob)] as const) : null;
+    })).then((pairs) => {
+      if (cancel) {
+        pairs.forEach((pair) => pair && URL.revokeObjectURL(pair[1]));
+        return;
+      }
+      const next: Record<string, string> = {};
+      pairs.forEach((pair) => {
+        if (pair) next[pair[0]] = pair[1];
+      });
+      setMediaUrls(next);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? scenes[0];
   const liveScene = scenes.find((scene) => scene.id === liveSceneId) ?? activeScene;
 
-  const addSource = useCallback(async (kind: SourceKind, deviceId?: string) => {
+  const addSource = useCallback(async (kind: 'camera' | 'display', deviceId?: string) => {
     setError('');
-    if (kind === 'mic') return null;
     try {
       const id = uid('src');
       let stream: MediaStream;
@@ -138,8 +162,62 @@ export function useVideoStudio() {
     }
   }, [attachStream, stopStream]);
 
+  const remember = useCallback((source: VideoSource) => {
+    setSources((current) => [...current, source]);
+    setSelectedSourceId(source.id);
+    setError('');
+    return source.id;
+  }, []);
+
+  const addText = useCallback((body: string) => {
+    const text = body.trim().slice(0, 240);
+    if (!text) return null;
+    return remember({ id: uid('src'), kind: 'text', name: text.slice(0, 32), text });
+  }, [remember]);
+
+  const addColor = useCallback((color: string) => {
+    const plate = /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#111111';
+    return remember({ id: uid('src'), kind: 'color', name: plate, color: plate });
+  }, [remember]);
+
+  const addBrowser = useCallback((page: string) => {
+    const trimmed = page.trim();
+    if (!trimmed) return null;
+    const url = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    return remember({ id: uid('src'), kind: 'browser', name: url.replace(/^https?:\/\//i, '').slice(0, 42), url: url.slice(0, 400) });
+  }, [remember]);
+
+  const addFile = useCallback(async (kind: 'image' | 'video', file: File) => {
+    setError('');
+    try {
+      const id = uid('src');
+      await saveMedia(id, file);
+      const url = URL.createObjectURL(file);
+      setMediaUrls((current) => ({ ...current, [id]: url }));
+      const name = file.name.replace(/\.[^.]+$/, '').slice(0, 42) || (kind === 'image' ? 'Image' : 'Video');
+      remember({ id, kind, name });
+      return id;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not add that file.';
+      setError(message);
+      return null;
+    }
+  }, [remember]);
+
+  const updateSource = useCallback((id: string, patch: Partial<Pick<VideoSource, 'name' | 'text' | 'color' | 'url'>>) => {
+    setSources((current) => current.map((item) => (item.id === id ? { ...item, ...patch, name: patch.name !== undefined ? (patch.name.trim() || item.name) : item.name } : item)));
+  }, []);
+
   const removeSource = useCallback((id: string) => {
     removeShowMic(id);
+    void deleteMedia(id).catch(() => undefined);
+    setMediaUrls((current) => {
+      const url = current[id];
+      if (url) URL.revokeObjectURL(url);
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
     stopStream(id);
     setSources((current) => current.filter((item) => item.id !== id));
     setScenes((current) =>
@@ -205,10 +283,9 @@ export function useVideoStudio() {
 
   const transition = useCallback(() => {
     const selected = sources.find((source) => source.id === selectedSourceId);
-    const picture = selected && (selected.kind === 'camera' || selected.kind === 'display') ? selected : null;
-    if (picture) {
+    if (selected) {
       setScenes((current) =>
-        current.map((scene) => (scene.id === activeSceneId ? { ...scene, layers: [layerForSource(picture.id)] } : scene)),
+        current.map((scene) => (scene.id === activeSceneId ? { ...scene, layers: applySource(scene.layers, selected, sources) } : scene)),
       );
     }
     setLiveSceneId(activeSceneId);
@@ -228,6 +305,7 @@ export function useVideoStudio() {
   }, [activeSceneId]);
 
   const getStream = useCallback((sourceId: string) => streamsRef.current.get(sourceId) ?? null, []);
+  const getMediaUrl = useCallback((sourceId: string): string | null => mediaUrls[sourceId] || null, [mediaUrls]);
 
   const hasLiveVideo = useCallback(() => {
     for (const source of sources) {
@@ -238,7 +316,7 @@ export function useVideoStudio() {
   }, [sources]);
 
   const applyRemote = useCallback((data: VideoStudioPersist) => {
-    setSources(data.sources.filter((source) => source.kind === 'camera' || source.kind === 'display'));
+    setSources(data.sources.filter((source) => isSourceKind(source.kind)));
     setScenes(data.scenes.length ? data.scenes : defaultPersist().scenes);
     setActiveSceneId(data.activeSceneId);
     setLiveSceneId(data.liveSceneId || data.activeSceneId);
@@ -259,6 +337,11 @@ export function useVideoStudio() {
     error,
     setError,
     addSource,
+    addText,
+    addColor,
+    addBrowser,
+    addFile,
+    updateSource,
     removeSource,
     renameSource,
     addScene,
@@ -269,6 +352,7 @@ export function useVideoStudio() {
     transition,
     toggleSourceInActiveScene,
     getStream,
+    getMediaUrl,
     hasLiveVideo,
     streamRevision,
     applyRemote,

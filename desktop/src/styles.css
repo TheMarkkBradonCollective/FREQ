@@ -1522,6 +1522,33 @@ textarea.input {
   position: absolute;
   object-fit: cover;
   background: #0a0c0f;
+  pointer-events: none;
+}
+.obs-layer-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  background: transparent;
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(13px, 2.2vw, 26px);
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 2px 8px #000;
+  overflow: hidden;
+  word-break: break-word;
+}
+.obs-layer-image {
+  object-fit: contain;
+  background: transparent;
+}
+.obs-layer-color {
+  background: #111;
+}
+.obs-layer-browser {
+  border: 0;
+  background: #fff;
 }
 .obs-brand {
   position: absolute;
@@ -1544,6 +1571,13 @@ textarea.input {
   flex: 1;
   min-height: 0;
 }
+.obs-dock .tabbar {
+  overflow-x: auto;
+}
+.obs-dock .tab {
+  flex: none;
+  white-space: nowrap;
+}
 .obs-dock .dock-body {
   flex: 1;
   min-height: 0;
@@ -1564,6 +1598,14 @@ textarea.input {
 .obs-toolbar .select {
   min-width: 160px;
   flex: 1;
+}
+.obs-toolbar .input.grow {
+  min-width: 160px;
+  width: auto;
+}
+.obs-toolbar .input.color {
+  width: 48px;
+  flex: none;
 }
 .obs-list {
   list-style: none;
@@ -1623,6 +1665,25 @@ textarea.input {
 }
 .obs-kind-mic {
   color: #7dffb3;
+}
+.obs-kind-text {
+  color: #f3e27a;
+}
+.obs-kind-image {
+  color: #d7b4ff;
+}
+.obs-kind-video {
+  color: #ff8f8f;
+}
+.obs-kind-color {
+  color: #9ad7ff;
+}
+.obs-kind-browser {
+  color: #8dffd0;
+}
+.obs-line {
+  min-height: 64px;
+  resize: vertical;
 }
 .mic-line {
   flex-wrap: wrap;

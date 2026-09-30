@@ -43,6 +43,7 @@ export type StudioSnapshot = {
   activeSceneName: string;
   liveSceneId: string;
   liveSceneName: string;
+  selectedSourceId: string | null;
   videoSourceCount: number;
 };
 
@@ -66,7 +67,12 @@ export type StudioCommand =
   | { type: 'setStationTitle'; value: string }
   | { type: 'setAccent'; value: string }
   | { type: 'setActiveSceneId'; value: string }
-  | { type: 'videoAddSource'; kind: 'camera' | 'display' | 'mic'; deviceId?: string }
+  | { type: 'videoAddSource'; kind: 'camera' | 'display'; deviceId?: string }
+  | { type: 'videoAddText'; text: string }
+  | { type: 'videoAddColor'; color: string }
+  | { type: 'videoAddBrowser'; url: string }
+  | { type: 'videoUpdateSource'; id: string; patch: { name?: string; text?: string; color?: string; url?: string } }
+  | { type: 'videoSelectSource'; id: string | null }
   | { type: 'videoRemoveSource'; id: string }
   | { type: 'videoRenameSource'; id: string; name: string }
   | { type: 'videoAddScene' }

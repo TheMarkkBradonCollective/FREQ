@@ -5,7 +5,8 @@ import { readHostBase } from '../deskLink';
 import { readShowBug, subscribeShowBug, type ShowBug } from '../showBug';
 import type { VideoStudio } from '../video/useVideoStudio';
 import { readAppRole } from '../appRole';
-import type { SceneLayer } from '../video/types';
+import { previewLayers } from '../video/layers';
+import type { SceneLayer, SourceKind } from '../video/types';
 import { DockTabs } from './Dock';
 import { MicRack } from './MicRack';
 import { ShowTicker } from './ShowTicker';
@@ -19,6 +20,63 @@ function SourceVideo({ stream, className, style }: { stream: MediaStream | null;
     if (stream) void el.play().catch(() => undefined);
   }, [stream]);
   return <video ref={ref} muted playsInline className={className} style={style} />;
+}
+
+function layerBox(layer: SceneLayer): React.CSSProperties {
+  return { left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.w}%`, height: `${layer.h}%` };
+}
+
+function pageUrl(url: string) {
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+function layerReady(studio: VideoStudio, layer: SceneLayer) {
+  const source = studio.sources.find((item) => item.id === layer.sourceId);
+  if (!source) return false;
+  if (source.kind === 'camera' || source.kind === 'display') return Boolean(studio.getStream(source.id));
+  if (source.kind === 'image' || source.kind === 'video') return Boolean(studio.getMediaUrl(source.id));
+  if (source.kind === 'text') return Boolean((source.text || source.name).trim());
+  if (source.kind === 'color') return Boolean(source.color);
+  return Boolean(source.url);
+}
+
+function LayerView({ studio, layer }: { studio: VideoStudio; layer: SceneLayer }) {
+  const source = studio.sources.find((item) => item.id === layer.sourceId);
+  if (!source || !layerReady(studio, layer)) return null;
+  const style = layerBox(layer);
+  if (source.kind === 'camera' || source.kind === 'display') {
+    return <SourceVideo stream={studio.getStream(source.id)} className="obs-layer" style={style} />;
+  }
+  if (source.kind === 'video') {
+    return <FileVideo url={studio.getMediaUrl(source.id) ?? ''} className="obs-layer" style={style} />;
+  }
+  if (source.kind === 'image') {
+    return <img src={studio.getMediaUrl(source.id) ?? ''} alt="" className="obs-layer obs-layer-image" style={style} />;
+  }
+  if (source.kind === 'text') {
+    return (
+      <div className="obs-layer obs-layer-text" style={style}>
+        {source.text || source.name}
+      </div>
+    );
+  }
+  if (source.kind === 'color') {
+    return <div className="obs-layer obs-layer-color" style={{ ...style, background: source.color || '#111111' }} />;
+  }
+  return <iframe className="obs-layer obs-layer-browser" style={style} src={pageUrl(source.url || '')} title={source.name} />;
+}
+
+function FileVideo({ url, className, style }: { url: string; className?: string; style?: React.CSSProperties }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.muted = true;
+    void el.play().catch(() => undefined);
+  }, [url]);
+  return <video ref={ref} src={url} muted playsInline loop className={className} style={style} />;
 }
 
 function PictureCanvas({
@@ -42,7 +100,7 @@ function PictureCanvas({
 }) {
   const [bug, setBug] = useState(readShowBug);
   const visible = layers.filter((layer) => layer.visible);
-  const hasPicture = visible.some((layer) => studio.getStream(layer.sourceId));
+  const hasPicture = visible.some((layer) => layerReady(studio, layer));
 
   useEffect(() => subscribeShowBug(setBug), []);
 
@@ -68,24 +126,9 @@ function PictureCanvas({
       </div>
       <div className="obs-canvas" style={{ borderColor: live ? '#ff5a5a' : accent }}>
         {!hasPicture && <div className="obs-canvas-empty">{empty}</div>}
-        {visible.map((layer) => {
-          const stream = studio.getStream(layer.sourceId);
-          const source = studio.sources.find((item) => item.id === layer.sourceId);
-          if (!stream || !source) return null;
-          return (
-            <SourceVideo
-              key={layer.sourceId}
-              stream={stream}
-              className="obs-layer"
-              style={{
-                left: `${layer.x}%`,
-                top: `${layer.y}%`,
-                width: `${layer.w}%`,
-                height: `${layer.h}%`,
-              }}
-            />
-          );
-        })}
+        {visible.map((layer) => (
+          <LayerView key={layer.sourceId} studio={studio} layer={layer} />
+        ))}
         <div className="obs-brand" style={{ color: accent }}>
           <b>{bug.title.trim() || stationTitle.trim() || 'My Station'}</b>
           <ShowTicker text={bug.subtitle} />
@@ -95,10 +138,59 @@ function PictureCanvas({
   );
 }
 
-function SourceList({ studio, kind }: { studio: VideoStudio; kind: 'camera' | 'display' }) {
+const LIBRARY: Record<SourceKind, { mark: string; hint: string; empty: string; add: string }> = {
+  camera: {
+    mark: 'CAM',
+    hint: 'Cameras stay in this list. Select one for the preview scene, then Transition to put it on Live.',
+    empty: 'No cameras yet. Add one, select it, then Transition.',
+    add: '+ Camera',
+  },
+  display: {
+    mark: 'DSP',
+    hint: 'Displays stay in this list. Select one for the preview scene, then Transition to put it on Live.',
+    empty: 'No displays yet. Add one, select it, then Transition.',
+    add: '+ Display',
+  },
+  text: {
+    mark: 'TXT',
+    hint: 'Text sits on top of the picture, above the station title. Add a line, select it, then Transition.',
+    empty: 'No text yet. Add a line, select it, then Transition.',
+    add: '+ Text',
+  },
+  image: {
+    mark: 'IMG',
+    hint: 'Images sit on top of the picture. Add one, select it, then Transition.',
+    empty: 'No images yet. Add one, select it, then Transition.',
+    add: '+ Image',
+  },
+  video: {
+    mark: 'VID',
+    hint: 'A video file fills the picture and keeps any text or images. Add one, select it, then Transition.',
+    empty: 'No videos yet. Add one, select it, then Transition.',
+    add: '+ Video',
+  },
+  color: {
+    mark: 'CLR',
+    hint: 'A color fills the picture and keeps any text or images. Pick one, select it, then Transition.',
+    empty: 'No colors yet. Add one, select it, then Transition.',
+    add: '+ Color',
+  },
+  browser: {
+    mark: 'WEB',
+    hint: 'A web page fills the picture and keeps any text or images. Add the address, select it, then Transition.',
+    empty: 'No pages yet. Add an address, select it, then Transition.',
+    add: '+ Page',
+  },
+};
+
+function SourceLibrary({ studio, kind, mirror }: { studio: VideoStudio; kind: SourceKind; mirror?: boolean }) {
+  const meta = LIBRARY[kind];
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [pickCamera, setPickCamera] = useState('');
+  const [draft, setDraft] = useState(kind === 'color' ? '#1d4e89' : '');
+  const fileRef = useRef<HTMLInputElement>(null);
   const sources = studio.sources.filter((source) => source.kind === kind);
+  const selected = sources.find((source) => source.id === studio.selectedSourceId) ?? null;
   const onLive = new Set((studio.liveScene?.layers ?? []).map((layer) => layer.sourceId));
 
   useEffect(() => {
@@ -112,11 +204,16 @@ function SourceList({ studio, kind }: { studio: VideoStudio; kind: 'camera' | 'd
     return () => navigator.mediaDevices.removeEventListener?.('devicechange', load);
   }, [kind]);
 
+  const addDraft = () => {
+    if (kind === 'text') studio.addText(draft);
+    if (kind === 'browser') studio.addBrowser(draft);
+    if (kind === 'color') studio.addColor(draft);
+    if (kind !== 'color') setDraft('');
+  };
+
   return (
     <div className="obs-panel-body">
-      <p className="hint">
-        {kind === 'camera' ? 'Cameras' : 'Displays'} stay in this list. Select one for {studio.activeSceneName}, then click Transition to put it on Live.
-      </p>
+      <p className="hint">{meta.hint}</p>
       <div className="obs-toolbar">
         {kind === 'camera' && (
           <select className="input select" value={pickCamera} onChange={(event) => setPickCamera(event.target.value)} aria-label="Camera device">
@@ -126,20 +223,56 @@ function SourceList({ studio, kind }: { studio: VideoStudio; kind: 'camera' | 'd
             ))}
           </select>
         )}
-        <button type="button" className="btn btn-sm" onClick={() => void studio.addSource(kind, kind === 'camera' ? pickCamera || undefined : undefined)}>
-          {kind === 'camera' ? '+ Camera' : '+ Display'}
-        </button>
+        {(kind === 'text' || kind === 'browser') && (
+          <input
+            className="input grow"
+            value={draft}
+            placeholder={kind === 'text' ? 'Line of text' : 'https://'}
+            aria-label={kind === 'text' ? 'Line of text' : 'Page address'}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') addDraft();
+            }}
+          />
+        )}
+        {kind === 'color' && (
+          <input className="input color" type="color" value={draft} aria-label="Plate color" onChange={(event) => setDraft(event.target.value)} />
+        )}
+        {(kind === 'image' || kind === 'video') && !mirror && (
+          <input
+            ref={fileRef}
+            type="file"
+            hidden
+            accept={kind === 'image' ? 'image/*' : 'video/*'}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void studio.addFile(kind, file);
+            }}
+          />
+        )}
+        {kind === 'camera' || kind === 'display' ? (
+          <button type="button" className="btn btn-sm" onClick={() => void studio.addSource(kind, kind === 'camera' ? pickCamera || undefined : undefined)}>
+            {meta.add}
+          </button>
+        ) : kind === 'image' || kind === 'video' ? (
+          mirror ? (
+            <span className="hint">Add {kind === 'image' ? 'images' : 'videos'} on the main Video tab. This screen can still select them and Transition.</span>
+          ) : (
+            <button type="button" className="btn btn-sm" onClick={() => fileRef.current?.click()}>{meta.add}</button>
+          )
+        ) : (
+          <button type="button" className="btn btn-sm" onClick={addDraft}>{meta.add}</button>
+        )}
         <button type="button" className="btn btn-go btn-sm" onClick={studio.transition}>Transition</button>
       </div>
       {studio.error && <div className="notice obs-error">{studio.error}</div>}
       <ul className="obs-list">
-        {sources.length === 0 && (
-          <li className="obs-empty">{kind === 'camera' ? 'No cameras yet. Add one, select it, then Transition.' : 'No displays yet. Add one, select it, then Transition.'}</li>
-        )}
+        {sources.length === 0 && <li className="obs-empty">{meta.empty}</li>}
         {sources.map((source) => (
           <li key={source.id} className={`obs-item ${studio.selectedSourceId === source.id ? 'obs-item-on' : ''}`}>
             <button type="button" className="obs-item-main" onClick={() => studio.setSelectedSourceId(source.id)}>
-              <span className={`obs-kind obs-kind-${source.kind}`}>{kind === 'camera' ? 'CAM' : 'DSP'}</span>
+              <span className={`obs-kind obs-kind-${source.kind}`}>{meta.mark}</span>
               <span className="obs-item-name">{source.name}</span>
               {onLive.has(source.id) && <span className="dim">Live</span>}
             </button>
@@ -147,15 +280,55 @@ function SourceList({ studio, kind }: { studio: VideoStudio; kind: 'camera' | 'd
           </li>
         ))}
       </ul>
-      {studio.selectedSourceId && sources.some((source) => source.id === studio.selectedSourceId) && (
-        <label className="field obs-rename">
-          <span>Name</span>
-          <input
-            className="input"
-            value={sources.find((item) => item.id === studio.selectedSourceId)?.name ?? ''}
-            onChange={(event) => studio.renameSource(studio.selectedSourceId!, event.target.value)}
-          />
-        </label>
+      {selected && (
+        <div className="obs-toolbar">
+          <label className="field obs-rename grow">
+            <span>Name</span>
+            <input className="input" value={selected.name} onChange={(event) => studio.updateSource(selected.id, { name: event.target.value })} />
+          </label>
+          {selected.kind === 'text' && (
+            <label className="field obs-rename grow">
+              <span>Line</span>
+              <textarea
+                className="input obs-line"
+                value={selected.text ?? ''}
+                onChange={(event) => {
+                  const text = event.target.value.slice(0, 240);
+                  const name = selected.name === (selected.text ?? '').slice(0, 32) ? (text.slice(0, 32) || selected.name) : selected.name;
+                  studio.updateSource(selected.id, { text, name });
+                }}
+              />
+            </label>
+          )}
+          {selected.kind === 'color' && (
+            <label className="field obs-rename">
+              <span>Color</span>
+              <input
+                className="input color"
+                type="color"
+                value={selected.color || '#111111'}
+                onChange={(event) => {
+                  const color = event.target.value;
+                  studio.updateSource(selected.id, { color, name: selected.name === selected.color ? color : selected.name });
+                }}
+              />
+            </label>
+          )}
+          {selected.kind === 'browser' && (
+            <label className="field obs-rename grow">
+              <span>Address</span>
+              <input
+                className="input"
+                value={selected.url ?? ''}
+                onChange={(event) => {
+                  const url = event.target.value.slice(0, 400);
+                  const previous = (selected.url ?? '').replace(/^https?:\/\//i, '').slice(0, 42);
+                  studio.updateSource(selected.id, { url, name: selected.name === previous ? url.replace(/^https?:\/\//i, '').slice(0, 42) || selected.name : selected.name });
+                }}
+              />
+            </label>
+          )}
+        </div>
       )}
     </div>
   );
@@ -193,7 +366,7 @@ function ScenesPanel({ studio }: { studio: VideoStudio }) {
       <div className="obs-scenes-col">
         <div className="obs-subhead">On {scene?.name ?? 'scene'}</div>
         <ul className="obs-list">
-          {!scene?.layers.length && <li className="obs-empty">Pick a camera or display, then Transition. That picture lands in this preview scene and goes Live.</li>}
+          {!scene?.layers.length && <li className="obs-empty">Select a source from the tabs, then Transition. Text and images stay on top of the picture.</li>}
           {scene?.layers.map((layer, index) => {
             const source = studio.sources.find((item) => item.id === layer.sourceId);
             if (!source) return null;
@@ -224,18 +397,14 @@ export type VideoScreenProps = {
   mirror?: boolean;
 };
 
-function previewLayers(studio: VideoStudio): SceneLayer[] {
+function composedPreview(studio: VideoStudio): SceneLayer[] {
   const selected = studio.sources.find((source) => source.id === studio.selectedSourceId);
-  if (selected && (selected.kind === 'camera' || selected.kind === 'display')) {
-    return [{ sourceId: selected.id, visible: true, x: 0, y: 0, w: 100, h: 100 }];
-  }
-  return studio.activeScene?.layers ?? [];
+  return previewLayers(studio.activeScene?.layers ?? [], selected, studio.sources);
 }
 
 export function VideoScreen(props: VideoScreenProps) {
   const { studio } = props;
-  const cameras = studio.sources.filter((source) => source.kind === 'camera').length;
-  const displays = studio.sources.filter((source) => source.kind === 'display').length;
+  const count = (kind: SourceKind) => studio.sources.filter((source) => source.kind === kind).length;
   const micDesk = readAppRole() === 'video' ? 'video' : 'host';
   return (
     <div className="video-studio">
@@ -247,8 +416,8 @@ export function VideoScreen(props: VideoScreenProps) {
           label="Preview"
           live={false}
           sceneName={studio.activeSceneName}
-          layers={previewLayers(studio)}
-          empty="Select a camera or display, or choose a scene. Transition sends it to Live."
+          layers={composedPreview(studio)}
+          empty="Select a source from the tabs below. Transition sends this picture to Live."
         />
         <div className="obs-transition">
           <button type="button" className="btn btn-go" onClick={studio.transition}>Transition</button>
@@ -262,15 +431,20 @@ export function VideoScreen(props: VideoScreenProps) {
           live
           sceneName={studio.liveSceneName}
           layers={studio.liveScene?.layers ?? []}
-          empty="Nothing is live yet. Select a camera or display and click Transition."
+          empty="Nothing is live yet. Select a source and click Transition."
         />
       </div>
       <div className="obs-dock">
         <DockTabs
           tabs={[
             { id: 'scenes', label: 'Scenes', badge: studio.scenes.length || undefined, content: <ScenesPanel studio={studio} /> },
-            { id: 'cameras', label: 'Cameras', badge: cameras || undefined, content: <SourceList studio={studio} kind="camera" /> },
-            { id: 'displays', label: 'Displays', badge: displays || undefined, content: <SourceList studio={studio} kind="display" /> },
+            { id: 'cameras', label: 'Cameras', badge: count('camera') || undefined, content: <SourceLibrary studio={studio} kind="camera" mirror={props.mirror} /> },
+            { id: 'displays', label: 'Displays', badge: count('display') || undefined, content: <SourceLibrary studio={studio} kind="display" mirror={props.mirror} /> },
+            { id: 'text', label: 'Text', badge: count('text') || undefined, content: <SourceLibrary studio={studio} kind="text" mirror={props.mirror} /> },
+            { id: 'images', label: 'Images', badge: count('image') || undefined, content: <SourceLibrary studio={studio} kind="image" mirror={props.mirror} /> },
+            { id: 'videos', label: 'Videos', badge: count('video') || undefined, content: <SourceLibrary studio={studio} kind="video" mirror={props.mirror} /> },
+            { id: 'color', label: 'Color', badge: count('color') || undefined, content: <SourceLibrary studio={studio} kind="color" mirror={props.mirror} /> },
+            { id: 'browser', label: 'Browser', badge: count('browser') || undefined, content: <SourceLibrary studio={studio} kind="browser" mirror={props.mirror} /> },
           ]}
         />
       </div>
@@ -350,15 +524,32 @@ function VideoScreenMirror({ snap }: { snap: StudioSnapshot }) {
     liveSceneId: snap.liveSceneId,
     liveScene: snap.videoScenes.find((scene) => scene.id === snap.liveSceneId) ?? snap.videoScenes[0],
     liveSceneName: snap.liveSceneName,
-    selectedSourceId: null,
-    setSelectedSourceId: () => undefined,
+    selectedSourceId: snap.selectedSourceId,
+    setSelectedSourceId: (id: string | null) => publishCommand({ type: 'videoSelectSource', id }),
     setActiveSceneId: (id: string) => publishCommand({ type: 'setActiveSceneId', value: id }),
     error: '',
     setError: () => undefined,
-    addSource: async (kind: 'camera' | 'display' | 'mic', deviceId?: string) => {
+    addSource: async (kind: 'camera' | 'display', deviceId?: string) => {
       publishCommand({ type: 'videoAddSource', kind, deviceId });
       return null;
     },
+    addText: (text: string) => {
+      publishCommand({ type: 'videoAddText', text });
+      return null;
+    },
+    addColor: (color: string) => {
+      publishCommand({ type: 'videoAddColor', color });
+      return '';
+    },
+    addBrowser: (url: string) => {
+      publishCommand({ type: 'videoAddBrowser', url });
+      return null;
+    },
+    addFile: async () => null,
+    updateSource: (id: string, patch: { name?: string; text?: string; color?: string; url?: string }) => {
+      publishCommand({ type: 'videoUpdateSource', id, patch });
+    },
+    getMediaUrl: () => null,
     removeSource: (id: string) => publishCommand({ type: 'videoRemoveSource', id }),
     renameSource: (id: string, name: string) => publishCommand({ type: 'videoRenameSource', id, name }),
     addScene: () => publishCommand({ type: 'videoAddScene' }),

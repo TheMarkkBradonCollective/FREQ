@@ -1,10 +1,22 @@
-export type SourceKind = 'camera' | 'display' | 'mic';
+export const SOURCE_KINDS = ['camera', 'display', 'text', 'image', 'video', 'color', 'browser'] as const;
+
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+export function isSourceKind(value: string): value is SourceKind {
+  return (SOURCE_KINDS as readonly string[]).includes(value);
+}
 
 export type VideoSource = {
   id: string;
   kind: SourceKind;
   name: string;
   deviceId?: string;
+  /** Words on a text source. */
+  text?: string;
+  /** Solid color plate, #rrggbb. */
+  color?: string;
+  /** Browser page address. */
+  url?: string;
 };
 
 export type SceneLayer = {
