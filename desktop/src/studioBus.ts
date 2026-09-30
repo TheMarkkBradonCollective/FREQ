@@ -35,6 +35,9 @@ export type StudioSnapshot = {
   channelOn: boolean[];
   /** True when any video source is live (program canvas). */
   cameraOn: boolean;
+  /** Tab open on the main window. The pop-out follows this. */
+  screen: 'host' | 'dj' | 'production' | 'video' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
+  extended: boolean;
   stationTitle: string;
   accent: string;
   videoSources: VideoSource[];

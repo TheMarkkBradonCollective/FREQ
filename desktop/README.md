@@ -2,7 +2,7 @@
 
 FREQ Studio is the desktop app for hosts. It is not the public website.
 
-FREQ Studio has three full screens. Use **DJ**, **Production**, and **Video** in the top bar (Alt+1 / Alt+2 / Alt+3). **Prod monitor** and **Video monitor** open those screens on a second display. Audio stays in the main window.
+FREQ Studio has three full screens. Use **DJ**, **Production**, and **Video** in the top bar (Alt+1 / Alt+2 / Alt+3). **Pop out** opens the current tab on a second display. Audio stays in the main window.
 
 **DJ screen**
 

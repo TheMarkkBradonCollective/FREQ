@@ -477,7 +477,7 @@ export function MirrorVideo() {
       </main>
       <footer className="statusbar">
         <span className={`sb-dot ${snap.cameraOn ? 'sb-live' : ''}`} />
-        <span>Video monitor · program on main window</span>
+        <span>Popped out · picture stays on the main window</span>
       </footer>
     </div>
   );

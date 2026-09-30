@@ -17,8 +17,9 @@ import { HostScreen } from './ui/HostScreen';
 import { ProducerScreen } from './ui/ProducerScreen';
 import { ModerationScreen } from './ui/ModerationScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
-import { MirrorProduction, ProductionScreen } from './ui/ProductionScreen';
-import { MirrorVideo, VideoScreen } from './ui/VideoScreen';
+import { Popout } from './ui/Popout';
+import { ProductionScreen } from './ui/ProductionScreen';
+import { VideoScreen } from './ui/VideoScreen';
 
 type LiveSource = 'studio' | 'device';
 type ScreenId = 'host' | 'dj' | 'production' | 'video' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
@@ -111,7 +112,15 @@ function StudioApp() {
     };
     apply();
     window.addEventListener(STATION_EVENT, apply);
-    return () => window.removeEventListener(STATION_EVENT, apply);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'freq.station' || event.key?.startsWith('freq.team.')) apply();
+      if (event.key === 'freq.extended') setExtended(event.newValue === '1');
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(STATION_EVENT, apply);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   useEffect(() => {
@@ -330,6 +339,8 @@ function StudioApp() {
     channelTitles: [],
     channelOn: [],
     cameraOn: false,
+    screen: 'host',
+    extended: false,
     stationTitle: '',
     accent: '#00ff41',
     videoSources: [],
@@ -373,6 +384,8 @@ function StudioApp() {
     channelTitles,
     channelOn,
     cameraOn: video.hasLiveVideo(),
+    screen,
+    extended,
     stationTitle,
     accent,
     videoSources: video.sources,
@@ -618,12 +631,7 @@ function StudioApp() {
           {showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
-        {isHost && showProduction && (
-          <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('production')}>Sound monitor</button>
-        )}
-        {isHost && showVideo && (
-          <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('video')}>Video monitor</button>
-        )}
+        <button type="button" className="btn btn-sm" onClick={() => openPopout()}>Pop out</button>
         <div className="spacer" />
         <div className="wifi">
           {wifiUrls.length === 0 && <span className="dim">WiFi share starting…</span>}
@@ -764,11 +772,20 @@ function StudioApp() {
   );
 }
 
+function openPopout() {
+  if (window.freqStream?.openView) {
+    void window.freqStream.openView();
+    return;
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set('mirror', '1');
+  url.searchParams.delete('screen');
+  url.searchParams.delete('view');
+  window.open(url.toString(), 'freq-popout', 'popup,width=1280,height=800');
+}
+
 export default function App() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('mirror') === '1') {
-    if (params.get('view') === 'video') return <MirrorVideo />;
-    return <MirrorProduction />;
-  }
+  if (params.get('mirror') === '1') return <Popout />;
   return <StudioApp />;
 }

@@ -67,8 +67,15 @@ export function ProducerScreen(props: Props) {
 
   useEffect(() => {
     const onStation = () => setDetails(readStationDetails());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'freq.station') onStation();
+    };
     window.addEventListener(STATION_EVENT, onStation);
-    return () => window.removeEventListener(STATION_EVENT, onStation);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(STATION_EVENT, onStation);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   useEffect(() => {

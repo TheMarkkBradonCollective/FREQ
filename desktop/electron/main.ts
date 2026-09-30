@@ -56,7 +56,7 @@ function appRole(): DeskRole {
   return 'host';
 }
 
-const viewWindows = new Map<string, BrowserWindow>();
+let popoutWindow: BrowserWindow | null = null;
 
 function loadStudio(win: BrowserWindow, query: Record<string, string>) {
   if (process.env.VITE_DEV_SERVER_URL) {
@@ -68,12 +68,9 @@ function loadStudio(win: BrowserWindow, query: Record<string, string>) {
   void win.loadFile(path.join(__dirname, '../dist', 'index.html'), { query });
 }
 
-type StudioView = 'production' | 'video';
-
-function openStudioView(view: StudioView) {
-  const existing = viewWindows.get(view);
-  if (existing && !existing.isDestroyed()) {
-    existing.focus();
+function openPopoutWindow() {
+  if (popoutWindow && !popoutWindow.isDestroyed()) {
+    popoutWindow.focus();
     return;
   }
   const displays = screen.getAllDisplays();
@@ -84,7 +81,7 @@ function openStudioView(view: StudioView) {
     y: other.workArea.y + 24,
     width: Math.min(1440, Math.max(960, other.workArea.width - 48)),
     height: Math.min(900, Math.max(680, other.workArea.height - 48)),
-    title: view === 'video' ? 'FREQ Host — Video' : 'FREQ Host — Production',
+    title: 'FREQ',
     backgroundColor: '#050505',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -92,9 +89,11 @@ function openStudioView(view: StudioView) {
       nodeIntegration: false,
     },
   });
-  viewWindows.set(view, win);
-  win.on('closed', () => viewWindows.delete(view));
-  loadStudio(win, { mirror: '1', view });
+  popoutWindow = win;
+  win.on('closed', () => {
+    if (popoutWindow === win) popoutWindow = null;
+  });
+  loadStudio(win, { mirror: '1' });
 }
 
 function createWindow() {
@@ -184,8 +183,8 @@ ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {
   writeStudioPcm(Buffer.from(chunk));
 });
 
-ipcMain.handle('freq:open-view', (_evt, view: StudioView) => {
-  if (appRole() === 'host') openStudioView(view === 'video' ? 'video' : 'production');
+ipcMain.handle('freq:open-view', () => {
+  openPopoutWindow();
 });
 
 ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());
