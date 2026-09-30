@@ -143,7 +143,7 @@ class MainActivity : AppCompatActivity() {
                         <html><body style="background:#050505;color:#fff;font-family:sans-serif;padding:24px;">
                         <h1>FREQ could not load</h1>
                         <p>${error.description}</p>
-                        <p>Open Settings (gear) and point the app at your FREQ site, or reinstall after updating the APK.</p>
+                        <p>Reinstall the APK or open Settings to use a FREQ Studio WiFi URL on your network.</p>
                         </body></html>
                         """.trimIndent()
                     view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)

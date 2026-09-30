@@ -25,7 +25,10 @@ import { Radio, MapPin, Search, User } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
 import { isDesktopHost } from './lib/desktopHost';
+import { isBundledListener } from './lib/clientMode';
 import { isSupabaseConfigured } from './services/supabaseClient';
+
+const bundledListener = isBundledListener();
 
 const SplashScreen: React.FC = () => (
   <div className="fixed inset-0 bg-black flex flex-col items-center justify-center z-50 animate-fade-out" style={{ animationDelay: '2.5s' }}>
@@ -50,7 +53,7 @@ const App: React.FC = () => {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [activeStation, setActiveStation] = useState<Station | null>(null);
   const [activeHomeTab, setActiveHomeTab] = useState<HomeTab>('LIVE');
-  const [navMode, setNavMode] = useState<'LISTENER' | 'CREATOR'>('LISTENER');
+  const [navMode, setNavMode] = useState<'LISTENER' | 'CREATOR'>(bundledListener ? 'LISTENER' : 'LISTENER');
   const [notifications, setNotifications] = useState<AppNotification[]>(MOCK_NOTIFICATIONS);
 
   const hasStation = user?.hasStation ?? false;
@@ -68,6 +71,17 @@ const App: React.FC = () => {
 
   const guardCreatorView = useCallback(
     (view: AppView): boolean => {
+      if (bundledListener) {
+        const allowed = [
+          AppView.HOME,
+          AppView.LISTEN,
+          AppView.PROFILE,
+          AppView.NOTIFICATIONS,
+          AppView.AUTH,
+          AppView.ACCOUNT,
+        ];
+        return allowed.includes(view);
+      }
       const creatorViews = [
         AppView.DASHBOARD,
         AppView.CREATE_STATION,
@@ -84,7 +98,7 @@ const App: React.FC = () => {
       if (view === AppView.PROFILE || view === AppView.HOST_APPS) return true;
       return requireAuth(() => openAuth('signin'));
     },
-    [requireAuth, openAuth],
+    [requireAuth, openAuth, bundledListener],
   );
 
   const handleTuneIn = (station: Station) => {
@@ -121,7 +135,9 @@ const App: React.FC = () => {
           OWN THE <span className="text-transparent bg-clip-text bg-gradient-to-r from-freq-neon to-freq-electric">AIR.</span>
         </h1>
         <p className="text-gray-400 text-lg max-w-2xl mx-auto font-light">
-          Public radio for listeners on the web and mobile. Creators configure here, broadcast from the desktop app.
+          {bundledListener
+            ? 'Listen from the app on your phone. Live audio comes from FREQ Studio on your WiFi when a show is running.'
+            : 'Public radio for listeners on the web and mobile. Creators configure here, broadcast from the desktop app.'}
         </p>
       </div>
 
@@ -235,7 +251,7 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-freq-black text-white font-sans selection:bg-freq-neon selection:text-black animate-fade-in relative flex flex-col">
-      {!isSupabaseConfigured() && (
+      {!isSupabaseConfigured() && !bundledListener && (
         <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
           Accounts, billing, and stream settings need Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY on Vercel, then redeploy.
         </div>
@@ -312,6 +328,7 @@ const App: React.FC = () => {
             mode={navMode}
             hasStation={hasStation}
             onSwitchMode={(mode) => {
+              if (bundledListener && mode === 'CREATOR') return;
               setNavMode(mode);
               if (mode === 'CREATOR' && !user) {
                 openAuth('signin');
