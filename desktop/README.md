@@ -1,6 +1,6 @@
 # FREQ Stream (Windows desktop)
 
-Desktop broadcaster for FREQ: captures **USB audio from DJ controllers** (starting with **Pioneer DDJ-RB**) and streams MP3 to an **Icecast** server. MIDI profiles auto-detect many controllers; you can add more without rebuilding.
+Desktop broadcaster for FREQ. The Windows app loads the **full FREQ website** (listen, accounts, billing, station settings) and adds **PC broadcast** controls (DJ USB audio → Icecast). The public website build does not expose those controls.
 
 ## What this is (and is not)
 

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AppView, Station, AppNotification } from './types';
 import { MOCK_STATIONS, MOCK_NOTIFICATIONS } from './constants';
-import { PLATFORM } from './constants/platform';
 import StationCard from './components/StationCard';
+import BroadcasterStudio from './components/BroadcasterStudio';
 import StationListenerView from './components/StationListenerView';
+import DesktopBroadcastControls from './components/DesktopBroadcastControls';
 import AudioVisualizer from './components/AudioVisualizer';
 import CreateStationWizard from './components/CreateStationWizard';
 import CreatorDashboard from './components/CreatorDashboard';
@@ -22,6 +23,7 @@ import HostAppsGate from './components/HostAppsGate';
 import { Radio, MapPin, Search, User } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
+import { isDesktopHost } from './lib/desktopHost';
 
 const SplashScreen: React.FC = () => (
   <div className="fixed inset-0 bg-black flex flex-col items-center justify-center z-50 animate-fade-out" style={{ animationDelay: '2.5s' }}>
@@ -97,12 +99,12 @@ const App: React.FC = () => {
       refreshUser();
     }
     setNavMode('CREATOR');
-    setCurrentView(AppView.HOST_APPS);
+    setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
   };
 
   const handleNavigation = (view: AppView) => {
-    if (view === AppView.STUDIO || (view === AppView.STUDIO && !PLATFORM.webCanBroadcast)) {
-      setCurrentView(AppView.HOST_APPS);
+    if (view === AppView.STUDIO) {
+      setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
       return;
     }
     if (!guardCreatorView(view)) return;
@@ -264,6 +266,12 @@ const App: React.FC = () => {
 
       <main className="flex-1 flex flex-col relative">
         {currentView === AppView.HOME && renderHome()}
+        {currentView === AppView.STUDIO && isDesktopHost() && (
+          <>
+            <DesktopBroadcastControls />
+            <BroadcasterStudio />
+          </>
+        )}
         {currentView === AppView.LISTEN && activeStation && <StationListenerView station={activeStation} />}
         {currentView === AppView.AUTH && (
           <AuthView onClose={() => setCurrentView(AppView.HOME)} initialMode={authMode} />

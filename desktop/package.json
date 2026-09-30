@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "dist:win": "npm run build && electron-builder --win --x64",
-    "dist:dir": "npm run build && electron-builder --win --x64 --dir"
+    "dist:win": "npm --prefix .. run build && npm run build && electron-builder --win --x64",
+    "dist:dir": "npm --prefix .. run build && npm run build && electron-builder --win --x64 --dir"
   },
   "dependencies": {
     "ffmpeg-static": "^5.2.0"
@@ -30,7 +30,7 @@
   },
   "build": {
     "appId": "com.freq.stream",
-    "productName": "FREQ Stream",
+    "productName": "FREQ",
     "copyright": "Copyright © FREQ",
     "directories": {
       "output": "release"
@@ -44,6 +44,10 @@
       {
         "from": "controllers",
         "to": "controllers"
+      },
+      {
+        "from": "../dist",
+        "to": "web"
       }
     ],
     "win": {
@@ -58,16 +62,16 @@
           "arch": ["x64"]
         }
       ],
-      "artifactName": "FREQ-Stream-${version}-${os}-${arch}.${ext}"
+      "artifactName": "FREQ-${version}-${os}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "FREQ Stream"
+      "shortcutName": "FREQ"
     },
     "portable": {
-      "artifactName": "FREQ-Stream-${version}-Portable.exe"
+      "artifactName": "FREQ-${version}-Portable.exe"
     }
   }
 }
