@@ -1,0 +1,12 @@
+{
+  "id": "pioneer-nexus",
+  "name": "Pioneer DJM / CDJ (Pro Link)",
+  "manufacturer": "Pioneer DJ",
+  "match": {
+    "midiPortSubstrings": ["DJM-", "CDJ-"],
+    "audioDeviceSubstrings": ["DJM-", "Pioneer DJ"]
+  },
+  "audioHints": [
+    "Club gear often routes audio via DJM booth/rec out — select the DJM USB or line capture device."
+  ]
+}

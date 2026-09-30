@@ -1,0 +1,112 @@
+import React from 'react';
+import { ArrowLeft, CreditCard, DollarSign, ExternalLink } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { updateBilling } from '../services/authService';
+import { AppView } from '../types';
+
+interface BillingViewProps {
+  onBack: () => void;
+  onNavigate: (view: AppView) => void;
+}
+
+const PLANS = [
+  { id: 'free' as const, name: 'Free Listener', price: '$0', perks: ['Public listening', 'Follow stations', 'Chat as listener'] },
+  {
+    id: 'creator' as const,
+    name: 'Creator',
+    price: '$12/mo',
+    perks: ['Station page', 'Stream settings', 'Basic monetization', 'Analytics'],
+  },
+  {
+    id: 'pro' as const,
+    name: 'Premium',
+    price: '$29/mo',
+    perks: ['Watch premium video stations', 'Host cameras and station design in FREQ Studio', 'Audio still free for everyone else'],
+  },
+];
+
+const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
+  const { user, refreshUser } = useAuth();
+  if (!user) return null;
+
+  const selectPlan = async (planId: (typeof PLANS)[number]['id']) => {
+    const plan = PLANS.find((p) => p.id === planId)!;
+    await updateBilling({
+      planId,
+      planLabel: plan.name,
+      status: planId === 'free' ? 'active' : 'trialing',
+      renewsAt: planId === 'free' ? null : new Date(Date.now() + 30 * 86400000).toISOString(),
+      paymentMethodLast4: planId === 'free' ? null : '4242',
+    });
+    refreshUser();
+  };
+
+  return (
+    <div className="p-6 max-w-3xl mx-auto pb-24 animate-fade-in">
+      <button onClick={onBack} className="flex items-center gap-2 text-gray-500 hover:text-white mb-6">
+        <ArrowLeft className="w-5 h-5" /> Back
+      </button>
+      <h1 className="text-3xl font-black tracking-tighter mb-2">Billing & plans</h1>
+      <p className="text-gray-500 text-sm mb-8">
+        Manage subscription and payouts. Monetization tools connect to your creator dashboard.
+      </p>
+
+      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-mono text-gray-500 uppercase">Current plan</p>
+          <p className="text-xl font-bold text-white">{user.billing.planLabel}</p>
+          <p className="text-sm text-gray-500 capitalize">Status: {user.billing.status.replace('_', ' ')}</p>
+        </div>
+        {user.billing.paymentMethodLast4 && (
+          <div className="flex items-center gap-2 text-gray-400">
+            <CreditCard className="w-5 h-5" />
+            <span className="font-mono text-sm">•••• {user.billing.paymentMethodLast4}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3 mb-8">
+        {PLANS.map((plan) => (
+          <div
+            key={plan.id}
+            className={`border rounded-xl p-5 ${
+              user.billing.planId === plan.id ? 'border-freq-neon bg-freq-neon/5' : 'border-zinc-800 bg-zinc-900'
+            }`}
+          >
+            <h3 className="font-black text-lg">{plan.name}</h3>
+            <p className="text-2xl font-black text-white my-2">{plan.price}</p>
+            <ul className="text-xs text-gray-500 space-y-1 mb-4">
+              {plan.perks.map((p) => (
+                <li key={p}>• {p}</li>
+              ))}
+            </ul>
+            <button
+              onClick={() => selectPlan(plan.id)}
+              disabled={user.billing.planId === plan.id}
+              className="w-full py-2 text-sm font-bold rounded-lg border border-zinc-700 hover:border-freq-neon disabled:opacity-50"
+            >
+              {user.billing.planId === plan.id ? 'Current' : 'Select'}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={() => onNavigate(AppView.MONETIZATION)}
+        className="w-full p-4 bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-between hover:border-freq-electric"
+      >
+        <div className="flex items-center gap-3">
+          <DollarSign className="w-5 h-5 text-freq-neon" />
+          <span className="font-bold">Open monetization hub</span>
+        </div>
+        <ExternalLink className="w-4 h-4 text-gray-500" />
+      </button>
+
+      <p className="text-[11px] text-gray-600 mt-6">
+        Plan changes are saved to your Supabase billing row. Card charging still needs a payment provider.
+      </p>
+    </div>
+  );
+};
+
+export default BillingView;

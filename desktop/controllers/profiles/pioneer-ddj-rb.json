@@ -1,0 +1,15 @@
+{
+  "id": "pioneer-ddj-rb",
+  "name": "Pioneer DDJ-RB",
+  "manufacturer": "Pioneer DJ",
+  "rekordboxCertified": true,
+  "match": {
+    "midiPortSubstrings": ["DDJ-RB", "DDJ_RB"],
+    "audioDeviceSubstrings": ["DDJ-RB", "DDJ RB", "Pioneer DJ DDJ"]
+  },
+  "audioHints": [
+    "Install Rekordbox / Pioneer drivers so Windows exposes the DDJ-RB USB audio device.",
+    "In Rekordbox: Preferences → Audio → set USB output, then pick the Master or Rec 1/2 input in FREQ Stream.",
+    "Stream the master mix, not the microphone-only channel, unless you intend to talk over silence."
+  ]
+}

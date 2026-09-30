@@ -1,0 +1,9 @@
+{
+  "id": "allen-heath-xone",
+  "name": "Allen & Heath Xone",
+  "manufacturer": "Allen & Heath",
+  "match": {
+    "midiPortSubstrings": ["Xone", "XONE", "Allen & Heath"],
+    "audioDeviceSubstrings": ["Xone", "Allen & Heath"]
+  }
+}

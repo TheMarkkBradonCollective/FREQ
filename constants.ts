@@ -10,7 +10,8 @@ export const MOCK_STATIONS: Station[] = [
     isLive: true,
     avatarUrl: 'https://picsum.photos/200/200?random=1',
     description: 'Late night analog talk and digital dreams.',
-    currentTrack: 'Midnight City - M83'
+    currentTrack: 'Midnight City - M83',
+    premiumStream: true,
   },
   {
     id: '2',
@@ -74,14 +75,6 @@ export const MOCK_NOTIFICATIONS: AppNotification[] = [
     message: 'Starting in 15 minutes.',
     timestamp: '15m ago',
     read: false,
-  },
-  {
-    id: '3',
-    type: 'ANNOUNCEMENT',
-    title: 'New Feature: AI Producer',
-    message: 'Try the new AI script generator in your studio.',
-    timestamp: '1d ago',
-    read: true,
   },
    {
     id: '4',

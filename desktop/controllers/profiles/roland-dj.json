@@ -1,0 +1,9 @@
+{
+  "id": "roland-dj",
+  "name": "Roland DJ",
+  "manufacturer": "Roland",
+  "match": {
+    "midiPortSubstrings": ["Roland", "DJ-", "808", "707", "505"],
+    "audioDeviceSubstrings": ["Roland"]
+  }
+}

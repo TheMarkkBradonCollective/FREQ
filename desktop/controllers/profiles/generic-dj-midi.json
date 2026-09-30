@@ -1,0 +1,13 @@
+{
+  "id": "generic-dj-midi",
+  "name": "Generic DJ MIDI device",
+  "manufacturer": "Various",
+  "match": {
+    "midiPortSubstrings": [],
+    "audioDeviceSubstrings": []
+  },
+  "audioHints": [
+    "Unmapped controller detected via MIDI name heuristics.",
+    "Add a profile JSON in controllers/profiles/ for precise matching."
+  ]
+}

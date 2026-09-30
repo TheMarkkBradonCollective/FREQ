@@ -1,0 +1,13 @@
+{
+  "id": "pioneer-ddj-series",
+  "name": "Pioneer DDJ (series)",
+  "manufacturer": "Pioneer DJ",
+  "match": {
+    "midiPortSubstrings": ["DDJ-", "DDJ "],
+    "audioDeviceSubstrings": ["DDJ-", "Pioneer DJ"]
+  },
+  "audioHints": [
+    "Works with DDJ-FLX, DDJ-SB, DDJ-400, DDJ-800, DDJ-1000, DDJ-REV, DDJ-XP, etc.",
+    "Use vendor drivers; capture the controller's USB audio recording device."
+  ]
+}

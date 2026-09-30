@@ -1,0 +1,10 @@
+{
+  "id": "native-instruments-traktor",
+  "name": "Native Instruments Traktor Kontrol",
+  "manufacturer": "Native Instruments",
+  "match": {
+    "midiPortSubstrings": ["Traktor", "Kontrol S", "Kontrol X", "Kontrol Z", "Kontrol F1"],
+    "audioDeviceSubstrings": ["Traktor", "Native Instruments"]
+  },
+  "audioHints": ["Use Traktor for deck control; capture Traktor master or NI USB interface input."]
+}

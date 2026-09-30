@@ -3,15 +3,16 @@ import {
   ArrowLeft, Volume2, MessageSquare, ShieldAlert, Globe, User, 
   Save, Lock, Sliders, Mic2, AlertTriangle, Radio, EyeOff, CheckCircle
 } from 'lucide-react';
+import StreamSettingsPanel from './StreamSettingsPanel';
 
 interface SettingsViewProps {
   onBack: () => void;
 }
 
-type SettingsTab = 'ACCOUNT' | 'AUDIO' | 'CHAT' | 'COPYRIGHT' | 'GEO';
+type SettingsTab = 'STREAM' | 'ACCOUNT' | 'AUDIO' | 'CHAT' | 'COPYRIGHT' | 'GEO';
 
 const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('AUDIO');
+  const [activeTab, setActiveTab] = useState<SettingsTab>('STREAM');
   const [saved, setSaved] = useState(false);
 
   // Mock Form State
@@ -66,6 +67,12 @@ const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
         {/* Sidebar Nav */}
         <div className="w-64 border-r border-zinc-900 bg-zinc-950 hidden md:flex flex-col p-4 gap-2">
            <button 
+             onClick={() => setActiveTab('STREAM')}
+             className={`flex items-center gap-3 px-4 py-3 rounded-lg font-bold text-sm transition-all ${activeTab === 'STREAM' ? 'bg-zinc-800 text-white' : 'text-gray-500 hover:text-white hover:bg-zinc-900'}`}
+           >
+              <Radio className="w-4 h-4" /> Stream (web config)
+           </button>
+           <button 
              onClick={() => setActiveTab('ACCOUNT')}
              className={`flex items-center gap-3 px-4 py-3 rounded-lg font-bold text-sm transition-all ${activeTab === 'ACCOUNT' ? 'bg-zinc-800 text-white' : 'text-gray-500 hover:text-white hover:bg-zinc-900'}`}
            >
@@ -99,6 +106,8 @@ const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
 
         {/* Main Content */}
         <div className="flex-1 bg-black overflow-y-auto p-6 custom-scrollbar">
+
+           {activeTab === 'STREAM' && <StreamSettingsPanel />}
            
            {/* ACCOUNT TAB */}
            {activeTab === 'ACCOUNT' && (

@@ -8,6 +8,8 @@ export interface Station {
   avatarUrl: string;
   description: string;
   currentTrack?: string;
+  /** Video and custom station look. Audio stays available to every listener. */
+  premiumStream?: boolean;
 }
 
 export interface ChatMessage {
@@ -47,10 +49,9 @@ export enum AppView {
   ANALYTICS = 'ANALYTICS',
   SETTINGS = 'SETTINGS',
   PROFILE = 'PROFILE',
-  NOTIFICATIONS = 'NOTIFICATIONS'
-}
-
-export interface CopilotSuggestion {
-  type: 'script' | 'title' | 'idea';
-  content: string;
+  NOTIFICATIONS = 'NOTIFICATIONS',
+  AUTH = 'AUTH',
+  ACCOUNT = 'ACCOUNT',
+  BILLING = 'BILLING',
+  HOST_APPS = 'HOST_APPS',
 }

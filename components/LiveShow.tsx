@@ -1,0 +1,353 @@
+import React, { useEffect, useState } from 'react';
+import { Mic2, PhoneOff, BarChart2, ListMusic, Music, Radio } from 'lucide-react';
+import type { PublicLiveShow } from '../shared/liveShow';
+
+function callerId() {
+  const key = 'freq_caller_id';
+  try {
+    const existing = sessionStorage.getItem(key);
+    if (existing) return existing;
+    const next = `c_${crypto.randomUUID?.() ?? Math.random().toString(36).slice(2, 12)}`;
+    sessionStorage.setItem(key, next);
+    return next;
+  } catch {
+    return `c_${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
+
+interface LiveShowProps {
+  onAvailability?: (online: boolean) => void;
+}
+
+const LiveShow: React.FC<LiveShowProps> = ({ onAvailability }) => {
+  const [clientId] = useState(callerId);
+  const [show, setShow] = useState<PublicLiveShow | null>(null);
+  const [name, setName] = useState(() => {
+    try {
+      return sessionStorage.getItem('freq_caller_name') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [requestTitle, setRequestTitle] = useState('');
+  const [note, setNote] = useState('');
+  const [micError, setMicError] = useState('');
+
+  const refresh = async () => {
+    try {
+      const response = await fetch(`/api/live?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error('offline');
+      const next = (await response.json()) as PublicLiveShow;
+      setShow(next);
+      onAvailability?.(true);
+    } catch {
+      setShow(null);
+      onAvailability?.(false);
+    }
+  };
+
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => void refresh(), 1000);
+    return () => clearInterval(timer);
+  }, [clientId]);
+
+  const act = async (action: Record<string, unknown>) => {
+    setNote('');
+    const response = await fetch('/api/live', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...action, clientId }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { error?: string; show?: PublicLiveShow };
+    if (body.show) setShow(body.show);
+    if (body.error) setNote(body.error);
+  };
+
+  const you = show?.you;
+  const onAir = you?.caller?.status === 'live';
+
+  useEffect(() => {
+    if (!onAir) return;
+    let stopped = false;
+    let context: AudioContext | null = null;
+    let processor: ScriptProcessorNode | null = null;
+    let stream: MediaStream | null = null;
+    const run = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        if (stopped) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        context = new AudioContext();
+        const rate = context.sampleRate;
+        const source = context.createMediaStreamSource(stream);
+        processor = context.createScriptProcessor(4096, 1, 1);
+        const mute = context.createGain();
+        mute.gain.value = 0;
+        source.connect(processor);
+        processor.connect(mute);
+        mute.connect(context.destination);
+        processor.onaudioprocess = (event) => {
+          const input = event.inputBuffer.getChannelData(0);
+          const pcm = new Int16Array(input.length);
+          for (let i = 0; i < input.length; i += 1) {
+            const sample = Math.max(-1, Math.min(1, input[i]));
+            pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+          }
+          const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+          void fetch(`/api/caller-pcm?clientId=${encodeURIComponent(clientId)}&rate=${rate}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: bytes,
+          });
+        };
+        setMicError('');
+      } catch {
+        if (!stopped) setMicError('Allow the microphone so the host can hear you.');
+      }
+    };
+    void run();
+    return () => {
+      stopped = true;
+      processor?.disconnect();
+      void context?.close();
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+  }, [onAir, clientId]);
+
+  if (!show) return null;
+
+  const playing = show.channels.filter((channel) => channel.playing && channel.title !== 'Empty');
+  const nextTrack = show.playlist[0];
+  const voteTotal = show.poll?.options.reduce((sum, option) => sum + option.votes, 0) ?? 0;
+  const locked = Boolean(you?.vote && show.poll && !show.poll.allowChange);
+  const inLine = you?.caller?.status === 'queued' || you?.caller?.status === 'live';
+  const cooling = !inLine && (you?.cooldownSecLeft ?? 0) > 0;
+
+  const saveName = (value: string) => {
+    setName(value);
+    try {
+      sessionStorage.setItem('freq_caller_name', value);
+    } catch {
+      /* session name is optional */
+    }
+  };
+
+  return (
+    <section className="border-y border-zinc-800 bg-zinc-950 px-4 py-5 md:px-8">
+      <div className="max-w-5xl mx-auto space-y-5">
+        <div className="flex items-center gap-2 text-freq-neon font-mono text-xs font-bold uppercase tracking-[0.2em]">
+          <Radio className="w-4 h-4" />
+          Live with the host
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          {(show.display === 'both' || show.display === 'channels') && (
+            <div className="rounded-xl border border-zinc-800 bg-black p-4">
+              <div className="text-[11px] font-mono uppercase tracking-widest text-gray-500 mb-2">On the air</div>
+              {show.display === 'channels' ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {show.channels.map((channel) => (
+                    <div key={channel.index} className={`rounded-lg border px-3 py-2 ${channel.playing ? 'border-freq-neon text-white' : 'border-zinc-800 text-gray-500'}`}>
+                      <div className="text-[10px] font-mono uppercase">Channel {channel.index}</div>
+                      <div className="font-bold truncate">{channel.title}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : playing.length > 0 ? (
+                playing.map((channel) => (
+                  <div key={channel.index} className="font-bold text-white">
+                    Ch {channel.index} · {channel.title}
+                  </div>
+                ))
+              ) : (
+                <div className="text-gray-500">Waiting for the mix.</div>
+              )}
+            </div>
+          )}
+
+          {(show.display === 'next' || show.display === 'both') && (
+            <div className="rounded-xl border border-zinc-800 bg-black p-4">
+              <div className="text-[11px] font-mono uppercase tracking-widest text-gray-500 mb-2">Next</div>
+              <div className="font-black text-xl text-white">{nextTrack ? nextTrack.title : 'Nothing queued yet'}</div>
+            </div>
+          )}
+        </div>
+
+        {show.playlist.length > 0 && (
+          <div>
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-gray-500 mb-2">
+              <ListMusic className="w-4 h-4" />
+              Set list
+            </div>
+            <ol className="space-y-1">
+              {show.playlist.map((track, index) => (
+                <li key={track.id} className="flex gap-3 text-sm">
+                  <span className="font-mono text-freq-electric w-6">{index + 1}</span>
+                  <span className={index === 0 ? 'text-white font-bold' : 'text-gray-400'}>{track.title}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        <div className="rounded-xl border border-zinc-800 bg-black p-4">
+          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-freq-electric mb-3">
+            <Mic2 className="w-4 h-4" />
+            Voice line {show.linesOpen ? '· open' : '· closed'}
+          </div>
+          <div className="space-y-1 mb-3">
+            {show.callers.length === 0 && <div className="text-sm text-gray-500">Nobody is waiting.</div>}
+            {show.callers.map((caller) => (
+              <div key={caller.id} className="text-sm text-gray-300">
+                <span className="font-bold text-white">{caller.name}</span>
+                <span className="text-gray-500"> · {caller.status === 'live' ? 'on the air' : `waiting ${caller.waitingSec}s`}</span>
+              </div>
+            ))}
+          </div>
+          {onAir && <div className="text-freq-neon font-bold mb-2">You are live. Your mic is in the mix.</div>}
+          {micError && <div className="text-freq-alert text-sm mb-2">{micError}</div>}
+          {you?.caller?.status === 'queued' && (
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-white">You are in line.</span>
+              <button type="button" onClick={() => act({ type: 'cancelLine' })} className="text-xs font-bold uppercase tracking-wider text-gray-400 hover:text-white">
+                Leave
+              </button>
+            </div>
+          )}
+          {you?.caller?.status === 'denied' && <div className="text-sm text-freq-alert">The host declined the line.</div>}
+          {you?.caller?.status === 'timeout' && <div className="text-sm text-gray-300">You waited too long, so the line dropped you.</div>}
+          {you?.caller?.status === 'hungup' && (
+            <div className="flex items-center gap-2 text-sm text-gray-300">
+              <PhoneOff className="w-4 h-4" />
+              The host hung up.
+            </div>
+          )}
+          {cooling && <div className="text-sm text-gray-400">You can get back in line in {you?.cooldownSecLeft}s.</div>}
+          {show.linesOpen && !inLine && !cooling && (
+            <div className="flex gap-2">
+              <input
+                value={name}
+                onChange={(event) => saveName(event.target.value)}
+                placeholder="Your name"
+                className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+              />
+              <button
+                type="button"
+                onClick={() => act({ type: 'joinLine', name: name.trim() || 'Listener' })}
+                className="px-4 py-2 rounded-lg bg-freq-neon text-black font-bold text-sm"
+              >
+                Get in line
+              </button>
+            </div>
+          )}
+          {!show.linesOpen && <div className="text-sm text-gray-500">The host has the lines closed.</div>}
+        </div>
+
+        {show.poll && (
+          <div className="rounded-xl border border-zinc-800 bg-black p-4">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2 text-freq-neon font-mono text-xs font-bold uppercase tracking-wider">
+                <BarChart2 className="w-4 h-4" />
+                Poll · {show.poll.phase}
+              </div>
+              <span className="text-xs text-gray-500 font-mono">{voteTotal} votes</span>
+            </div>
+            <h4 className="text-white font-bold mb-3">{show.poll.question}</h4>
+            {show.poll.phase === 'running' && show.poll.allowChange && you?.vote && (
+              <p className="text-xs text-gray-400 mb-2">You can change your answer.</p>
+            )}
+            {locked && <p className="text-xs text-gray-400 mb-2">Your answer stays where you left it.</p>}
+            <div className="space-y-2">
+              {show.poll.options.map((option) => {
+                const percent = voteTotal ? Math.round((option.votes / voteTotal) * 100) : 0;
+                const selected = you?.vote === option.id;
+                const open = show.poll?.phase === 'running' && (!locked || selected);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    disabled={!open}
+                    onClick={() => act({ type: 'vote', optionId: option.id })}
+                    className={`relative h-9 w-full bg-zinc-950 rounded overflow-hidden text-left border ${selected ? 'border-freq-neon' : 'border-transparent'} disabled:cursor-default`}
+                  >
+                    <div className="absolute inset-y-0 left-0 bg-zinc-800" style={{ width: `${percent}%` }} />
+                    <span className="relative z-10 flex items-center justify-between px-3 text-xs font-bold">
+                      <span>{option.label}</span>
+                      <span className="font-mono text-gray-400">{percent}%</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {show.showLibrary && (
+          <div>
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-gray-500 mb-2">
+              <Music className="w-4 h-4" />
+              Host library
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {show.library.length === 0 && <span className="text-sm text-gray-500">The library is empty.</span>}
+              {show.library.map((track) => (
+                <button
+                  key={track.id}
+                  type="button"
+                  disabled={!show.requestsOpen}
+                  onClick={() => act({ type: 'requestSong', name: name.trim() || 'Listener', title: track.title })}
+                  className="px-3 py-1 rounded-full border border-zinc-700 text-sm text-gray-200 disabled:text-gray-500"
+                >
+                  {track.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {show.requestsOpen && (
+          <form
+            className="flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!requestTitle.trim()) return;
+              void act({ type: 'requestSong', name: name.trim() || 'Listener', title: requestTitle.trim() });
+              setRequestTitle('');
+            }}
+          >
+            <input
+              value={requestTitle}
+              onChange={(event) => setRequestTitle(event.target.value)}
+              placeholder="Request a song"
+              className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+            <button type="submit" className="px-4 py-2 rounded-lg bg-freq-electric text-black font-bold text-sm">
+              Request
+            </button>
+          </form>
+        )}
+
+        {!show.requestsOpen && (show.display === 'next' || show.display === 'both' || show.display === 'channels') && (
+          <p className="text-xs font-mono text-gray-500">Requests are closed. You can still see what the host is playing.</p>
+        )}
+
+        {show.requests.length > 0 && (
+          <ul className="space-y-1">
+            {show.requests.slice(0, 6).map((request) => (
+              <li key={request.id} className="text-sm text-gray-400">
+                <span className="text-white">{request.name}</span> requested {request.title}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {note && <p className="text-sm text-freq-alert">{note}</p>}
+      </div>
+    </section>
+  );
+};
+
+export default LiveShow;

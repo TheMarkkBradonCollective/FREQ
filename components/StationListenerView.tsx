@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Station, ChatMessage } from '../types';
 import { MOCK_CHAT } from '../constants';
 import AudioVisualizer from './AudioVisualizer';
+import LiveShow from './LiveShow';
+import { useAuth } from '../context/AuthContext';
 import { 
   Play, Pause, Volume2, Heart, MessageCircle, 
   DollarSign, Share2, Calendar, Clock, Info, Mic2, Send, PlayCircle,
@@ -73,7 +75,16 @@ const MOCK_HIGHLIGHTS = [
 const QUICK_REACTIONS = ["🔥", "❤️", "💯", "👏"];
 
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) => {
-  const [isPlaying, setIsPlaying] = useState(true);
+  const { user } = useAuth();
+  const canWatchPremium = user?.billing.planId === 'pro';
+  const [listenError, setListenError] = useState('');
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [studioShow, setStudioShow] = useState(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const streamUrl =
+    window.location.protocol === 'http:' || window.location.protocol === 'https:'
+      ? `${window.location.origin}/live.mp3`
+      : '';
   const [activeTab, setActiveTab] = useState<Tab>('CHAT');
   const [volume, setVolume] = useState(80);
   const [isFollowing, setIsFollowing] = useState(false);
@@ -82,6 +93,31 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
   const [requestMode, setRequestMode] = useState(false);
   const [poll, setPoll] = useState(MOCK_POLL);
   const [chatInput, setChatInput] = useState("");
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume / 100;
+  }, [volume]);
+
+  const togglePlayback = () => {
+    const audio = audioRef.current;
+    if (!audio || !streamUrl) {
+      setIsPlaying((playing) => !playing);
+      return;
+    }
+    if (isPlaying) {
+      audio.pause();
+      setIsPlaying(false);
+      return;
+    }
+    setListenError('');
+    void audio
+      .play()
+      .then(() => setIsPlaying(true))
+      .catch(() => {
+        setIsPlaying(false);
+        setListenError('No live audio yet. The host has to go live from the FREQ app on this WiFi.');
+      });
+  };
 
   // Replay State
   const [expandedReplay, setExpandedReplay] = useState<number | null>(null);
@@ -99,7 +135,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
           <div className="flex flex-col h-full relative">
             
             {/* Active Poll Widget */}
-            {poll.isActive && (
+            {poll.isActive && !studioShow && (
               <div className="bg-zinc-900/80 border-b border-zinc-800 p-4 backdrop-blur-sm sticky top-0 z-10">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2 text-freq-neon font-mono text-xs font-bold uppercase tracking-wider">
@@ -141,13 +177,13 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                ))}
                
                {/* Mock Song Request Message */}
-               <div className="animate-fade-in flex items-baseline gap-2 bg-zinc-900/50 p-2 rounded border-l-2 border-freq-electric">
+               {!studioShow && <div className="animate-fade-in flex items-baseline gap-2 bg-zinc-900/50 p-2 rounded border-l-2 border-freq-electric">
                   <span className="font-bold text-sm font-mono text-gray-400">Listener42:</span>
                   <div className="flex items-center gap-2 text-freq-electric text-sm">
                     <Music className="w-3 h-3" />
                     <span>Requested: <span className="font-bold text-white">Daft Punk - Veridis Quo</span></span>
                   </div>
-               </div>
+               </div>}
 
                <div className="text-xs text-zinc-600 font-mono text-center py-4">
                  Welcome to the chat room. Be nice.
@@ -193,7 +229,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                      }}
                    />
                    
-                   {!requestMode && (
+                   {!requestMode && !studioShow && (
                      <button 
                        onClick={() => setRequestMode(true)}
                        className="p-2 text-gray-500 hover:text-freq-electric transition-colors"
@@ -376,6 +412,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black pointer-events-none" />
 
         <div className="relative z-10 flex flex-col items-center text-center max-w-2xl w-full">
+           {streamUrl && <audio ref={audioRef} src={streamUrl} preload="none" />}
            <div className="w-40 h-40 md:w-56 md:h-56 rounded-xl shadow-[0_0_40px_rgba(0,0,0,0.5)] border-4 border-zinc-900/50 relative mb-6 group">
               <img src={station.avatarUrl} className="w-full h-full rounded-lg object-cover" />
               <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 px-4 py-1 bg-freq-black rounded-full border border-freq-alert/30 flex items-center gap-2 whitespace-nowrap shadow-lg">
@@ -386,7 +423,23 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
            </div>
 
            <h1 className="text-3xl md:text-5xl font-black text-white mb-2 tracking-tight">{station.name}</h1>
-           <p className="text-freq-electric font-mono text-sm tracking-widest uppercase mb-8">@{station.host}</p>
+           <p className="text-freq-electric font-mono text-sm tracking-widest uppercase mb-4">@{station.host}</p>
+           {station.premiumStream && (
+             <div className="w-full max-w-xl mb-6 rounded-xl border border-freq-electric/40 overflow-hidden bg-zinc-950">
+               {canWatchPremium ? (
+                 <div className="aspect-video flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black p-6">
+                   <span className="text-xs font-mono text-freq-neon mb-2">PREMIUM VIDEO</span>
+                   <p className="text-white font-black text-2xl">{station.name}</p>
+                   <p className="text-gray-400 text-sm mt-2">Camera and station design from the host&apos;s FREQ Studio.</p>
+                 </div>
+               ) : (
+                 <div className="p-6 text-center">
+                   <p className="font-black text-white">Premium stream</p>
+                   <p className="text-sm text-gray-400 mt-2">You can still listen. Only premium members can watch the video and custom station.</p>
+                 </div>
+               )}
+             </div>
+           )}
 
            {/* Main Controls */}
            <div className="flex items-center gap-6 mb-8 w-full justify-center">
@@ -399,7 +452,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
              </button>
 
              <button 
-               onClick={() => setIsPlaying(!isPlaying)}
+               onClick={togglePlayback}
                className="w-16 h-16 md:w-20 md:h-20 bg-white rounded-full flex items-center justify-center text-black hover:scale-105 transition-transform shadow-[0_0_30px_rgba(255,255,255,0.2)]"
              >
                {isPlaying ? <Pause className="w-8 h-8 md:w-10 md:h-10 fill-black" /> : <Play className="w-8 h-8 md:w-10 md:h-10 fill-black ml-1" />}
@@ -409,6 +462,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                <DollarSign className="w-6 h-6" />
              </button>
            </div>
+           {listenError && <p className="text-xs text-freq-alert mb-4 max-w-sm">{listenError}</p>}
+           {streamUrl && !listenError && (
+             <p className="text-[11px] font-mono text-gray-500 mb-4">Same WiFi plays the host&apos;s live mix.</p>
+           )}
            
            {/* Volume Slider (Subtle) */}
            <div className="flex items-center gap-3 w-48 opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity duration-500">
@@ -422,6 +479,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
            </div>
         </div>
       </div>
+
+      <LiveShow onAvailability={setStudioShow} />
 
       {/* Tabs Navigation */}
       <div className="flex items-center justify-center border-b border-zinc-800 bg-black sticky top-0 z-20">

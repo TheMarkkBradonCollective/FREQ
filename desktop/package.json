@@ -1,0 +1,80 @@
+{
+  "name": "freq-stream",
+  "productName": "FREQ Studio",
+  "version": "0.1.0",
+  "description": "Stream live DJ sets from your controller audio interface to Icecast",
+  "main": "dist-electron/main.js",
+  "author": "FREQ",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "dev:dj": "FREQ_ROLE=dj vite",
+    "build": "vite build",
+    "dist:win": "npm --prefix .. run build && npm run build && electron-builder --win --x64",
+    "dist:dj:win": "npm run build && electron-builder --win --x64 --config electron-builder.dj.cjs",
+    "dist:dir": "npm --prefix .. run build && npm run build && electron-builder --win --x64 --dir"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "typescript": "~5.8.2",
+    "vite": "^6.2.0",
+    "vite-plugin-electron": "^0.29.0",
+    "vite-plugin-electron-renderer": "^0.14.6"
+  },
+  "build": {
+    "appId": "com.freq.stream",
+    "productName": "FREQ Studio",
+    "electronLanguages": ["en-US"],
+    "copyright": "Copyright © FREQ",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "controllers/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "controllers",
+        "to": "controllers"
+      },
+      {
+        "from": "../dist",
+        "to": "web"
+      }
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "FREQ-${version}-${os}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "FREQ Studio"
+    },
+    "portable": {
+      "artifactName": "FREQ-${version}-Portable.exe"
+    }
+  }
+}

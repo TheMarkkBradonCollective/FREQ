@@ -87,7 +87,7 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
                  </div>
                  <div className="text-left">
                     <h3 className="font-black text-xl tracking-tighter">GO LIVE</h3>
-                    <p className="text-sm font-medium opacity-70">Enter the studio and start broadcasting.</p>
+                    <p className="text-sm font-medium opacity-70">Go live from FREQ Stream on your PC. The website cannot host audio.</p>
                  </div>
               </div>
               <ArrowRight className="w-6 h-6 transform group-hover:translate-x-1 transition-transform" />

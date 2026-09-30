@@ -5,7 +5,6 @@ import {
   Volume2, FastForward, Activity, Zap, Speaker, Layers
 } from 'lucide-react';
 import AudioVisualizer from './AudioVisualizer';
-import AICopilot from './AICopilot';
 import { MOCK_CHAT, MOCK_PLAYLIST } from '../constants';
 import { ChatMessage } from '../types';
 
@@ -13,7 +12,6 @@ const BroadcasterStudio: React.FC = () => {
   const [isLive, setIsLive] = useState(false);
   const [micActive, setMicActive] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [showAI, setShowAI] = useState(false);
   const [chat, setChat] = useState<ChatMessage[]>(MOCK_CHAT);
   const [volume, setVolume] = useState(80);
   const [crossfade, setCrossfade] = useState(50);
@@ -255,23 +253,13 @@ const BroadcasterStudio: React.FC = () => {
 
       </div>
 
-      {/* RIGHT: Sidebar (Chat / AI) (1/3 width) */}
+      {/* RIGHT: Live chat */}
       <div className="w-80 border-l border-zinc-900 bg-zinc-950 flex flex-col">
-        {showAI ? (
-          <AICopilot />
-        ) : (
-          <>
             <div className="h-16 flex items-center justify-between px-4 border-b border-zinc-900">
                <div className="flex items-center gap-2">
                   <MessageSquare className="w-4 h-4 text-freq-neon" />
                   <span className="font-black text-sm tracking-wider">LIVE CHAT</span>
                </div>
-               <button 
-                  onClick={() => setShowAI(true)}
-                  className="text-xs font-bold bg-zinc-900 border border-zinc-800 px-2 py-1 rounded hover:text-freq-electric hover:border-freq-electric transition-colors"
-               >
-                  AI TOOLS
-               </button>
             </div>
             
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -304,8 +292,6 @@ const BroadcasterStudio: React.FC = () => {
                  </button>
               </div>
             </div>
-          </>
-        )}
       </div>
     </div>
   );
