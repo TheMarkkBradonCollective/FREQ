@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Radio } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { EmailConfirmationRequired } from '../services/authService';
 
 interface AuthViewProps {
   onClose: () => void;
@@ -8,17 +9,23 @@ interface AuthViewProps {
 }
 
 const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) => {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, supabaseReady } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setNotice('');
+    if (!supabaseReady) {
+      setError('Supabase is not configured on this deploy yet.');
+      return;
+    }
     setBusy(true);
     try {
       if (mode === 'signup') {
@@ -31,8 +38,12 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
         await signIn(email, password);
       }
       onClose();
-    } catch {
-      setError('Something went wrong. Try again.');
+    } catch (err) {
+      if (err instanceof EmailConfirmationRequired) {
+        setNotice(err.message);
+        return;
+      }
+      setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
     } finally {
       setBusy(false);
     }
@@ -113,6 +124,7 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             />
           </div>
+          {notice && <p className="text-sm text-freq-neon">{notice}</p>}
           {error && <p className="text-sm text-freq-alert">{error}</p>}
           <button
             type="submit"

@@ -24,6 +24,7 @@ import { Radio, MapPin, Search, User } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
 import { isDesktopHost } from './lib/desktopHost';
+import { isSupabaseConfigured } from './services/supabaseClient';
 
 const SplashScreen: React.FC = () => (
   <div className="fixed inset-0 bg-black flex flex-col items-center justify-center z-50 animate-fade-out" style={{ animationDelay: '2.5s' }}>
@@ -232,6 +233,11 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-freq-black text-white font-sans selection:bg-freq-neon selection:text-black animate-fade-in relative flex flex-col">
+      {!isSupabaseConfigured() && (
+        <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
+          Accounts, billing, and stream settings need Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY on Vercel, then redeploy.
+        </div>
+      )}
       <header className="h-16 border-b border-zinc-900 flex items-center justify-between px-6 bg-freq-black/80 backdrop-blur z-40 sticky top-0">
         <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView(AppView.HOME)}>
           <Radio className="w-6 h-6 text-freq-neon" />

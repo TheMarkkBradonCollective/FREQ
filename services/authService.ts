@@ -1,135 +1,233 @@
-import type { AuthSession, UserAccount, BillingSummary, StreamIngestSettings } from '../types/user';
+import type { BillingSummary, StreamIngestSettings, UserAccount } from '../types/user';
+import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 
-const STORAGE_KEY = 'freq_auth_session_v1';
-
-function defaultStream(handle: string): StreamIngestSettings {
-  const mount = `/live/${handle}.mp3`;
-  return {
-    mount,
-    bitrateKbps: 192,
-    publicListenUrl: `https://listen.freq.radio${mount}`,
-    streamKey: `sk_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`,
-    icecastHost: 'ingest.freq.radio',
-    icecastPort: 8000,
-  };
+export class EmailConfirmationRequired extends Error {
+  constructor() {
+    super('Account created. Confirm the email, then sign in.');
+    this.name = 'EmailConfirmationRequired';
+  }
 }
 
-function defaultBilling(): BillingSummary {
-  return {
-    planId: 'free',
-    planLabel: 'Free Listener',
-    status: 'active',
-  };
-}
+const PLAN_LABELS: Record<BillingSummary['planId'], string> = {
+  free: 'Free Listener',
+  creator: 'Creator',
+  pro: 'Pro',
+};
 
-function buildUser(partial: {
+interface ProfileRow {
+  id: string;
   email: string;
-  displayName: string;
+  display_name: string;
   handle: string;
-  hasStation?: boolean;
-  stationName?: string;
-}): UserAccount {
+  has_station: boolean;
+  station_name: string | null;
+  created_at: string;
+}
+
+interface StreamRow {
+  mount: string;
+  bitrate_kbps: number;
+  public_listen_url: string;
+  stream_key: string;
+  icecast_host: string;
+  icecast_port: number;
+}
+
+interface BillingRow {
+  plan_id: BillingSummary['planId'];
+  plan_label: string;
+  status: BillingSummary['status'];
+  renews_at: string | null;
+  payment_method_last4: string | null;
+}
+
+function mapAccount(profile: ProfileRow, stream: StreamRow, billing: BillingRow): UserAccount {
   return {
-    id: `usr_${Date.now().toString(36)}`,
-    email: partial.email,
-    displayName: partial.displayName,
-    handle: partial.handle,
-    createdAt: new Date().toISOString(),
-    hasStation: partial.hasStation ?? false,
-    stationName: partial.stationName,
-    stream: defaultStream(partial.handle),
-    billing: defaultBilling(),
+    id: profile.id,
+    email: profile.email,
+    displayName: profile.display_name,
+    handle: profile.handle,
+    createdAt: profile.created_at,
+    hasStation: profile.has_station,
+    stationName: profile.station_name ?? undefined,
+    stream: {
+      mount: stream.mount,
+      bitrateKbps: stream.bitrate_kbps,
+      publicListenUrl: stream.public_listen_url,
+      streamKey: stream.stream_key,
+      icecastHost: stream.icecast_host,
+      icecastPort: stream.icecast_port,
+    },
+    billing: {
+      planId: billing.plan_id,
+      planLabel: billing.plan_label,
+      status: billing.status,
+      renewsAt: billing.renews_at ?? undefined,
+      paymentMethodLast4: billing.payment_method_last4 ?? undefined,
+    },
   };
 }
 
-function readSession(): AuthSession | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as AuthSession;
-  } catch {
-    return null;
-  }
+async function readAccount(userId: string): Promise<UserAccount | null> {
+  const supabase = getSupabase();
+  const [{ data: profile, error: profileError }, { data: stream, error: streamError }, { data: billing, error: billingError }] =
+    await Promise.all([
+      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      supabase.from('stream_settings').select('*').eq('user_id', userId).maybeSingle(),
+      supabase.from('billing').select('*').eq('user_id', userId).maybeSingle(),
+    ]);
+
+  if (profileError) throw profileError;
+  if (streamError) throw streamError;
+  if (billingError) throw billingError;
+  if (!profile || !stream || !billing) return null;
+  return mapAccount(profile as ProfileRow, stream as StreamRow, billing as BillingRow);
 }
 
-function writeSession(session: AuthSession | null) {
-  if (!session) {
-    localStorage.removeItem(STORAGE_KEY);
-    return;
+async function waitForAccount(userId: string): Promise<UserAccount> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const account = await readAccount(userId);
+    if (account) return account;
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  throw new Error('Signed in, but the profile row is missing. Run the Supabase migration.');
+}
+
+export async function loadCurrentUser(): Promise<UserAccount | null> {
+  if (!isSupabaseConfigured()) return null;
+  const { data, error } = await getSupabase().auth.getSession();
+  if (error) throw error;
+  if (!data.session?.user) return null;
+  return readAccount(data.session.user.id);
 }
 
 export async function signUp(input: {
   email: string;
   password: string;
   displayName: string;
-}): Promise<AuthSession> {
-  const handle = input.displayName.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24) || 'dj';
-  const user = buildUser({
+}): Promise<UserAccount> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.auth.signUp({
     email: input.email.trim(),
-    displayName: input.displayName.trim(),
-    handle,
+    password: input.password,
+    options: {
+      data: { display_name: input.displayName.trim() },
+      emailRedirectTo: window.location.origin,
+    },
   });
-  const session: AuthSession = {
-    token: `demo_${crypto.randomUUID?.() ?? Date.now()}`,
-    user,
-  };
-  writeSession(session);
-  return session;
+  if (error) throw error;
+  if (!data.session?.user) {
+    throw new EmailConfirmationRequired();
+  }
+  return waitForAccount(data.session.user.id);
 }
 
-export async function signIn(input: { email: string; password: string }): Promise<AuthSession> {
-  const existing = readSession();
-  if (existing && existing.user.email === input.email.trim()) {
-    return existing;
-  }
-  const handle = input.email.split('@')[0].replace(/[^a-z0-9]+/gi, '_').slice(0, 24);
-  const user = buildUser({
+export async function signIn(input: { email: string; password: string }): Promise<UserAccount> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.auth.signInWithPassword({
     email: input.email.trim(),
-    displayName: handle.replace(/_/g, ' '),
-    handle,
+    password: input.password,
   });
-  const session: AuthSession = {
-    token: `demo_${crypto.randomUUID?.() ?? Date.now()}`,
-    user,
-  };
-  writeSession(session);
-  return session;
+  if (error) throw error;
+  if (!data.user) throw new Error('Sign in did not return a user.');
+  return waitForAccount(data.user.id);
 }
 
 export async function signOut(): Promise<void> {
-  writeSession(null);
-}
-
-export function getStoredSession(): AuthSession | null {
-  return readSession();
+  if (!isSupabaseConfigured()) return;
+  const { error } = await getSupabase().auth.signOut();
+  if (error) throw error;
 }
 
 export async function updateUser(patch: Partial<UserAccount>): Promise<UserAccount> {
-  const session = readSession();
-  if (!session) throw new Error('Not signed in');
-  session.user = { ...session.user, ...patch };
-  writeSession(session);
-  return session.user;
+  const supabase = getSupabase();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const userId = sessionData.session?.user.id;
+  if (!userId) throw new Error('Not signed in');
+
+  const profileUpdate: Record<string, string | boolean> = {};
+  if (patch.displayName !== undefined) profileUpdate.display_name = patch.displayName;
+  if (patch.email !== undefined) profileUpdate.email = patch.email;
+  if (patch.hasStation !== undefined) profileUpdate.has_station = patch.hasStation;
+  if (patch.stationName !== undefined) profileUpdate.station_name = patch.stationName;
+
+  if (patch.email !== undefined) {
+    const { error } = await supabase.auth.updateUser({ email: patch.email });
+    if (error) throw error;
+  }
+
+  if (Object.keys(profileUpdate).length > 0) {
+    const { error } = await supabase.from('profiles').update(profileUpdate).eq('id', userId);
+    if (error) throw error;
+  }
+
+  const account = await readAccount(userId);
+  if (!account) throw new Error('Profile missing after update.');
+  return account;
 }
 
 export async function updateStreamSettings(stream: Partial<StreamIngestSettings>): Promise<StreamIngestSettings> {
-  const session = readSession();
-  if (!session) throw new Error('Not signed in');
-  session.user.stream = { ...session.user.stream, ...stream };
-  writeSession(session);
-  return session.user.stream;
+  const supabase = getSupabase();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const userId = sessionData.session?.user.id;
+  if (!userId) throw new Error('Not signed in');
+
+  const row: Record<string, string | number> = {};
+  if (stream.mount !== undefined) row.mount = stream.mount;
+  if (stream.bitrateKbps !== undefined) row.bitrate_kbps = stream.bitrateKbps;
+  if (stream.publicListenUrl !== undefined) row.public_listen_url = stream.publicListenUrl;
+  if (stream.streamKey !== undefined) row.stream_key = stream.streamKey;
+  if (stream.icecastHost !== undefined) row.icecast_host = stream.icecastHost;
+  if (stream.icecastPort !== undefined) row.icecast_port = stream.icecastPort;
+
+  const { error } = await supabase.from('stream_settings').update(row).eq('user_id', userId);
+  if (error) throw error;
+
+  const account = await readAccount(userId);
+  if (!account) throw new Error('Stream settings missing after update.');
+  return account.stream;
 }
 
-export async function updateBilling(billing: Partial<BillingSummary>): Promise<BillingSummary> {
-  const session = readSession();
-  if (!session) throw new Error('Not signed in');
-  session.user.billing = { ...session.user.billing, ...billing };
-  writeSession(session);
-  return session.user.billing;
+export async function updateBilling(
+  billing: Partial<Omit<BillingSummary, 'renewsAt' | 'paymentMethodLast4'>> & {
+    renewsAt?: string | null;
+    paymentMethodLast4?: string | null;
+  },
+): Promise<BillingSummary> {
+  const supabase = getSupabase();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const userId = sessionData.session?.user.id;
+  if (!userId) throw new Error('Not signed in');
+
+  const row: Record<string, string | null> = {};
+  if (billing.planId !== undefined) {
+    row.plan_id = billing.planId;
+    row.plan_label = billing.planLabel ?? PLAN_LABELS[billing.planId];
+  } else if (billing.planLabel !== undefined) {
+    row.plan_label = billing.planLabel;
+  }
+  if (billing.status !== undefined) row.status = billing.status;
+  if ('renewsAt' in billing) row.renews_at = billing.renewsAt ?? null;
+  if ('paymentMethodLast4' in billing) row.payment_method_last4 = billing.paymentMethodLast4 ?? null;
+
+  const { error } = await supabase.from('billing').update(row).eq('user_id', userId);
+  if (error) throw error;
+
+  const account = await readAccount(userId);
+  if (!account) throw new Error('Billing row missing after update.');
+  return account.billing;
 }
 
 export async function markStationCreated(stationName: string): Promise<UserAccount> {
   return updateUser({ hasStation: true, stationName });
+}
+
+export async function resetPassword(email: string): Promise<void> {
+  const { error } = await getSupabase().auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: window.location.origin,
+  });
+  if (error) throw error;
 }

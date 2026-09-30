@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Save, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { updateUser } from '../services/authService';
+import { resetPassword, updateUser } from '../services/authService';
 
 interface AccountSettingsViewProps {
   onBack: () => void;
@@ -12,6 +12,7 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [saved, setSaved] = useState(false);
+  const [resetNote, setResetNote] = useState('');
 
   if (!user) return null;
 
@@ -62,10 +63,19 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
           <button
             type="button"
             className="text-sm font-bold text-freq-electric hover:underline"
-            onClick={() => alert('Password reset will email you when backend is connected.')}
+            onClick={async () => {
+              setResetNote('');
+              try {
+                await resetPassword(email);
+                setResetNote('Password reset email sent.');
+              } catch (err) {
+                setResetNote(err instanceof Error ? err.message : 'Could not send reset email.');
+              }
+            }}
           >
             Send password reset link
           </button>
+          {resetNote && <p className="text-xs text-gray-400 mt-2">{resetNote}</p>}
         </div>
         <button
           onClick={handleSave}

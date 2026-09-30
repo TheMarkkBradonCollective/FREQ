@@ -35,8 +35,8 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
       planId,
       planLabel: plan.name,
       status: planId === 'free' ? 'active' : 'trialing',
-      renewsAt: planId === 'free' ? undefined : new Date(Date.now() + 30 * 86400000).toISOString(),
-      paymentMethodLast4: planId === 'free' ? undefined : '4242',
+      renewsAt: planId === 'free' ? null : new Date(Date.now() + 30 * 86400000).toISOString(),
+      paymentMethodLast4: planId === 'free' ? null : '4242',
     });
     refreshUser();
   };
@@ -103,7 +103,7 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
       </button>
 
       <p className="text-[11px] text-gray-600 mt-6">
-        Demo billing stored locally until Stripe or your payment provider is connected.
+        Plan changes are saved to your Supabase billing row. Card charging still needs a payment provider.
       </p>
     </div>
   );

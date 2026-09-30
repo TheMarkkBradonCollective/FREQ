@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .env.local
+.env
+.env*.local
 *.log
 desktop/release/
 desktop/dist/

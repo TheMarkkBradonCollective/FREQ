@@ -11,7 +11,7 @@
 | Stream metadata: mount, bitrate, keys (display for copy into apps) | |
 | Station page setup, schedule, library management (metadata) | |
 
-Auth and billing use **local demo storage** until you connect your API (`services/authService.ts` is the swap point).
+Accounts, billing, and stream settings are stored in **Supabase** (`profiles`, `stream_settings`, `billing`). The site is deployed on **Vercel**. See [docs/SUPABASE.md](SUPABASE.md). The browser keeps only the Supabase auth session so a refresh stays signed in.
 
 ## Broadcast clients
 
