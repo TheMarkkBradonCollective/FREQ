@@ -37,7 +37,7 @@ FREQ Studio on Windows also serves listeners on the LAN (see the WiFi bar in the
 | `FREQ-Studio-0.1.3-Setup.exe` / `-Portable.exe` | FREQ Studio (build on Windows or CI) |
 | `FREQ-DJ-Studio-0.1.3-Setup.exe` / `-Portable.exe` | FREQ DJ Studio |
 
-On `main`, `releases/` ships the **0.1.8** APK. **Studio/DJ 0.1.3 `.exe` files are not on the GitHub Release yet** because they must be built on **Windows** (Electron); cloud/Linux agents only produced the APK. To attach the four installers to [v0.1.3](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.3): enable **GitHub Actions**, run workflow [**Release — build Windows installers and attach to GitHub Release**](.github/workflows/release-attach-windows.yml) with tag `v0.1.3`, or build locally with `npm run dist:win` and `npm run dist:dj:win` in `desktop/` and upload the `.exe` files to the release.
+On `main`, `releases/` includes **0.1.8 APK** and **Studio/DJ 0.1.3** `.exe` files — same as [GitHub Release v0.1.3](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.3). Next time use **Release all** ([docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md)).
 
 ### Build Studio (Windows)
 
