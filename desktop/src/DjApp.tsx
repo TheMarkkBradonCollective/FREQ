@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { attachMixToHost, readHostBase } from './deskLink';
+import { useEngineMics } from './mics';
 import { StudioEngine } from './studioEngine';
 import { useDesk } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
@@ -8,6 +9,7 @@ import { SettingsScreen } from './ui/SettingsScreen';
 
 export default function DjApp() {
   const engine = useMemo(() => new StudioEngine(), []);
+  useEngineMics(engine, 'dj');
   const desk = useDesk(engine);
   const [controllers, setControllers] = useState<string[]>([]);
   const [screen, setScreen] = useState<'dj' | 'settings'>('dj');

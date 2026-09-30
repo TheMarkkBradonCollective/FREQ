@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import type { StudioSnapshot } from '../studioBus';
 import { publishCommand, subscribeStudio } from '../studioBus';
 import type { StudioEngine } from '../studioEngine';
+import { readAppRole } from '../appRole';
 import { Dock, Switch } from './Dock';
+import { MicRack } from './MicRack';
 import { Meter } from './Meter';
 
 export type AirChannel = { id: string; title: string; playing: boolean; bpm: string; key: string; elapsed: string };
@@ -48,7 +50,7 @@ export function ProductionScreen(props: Props) {
   const streamTab = (
     <div className="stack">
       <div className="notice">
-        Production is the mix people hear. DJ audio, video audio, and the mic meet here. The DJ desk plays the records. The video desk chooses the picture. A capture card is only a fallback.
+        Production is the mix people hear. DJ audio, video audio, and every microphone meet here. The DJ desk plays the records. The video desk chooses the picture. A capture card is only a fallback.
       </div>
       {props.separateDj ? (
         <div className="notice">Separate DJ is on. The on-air mix is the DJ capture plus your mic.</div>
@@ -150,17 +152,12 @@ export function ProductionScreen(props: Props) {
               <span>Master {Math.round(props.streamMaster * 100)}%</span>
               <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.streamMaster} onChange={(event) => props.setStreamMaster(Number(event.target.value))} />
             </label>
+            <p className="hint">DJ is the records and the DJ microphones. Video is the picture audio and the video microphones. Master is everything listeners hear.</p>
           </div>
         </Dock>
-        <Dock title="Mic and master">
+        <Dock title="Microphones">
           <div className="stack">
-            <div className="row">
-              <button type="button" className={`btn ${props.micOn ? 'btn-on' : ''}`} onClick={props.armMic}>{props.micOn ? 'Mic armed' : 'Arm mic'}</button>
-              <label className="field grow">
-                <span>Mic {Math.round(props.micGain * 100)}%</span>
-                <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.micGain} onChange={(event) => props.setMicGain(Number(event.target.value))} />
-              </label>
-            </div>
+            <MicRack desk={readAppRole() === 'production' ? 'production' : 'host'} teams={['production']} control />
             <div className="meter-row">
               <span>MIC</span>
               <Meter horizontal read={readLevel(props.engine, props.levels, 'MIC')} />

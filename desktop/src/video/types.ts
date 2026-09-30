@@ -1,4 +1,4 @@
-export type SourceKind = 'camera' | 'display';
+export type SourceKind = 'camera' | 'display' | 'mic';
 
 export type VideoSource = {
   id: string;

@@ -5,7 +5,7 @@ import path from 'path';
 import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
 import { applyLiveAction, ingestCallerPcm, ingestDeskPcm, publicLiveShow } from '../live/session';
-import { hasDesk, joinDesk, leaveDesk, listDesks, readMix, readShowLine, roleOfDesk, touchDesk, writeMix, writeShowLine, type DeskRole } from './deskLink';
+import { hasDesk, joinDesk, leaveDesk, listDesks, readMicDesk, readMix, readShowLine, roleOfDesk, touchDesk, writeMicDesk, writeMix, writeShowLine, type DeskRole } from './deskLink';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -191,6 +191,37 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
         try {
           const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { title?: string; subtitle?: string };
           const next = writeShowLine(body);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
+  if (decoded === '/api/mics') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readMicDesk()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as unknown;
+          const next = writeMicDesk(body);
           res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
           res.end(JSON.stringify(next));
         } catch {

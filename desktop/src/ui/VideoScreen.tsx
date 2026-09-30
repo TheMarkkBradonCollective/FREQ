@@ -85,12 +85,21 @@ function ProgramPreview({
 
 function SourcesPanel({ studio }: { studio: VideoStudio }) {
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
   const [pickCamera, setPickCamera] = useState('');
+  const [pickMic, setPickMic] = useState('');
 
   useEffect(() => {
     const load = async () => {
+      try {
+        const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        probe.getTracks().forEach((track) => track.stop());
+      } catch {
+        /* labels stay blank until a microphone is allowed */
+      }
       const listed = await navigator.mediaDevices.enumerateDevices();
       setCameras(listed.filter((device) => device.kind === 'videoinput'));
+      setMics(listed.filter((device) => device.kind === 'audioinput'));
     };
     void load();
     navigator.mediaDevices.addEventListener?.('devicechange', load);
@@ -108,18 +117,31 @@ function SourcesPanel({ studio }: { studio: VideoStudio }) {
         </select>
         <button type="button" className="btn btn-sm" onClick={() => void studio.addSource('camera', pickCamera || undefined)}>+ Camera</button>
         <button type="button" className="btn btn-sm" onClick={() => void studio.addSource('display')}>+ Display</button>
+        <select className="input select" value={pickMic} onChange={(event) => setPickMic(event.target.value)} aria-label="Microphone">
+          <option value="">Default microphone</option>
+          {mics.map((device) => (
+            <option key={device.deviceId} value={device.deviceId}>{device.label || 'Microphone'}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => void studio.addSource('mic', pickMic || undefined, mics.find((device) => device.deviceId === pickMic)?.label || 'Microphone')}
+        >
+          + Mic
+        </button>
       </div>
       {studio.error && <div className="notice obs-error">{studio.error}</div>}
       <ul className="obs-list">
         {studio.sources.length === 0 && (
-          <li className="obs-empty">No sources yet. Cameras and displays work like OBS — pick a screen, window, or webcam.</li>
+          <li className="obs-empty">No sources yet. Add a camera, a display, or a microphone, then put it in the scene.</li>
         )}
         {studio.sources.map((source) => {
           const inScene = studio.activeScene?.layers.some((layer) => layer.sourceId === source.id);
           return (
             <li key={source.id} className={`obs-item ${studio.selectedSourceId === source.id ? 'obs-item-on' : ''}`}>
               <button type="button" className="obs-item-main" onClick={() => studio.setSelectedSourceId(source.id)}>
-                <span className={`obs-kind obs-kind-${source.kind}`}>{source.kind === 'camera' ? 'CAM' : 'DSP'}</span>
+                <span className={`obs-kind obs-kind-${source.kind}`}>{source.kind === 'camera' ? 'CAM' : source.kind === 'mic' ? 'MIC' : 'DSP'}</span>
                 <span className="obs-item-name">{source.name}</span>
               </button>
               <button
@@ -299,7 +321,7 @@ function VideoScreenMirror({ snap }: { snap: StudioSnapshot }) {
     setActiveSceneId: (id: string) => publishCommand({ type: 'setActiveSceneId', value: id }),
     error: '',
     setError: () => undefined,
-    addSource: async (kind: 'camera' | 'display', deviceId?: string) => {
+    addSource: async (kind: 'camera' | 'display' | 'mic', deviceId?: string) => {
       publishCommand({ type: 'videoAddSource', kind, deviceId });
       return null;
     },

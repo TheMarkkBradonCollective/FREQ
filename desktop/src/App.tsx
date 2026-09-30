@@ -9,6 +9,7 @@ import { useVideoStudio } from './video/useVideoStudio';
 import { readAppRole } from './appRole';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended } from './license/extended';
+import { useEngineMics } from './mics';
 import { HostScreen } from './ui/HostScreen';
 import { ModerationScreen } from './ui/ModerationScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
@@ -35,6 +36,7 @@ function timer(ms: number) {
 function StudioApp() {
   const role = readAppRole();
   const engine = useMemo(() => new StudioEngine(), []);
+  useEngineMics(engine, role === 'video' ? 'video' : role === 'production' ? 'production' : 'host');
   const video = useVideoStudio();
   const [separateDj, setSeparateDj] = useState(false);
   const desk = useDesk(engine, !separateDj);

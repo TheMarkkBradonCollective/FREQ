@@ -1537,6 +1537,19 @@ textarea.input {
 .obs-kind-display {
   color: #ffb86a;
 }
+.obs-kind-mic {
+  color: #7dffb3;
+}
+.mic-line {
+  flex-wrap: wrap;
+}
+.mic-level {
+  width: 160px;
+  margin: 0;
+}
+.mic-level span {
+  min-width: 2.5rem;
+}
 .obs-empty {
   padding: 12px;
   color: var(--dim);

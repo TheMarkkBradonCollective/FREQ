@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import HostShowPanel from '../HostShowPanel';
 import { readShowBug, writeShowBug } from '../showBug';
 import { Dock, DockTabs } from './Dock';
+import { MicRack } from './MicRack';
 import type { AirChannel } from './ProductionScreen';
 import { ShowTicker } from './ShowTicker';
 
@@ -59,6 +60,9 @@ export function HostScreen(props: Props) {
   return (
     <div className="prod host-layout">
       <div className="prod-side">
+        <Dock title="Microphones">
+          <MicRack desk="host" teams={['host', 'cohost']} pickTeam />
+        </Dock>
         <Dock title={props.separateDj ? 'DJ mix is linked' : 'On the air'}>
           <div className="now-grid">
             {props.channels.map((channel) => (

@@ -81,6 +81,21 @@ export function writeShowLine(patch: Partial<ShowLine>): ShowLine {
   return showLine;
 }
 
+let micDesk: unknown = { mics: [], masters: { host: 1, cohost: 1, production: 1 }, at: 0 };
+
+export function readMicDesk() {
+  return micDesk;
+}
+
+export function writeMicDesk(body: unknown) {
+  if (!body || typeof body !== 'object') return micDesk;
+  const nextAt = Number((body as { at?: number }).at);
+  const currentAt = Number((micDesk as { at?: number }).at);
+  if (Number.isFinite(nextAt) && Number.isFinite(currentAt) && nextAt < currentAt) return micDesk;
+  micDesk = body;
+  return micDesk;
+}
+
 export function writeMix(patch: Partial<Pick<MixLevels, 'dj' | 'video' | 'master'>>): MixLevels {
   mix = {
     dj: patch.dj === undefined ? mix.dj : clampLevel(patch.dj, mix.dj),

@@ -1,4 +1,5 @@
 import { analyzeBuffer, type TrackAnalysis } from './dj/analyze';
+import type { MicTeam } from './mics';
 
 export type DeckId = 'A' | 'B' | 'C' | 'D';
 export type MeterId = DeckId | 'MIC' | 'MASTER';
@@ -126,6 +127,9 @@ export class StudioEngine {
   private readonly eqs: Record<DeckId, { hi: BiquadFilterNode; mid: BiquadFilterNode; low: BiquadFilterNode }>;
   private readonly shifters: Record<DeckId, DopplerPitch>;
   private readonly micGain: GainNode;
+  private readonly hostBus: GainNode;
+  private readonly cohostBus: GainNode;
+  private readonly productionBus: GainNode;
   private readonly callerGain: GainNode;
   private readonly deckBus: GainNode;
   private readonly djGain: GainNode;
@@ -152,7 +156,10 @@ export class StudioEngine {
   onLinkPcm: ((mono: Int16Array, sampleRate: number) => void) | null = null;
   private streaming = false;
   private decksLive = true;
-  private micStream: MediaStream | null = null;
+  private readonly micInputs = new Map<string, { stream: MediaStream; source: MediaStreamAudioSourceNode; gain: GainNode; team: MicTeam }>();
+  private readonly micPending = new Set<string>();
+  private readonly micWanted = new Map<string, { deviceId: string; team: MicTeam; level: number }>();
+  private readonly micFailed = new Map<string, string>();
   private djStream: MediaStream | null = null;
   private djNode: MediaStreamAudioSourceNode | null = null;
   private fader: Record<DeckId, number> = { A: 1, B: 1, C: 0, D: 0 };
@@ -199,7 +206,13 @@ export class StudioEngine {
       D: new DopplerPitch(this.ctx),
     };
     this.micGain = this.ctx.createGain();
-    this.micGain.gain.value = 0;
+    this.micGain.gain.value = 1;
+    this.hostBus = this.ctx.createGain();
+    this.hostBus.gain.value = 1;
+    this.cohostBus = this.ctx.createGain();
+    this.cohostBus.gain.value = 1;
+    this.productionBus = this.ctx.createGain();
+    this.productionBus.gain.value = 1;
     this.callerGain = this.ctx.createGain();
     this.callerGain.gain.value = 1;
     this.deckBus = this.ctx.createGain();
@@ -241,7 +254,9 @@ export class StudioEngine {
       this.gains[id].connect(this.deckBus);
     });
     this.deckBus.connect(mix);
-    this.micGain.connect(mix);
+    this.hostBus.connect(mix);
+    this.cohostBus.connect(mix);
+    this.productionBus.connect(mix);
     this.callerGain.connect(mix);
     this.djGain.connect(mix);
     this.videoGain.connect(mix);
@@ -839,15 +854,121 @@ export class StudioEngine {
   }
 
   async enableMic() {
-    await this.resume();
-    if (this.micStream) return;
-    this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    this.ctx.createMediaStreamSource(this.micStream).connect(this.micGain);
-    this.micGain.gain.value = 0.8;
+    await this.openMic('dj-arm', '', 'dj', 0.8);
   }
 
   setMicGain(value: number) {
-    this.micGain.gain.value = value;
+    this.setMicLevel('dj-arm', value);
+  }
+
+  private micBus(team: MicTeam): GainNode {
+    if (team === 'host') return this.hostBus;
+    if (team === 'cohost') return this.cohostBus;
+    if (team === 'dj') return this.djGain;
+    if (team === 'video') return this.videoGain;
+    return this.productionBus;
+  }
+
+  setMicGroups(groups: { host: number; cohost: number; production: number }) {
+    this.hostBus.gain.value = Math.max(0, Math.min(1.5, groups.host));
+    this.cohostBus.gain.value = Math.max(0, Math.min(1.5, groups.cohost));
+    this.productionBus.gain.value = Math.max(0, Math.min(1.5, groups.production));
+  }
+
+  /** Capture the microphones this desk owns. Video mics pass level 0 when they are off the scene. */
+  syncMics(mics: { id: string; deviceId: string; team: MicTeam; gain: number; inScene: boolean }[], groups: { host: number; cohost: number; production: number }) {
+    this.setMicGroups(groups);
+    const live = new Set(mics.map((mic) => mic.id));
+    for (const id of [...this.micInputs.keys()]) {
+      if (!live.has(id)) this.closeMic(id);
+    }
+    for (const mic of mics) {
+      const level = mic.team === 'video' && !mic.inScene ? 0 : mic.gain;
+      this.micWanted.set(mic.id, { deviceId: mic.deviceId, team: mic.team, level });
+      if (this.micInputs.has(mic.id)) this.retargetMic(mic.id, mic.team, level);
+      else void this.openMic(mic.id, mic.deviceId, mic.team, level);
+    }
+  }
+
+  setMicLevel(id: string, value: number) {
+    const level = Math.max(0, Math.min(1.5, value));
+    const wanted = this.micWanted.get(id);
+    if (wanted) wanted.level = level;
+    const input = this.micInputs.get(id);
+    if (input) input.gain.gain.value = level;
+  }
+
+  private retargetMic(id: string, team: MicTeam, level: number) {
+    const input = this.micInputs.get(id);
+    if (!input) return;
+    if (input.team !== team) {
+      try {
+        input.gain.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+      input.gain.connect(this.micBus(team));
+      input.gain.connect(this.micGain);
+      input.team = team;
+    }
+    input.gain.gain.value = level;
+  }
+
+  private async openMic(id: string, deviceId: string, team: MicTeam, level: number) {
+    if (this.micInputs.has(id) || this.micPending.has(id)) return;
+    if (this.micFailed.get(id) === deviceId) return;
+    this.micPending.add(id);
+    try {
+      await this.resume();
+      const audio: MediaTrackConstraints = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: false,
+      };
+      if (deviceId) audio.deviceId = { exact: deviceId };
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+      } catch {
+        if (!deviceId) throw new Error('mic');
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+          video: false,
+        });
+      }
+      if (!this.micWanted.has(id)) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const source = this.ctx.createMediaStreamSource(stream);
+      const gain = this.ctx.createGain();
+      const wanted = this.micWanted.get(id)!;
+      gain.gain.value = wanted.level;
+      source.connect(gain);
+      gain.connect(this.micBus(wanted.team));
+      gain.connect(this.micGain);
+      this.micInputs.set(id, { stream, source, gain, team: wanted.team });
+      this.micFailed.delete(id);
+    } catch {
+      this.micFailed.set(id, deviceId);
+    } finally {
+      this.micPending.delete(id);
+    }
+  }
+
+  private closeMic(id: string) {
+    this.micWanted.delete(id);
+    this.micFailed.delete(id);
+    const input = this.micInputs.get(id);
+    if (!input) return;
+    try {
+      input.gain.disconnect();
+      input.source.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    input.stream.getTracks().forEach((track) => track.stop());
+    this.micInputs.delete(id);
   }
 
   pushCallerPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number) {

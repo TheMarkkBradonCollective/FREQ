@@ -64,7 +64,7 @@ export type StudioCommand =
   | { type: 'setStationTitle'; value: string }
   | { type: 'setAccent'; value: string }
   | { type: 'setActiveSceneId'; value: string }
-  | { type: 'videoAddSource'; kind: 'camera' | 'display'; deviceId?: string }
+  | { type: 'videoAddSource'; kind: 'camera' | 'display' | 'mic'; deviceId?: string }
   | { type: 'videoRemoveSource'; id: string }
   | { type: 'videoRenameSource'; id: string; name: string }
   | { type: 'videoAddScene' }
