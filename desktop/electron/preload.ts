@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('freqStream', {
   pushPcm: (chunk: ArrayBuffer) => ipcRenderer.send('freq:pcm', chunk),
   liveState: () => ipcRenderer.invoke('freq:live-state'),
   liveAction: (action: Record<string, unknown>) => ipcRenderer.invoke('freq:live-action', action),
+  openView: (view: 'production') => ipcRenderer.invoke('freq:open-view', view),
   onCallerPcm: (cb: (payload: { pcm: Uint8Array; rate: number }) => void) => {
     const handler = (_: unknown, payload: { pcm: Uint8Array; rate: number }) => cb(payload);
     ipcRenderer.on('freq:caller-pcm', handler);

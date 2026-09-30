@@ -10,6 +10,8 @@ export interface ControllerProfile {
   audioHints?: string[];
   rekordboxCertified?: boolean;
   seratoCompatible?: boolean;
+  /** Performance decks on this model. Omitted when one profile covers several models. */
+  decks?: number;
 }
 
 export interface DetectedController {
