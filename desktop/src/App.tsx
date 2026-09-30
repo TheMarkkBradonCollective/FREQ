@@ -279,6 +279,10 @@ function StudioApp() {
 
   const goLive = async () => {
     setError('');
+    if (role !== 'host') {
+      setError('Go on air from FREQ Host Studio.');
+      return;
+    }
     if (live) {
       if (stopping) return;
       const seconds = readBroadcast().offAirCountdownSec;
@@ -776,7 +780,7 @@ function StudioApp() {
           <b>{live ? BROADCAST.onAir : air.phase === 'off-air' ? BROADCAST.offAir : BROADCAST.greenRoom}</b>
           <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
         </div>
-        {(isHost || role === 'video' || role === 'production') && (
+        {isHost && (
           <button type="button" className={live ? 'btn btn-stop btn-lg' : 'btn btn-go btn-lg'} onClick={() => void goLive()}>
             {live ? (stopping ? 'GOING OFF AIR…' : BROADCAST.goOffAir.toUpperCase()) : status === 'starting' ? BROADCAST.goingOnAir.toUpperCase() : BROADCAST.goOnAir.toUpperCase()}
           </button>
