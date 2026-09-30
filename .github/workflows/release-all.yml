@@ -176,6 +176,8 @@ jobs:
           fi
           NOTES="Full platform release **${VER}** — Android app, Host, DJ, Video, and Production ship together.
 
+          Highlights and full notes: [docs/RELEASE-v${VER}.md](https://github.com/${{ github.repository }}/blob/main/docs/RELEASE-v${VER}.md)
+
           | File | |
           | --- | --- |
           | ${APK_NAME} | Android app (bundled FREQ UI) |
