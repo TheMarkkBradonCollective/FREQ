@@ -26,7 +26,10 @@ export type VideoScene = {
 export type VideoStudioPersist = {
   sources: VideoSource[];
   scenes: VideoScene[];
+  /** Scene shown in the preview monitor. */
   activeSceneId: string;
+  /** Scene currently on the air. */
+  liveSceneId: string;
 };
 
 export type VideoStudioSnapshot = {
@@ -34,4 +37,6 @@ export type VideoStudioSnapshot = {
   scenes: VideoScene[];
   activeSceneId: string;
   activeSceneName: string;
+  liveSceneId: string;
+  liveSceneName: string;
 };

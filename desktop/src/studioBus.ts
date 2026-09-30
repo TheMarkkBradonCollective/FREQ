@@ -41,6 +41,8 @@ export type StudioSnapshot = {
   videoScenes: VideoScene[];
   activeSceneId: string;
   activeSceneName: string;
+  liveSceneId: string;
+  liveSceneName: string;
   videoSourceCount: number;
 };
 
@@ -72,7 +74,8 @@ export type StudioCommand =
   | { type: 'videoRenameScene'; id: string; name: string }
   | { type: 'videoSetLayerVisible'; sceneId: string; sourceId: string; visible: boolean }
   | { type: 'videoMoveLayer'; sceneId: string; sourceId: string; direction: -1 | 1 }
-  | { type: 'videoToggleSourceInScene'; sourceId: string };
+  | { type: 'videoToggleSourceInScene'; sourceId: string }
+  | { type: 'videoTransition' };
 
 type BusMessage = { kind: 'snapshot'; snapshot: StudioSnapshot } | { kind: 'command'; command: StudioCommand };
 

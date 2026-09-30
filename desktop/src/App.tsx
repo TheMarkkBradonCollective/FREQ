@@ -253,7 +253,7 @@ function StudioApp() {
   }, [engine, streamMaster]);
 
   useEffect(() => {
-    const layers = video.activeScene?.layers ?? [];
+    const layers = video.liveScene?.layers ?? [];
     const streams = layers.flatMap((layer) => {
       if (!layer.visible) return [];
       const stream = video.getStream(layer.sourceId);
@@ -266,7 +266,7 @@ function StudioApp() {
     return () => {
       cancel = true;
     };
-  }, [engine, video.activeScene, video.getStream, video.streamRevision]);
+  }, [engine, video.liveScene, video.getStream, video.streamRevision]);
 
   useEffect(() => {
     if (!separateDj || !captureId) {
@@ -336,6 +336,8 @@ function StudioApp() {
     videoScenes: [],
     activeSceneId: '',
     activeSceneName: 'Scene',
+    liveSceneId: '',
+    liveSceneName: 'Scene',
     videoSourceCount: 0,
   }));
   snapRef.current = () => ({
@@ -375,6 +377,8 @@ function StudioApp() {
     videoScenes: video.scenes,
     activeSceneId: video.activeSceneId,
     activeSceneName: video.activeSceneName,
+    liveSceneId: video.liveSceneId,
+    liveSceneName: video.liveSceneName,
     videoSourceCount: video.sources.length,
   });
 
@@ -487,6 +491,9 @@ function StudioApp() {
         break;
       case 'videoToggleSourceInScene':
         videoRef.current.toggleSourceInActiveScene(command.sourceId);
+        break;
+      case 'videoTransition':
+        videoRef.current.transition();
         break;
       default:
         break;

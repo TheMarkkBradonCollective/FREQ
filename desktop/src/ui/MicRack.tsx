@@ -97,7 +97,7 @@ export function MicRack(props: Props) {
       {!props.control && (
         <p className="hint">
           {teams.includes('video')
-            ? 'Add a microphone, then drop it into a scene. Production sets how loud it is.'
+            ? 'Add the video microphone if this desk needs one. Production has the master level.'
             : 'Connect a microphone on this desk. Production sets how loud it is on the stream, and can still be moved from here.'}
         </p>
       )}
