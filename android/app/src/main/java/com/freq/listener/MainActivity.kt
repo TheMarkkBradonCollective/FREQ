@@ -137,16 +137,7 @@ class MainActivity : AppCompatActivity() {
                     error: WebResourceError,
                 ) {
                     if (!request.isForMainFrame) return
-                    val html =
-                        """
-                        <!DOCTYPE html>
-                        <html><body style="background:#050505;color:#fff;font-family:sans-serif;padding:24px;">
-                        <h1>FREQ could not load</h1>
-                        <p>${error.description}</p>
-                        <p>Open Settings (gear) and point the app at your FREQ site, or reinstall after updating the APK.</p>
-                        </body></html>
-                        """.trimIndent()
-                    view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                    showLoadFailurePage(view, request.url.toString(), error.description.toString())
                 }
             }
 
@@ -162,7 +153,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
-            webView.loadUrl(resolveListenerUrl())
+            loadListenerHome()
         }
 
         onBackPressedDispatcher.addCallback(
@@ -188,11 +179,59 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun resolveListenerUrl(): String {
+    fun loadListenerHome() {
+        val custom = customListenerUrl()
+        if (custom.isNullOrEmpty() && !bundledListenerUiPresent()) {
+            showLoadFailurePage(
+                webView,
+                bundledListenerUrl(),
+                "Bundled listener UI is missing from this APK (freq-web assets were not packaged).",
+            )
+            return
+        }
+        webView.loadUrl(if (custom.isNullOrEmpty()) bundledListenerUrl() else custom)
+    }
+
+    private fun customListenerUrl(): String? {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val custom = prefs.getString(KEY_LISTENER_URL, null)?.trim().orEmpty()
-        if (custom.isNotEmpty()) return custom
-        return "https://appassets.androidplatform.net/freq-web/index.html"
+        return prefs.getString(KEY_LISTENER_URL, null)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun bundledListenerUrl(): String = "https://appassets.androidplatform.net/freq-web/index.html"
+
+    private fun bundledListenerUiPresent(): Boolean =
+        try {
+            assets.open("freq-web/index.html").close()
+            true
+        } catch (_: Exception) {
+            false
+        }
+
+    private fun showLoadFailurePage(view: WebView, failedUrl: String, detail: String) {
+        val custom = customListenerUrl()
+        val usingCustom = !custom.isNullOrEmpty()
+        val hint =
+            when {
+                usingCustom ->
+                    "Settings has a custom address ($custom). Clear it to use the listener UI built into this APK, " +
+                        "or enter a FREQ Studio WiFi link (for example http://192.168.1.10:8787) while Studio is running on your network."
+                !bundledListenerUiPresent() ->
+                    "Install a release APK built with ./scripts/sync-android-web-assets.sh before assembleRelease."
+                else ->
+                    "The built-in listener UI does not use your public website. Reinstall the latest APK if this persists."
+            }
+        val html =
+            """
+            <!DOCTYPE html>
+            <html><body style="background:#050505;color:#fff;font-family:sans-serif;padding:24px;line-height:1.5;">
+            <h1>FREQ could not load</h1>
+            <p>$detail</p>
+            <p style="color:#888;font-size:14px;">Tried: $failedUrl</p>
+            <p>$hint</p>
+            <p>Open the gear icon → clear the URL field → Save, then reopen the app.</p>
+            </body></html>
+            """.trimIndent()
+        view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
 
     private fun isCarUi(): Boolean {

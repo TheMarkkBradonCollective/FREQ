@@ -1,5 +1,6 @@
 import path from 'path';
 import os from 'os';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -64,7 +65,7 @@ export default defineConfig({
           },
         },
       },
-      plugins: [react(), freqWifiPlugin()],
+      plugins: [react(), tailwindcss(), freqWifiPlugin()],
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),

@@ -17,9 +17,11 @@ function callerId() {
 
 interface LiveShowProps {
   onAvailability?: (online: boolean) => void;
+  onNeedSignIn: () => void;
+  signedIn: boolean;
 }
 
-const LiveShow: React.FC<LiveShowProps> = ({ onAvailability }) => {
+const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signedIn }) => {
   const [clientId] = useState(callerId);
   const [show, setShow] = useState<PublicLiveShow | null>(null);
   const [name, setName] = useState(() => {
@@ -53,6 +55,10 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability }) => {
   }, [clientId]);
 
   const act = async (action: Record<string, unknown>) => {
+    if (!signedIn) {
+      onNeedSignIn();
+      return;
+    }
     setNote('');
     const response = await fetch('/api/live', {
       method: 'POST',
@@ -228,19 +234,31 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability }) => {
           {cooling && <div className="text-sm text-gray-400">You can get back in line in {you?.cooldownSecLeft}s.</div>}
           {show.linesOpen && !inLine && !cooling && (
             <div className="flex gap-2">
-              <input
-                value={name}
-                onChange={(event) => saveName(event.target.value)}
-                placeholder="Your name"
-                className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
-              />
-              <button
-                type="button"
-                onClick={() => act({ type: 'joinLine', name: name.trim() || 'Listener' })}
-                className="px-4 py-2 rounded-lg bg-freq-neon text-black font-bold text-sm"
-              >
-                Get in line
-              </button>
+              {signedIn ? (
+                <>
+                  <input
+                    value={name}
+                    onChange={(event) => saveName(event.target.value)}
+                    placeholder="Your name"
+                    className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => act({ type: 'joinLine', name: name.trim() || 'Listener' })}
+                    className="px-4 py-2 rounded-lg bg-freq-neon text-black font-bold text-sm"
+                  >
+                    Get in line
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onNeedSignIn}
+                  className="w-full px-4 py-2 rounded-lg border border-zinc-700 text-sm font-bold text-gray-300 hover:border-freq-neon"
+                >
+                  Sign in to join the voice line, vote, or request songs
+                </button>
+              )}
             </div>
           )}
           {!show.linesOpen && <div className="text-sm text-gray-500">The host has the lines closed.</div>}
@@ -270,7 +288,13 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability }) => {
                     key={option.id}
                     type="button"
                     disabled={!open}
-                    onClick={() => act({ type: 'vote', optionId: option.id })}
+                    onClick={() => {
+                      if (!signedIn) {
+                        onNeedSignIn();
+                        return;
+                      }
+                      void act({ type: 'vote', optionId: option.id });
+                    }}
                     className={`relative h-9 w-full bg-zinc-950 rounded overflow-hidden text-left border ${selected ? 'border-freq-neon' : 'border-transparent'} disabled:cursor-default`}
                   >
                     <div className="absolute inset-y-0 left-0 bg-zinc-800" style={{ width: `${percent}%` }} />
@@ -297,8 +321,14 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability }) => {
                 <button
                   key={track.id}
                   type="button"
-                  disabled={!show.requestsOpen}
-                  onClick={() => act({ type: 'requestSong', name: name.trim() || 'Listener', title: track.title })}
+                  disabled={!show.requestsOpen || !signedIn}
+                  onClick={() => {
+                    if (!signedIn) {
+                      onNeedSignIn();
+                      return;
+                    }
+                    void act({ type: 'requestSong', name: name.trim() || 'Listener', title: track.title });
+                  }}
                   className="px-3 py-1 rounded-full border border-zinc-700 text-sm text-gray-200 disabled:text-gray-500"
                 >
                   {track.title}
@@ -308,27 +338,30 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability }) => {
           </div>
         )}
 
-        {show.requestsOpen && (
-          <form
-            className="flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!requestTitle.trim()) return;
-              void act({ type: 'requestSong', name: name.trim() || 'Listener', title: requestTitle.trim() });
-              setRequestTitle('');
-            }}
-          >
-            <input
-              value={requestTitle}
-              onChange={(event) => setRequestTitle(event.target.value)}
-              placeholder="Request a song"
-              className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
-            />
-            <button type="submit" className="px-4 py-2 rounded-lg bg-freq-electric text-black font-bold text-sm">
-              Request
-            </button>
-          </form>
-        )}
+        {show.requestsOpen &&
+          (signedIn ? (
+            <form
+              className="flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!requestTitle.trim()) return;
+                void act({ type: 'requestSong', name: name.trim() || 'Listener', title: requestTitle.trim() });
+                setRequestTitle('');
+              }}
+            >
+              <input
+                value={requestTitle}
+                onChange={(event) => setRequestTitle(event.target.value)}
+                placeholder="Request a song"
+                className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+              />
+              <button type="submit" className="px-4 py-2 rounded-lg bg-freq-electric text-black font-bold text-sm">
+                Request
+              </button>
+            </form>
+          ) : (
+            <p className="text-xs text-gray-500 font-mono">Sign in to send song requests. You can still listen and watch the set list.</p>
+          ))}
 
         {!show.requestsOpen && (show.display === 'next' || show.display === 'both' || show.display === 'channels') && (
           <p className="text-xs font-mono text-gray-500">Requests are closed. You can still see what the host is playing.</p>
