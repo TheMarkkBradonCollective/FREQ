@@ -44,7 +44,7 @@ const WifiShareBar: React.FC = () => {
           <Wifi className="w-4 h-4 text-freq-electric" />
           <span className="font-bold">WiFi test</span>
           <span className="text-gray-400 text-xs">
-            Anyone on this network can open FREQ. Allow the app on private networks if Windows asks.
+            Same WiFi can open this link, tune in, and press play. They hear the mix while this PC is live.
           </span>
         </div>
         <div className="flex flex-wrap gap-2">

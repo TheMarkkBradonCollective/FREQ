@@ -2,7 +2,7 @@ import fs from 'fs';
 import http from 'http';
 import os from 'os';
 import path from 'path';
-import { app } from 'electron';
+import { addLanListener, isLanAudioLive } from './lanAudio';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -55,6 +55,16 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
     decoded = decodeURIComponent(raw);
   } catch {
     res.writeHead(400).end('Bad request');
+    return;
+  }
+
+  if (decoded === '/live.mp3') {
+    if (!isLanAudioLive()) {
+      res.writeHead(503, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+      res.end('Host is not live');
+      return;
+    }
+    addLanListener(res);
     return;
   }
   const relative = decoded.replace(/^\/+/, '');

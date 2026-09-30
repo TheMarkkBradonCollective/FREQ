@@ -1,5 +1,6 @@
 import { spawn, ChildProcessWithoutNullFields } from 'child_process';
 import type { StreamConfig, StreamStatus } from '../controllers/types';
+import { pushLanAudio, setLanAudioLive } from '../sharing/lanAudio';
 
 let proc: ChildProcessWithoutNullFields | null = null;
 let status: StreamStatus = { state: 'idle' };
@@ -42,6 +43,17 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
     return;
   }
 
+  const encode = [
+    '-ac',
+    '2',
+    '-ar',
+    String(config.sampleRate),
+    '-c:a',
+    'libmp3lame',
+    '-b:a',
+    `${config.bitrateKbps}k`,
+  ];
+
   const args = [
     '-hide_banner',
     '-loglevel',
@@ -52,24 +64,24 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
     '50',
     '-i',
     `audio=${config.audioDeviceName}`,
-    '-ac',
-    '2',
-    '-ar',
-    String(config.sampleRate),
-    '-c:a',
-    'libmp3lame',
-    '-b:a',
-    `${config.bitrateKbps}k`,
-    '-content_type',
-    'audio/mpeg',
+    ...encode,
     '-f',
     'mp3',
-    buildIcecastUrl(config),
+    'pipe:1',
   ];
 
-  setStatus({ state: 'starting' });
+  if (config.password) {
+    args.push(...encode, '-content_type', 'audio/mpeg', '-f', 'mp3', buildIcecastUrl(config));
+  }
 
-  proc = spawn(ffmpegPath, args, { windowsHide: true });
+  setStatus({ state: 'starting' });
+  setLanAudioLive(true);
+
+  proc = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+
+  proc.stdout?.on('data', (chunk: Buffer) => {
+    pushLanAudio(chunk);
+  });
 
   proc.stderr.on('data', (chunk: Buffer) => {
     const line = chunk.toString().trim();
@@ -86,11 +98,13 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
   });
 
   proc.on('error', (err) => {
+    setLanAudioLive(false);
     setStatus({ state: 'error', error: err.message });
     proc = null;
   });
 
   proc.on('close', (code) => {
+    setLanAudioLive(false);
     proc = null;
     if (status.state !== 'error') {
       setStatus({
@@ -108,6 +122,7 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
 }
 
 export function stopStream(): void {
+  setLanAudioLive(false);
   if (!proc) {
     setStatus({ state: 'idle' });
     return;

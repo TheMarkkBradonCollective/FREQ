@@ -110,7 +110,7 @@ const DesktopBroadcastControls: React.FC = () => {
         ) : (
           <button
             type="button"
-            disabled={!audioDeviceName || !password}
+            disabled={!audioDeviceName}
             onClick={() =>
               bridge.startStream({
                 audioDeviceName,

@@ -36,11 +36,27 @@ export default defineConfig(({ mode }) => {
         port: 3000,
         host: '0.0.0.0',
         strictPort: false,
+        proxy: {
+          '/live.mp3': {
+            target: 'http://127.0.0.1:8787',
+            changeOrigin: true,
+            timeout: 0,
+            proxyTimeout: 0,
+          },
+        },
       },
-      preview: {
+        preview: {
         port: 4173,
         host: '0.0.0.0',
         strictPort: false,
+        proxy: {
+          '/live.mp3': {
+            target: 'http://127.0.0.1:8787',
+            changeOrigin: true,
+            timeout: 0,
+            proxyTimeout: 0,
+          },
+        },
       },
       plugins: [react(), freqWifiPlugin()],
       define: {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Station, ChatMessage } from '../types';
 import { MOCK_CHAT } from '../constants';
 import AudioVisualizer from './AudioVisualizer';
@@ -73,7 +73,13 @@ const MOCK_HIGHLIGHTS = [
 const QUICK_REACTIONS = ["🔥", "❤️", "💯", "👏"];
 
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) => {
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [listenError, setListenError] = useState('');
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const streamUrl =
+    window.location.protocol === 'http:' || window.location.protocol === 'https:'
+      ? `${window.location.origin}/live.mp3`
+      : '';
   const [activeTab, setActiveTab] = useState<Tab>('CHAT');
   const [volume, setVolume] = useState(80);
   const [isFollowing, setIsFollowing] = useState(false);
@@ -82,6 +88,31 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
   const [requestMode, setRequestMode] = useState(false);
   const [poll, setPoll] = useState(MOCK_POLL);
   const [chatInput, setChatInput] = useState("");
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume / 100;
+  }, [volume]);
+
+  const togglePlayback = () => {
+    const audio = audioRef.current;
+    if (!audio || !streamUrl) {
+      setIsPlaying((playing) => !playing);
+      return;
+    }
+    if (isPlaying) {
+      audio.pause();
+      setIsPlaying(false);
+      return;
+    }
+    setListenError('');
+    void audio
+      .play()
+      .then(() => setIsPlaying(true))
+      .catch(() => {
+        setIsPlaying(false);
+        setListenError('No live audio yet. The host has to go live from the FREQ app on this WiFi.');
+      });
+  };
 
   // Replay State
   const [expandedReplay, setExpandedReplay] = useState<number | null>(null);
@@ -376,6 +407,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black pointer-events-none" />
 
         <div className="relative z-10 flex flex-col items-center text-center max-w-2xl w-full">
+           {streamUrl && <audio ref={audioRef} src={streamUrl} preload="none" />}
            <div className="w-40 h-40 md:w-56 md:h-56 rounded-xl shadow-[0_0_40px_rgba(0,0,0,0.5)] border-4 border-zinc-900/50 relative mb-6 group">
               <img src={station.avatarUrl} className="w-full h-full rounded-lg object-cover" />
               <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 px-4 py-1 bg-freq-black rounded-full border border-freq-alert/30 flex items-center gap-2 whitespace-nowrap shadow-lg">
@@ -399,7 +431,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
              </button>
 
              <button 
-               onClick={() => setIsPlaying(!isPlaying)}
+               onClick={togglePlayback}
                className="w-16 h-16 md:w-20 md:h-20 bg-white rounded-full flex items-center justify-center text-black hover:scale-105 transition-transform shadow-[0_0_30px_rgba(255,255,255,0.2)]"
              >
                {isPlaying ? <Pause className="w-8 h-8 md:w-10 md:h-10 fill-black" /> : <Play className="w-8 h-8 md:w-10 md:h-10 fill-black ml-1" />}
@@ -409,6 +441,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                <DollarSign className="w-6 h-6" />
              </button>
            </div>
+           {listenError && <p className="text-xs text-freq-alert mb-4 max-w-sm">{listenError}</p>}
+           {streamUrl && !listenError && (
+             <p className="text-[11px] font-mono text-gray-500 mb-4">Same WiFi plays the host&apos;s live mix.</p>
+           )}
            
            {/* Volume Slider (Subtle) */}
            <div className="flex items-center gap-3 w-48 opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity duration-500">
