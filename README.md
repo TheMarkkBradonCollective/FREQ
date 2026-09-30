@@ -25,6 +25,20 @@ View your app in AI Studio: https://ai.studio/apps/drive/1bwmpdW7ty3ZZr5CFpflLT9
 
 The Windows app also serves FREQ on the WiFi as soon as it opens. The address is shown in the **WiFi test** bar (usually port 8787). Listeners on that WiFi open the link, pick a station, and press play. They hear the PC’s mix while **Go live** is running. Icecast password is optional for WiFi listening.
 
+## Test builds
+
+Download these from the `releases/` folder in this repo:
+
+| File | What to run |
+| --- | --- |
+| `releases/FREQ-Studio-0.1.0-Setup.exe` | FREQ Studio installer |
+| `releases/FREQ-Studio-0.1.0-Portable.exe` | FREQ Studio, no install |
+| `releases/FREQ-DJ-Studio-0.1.0-Setup.exe` | FREQ DJ Studio installer |
+| `releases/FREQ-DJ-Studio-0.1.0-Portable.exe` | FREQ DJ Studio, no install |
+| `releases/FREQ-Listener-0.1.0.apk` | Android listener (installable debug build) |
+
+These files are in the repository, not gitignored, so they can be downloaded from GitHub.
+
 ## FREQ Stream (Windows `.exe` for DJ hardware)
 
 Desktop broadcaster: capture audio from your controller USB interface (e.g. **Pioneer DDJ-RB**) and stream to Icecast. See [desktop/README.md](desktop/README.md).

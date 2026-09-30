@@ -33,6 +33,7 @@
   "build": {
     "appId": "com.freq.stream",
     "productName": "FREQ Studio",
+    "electronLanguages": ["en-US"],
     "copyright": "Copyright © FREQ",
     "directories": {
       "output": "release"
