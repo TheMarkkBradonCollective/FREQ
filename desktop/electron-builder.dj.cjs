@@ -10,7 +10,7 @@ module.exports = {
   ],
   win: {
     ...base.win,
-    artifactName: 'FREQ-DJ-Studio-${version}-${os}-${arch}.${ext}',
+    artifactName: 'FREQ-DJ-Studio-${version}-Setup.${ext}',
   },
   nsis: {
     ...base.nsis,

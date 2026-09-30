@@ -48,7 +48,7 @@ adb shell am start -n com.freq.listener/.SettingsActivity
 
 ## Troubleshooting
 
-- **“FREQ could not load” / a page about a link:** Install **`releases/FREQ-Listener-0.1.7.apk`**. Older builds asked WebView for `appassets.androidplatform.net` and then looked up `assets/index.html` instead of `assets/freq-web/index.html`, so the phone reported a network error even though the UI was in the APK. 0.1.7 serves those packaged files directly. If you previously saved a Studio address, open settings and tap **Use the app on this phone**.
-- **Black screen on open:** Install `releases/FREQ-Listener-0.1.7.apk`. The UI, CSS, and fonts are inside the APK.
+- **“FREQ could not load” / a page about a link:** Install **`releases/FREQ-Listener-0.1.8.apk`**. Older builds asked WebView for `appassets.androidplatform.net` and then looked up `assets/index.html` instead of `assets/freq-web/index.html`, so the phone reported a network error even though the UI was in the APK. Current builds serve those packaged files directly. If you previously saved a Studio address, open settings and tap **Use the app on this phone**.
+- **Black screen on open:** Install `releases/FREQ-Listener-0.1.8.apk`. The UI, CSS, and fonts are inside the APK.
 - **App missing on car screen:** Confirm Unknown sources in Android Auto developer settings, reconnect USB, try launching a navigation app once then FREQ.
 - **No audio:** Grant microphone permission if a station uses live input; check volume and Bluetooth routing on the head unit.

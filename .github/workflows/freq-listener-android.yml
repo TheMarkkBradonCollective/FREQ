@@ -7,9 +7,17 @@ on:
       - 'android/**'
       - 'App.tsx'
       - 'components/**'
+      - 'constants/**'
+      - 'context/**'
+      - 'lib/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/sync-android-web-assets.sh'
       - '.github/workflows/freq-listener-android.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -20,6 +28,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: chmod +x scripts/sync-android-web-assets.sh && ./scripts/sync-android-web-assets.sh
       - uses: actions/setup-java@v4
@@ -30,8 +39,11 @@ jobs:
       - name: Build signed release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Rename APK for release
+        run: |
+          VERSION=$(grep -E 'versionName = ' android/app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          cp android/app/build/outputs/apk/release/app-release.apk "FREQ-Listener-${VERSION}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: freq-listener-apk
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
+          path: FREQ-Listener-*.apk

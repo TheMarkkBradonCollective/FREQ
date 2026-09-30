@@ -6,15 +6,15 @@ export const PLATFORM = {
   broadcastClients: [
     {
       id: 'freq-stream-win',
-      name: 'FREQ Stream (Windows)',
+      name: 'FREQ Studio (Windows)',
       description: 'Go live on your WiFi instantly — no account. Optional Icecast for internet listeners.',
-      href: 'https://github.com/TheMarkkBradonCollective/FREQ/tree/main/desktop',
+      href: 'https://github.com/TheMarkkBradonCollective/FREQ/releases/latest',
     },
     {
       id: 'freq-listener-android',
       name: 'FREQ Listener (Android)',
       description: 'Listen on phone and in-dash; not a broadcast client.',
-      href: 'https://github.com/TheMarkkBradonCollective/FREQ/tree/main/android',
+      href: 'https://github.com/TheMarkkBradonCollective/FREQ/releases/latest',
     },
   ],
 } as const;

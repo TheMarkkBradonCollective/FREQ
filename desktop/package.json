@@ -1,7 +1,7 @@
 {
   "name": "freq-stream",
   "productName": "FREQ Studio",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Stream live DJ sets from your controller audio interface to Icecast",
   "main": "dist-electron/main.js",
   "author": "FREQ",
@@ -73,7 +73,7 @@
           ]
         }
       ],
-      "artifactName": "FREQ-${version}-${os}-${arch}.${ext}"
+      "artifactName": "FREQ-Studio-${version}-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -82,7 +82,7 @@
       "shortcutName": "FREQ Studio"
     },
     "portable": {
-      "artifactName": "FREQ-${version}-Portable.exe"
+      "artifactName": "FREQ-Studio-${version}-Portable.exe"
     }
   }
 }
