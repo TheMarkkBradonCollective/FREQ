@@ -12,6 +12,8 @@ cd "$ROOT"
 cd "$DESKTOP"
 npm run dist:win
 npm run dist:dj:win
+npm run dist:video:win
+npm run dist:production:win
 
 VER="$(node -p "require('./package.json').version")"
 APK_NAME="$("$ROOT/scripts/release-apk-filename.sh" "$VER")"
@@ -23,9 +25,17 @@ if [[ ! -f "$SIGNED_APK" ]]; then
   exit 1
 fi
 cp "$SIGNED_APK" "$RELEASES/$APK_NAME"
-cp "$DESKTOP/release/FREQ-Studio-${VER}-Setup.exe" "$RELEASES/"
-cp "$DESKTOP/release/FREQ-Studio-${VER}-Portable.exe" "$RELEASES/"
-cp "$DESKTOP/release/FREQ-DJ-Studio-${VER}-Setup.exe" "$RELEASES/"
-cp "$DESKTOP/release/FREQ-DJ-Studio-${VER}-Portable.exe" "$RELEASES/"
+for name in \
+  "FREQ-Host-${VER}-Setup.exe" \
+  "FREQ-Host-${VER}-Portable.exe" \
+  "FREQ-DJ-Studio-${VER}-Setup.exe" \
+  "FREQ-DJ-Studio-${VER}-Portable.exe" \
+  "FREQ-Video-Studio-${VER}-Setup.exe" \
+  "FREQ-Video-Studio-${VER}-Portable.exe" \
+  "FREQ-Production-${VER}-Setup.exe" \
+  "FREQ-Production-${VER}-Portable.exe"
+do
+  cp "$DESKTOP/release/$name" "$RELEASES/"
+done
 
 echo "Packaged FREQ ${VER} into $RELEASES"

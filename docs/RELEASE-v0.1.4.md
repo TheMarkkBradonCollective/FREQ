@@ -22,6 +22,4 @@ Full platform release: **Android app**, **FREQ Host**, **FREQ DJ Studio**, **FRE
 | `FREQ-Video-Studio-0.1.4-Setup.exe` / `-Portable.exe` | FREQ Video Studio |
 | `FREQ-Production-0.1.4-Setup.exe` / `-Portable.exe` | FREQ Production |
 
-Windows installers are built on GitHub Actions (**Release all (full platform)**). If this release page only shows the APK, run that workflow on `main` with `release_tag=v0.1.4`, `version=0.1.4`, and `android_version_code=11` (see [RELEASE-PROCESS.md](./RELEASE-PROCESS.md)).
-
 See [RELEASE-PROCESS.md](./RELEASE-PROCESS.md) for the next release.
