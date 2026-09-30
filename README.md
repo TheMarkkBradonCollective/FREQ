@@ -21,7 +21,7 @@ View your app in AI Studio: https://ai.studio/apps/drive/1bwmpdW7ty3ZZr5CFpflLT9
 
    You open `http://localhost:3000`. Other phones and laptops on that WiFi open the **Network** link printed in the terminal, for example `http://192.168.1.20:3000`. If Windows Firewall asks, allow Node.js on private networks. `npm run dev` does the same thing.
 
-3. Optional: set `GEMINI_API_KEY` in `.env.local` for the AI copilot, and the Supabase keys from [docs/SUPABASE.md](docs/SUPABASE.md) for accounts. If you sign up from a phone on the WiFi link, add that `http://192.168.x.x:3000` address to the Supabase redirect URL list.
+3. Optional: set the Supabase keys from [docs/SUPABASE.md](docs/SUPABASE.md) for accounts. If you sign up from a phone on the WiFi link, add that `http://192.168.x.x:3000` address to the Supabase redirect URL list.
 
 The Windows app also serves FREQ on the WiFi as soon as it opens. The address is shown in the **WiFi test** bar (usually port 8787). Listeners on that WiFi open the link, pick a station, and press play. They hear the PC’s mix while **Go live** is running. Icecast password is optional for WiFi listening.
 

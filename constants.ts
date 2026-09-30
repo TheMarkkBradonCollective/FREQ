@@ -76,14 +76,6 @@ export const MOCK_NOTIFICATIONS: AppNotification[] = [
     timestamp: '15m ago',
     read: false,
   },
-  {
-    id: '3',
-    type: 'ANNOUNCEMENT',
-    title: 'New Feature: AI Producer',
-    message: 'Try the new AI script generator in your studio.',
-    timestamp: '1d ago',
-    read: true,
-  },
    {
     id: '4',
     type: 'ANNOUNCEMENT',

@@ -55,8 +55,3 @@ export enum AppView {
   BILLING = 'BILLING',
   HOST_APPS = 'HOST_APPS',
 }
-
-export interface CopilotSuggestion {
-  type: 'script' | 'title' | 'idea';
-  content: string;
-}
