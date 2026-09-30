@@ -2017,6 +2017,16 @@ textarea.input {
 .prod-main > .dock {
   flex: 1;
 }
+.host-layout .prod-main {
+  overflow: auto;
+}
+.host-layout .prod-main > .dock {
+  flex: 0 0 auto;
+}
+.host-layout .prod-main > .dock .dock-body {
+  flex: none;
+  overflow: visible;
+}
 .now-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
