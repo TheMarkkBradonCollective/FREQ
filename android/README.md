@@ -38,7 +38,7 @@ If install fails with **App not installed**, uninstall any older FREQ Listener A
 
 ## Settings
 
-Optional **Settings** activity stores a custom listener URL (hosted FREQ). If empty, the app loads the bundled `assets/freq-web` build.
+The app opens the listener packaged in the APK. Settings can optionally store a FREQ Studio WiFi address. Leave that blank.
 
 Open settings via `adb`:
 
@@ -48,8 +48,7 @@ adb shell am start -n com.freq.listener/.SettingsActivity
 
 ## Troubleshooting
 
-- **“FREQ could not load / network error”:** This is the app’s own error page when the **start URL** fails — not proof that FREQ “checks the website.” Common causes: (1) **Settings → custom URL** pointing at a dead hosted site or a Studio WiFi address that is offline — open **You → Listener app settings** (or the button on the error page), clear the field, **Use built-in listener UI**, reopen; (2) an APK built **without** running `sync-android-web-assets.sh` (no `freq-web` inside the package). The default is the bundled UI, not Vercel.
-- **“FREQ could not load / network error” on the built-in UI:** Upgrade to **`FREQ-Listener-0.1.5.apk`** or newer. Older builds compressed web assets inside the APK, which Android WebView cannot load.
-- **Black screen on open:** Install the latest `releases/FREQ-Listener-0.1.5.apk` (older builds used `file://` and could not run ES modules). Current builds bundle CSS/fonts inside the APK — no public website or CDN required for the UI.
+- **“FREQ could not load” / a page about a link:** Install **`releases/FREQ-Listener-0.1.7.apk`**. Older builds asked WebView for `appassets.androidplatform.net` and then looked up `assets/index.html` instead of `assets/freq-web/index.html`, so the phone reported a network error even though the UI was in the APK. 0.1.7 serves those packaged files directly. If you previously saved a Studio address, open settings and tap **Use the app on this phone**.
+- **Black screen on open:** Install `releases/FREQ-Listener-0.1.7.apk`. The UI, CSS, and fonts are inside the APK.
 - **App missing on car screen:** Confirm Unknown sources in Android Auto developer settings, reconnect USB, try launching a navigation app once then FREQ.
 - **No audio:** Grant microphone permission if a station uses live input; check volume and Bluetooth routing on the head unit.

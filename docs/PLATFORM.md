@@ -34,7 +34,7 @@ On **FREQ Studio WiFi** (Studio `.exe` GO LIVE, or the APK pointed at a Studio l
 | Client | Default load | Depends on Vercel? |
 |--------|----------------|-------------------|
 | **FREQ Studio `.exe`** | Local Studio UI (`file://` inside the app) | **No** — WiFi share serves a **listener-only** web build from `resources/web` inside the installer. |
-| **FREQ Listener APK** | Bundled `freq-web` assets via Android `WebViewAssetLoader` | **No** — not your deployed site unless you type a custom URL in Settings (e.g. a Studio WiFi link on LAN). |
+| **FREQ Listener APK** | Bundled `freq-web` assets inside the app | **No** — not your deployed site unless you type a Studio WiFi address in Settings. |
 | **Public website** | Vercel | Yes (that is the product). |
 
 APK and Studio WiFi bundles are built with `npm run build:listener` (listener UI only). Demo station data ships in the JS bundle (`constants.ts`); live show audio on WiFi comes from the Studio process on your network (`/live.mp3`), not from the website.
