@@ -29,17 +29,13 @@ The Windows app also serves FREQ on the WiFi as soon as it opens. The address is
 
 **Download from [GitHub Releases](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** (Listener APK **0.1.8**. Studio/DJ **0.1.3** on the v0.1.3 release).
 
-The same files are also in the `releases/` folder on `main`:
+On **`main`**, `releases/` includes **`FREQ-Listener-0.1.8.apk`** (and older 0.1.2 Studio/DJ `.exe` files until new Windows builds land). The [v0.1.3 release](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.3) ships the listener APK now; attach Studio/DJ **0.1.3** installers after `npm run dist:win` and `npm run dist:dj:win` on Windows (or from the **Build FREQ Stream (Windows)** GitHub Action once Actions run successfully).
 
 | File | What to run |
 | --- | --- |
-| `releases/FREQ-Studio-0.1.3-Setup.exe` | FREQ Studio installer (WiFi share includes latest listener UI) |
-| `releases/FREQ-Studio-0.1.3-Portable.exe` | FREQ Studio, no install |
-| `releases/FREQ-DJ-Studio-0.1.3-Setup.exe` | FREQ DJ Studio installer |
-| `releases/FREQ-DJ-Studio-0.1.3-Portable.exe` | FREQ DJ Studio, no install |
-| `releases/FREQ-Listener-0.1.8.apk` | Android listener (signed; opens the built-in app, no website link) |
-
-These files are in the repository, not gitignored, so they can be downloaded from GitHub.
+| `FREQ-Listener-0.1.8.apk` | Android listener (signed; bundled UI, no website link) |
+| `FREQ-Studio-0.1.3-Setup.exe` / `-Portable.exe` | FREQ Studio (build or CI artifact) |
+| `FREQ-DJ-Studio-0.1.3-Setup.exe` / `-Portable.exe` | FREQ DJ Studio (build or CI artifact) |
 
 ## FREQ Stream (Windows `.exe` for DJ hardware)
 
