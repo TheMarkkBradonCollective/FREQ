@@ -94,25 +94,6 @@ export function StationPanel(props: Props) {
         <p>{details.description.trim() || 'Listeners see a short standby line until you write a description.'}</p>
         {previewCrew && <p className="dim">{previewCrew}</p>}
       </div>
-      <label className="field">
-        <span>Station name</span>
-        <input className="input" value={details.name} placeholder={bugTitle} onChange={(event) => patch({ name: event.target.value })} />
-      </label>
-      <div className="row">
-        <label className="field grow">
-          <span>Host name</span>
-          <input className="input" value={details.host} placeholder="host" onChange={(event) => patch({ host: event.target.value })} />
-        </label>
-        <label className="field grow">
-          <span>Genre</span>
-          <input className="input" value={details.genre} placeholder="House / Talk" onChange={(event) => patch({ genre: event.target.value })} />
-        </label>
-      </div>
-      <label className="field">
-        <span>Description</span>
-        <textarea className="input" rows={4} value={details.description} placeholder="What this station is, who it is for, and what is happening tonight." onChange={(event) => patch({ description: event.target.value })} />
-      </label>
-
       {props.extended ? (
         <div className="stack">
           <p className="hint">
@@ -154,6 +135,25 @@ export function StationPanel(props: Props) {
           You are running the show from this host app. Turn on Extended in Settings when DJ, Video, or Production should join from their own app, or when you want those desks in this window. Choose each one here before you go live.
         </p>
       )}
+
+      <label className="field">
+        <span>Station name</span>
+        <input className="input" value={details.name} placeholder={bugTitle} onChange={(event) => patch({ name: event.target.value })} />
+      </label>
+      <div className="row">
+        <label className="field grow">
+          <span>Host name</span>
+          <input className="input" value={details.host} placeholder="host" onChange={(event) => patch({ host: event.target.value })} />
+        </label>
+        <label className="field grow">
+          <span>Genre</span>
+          <input className="input" value={details.genre} placeholder="House / Talk" onChange={(event) => patch({ genre: event.target.value })} />
+        </label>
+      </div>
+      <label className="field">
+        <span>Description</span>
+        <textarea className="input" rows={3} value={details.description} placeholder="What this station is, who it is for, and what is happening tonight." onChange={(event) => patch({ description: event.target.value })} />
+      </label>
 
       <div className="stack">
         <b className="crew-label">Shown to listeners</b>
