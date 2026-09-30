@@ -42,6 +42,7 @@ interface HomeFeedProps {
   onSignIn: () => void;
   onSignUp: () => void;
   onOpenProfile?: () => void;
+  onHostWifi?: () => void;
 }
 
 const Section: React.FC<{ title: string; children: React.ReactNode; action?: React.ReactNode }> = ({ title, children, action }) => (
@@ -94,7 +95,20 @@ const SecondaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> =
   <button type="button" className={`h-9 rounded-md bg-tw-border px-4 text-sm font-semibold text-tw-text hover:bg-tw-hover ${className}`} {...props} />
 );
 
-const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, signedIn, onCategory, onTuneIn, onBrowse, onSignIn, onSignUp, onOpenProfile }) => {
+const HomeFeed: React.FC<HomeFeedProps> = ({
+  stations,
+  tab,
+  query,
+  category,
+  signedIn,
+  onCategory,
+  onTuneIn,
+  onBrowse,
+  onSignIn,
+  onSignUp,
+  onOpenProfile,
+  onHostWifi,
+}) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
   const featured = live[0];
@@ -178,6 +192,21 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
 
   return (
     <div className="p-4 sm:p-6">
+      {!bundledShell && onHostWifi ? (
+        <section className="mb-6 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-4 sm:p-5">
+          <h2 className="text-base font-bold text-tw-text">Host on your WiFi — no account</h2>
+          <p className="mt-1 text-sm leading-relaxed text-tw-muted">
+            People on your local network can listen as soon as you go live from FREQ Studio. Sign-in is only needed for internet stations and cloud settings.
+          </p>
+          <button
+            type="button"
+            onClick={onHostWifi}
+            className="mt-3 h-9 rounded-md bg-freq-neon px-4 text-sm font-bold text-black hover:brightness-110"
+          >
+            Start local hosting
+          </button>
+        </section>
+      ) : null}
       {!bundledShell && onOpenProfile ? <LocalWifiJoin onOpenProfile={onOpenProfile} /> : null}
       {!bundledShell &&
         (isLocalChannel() ? (

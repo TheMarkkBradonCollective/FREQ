@@ -1,11 +1,13 @@
 /** Product rules: the public website is listen + account management only. */
 export const PLATFORM = {
   webCanBroadcast: false,
+  /** WiFi / LAN hosting from FREQ Studio — no FREQ sign-in. Cloud relay needs stream settings. */
+  localLanBroadcastWithoutAccount: true,
   broadcastClients: [
     {
       id: 'freq-stream-win',
       name: 'FREQ Stream (Windows)',
-      description: 'DJ controller audio → Icecast. Required to go live from your PC.',
+      description: 'Go live on your WiFi instantly — no account. Optional Icecast for internet listeners.',
       href: 'https://github.com/TheMarkkBradonCollective/FREQ/tree/main/desktop',
     },
     {
