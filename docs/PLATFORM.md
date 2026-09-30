@@ -33,4 +33,4 @@ Same account can sign in on web and mobile; listening works without an account, 
 
 APK and Studio WiFi bundles are built with `npm run build:listener` (listener UI only). Demo station data ships in the JS bundle (`constants.ts`); live show audio on WiFi comes from the Studio process on your network (`/live.mp3`), not from the website.
 
-**Note:** `index.html` still loads Tailwind and fonts from public CDNs, so the bundled listener expects internet for full styling until those assets are compiled into the build.
+Listener and website builds compile **Tailwind and fonts into the Vite bundle** (no CDN required for the UI shell).
