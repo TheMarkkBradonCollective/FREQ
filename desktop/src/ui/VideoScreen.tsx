@@ -384,7 +384,7 @@ export function VideoScreen(props: VideoScreenProps) {
           studio={studio}
           accent={props.accent}
           stationTitle={props.stationTitle}
-          label="Preview"
+          label={BROADCAST.preview}
           live={false}
           sceneName={studio.activeSceneName}
           layers={composedPreview(studio)}
