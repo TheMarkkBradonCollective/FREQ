@@ -8,7 +8,7 @@ This contains everything you need to run your app locally.
 
 View your app in AI Studio: https://ai.studio/apps/drive/1bwmpdW7ty3ZZr5CFpflLT91xwPlBZA6q
 
-**Platform split:** The website is for **public listening**, accounts, billing, monetization settings, and stream configuration. **FREQ Studio** is the Windows app for hosts: four-channel decks, mic, controllers, and the live show (voice lines, polls, requests, library, and set list). It is not a copy of the website. People on the same WiFi open the link from Studio and share that show while they listen. Premium hosts can add a camera and station design. Everyone can listen; only premium members can watch premium video. See [desktop/README.md](desktop/README.md).
+**Platform split:** The website is for **public listening**, accounts, billing, monetization settings, and stream configuration. **FREQ Studio** is the Windows app for hosts: four-channel decks, mic, controllers, and the live show (voice lines, polls, requests, library, and set list). **Separate DJ** turns that desk into station production and takes the DJ's master from a capture card. **FREQ DJ Studio** is the DJ's own mix app. It is not a copy of the website. People on the same WiFi open the link from Studio and share that show while they listen. Premium hosts can add a camera and station design. Everyone can listen; only premium members can watch premium video. See [desktop/README.md](desktop/README.md).
 
 ## Run locally (including other devices on your WiFi)
 

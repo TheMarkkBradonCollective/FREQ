@@ -36,15 +36,23 @@ export default function App() {
   const [stationTitle, setStationTitle] = useState('My Station');
   const [accent, setAccent] = useState('#00ff41');
   const [error, setError] = useState('');
+  const [separateDj, setSeparateDj] = useState(false);
+  const [captureId, setCaptureId] = useState('');
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  const [djMaster, setDjMaster] = useState(1);
+  const [channelTitles, setChannelTitles] = useState(['', '', '', '']);
+  const [channelOn, setChannelOn] = useState([false, false, false, false]);
+  const [titleDraft, setTitleDraft] = useState('');
 
   useEffect(() => {
+    if (!window.freqStream) return;
     window.freqStream.getDevices().then((snap) => {
       setDevices(snap.audioDevices);
       setControllers(snap.detected.map((item) => item.profile.name));
       if (snap.suggestedAudioDevice) setAudioDevice(snap.suggestedAudioDevice);
     });
     window.freqStream.startWifiShare?.().then((share) => setWifiUrls(share.urls));
-    return window.freqStream.subscribeStreamStatus((next) => {
+    return window.freqStream.subscribeStreamStatus?.((next) => {
       setStatus(next.state);
       setLive(next.state === 'live' || next.state === 'starting');
       if (next.error) setError(next.error);
@@ -52,8 +60,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    engine.setCrossfader(cross);
-  }, [cross, engine]);
+    if (separateDj) engine.muteDecks();
+    else {
+      engine.enableDecks();
+      engine.setCrossfader(cross);
+      engine.setChannelGain('C', gainC);
+      engine.setChannelGain('D', gainD);
+    }
+  }, [separateDj, cross, gainC, gainD, engine]);
 
   useEffect(() => {
     engine.setPitch('A', pitchA);
@@ -63,7 +77,7 @@ export default function App() {
   }, [engine, pitchA, pitchB, pitchC, pitchD]);
 
   useEffect(() => {
-    return window.freqStream.onCallerPcm?.((payload) => {
+    return window.freqStream?.onCallerPcm?.((payload) => {
       engine.pushCallerPcm(payload.pcm, payload.rate);
     });
   }, [engine]);
@@ -130,22 +144,28 @@ export default function App() {
 
   useEffect(() => {
     const push = () => {
-      void window.freqStream.liveAction?.({
+      void window.freqStream?.liveAction?.({
         type: 'syncShow',
-        library: library.map((track) => ({ id: track.id, title: track.name })),
-        channels: [
-          { index: 1, title: deckAName, playing: !engine.decks.A.paused && Boolean(engine.decks.A.src) },
-          { index: 2, title: deckBName, playing: !engine.decks.B.paused && Boolean(engine.decks.B.src) },
-          { index: 3, title: deckCName, playing: !engine.decks.C.paused && Boolean(engine.decks.C.src) },
-          { index: 4, title: deckDName, playing: !engine.decks.D.paused && Boolean(engine.decks.D.src) },
-        ],
+        library: separateDj ? [] : library.map((track) => ({ id: track.id, title: track.name })),
+        channels: separateDj
+          ? [1, 2, 3, 4].map((index) => ({
+              index,
+              title: channelTitles[index - 1].trim() || 'Empty',
+              playing: channelOn[index - 1],
+            }))
+          : [
+              { index: 1, title: deckAName, playing: !engine.decks.A.paused && Boolean(engine.decks.A.src) },
+              { index: 2, title: deckBName, playing: !engine.decks.B.paused && Boolean(engine.decks.B.src) },
+              { index: 3, title: deckCName, playing: !engine.decks.C.paused && Boolean(engine.decks.C.src) },
+              { index: 4, title: deckDName, playing: !engine.decks.D.paused && Boolean(engine.decks.D.src) },
+            ],
         playlist,
       });
     };
     push();
     const timer = setInterval(push, 1000);
     return () => clearInterval(timer);
-  }, [deckAName, deckBName, deckCName, deckDName, engine, library, playlist]);
+  }, [channelOn, channelTitles, deckAName, deckBName, deckCName, deckDName, engine, library, playlist, separateDj]);
 
   const armMic = async () => {
     await engine.enableMic();
@@ -161,13 +181,14 @@ export default function App() {
       setLive(false);
       return;
     }
-    if (source === 'device' && !audioDevice) {
+    const liveSource = separateDj ? 'studio' : source;
+    if (liveSource === 'device' && !audioDevice) {
       setError('Pick the controller audio device first.');
       return;
     }
     await engine.resume();
     await window.freqStream.startStream({
-      source,
+      source: liveSource,
       audioDeviceName: audioDevice,
       icecastHost: 'ingest.freq.radio',
       icecastPort: 8000,
@@ -177,14 +198,82 @@ export default function App() {
       bitrateKbps: 192,
       sampleRate: 44100,
     });
-    engine.setStreaming(source === 'studio');
+    engine.setStreaming(liveSource === 'studio');
   };
+
+  const refreshInputs = async () => {
+    try {
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      probe.getTracks().forEach((track) => track.stop());
+    } catch {
+      /* labels stay empty until the host allows audio */
+    }
+    const listed = await navigator.mediaDevices.enumerateDevices();
+    setInputs(listed.filter((device) => device.kind === 'audioinput'));
+  };
+
+  useEffect(() => {
+    engine.setDjMaster(separateDj ? djMaster : 0);
+  }, [djMaster, engine, separateDj]);
+
+  useEffect(() => {
+    if (!separateDj || !captureId) {
+      engine.detachDjInput();
+      return;
+    }
+    let cancelled = false;
+    engine.attachDjInput(captureId).catch(() => {
+      if (!cancelled) setError('Could not open that capture card. Pick the input that matches it.');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [captureId, engine, separateDj]);
+
+  const addTitle = () => {
+    const title = titleDraft.trim();
+    if (!title) return;
+    setPlaylist((current) => [...current, { id: `title-${Date.now()}`, title }]);
+    setTitleDraft('');
+  };
+
+  const playlistEditor = (
+    <>
+      <h2>Show playlist</h2>
+      <p>This is the set list listeners see, in order, for the show.</p>
+      {separateDj && (
+        <div className="row">
+          <input value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} placeholder="Song title" />
+          <button type="button" className="btn btn-ghost" onClick={addTitle}>Add</button>
+        </div>
+      )}
+      <ol className="list">
+        {playlist.length === 0 && <li>Queue tracks when the show has a planned set.</li>}
+        {playlist.map((track, index) => (
+          <li key={track.id}>
+            {track.title}{' '}
+            <button type="button" className="btn btn-ghost" onClick={() => moveTrack(index, -1)}>Up</button>{' '}
+            <button type="button" className="btn btn-ghost" onClick={() => moveTrack(index, 1)}>Down</button>{' '}
+            <button type="button" className="btn btn-ghost" onClick={() => setPlaylist((current) => current.filter((item) => item.id !== track.id))}>Remove</button>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
 
   return (
     <div className="app">
       <header>
         <h1>FREQ Studio</h1>
-        <p>Play music, talk on the mic, and mix with your controller. This app is the studio, not the public website.</p>
+        <p>
+          {separateDj
+            ? 'Station desk. The DJ mixes in FREQ DJ Studio, Serato, or Rekordbox. You run the show and ride their master.'
+            : 'Play music, talk on the mic, and mix with your controller. This app is the studio, not the public website.'}
+        </p>
+        <label className="check">
+          <input type="checkbox" checked={separateDj} onChange={(event) => setSeparateDj(event.target.checked)} />
+          Separate DJ
+        </label>
       </header>
 
       {wifiUrls.length > 0 && (
@@ -197,7 +286,7 @@ export default function App() {
         </section>
       )}
 
-      <div className="grid two" style={{ marginTop: 16 }}>
+      {!separateDj && <div className="grid two" style={{ marginTop: 16 }}>
         <section className="panel">
           <h2>Music library</h2>
           <input type="file" accept="audio/*" multiple onChange={(event) => addFiles(event.target.files)} />
@@ -214,19 +303,7 @@ export default function App() {
               </li>
             ))}
           </ul>
-          <h2>Show playlist</h2>
-          <p>This is the set list listeners see, in order, for the show.</p>
-          <ol className="list">
-            {playlist.length === 0 && <li>Queue tracks when the show has a planned set.</li>}
-            {playlist.map((track, index) => (
-              <li key={track.id}>
-                {track.title}{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => moveTrack(index, -1)}>Up</button>{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => moveTrack(index, 1)}>Down</button>{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => setPlaylist((current) => current.filter((item) => item.id !== track.id))}>Remove</button>
-              </li>
-            ))}
-          </ol>
+          {playlistEditor}
         </section>
 
         <section className="panel">
@@ -285,9 +362,9 @@ export default function App() {
             />
           </div>
         </section>
-      </div>
+      </div>}
 
-      <section className="panel" style={{ marginTop: 16 }}>
+      {!separateDj && <section className="panel" style={{ marginTop: 16 }}>
         <h2>Controller</h2>
         <p>{controllers.length ? `Connected: ${controllers.join(', ')}` : 'Plug in a controller such as the DDJ-RB, then reopen Studio if it is not listed.'}</p>
         <label>What goes on the air</label>
@@ -310,7 +387,77 @@ export default function App() {
           <span className="mono">{status}</span>
         </div>
         {error && <p className="status-error">{error}</p>}
-      </section>
+      </section>}
+
+      {separateDj && (
+        <section className="panel" style={{ marginTop: 16 }}>
+          <h2>DJ capture</h2>
+          <p>Plug the DJ master into a capture card. Pick that input here. FREQ DJ Studio, Serato, and Rekordbox all work the same way: their master plays, this desk takes it in.</p>
+          <button type="button" className="btn btn-ghost" onClick={() => void refreshInputs()}>Find capture cards</button>
+          <label>Capture card</label>
+          <select value={captureId} onChange={(event) => { setError(''); setCaptureId(event.target.value); }}>
+            <option value="">Select the capture card…</option>
+            {inputs.map((device) => (
+              <option key={device.deviceId} value={device.deviceId}>{device.label || 'Audio input'}</option>
+            ))}
+          </select>
+          {devices.length > 0 && <p className="mono">Also on this PC: {devices.map((device) => device.name).join(', ')}</p>}
+          <label>DJ master {Math.round(djMaster * 100)}%</label>
+          <input
+            type="range"
+            min={0}
+            max={1.5}
+            step={0.01}
+            value={djMaster}
+            onChange={(event) => setDjMaster(Number(event.target.value))}
+          />
+          <div className="row" style={{ marginTop: 12 }}>
+            <button type="button" className="btn btn-ghost" onClick={armMic}>{micOn ? 'Mic armed' : 'Add mic'}</button>
+            <label>Mic level</label>
+            <input
+              type="range"
+              min={0}
+              max={1.5}
+              step={0.01}
+              value={micGain}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                setMicGain(value);
+                engine.setMicGain(value);
+              }}
+            />
+          </div>
+          <div className="row">
+            <button type="button" className={live ? 'btn btn-danger' : 'btn btn-primary'} onClick={goLive}>
+              {live ? 'Stop stream' : 'Go live'}
+            </button>
+            <span className="mono">{status}</span>
+          </div>
+          {error && <p className="status-error">{error}</p>}
+          <h2>On the air</h2>
+          <p>Type what the DJ is playing so listeners can see each channel.</p>
+          <div className="grid four">
+            {channelTitles.map((title, index) => (
+              <div key={index}>
+                <label>Channel {index + 1}</label>
+                <input
+                  value={title}
+                  onChange={(event) => setChannelTitles((current) => current.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))}
+                />
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={channelOn[index]}
+                    onChange={(event) => setChannelOn((current) => current.map((item, itemIndex) => (itemIndex === index ? event.target.checked : item)))}
+                  />
+                  Playing
+                </label>
+              </div>
+            ))}
+          </div>
+          {playlistEditor}
+        </section>
+      )}
 
       <HostShowPanel />
 

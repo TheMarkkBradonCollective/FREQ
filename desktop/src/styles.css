@@ -84,6 +84,18 @@ header p {
   width: 88px;
 }
 
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  color: #fff;
+}
+
+.check input {
+  width: auto;
+}
+
 label {
   display: block;
   font-size: 0.8rem;

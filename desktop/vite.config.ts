@@ -31,5 +31,11 @@ export default defineConfig({
   base: './',
   build: {
     outDir: 'dist',
+    rollupOptions: {
+      input: {
+        index: path.resolve(__dirname, 'index.html'),
+        dj: path.resolve(__dirname, 'dj.html'),
+      },
+    },
   },
 });

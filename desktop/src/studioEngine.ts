@@ -11,9 +11,14 @@ export class StudioEngine {
   private readonly gains: Record<DeckId, GainNode>;
   private readonly micGain: GainNode;
   private readonly callerGain: GainNode;
+  private readonly djGain: GainNode;
+  private readonly master: GainNode;
   private callerPlayhead = 0;
   private streaming = false;
+  private decksLive = true;
   private micStream: MediaStream | null = null;
+  private djStream: MediaStream | null = null;
+  private djNode: MediaStreamAudioSourceNode | null = null;
 
   constructor() {
     this.gains = {
@@ -26,6 +31,10 @@ export class StudioEngine {
     this.micGain.gain.value = 0;
     this.callerGain = this.ctx.createGain();
     this.callerGain.gain.value = 1;
+    this.djGain = this.ctx.createGain();
+    this.djGain.gain.value = 1;
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 1;
     this.gains.C.gain.value = 0;
     this.gains.D.gain.value = 0;
 
@@ -36,7 +45,9 @@ export class StudioEngine {
     });
     this.micGain.connect(mix);
     this.callerGain.connect(mix);
-    mix.connect(this.ctx.destination);
+    this.djGain.connect(mix);
+    mix.connect(this.master);
+    this.master.connect(this.ctx.destination);
 
     const processor = this.ctx.createScriptProcessor(4096, 2, 2);
     const silent = this.ctx.createGain();
@@ -74,13 +85,59 @@ export class StudioEngine {
   }
 
   setCrossfader(value: number) {
+    if (!this.decksLive) return;
     const x = Math.min(1, Math.max(0, value));
     this.gains.A.gain.value = Math.cos((x * Math.PI) / 2);
     this.gains.B.gain.value = Math.sin((x * Math.PI) / 2);
   }
 
   setChannelGain(deck: 'C' | 'D', value: number) {
+    if (!this.decksLive) return;
     this.gains[deck].gain.value = value;
+  }
+
+  muteDecks() {
+    this.decksLive = false;
+    (Object.keys(this.decks) as DeckId[]).forEach((id) => {
+      this.decks[id].pause();
+      this.gains[id].gain.value = 0;
+    });
+  }
+
+  enableDecks() {
+    this.decksLive = true;
+  }
+
+  setMaster(value: number) {
+    this.master.gain.value = value;
+  }
+
+  setDjMaster(value: number) {
+    this.djGain.gain.value = value;
+  }
+
+  async attachDjInput(deviceId: string) {
+    await this.resume();
+    this.detachDjInput();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        deviceId: deviceId ? { exact: deviceId } : undefined,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+      video: false,
+    });
+    this.djStream = stream;
+    this.djNode = this.ctx.createMediaStreamSource(stream);
+    this.djNode.connect(this.djGain);
+  }
+
+  detachDjInput() {
+    this.djNode?.disconnect();
+    this.djStream?.getTracks().forEach((track) => track.stop());
+    this.djNode = null;
+    this.djStream = null;
   }
 
   load(deck: DeckId, url: string) {

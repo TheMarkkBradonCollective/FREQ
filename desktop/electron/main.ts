@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, session } from 'electron';
+import fs from 'fs';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { listAudioInputDevices } from './devices/audioDevices';
@@ -31,13 +32,31 @@ function ffmpegPath(): string {
   return 'ffmpeg';
 }
 
+function isDjApp() {
+  if (process.env.FREQ_ROLE === 'dj') return true;
+  const candidates = [
+    path.join(process.resourcesPath, 'app-role.json'),
+    path.join(__dirname, '../app-role.json'),
+  ];
+  for (const file of candidates) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { role?: string };
+      if (parsed.role === 'dj') return true;
+    } catch {
+      /* studio build has no role file */
+    }
+  }
+  return false;
+}
+
 function createWindow() {
+  const dj = isDjApp();
   const win = new BrowserWindow({
     width: 1100,
     height: 760,
     minWidth: 900,
     minHeight: 640,
-    title: 'FREQ Studio',
+    title: dj ? 'FREQ DJ Studio' : 'FREQ Studio',
     backgroundColor: '#050505',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -47,18 +66,24 @@ function createWindow() {
   });
 
   if (process.env.VITE_DEV_SERVER_URL) {
-    win.loadURL(process.env.VITE_DEV_SERVER_URL);
+    const base = process.env.VITE_DEV_SERVER_URL.replace(/\/$/, '');
+    win.loadURL(dj ? `${base}/dj.html` : base);
     win.webContents.openDevTools({ mode: 'detach' });
   } else {
-    win.loadFile(path.join(__dirname, '../dist/index.html'));
+    win.loadFile(path.join(__dirname, '../dist', dj ? 'dj.html' : 'index.html'));
   }
 }
 
 app.whenReady().then(() => {
-  createWindow();
-  void startWifiShare().catch((err) => {
-    console.error('WiFi share server failed:', err);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === 'media' || permission === 'audioCapture' || permission === 'videoCapture');
   });
+  createWindow();
+  if (!isDjApp()) {
+    void startWifiShare().catch((err) => {
+      console.error('WiFi share server failed:', err);
+    });
+  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

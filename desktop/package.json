@@ -8,8 +8,10 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
+    "dev:dj": "FREQ_ROLE=dj vite",
     "build": "vite build",
     "dist:win": "npm --prefix .. run build && npm run build && electron-builder --win --x64",
+    "dist:dj:win": "npm run build && electron-builder --win --x64 --config electron-builder.dj.cjs",
     "dist:dir": "npm --prefix .. run build && npm run build && electron-builder --win --x64 --dir"
   },
   "dependencies": {

@@ -1,8 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import type { PublicLiveShow } from '../../shared/liveShow';
 
+const blankShow: PublicLiveShow = {
+  linesOpen: false,
+  cooldownSec: 60,
+  queueMaxSec: 180,
+  callers: [],
+  you: null,
+  poll: null,
+  showLibrary: false,
+  requestsOpen: false,
+  display: 'both',
+  library: [],
+  channels: [1, 2, 3, 4].map((index) => ({ index, title: 'Empty', playing: false })),
+  playlist: [],
+  requests: [],
+};
+
 export default function HostShowPanel() {
-  const [show, setShow] = useState<PublicLiveShow | null>(null);
+  const [show, setShow] = useState<PublicLiveShow>(blankShow);
   const [note, setNote] = useState('');
   const [question, setQuestion] = useState('What should we play next?');
   const [choices, setChoices] = useState('House\nDisco\nHip-hop');
@@ -10,7 +26,7 @@ export default function HostShowPanel() {
   const [queueMaxSec, setQueueMaxSec] = useState(180);
 
   const refresh = () => {
-    void window.freqStream.liveState?.().then(setShow);
+    void window.freqStream?.liveState?.().then(setShow);
   };
 
   useEffect(() => {
@@ -20,12 +36,10 @@ export default function HostShowPanel() {
   }, []);
 
   const act = async (action: Record<string, unknown>) => {
-    const result = await window.freqStream.liveAction?.(action);
+    const result = await window.freqStream?.liveAction?.(action);
     if (result?.show) setShow(result.show);
     setNote(result?.error ?? '');
   };
-
-  if (!show) return null;
 
   return (
     <section className="panel" style={{ marginTop: 16 }}>

@@ -9,6 +9,9 @@ Hosts use it to:
 - Use a DJ controller (DDJ-RB and the other profiles) as the master input
 - Go live so people on the same WiFi can listen
 - Run the show with them: open voice lines, answer or decline, hang up, start and bring back polls, show the library, take requests, and publish the set list
+- Check **Separate DJ** when someone else is mixing. The decks leave this desk. The host keeps the show controls, the mic, and a master level for the DJ audio coming in on a capture card
+
+**FREQ DJ Studio** is the separate Windows app for that DJ: four decks, pitch, crossfader, mic, and a master output. Route that master into the host's capture card. Serato and Rekordbox can feed the same capture card.
 
 Premium hosts can also turn on a camera and design the station look. That video view is only for premium members on the website. Every listener can still hear the audio.
 
@@ -30,7 +33,10 @@ The public site is served on the WiFi link so phones can listen. The Studio wind
 cd desktop
 npm install
 npm run dist:win
+npm run dist:dj:win
 ```
+
+`dist:win` builds FREQ Studio. `dist:dj:win` builds FREQ DJ Studio.
 
 Outputs in `desktop/release/`:
 
