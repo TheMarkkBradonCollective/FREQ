@@ -1,3 +1,5 @@
+import { normalizePublished, type PublishedStation } from '../../../shared/stationDetails';
+
 export type DeskRole = 'dj' | 'video' | 'production';
 
 export type LinkedDesk = {
@@ -46,4 +48,73 @@ export function listDesks(): LinkedDesk[] {
 export function hasDesk(id: string): boolean {
   prune();
   return desks.has(id);
+}
+
+export function roleOfDesk(id: string): DeskRole | null {
+  prune();
+  return desks.get(id)?.role ?? null;
+}
+
+export type MixLevels = { dj: number; video: number; master: number; at: number };
+
+let mix: MixLevels = { dj: 1, video: 1, master: 1, at: 0 };
+
+function clampLevel(value: number, fallback: number) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1.5, value)) : fallback;
+}
+
+export function readMix(): MixLevels {
+  return mix;
+}
+
+export type ShowLine = { title: string; subtitle: string };
+
+let showLine: ShowLine = { title: 'My Station', subtitle: '' };
+
+export function readShowLine(): ShowLine {
+  return showLine;
+}
+
+export function writeShowLine(patch: Partial<ShowLine>): ShowLine {
+  showLine = {
+    title: typeof patch.title === 'string' ? patch.title.slice(0, 120) : showLine.title,
+    subtitle: typeof patch.subtitle === 'string' ? patch.subtitle.slice(0, 400) : showLine.subtitle,
+  };
+  return showLine;
+}
+
+let micDesk: unknown = { mics: [], masters: { host: 1, cohost: 1, production: 1 }, at: 0 };
+
+export function readMicDesk() {
+  return micDesk;
+}
+
+export function writeMicDesk(body: unknown) {
+  if (!body || typeof body !== 'object') return micDesk;
+  const nextAt = Number((body as { at?: number }).at);
+  const currentAt = Number((micDesk as { at?: number }).at);
+  if (Number.isFinite(nextAt) && Number.isFinite(currentAt) && nextAt < currentAt) return micDesk;
+  micDesk = body;
+  return micDesk;
+}
+
+let stationCard: PublishedStation | null = null;
+
+export function readStationCard(): PublishedStation | null {
+  return stationCard;
+}
+
+export function writeStationCard(body: unknown, fallbackName = 'My Station'): PublishedStation {
+  stationCard = normalizePublished(body, fallbackName);
+  return stationCard;
+}
+
+export function writeMix(patch: Partial<Pick<MixLevels, 'dj' | 'video' | 'master'>>): MixLevels {
+  mix = {
+    dj: patch.dj === undefined ? mix.dj : clampLevel(patch.dj, mix.dj),
+    video: patch.video === undefined ? mix.video : clampLevel(patch.video, mix.video),
+    master: patch.master === undefined ? mix.master : clampLevel(patch.master, mix.master),
+    at: Date.now(),
+  };
+  return mix;
 }

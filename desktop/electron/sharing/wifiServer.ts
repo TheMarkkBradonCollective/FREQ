@@ -5,7 +5,7 @@ import path from 'path';
 import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
 import { applyLiveAction, ingestCallerPcm, ingestDeskPcm, publicLiveShow } from '../live/session';
-import { hasDesk, joinDesk, leaveDesk, listDesks, touchDesk, type DeskRole } from './deskLink';
+import { hasDesk, joinDesk, leaveDesk, listDesks, readMicDesk, readMix, readShowLine, readStationCard, roleOfDesk, touchDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, type DeskRole } from './deskLink';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -160,10 +160,139 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
         res.writeHead(403, { 'Access-Control-Allow-Origin': '*' }).end();
         return;
       }
+      const role = roleOfDesk(id);
+      if (!role) {
+        res.writeHead(403, { 'Access-Control-Allow-Origin': '*' }).end();
+        return;
+      }
       touchDesk(id);
-      ingestDeskPcm(Buffer.concat(chunks), rate);
+      ingestDeskPcm(Buffer.concat(chunks), rate, role);
       res.writeHead(204, { 'Access-Control-Allow-Origin': '*' }).end();
     });
+    return;
+  }
+
+  if (decoded === '/api/show') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readShowLine()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { title?: string; subtitle?: string };
+          const next = writeShowLine(body);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
+  if (decoded === '/api/mics') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readMicDesk()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as unknown;
+          const next = writeMicDesk(body);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
+  if (decoded === '/api/mix') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readMix()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { dj?: number; video?: number; master?: number };
+          const next = writeMix(body);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
+  if (decoded === '/api/station') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readStationCard()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as unknown;
+          const next = writeStationCard(body, readShowLine().title.trim() || 'My Station');
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
     return;
   }
 
@@ -175,10 +304,12 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
     }
     if (req.method === 'GET') {
       const show = publicLiveShow();
-      const title =
-        show.playlist?.[0]?.title?.trim() ||
-        show.channels?.find((ch) => ch.playing)?.title?.trim() ||
-        'FREQ Studio';
+      const card = readStationCard();
+      const playing = show.channels?.find((ch) => ch.playing && ch.title && ch.title !== 'Empty')?.title?.trim();
+      const queued = show.playlist?.[0]?.title?.trim();
+      const title = card?.name?.trim() || readShowLine().title.trim() || queued || 'FREQ Studio';
+      const nowPlaying = card?.shown.nowPlaying !== false;
+      const currentTrack = nowPlaying ? playing || queued || '' : '';
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -187,6 +318,16 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
           live: isLanAudioLive(),
           port: boundPort,
           title,
+          ...(card
+            ? {
+                host: card.host,
+                genre: card.genre,
+                description: card.description,
+                currentTrack,
+                crew: card.shown.crew ? card.crew : [],
+                shown: card.shown,
+              }
+            : {}),
         }),
       );
       return;

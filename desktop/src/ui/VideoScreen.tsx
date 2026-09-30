@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { StudioSnapshot } from '../studioBus';
 import { publishCommand, subscribeStudio } from '../studioBus';
+import { readHostBase } from '../deskLink';
+import { readShowBug, subscribeShowBug, type ShowBug } from '../showBug';
 import type { VideoStudio } from '../video/useVideoStudio';
 import { DockTabs } from './Dock';
+import { ShowTicker } from './ShowTicker';
 
 function SourceVideo({ stream, className, style }: { stream: MediaStream | null; className?: string; style?: React.CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -24,9 +27,26 @@ function ProgramPreview({
   accent: string;
   stationTitle: string;
 }) {
+  const [bug, setBug] = useState(readShowBug);
   const scene = studio.activeScene;
   const layers = scene?.layers.filter((layer) => layer.visible) ?? [];
   const hasPicture = layers.some((layer) => studio.getStream(layer.sourceId));
+
+  useEffect(() => subscribeShowBug(setBug), []);
+
+  useEffect(() => {
+    const pull = () => {
+      void fetch(`${readHostBase()}/api/show`)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data: ShowBug | null) => {
+          if (data && typeof data.title === 'string') setBug({ title: data.title, subtitle: data.subtitle ?? '' });
+        })
+        .catch(() => undefined);
+    };
+    pull();
+    const timer = window.setInterval(pull, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   return (
     <div className="obs-program-wrap">
@@ -55,7 +75,8 @@ function ProgramPreview({
           );
         })}
         <div className="obs-brand" style={{ color: accent }}>
-          {stationTitle.trim() || 'My Station'}
+          <b>{bug.title.trim() || stationTitle.trim() || 'My Station'}</b>
+          <ShowTicker text={bug.subtitle} />
         </div>
       </div>
     </div>
@@ -64,12 +85,21 @@ function ProgramPreview({
 
 function SourcesPanel({ studio }: { studio: VideoStudio }) {
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
   const [pickCamera, setPickCamera] = useState('');
+  const [pickMic, setPickMic] = useState('');
 
   useEffect(() => {
     const load = async () => {
+      try {
+        const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        probe.getTracks().forEach((track) => track.stop());
+      } catch {
+        /* labels stay blank until a microphone is allowed */
+      }
       const listed = await navigator.mediaDevices.enumerateDevices();
       setCameras(listed.filter((device) => device.kind === 'videoinput'));
+      setMics(listed.filter((device) => device.kind === 'audioinput'));
     };
     void load();
     navigator.mediaDevices.addEventListener?.('devicechange', load);
@@ -87,18 +117,31 @@ function SourcesPanel({ studio }: { studio: VideoStudio }) {
         </select>
         <button type="button" className="btn btn-sm" onClick={() => void studio.addSource('camera', pickCamera || undefined)}>+ Camera</button>
         <button type="button" className="btn btn-sm" onClick={() => void studio.addSource('display')}>+ Display</button>
+        <select className="input select" value={pickMic} onChange={(event) => setPickMic(event.target.value)} aria-label="Microphone">
+          <option value="">Default microphone</option>
+          {mics.map((device) => (
+            <option key={device.deviceId} value={device.deviceId}>{device.label || 'Microphone'}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => void studio.addSource('mic', pickMic || undefined, mics.find((device) => device.deviceId === pickMic)?.label || 'Microphone')}
+        >
+          + Mic
+        </button>
       </div>
       {studio.error && <div className="notice obs-error">{studio.error}</div>}
       <ul className="obs-list">
         {studio.sources.length === 0 && (
-          <li className="obs-empty">No sources yet. Cameras and displays work like OBS — pick a screen, window, or webcam.</li>
+          <li className="obs-empty">No sources yet. Add a camera, a display, or a microphone, then put it in the scene.</li>
         )}
         {studio.sources.map((source) => {
           const inScene = studio.activeScene?.layers.some((layer) => layer.sourceId === source.id);
           return (
             <li key={source.id} className={`obs-item ${studio.selectedSourceId === source.id ? 'obs-item-on' : ''}`}>
               <button type="button" className="obs-item-main" onClick={() => studio.setSelectedSourceId(source.id)}>
-                <span className={`obs-kind obs-kind-${source.kind}`}>{source.kind === 'camera' ? 'CAM' : 'DSP'}</span>
+                <span className={`obs-kind obs-kind-${source.kind}`}>{source.kind === 'camera' ? 'CAM' : source.kind === 'mic' ? 'MIC' : 'DSP'}</span>
                 <span className="obs-item-name">{source.name}</span>
               </button>
               <button
@@ -204,10 +247,7 @@ export function VideoScreen(props: VideoScreenProps) {
         />
       </div>
       <div className="obs-brand-bar">
-        <label className="field grow">
-          <span>Station title</span>
-          <input className="input" value={props.stationTitle} onChange={(event) => props.setStationTitle(event.target.value)} />
-        </label>
+        <p className="hint grow">The host sets the title and the ticker. This desk sets the picture and the accent color.</p>
         <label className="field">
           <span>Accent</span>
           <input className="input color" type="color" value={props.accent} onChange={(event) => props.setAccent(event.target.value)} />
@@ -281,7 +321,7 @@ function VideoScreenMirror({ snap }: { snap: StudioSnapshot }) {
     setActiveSceneId: (id: string) => publishCommand({ type: 'setActiveSceneId', value: id }),
     error: '',
     setError: () => undefined,
-    addSource: async (kind: 'camera' | 'display', deviceId?: string) => {
+    addSource: async (kind: 'camera' | 'display' | 'mic', deviceId?: string) => {
       publishCommand({ type: 'videoAddSource', kind, deviceId });
       return null;
     },

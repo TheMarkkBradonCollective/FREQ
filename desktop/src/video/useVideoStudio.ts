@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readAppRole } from '../appRole';
+import { addShowMic, removeShowMic, syncVideoMicScenes } from '../mics';
 import type { SceneLayer, SourceKind, VideoScene, VideoSource, VideoStudioPersist } from './types';
 
 const STORAGE = 'freq.video.studio';
@@ -88,6 +90,10 @@ export function useVideoStudio() {
 
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? scenes[0];
 
+  useEffect(() => {
+    syncVideoMicScenes(sources, activeScene);
+  }, [activeScene, sources]);
+
   const addSourceToScene = useCallback((sceneId: string, sourceId: string) => {
     setScenes((current) =>
       current.map((scene) => {
@@ -98,10 +104,27 @@ export function useVideoStudio() {
     );
   }, []);
 
-  const addSource = useCallback(async (kind: SourceKind, deviceId?: string) => {
+  const addSource = useCallback(async (kind: SourceKind, deviceId?: string, label?: string) => {
     setError('');
     try {
       const id = uid('src');
+      if (kind === 'mic') {
+        const name = label?.trim() || 'Microphone';
+        const source: VideoSource = { id, kind, name, deviceId: deviceId || undefined };
+        setSources((current) => [...current, source]);
+        setSelectedSourceId(id);
+        addSourceToScene(activeSceneId, id);
+        addShowMic({
+          id,
+          name,
+          team: 'video',
+          desk: readAppRole() === 'video' ? 'video' : 'host',
+          deviceId: deviceId || '',
+          deviceLabel: name,
+          inScene: true,
+        });
+        return id;
+      }
       let stream: MediaStream;
       let name: string;
       let savedDeviceId = deviceId;
@@ -115,7 +138,13 @@ export function useVideoStudio() {
         name = track?.label?.replace(/\s+/g, ' ').trim() || 'Camera';
         savedDeviceId = deviceId ?? track?.getSettings().deviceId;
       } else {
-        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        } catch (err) {
+          const name = err instanceof DOMException ? err.name : '';
+          if (name !== 'NotSupportedError') throw err;
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        }
         const track = stream.getVideoTracks()[0];
         name = track?.label?.replace(/\s+/g, ' ').trim() || 'Display';
         track?.addEventListener('ended', () => {
@@ -137,6 +166,7 @@ export function useVideoStudio() {
   }, [activeSceneId, addSourceToScene, attachStream, stopStream]);
 
   const removeSource = useCallback((id: string) => {
+    removeShowMic(id);
     stopStream(id);
     setSources((current) => current.filter((item) => item.id !== id));
     setScenes((current) =>

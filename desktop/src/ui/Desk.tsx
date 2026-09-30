@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { decksForCount, describeHardware, readSavedDeckCount, writeSavedDeckCount } from '../dj/decks';
 import type { MidiEdge } from '../dj/midi';
 import { compatibleKeys, formatDuration, jumpBeats, quantizeTime, splitName } from '../dj/theory';
+import { readMics, setMicLevel } from '../mics';
 import type { CrossCurve, DeckId, FxType, StudioEngine, XfAssign } from '../studioEngine';
 
 export type { DeckId };
@@ -585,8 +586,11 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       return;
     }
     if (kind === 'mic' && edge === 'cc') {
-      setMicGain(value * 1.5);
-      engine.setMicGain(value * 1.5);
+      const level = value * 1.5;
+      setMicGain(level);
+      const mic = readMics().mics.find((item) => item.team === 'dj');
+      if (mic) setMicLevel(mic.id, level);
+      else engine.setMicGain(level);
       return;
     }
     if (kind === 'fxwet' && edge === 'cc') {

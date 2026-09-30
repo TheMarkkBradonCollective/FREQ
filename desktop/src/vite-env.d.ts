@@ -31,7 +31,7 @@ declare global {
       stopWifiShare?: () => Promise<{ running: boolean; port: number; urls: string[] }>;
       liveState?: () => Promise<PublicLiveShow>;
       liveAction?: (action: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; show?: PublicLiveShow }>;
-      onCallerPcm?: (cb: (payload: { pcm: Uint8Array; rate: number }) => void) => () => void;
+      onCallerPcm?: (cb: (payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'video' | 'production' }) => void) => () => void;
       openView?: (view: 'production' | 'video') => Promise<void>;
     };
   }

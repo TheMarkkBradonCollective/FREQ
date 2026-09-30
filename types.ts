@@ -8,6 +8,15 @@ export interface Station {
   avatarUrl: string;
   description: string;
   currentTrack?: string;
+  /** Listener-facing crew line from the host's station card. */
+  crew?: string;
+  /** Which listener tabs the host left on. Missing means show the catalog tabs. */
+  shown?: {
+    about: boolean;
+    chat: boolean;
+    schedule: boolean;
+    videos: boolean;
+  };
   /** Video and custom station look. Audio stays available to every listener. */
   premiumStream?: boolean;
 }

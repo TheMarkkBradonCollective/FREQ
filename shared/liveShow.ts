@@ -70,6 +70,9 @@ export interface PublicLiveShow {
   showLibrary: boolean;
   requestsOpen: boolean;
   display: NowDisplay;
+  showSetList: boolean;
+  showVoice: boolean;
+  showPoll: boolean;
   library: ShowTrack[];
   channels: ChannelNow[];
   playlist: ShowTrack[];
@@ -86,6 +89,9 @@ export interface LiveShow {
   showLibrary: boolean;
   requestsOpen: boolean;
   display: NowDisplay;
+  showSetList: boolean;
+  showVoice: boolean;
+  showPoll: boolean;
   library: ShowTrack[];
   channels: ChannelNow[];
   playlist: ShowTrack[];
@@ -103,6 +109,9 @@ export function emptyLiveShow(): LiveShow {
     showLibrary: false,
     requestsOpen: false,
     display: 'both',
+    showSetList: true,
+    showVoice: true,
+    showPoll: true,
     library: [],
     channels: [1, 2, 3, 4].map((index) => ({ index, title: 'Empty', playing: false })),
     playlist: [],

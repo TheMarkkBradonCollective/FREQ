@@ -53,6 +53,20 @@ export async function touchHost(id: string, note: string, base = readHostBase())
   });
 }
 
+export async function postMix(levels: { dj: number; video: number; master: number }, base = readHostBase()) {
+  await fetch(`${base}/api/mix`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(levels),
+  });
+}
+
+export async function fetchMix(base = readHostBase()): Promise<{ dj: number; video: number; master: number; at: number }> {
+  const response = await fetch(`${base}/api/mix`);
+  if (!response.ok) throw new Error('Host mix did not answer');
+  return response.json() as Promise<{ dj: number; video: number; master: number; at: number }>;
+}
+
 /** Posts master audio to the host on localhost or a wired LAN address. */
 export function attachMixToHost(engine: StudioEngine, deskId: string, base = readHostBase()) {
   let pending = false;

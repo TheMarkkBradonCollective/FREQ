@@ -73,6 +73,9 @@ export function publicLiveShow(clientId?: string): PublicLiveShow {
     showLibrary: liveShow.showLibrary,
     requestsOpen: liveShow.requestsOpen,
     display: liveShow.display,
+    showSetList: liveShow.showSetList,
+    showVoice: liveShow.showVoice,
+    showPoll: liveShow.showPoll,
     library: liveShow.showLibrary ? liveShow.library : [],
     channels: liveShow.channels,
     playlist: liveShow.playlist,
@@ -202,6 +205,9 @@ export function applyLiveAction(action: Action, fromHost: boolean): { ok: boolea
       if (action.display === 'next' || action.display === 'both' || action.display === 'channels') {
         liveShow.display = action.display;
       }
+      if (typeof action.showSetList === 'boolean') liveShow.showSetList = action.showSetList;
+      if (typeof action.showVoice === 'boolean') liveShow.showVoice = action.showVoice;
+      if (typeof action.showPoll === 'boolean') liveShow.showPoll = action.showPoll;
       return { ok: true };
     case 'syncShow':
       if (Array.isArray(action.library)) liveShow.library = action.library as LiveShow['library'];
@@ -228,7 +234,8 @@ export function applyLiveAction(action: Action, fromHost: boolean): { ok: boolea
   }
 }
 
-type CallerAudio = (pcm: Buffer, sampleRate: number) => void;
+export type AudioBus = 'caller' | 'dj' | 'video' | 'production';
+type CallerAudio = (pcm: Buffer, sampleRate: number, bus: AudioBus) => void;
 let onAudio: CallerAudio | null = null;
 
 export function onCallerAudio(cb: CallerAudio) {
@@ -244,20 +251,17 @@ export function resetLiveShow() {
   liveShow.callers = fresh.callers;
   liveShow.cooldowns = fresh.cooldowns;
   liveShow.poll = fresh.poll;
-  liveShow.showLibrary = fresh.showLibrary;
-  liveShow.requestsOpen = fresh.requestsOpen;
-  liveShow.display = fresh.display;
   liveShow.library = fresh.library;
   liveShow.channels = fresh.channels;
   liveShow.playlist = fresh.playlist;
   liveShow.requests = fresh.requests;
 }
 
-/** Mix from a linked DJ or Production app. No capture card and no caller ticket. */
-export function ingestDeskPcm(pcm: Buffer, sampleRate: number) {
+/** Mix from a linked desk. The bus matches the desk so Production can ride each fader. */
+export function ingestDeskPcm(pcm: Buffer, sampleRate: number, bus: AudioBus) {
   if (pcm.length < 2) return false;
   const even = pcm.subarray(0, pcm.length - (pcm.length % 2));
-  onAudio?.(even, sampleRate > 0 ? sampleRate : 44100);
+  onAudio?.(even, sampleRate > 0 ? sampleRate : 44100, bus);
   return true;
 }
 
@@ -265,6 +269,6 @@ export function ingestCallerPcm(clientId: string, pcm: Buffer, sampleRate: numbe
   const live = liveShow.callers.some((caller) => caller.id === clientId && caller.status === 'live');
   if (!live || pcm.length < 2) return false;
   const even = pcm.subarray(0, pcm.length - (pcm.length % 2));
-  onAudio?.(even, sampleRate > 0 ? sampleRate : 44100);
+  onAudio?.(even, sampleRate > 0 ? sampleRate : 44100, 'caller');
   return true;
 }

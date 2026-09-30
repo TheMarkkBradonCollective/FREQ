@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMidi } from '../dj/midi';
+import { readAppRole } from '../appRole';
+import { addShowMic, removeShowMic, setMicLevel, useMics } from '../mics';
 import { formatClock } from '../dj/theory';
 import type { DeckId, StudioEngine } from '../studioEngine';
 import { DECKS, DECK_COLOR, HOT_COLORS, LibraryView, type Desk } from './Desk';
 import { Dock } from './Dock';
+import { MicRack } from './MicRack';
 import { Meter } from './Meter';
 import { VFader } from './Dock';
 import { Waveform } from './Waveform';
@@ -275,6 +278,9 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
   const [recOn, setRecOn] = useState(false);
   const [hpDevice, setHpDevice] = useState('');
+  const showMics = useMics();
+  const djMic = showMics.mics.find((mic) => mic.team === 'dj');
+  const micOwner = readAppRole() === 'dj' ? 'dj' : 'host';
 
   useEffect(() => {
     const load = async () => {
@@ -335,9 +341,18 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
           <div className="strip-label">MIC</div>
           <div className="strip-body">
             <Meter read={() => engine.level('MIC')} />
-            <VFader value={desk.micGain} min={0} max={1.5} step={0.01} label="Mic level" onChange={(value) => { desk.setMicGain(value); engine.setMicGain(value); }} />
+            <VFader value={djMic?.gain ?? desk.micGain} min={0} max={1.5} step={0.01} label="Mic level" onChange={(value) => { if (djMic) setMicLevel(djMic.id, value); else { desk.setMicGain(value); engine.setMicGain(value); } }} />
           </div>
-          <button type="button" className={`mic-btn ${desk.micOn ? 'mic-on' : ''}`} onClick={() => void desk.armMic()}>{desk.micOn ? 'ARMED' : 'ARM'}</button>
+          <button
+            type="button"
+            className={`mic-btn ${djMic ? 'mic-on' : ''}`}
+            onClick={() => {
+              if (djMic) removeShowMic(djMic.id);
+              else addShowMic({ name: 'DJ mic', team: 'dj', desk: micOwner, deviceId: '', deviceLabel: 'Default microphone' });
+            }}
+          >
+            {djMic ? 'ON' : 'ADD'}
+          </button>
         </div>
         <div className="strip strip-pro">
           <div className="strip-label">MST</div>
@@ -354,6 +369,7 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
         <span className="xf-b">B</span>
       </div>
       <div className="mixer-extra">
+        <MicRack desk={micOwner} teams={['dj']} />
         <label className="field">
           <span>Cross curve</span>
           <select className="input select" value={desk.curve} onChange={(event) => desk.setCurve(event.target.value as Desk['curve'])}>
