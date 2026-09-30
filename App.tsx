@@ -31,9 +31,10 @@ import { isDesktopHost } from './lib/desktopHost';
 import { isBundledListener } from './lib/clientMode';
 import { isSupabaseConfigured } from './services/supabaseClient';
 import { localHostEntryView } from './lib/hostEntry';
-import { isLocalStudioSession } from './lib/hostBase';
 import { syncNativeListenerUrl } from './lib/nativeHostSync';
 import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
+import { buildListenerHomeCatalog } from './lib/listenerCatalog';
+import { servedByStudioWifi } from './lib/hostBase';
 
 const bundledListener = isBundledListener();
 const desktopHostShell = isDesktopHost();
@@ -81,8 +82,9 @@ const App: React.FC = () => {
 
   const hasStation = user?.hasStation ?? false;
   const localNetworkStation = useLocalNetworkStation(bundledListener);
-  const listenerStations =
-    bundledListener && localNetworkStation && isLocalStudioSession() ? [localNetworkStation] : bundledListener ? [] : MOCK_STATIONS;
+  const listenerStations = bundledListener
+    ? buildListenerHomeCatalog(localNetworkStation)
+    : MOCK_STATIONS;
   const autoOpenedLocalListen = useRef(false);
 
   useEffect(() => {
@@ -90,7 +92,7 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!bundledListener || !localNetworkStation || !isLocalStudioSession()) return;
+    if (!bundledListener || !localNetworkStation || !servedByStudioWifi()) return;
     setActiveStation(localNetworkStation);
     if (autoOpenedLocalListen.current) return;
     autoOpenedLocalListen.current = true;
