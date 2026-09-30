@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">FREQ</string>
+    <string name="settings_title">FREQ settings</string>
+    <string name="car_safety_title">Passengers &amp; parked use only</string>
+    <string name="car_safety_body">Do not interact with FREQ while driving. Use voice controls or let a passenger tune in.</string>
+    <string name="pref_listener_url">Listener home URL</string>
+    <string name="pref_listener_url_summary">Leave blank to use the bundled FREQ listener UI.</string>
+</resources>

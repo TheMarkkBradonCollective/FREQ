@@ -1,0 +1,37 @@
+name: Build FREQ Listener APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'App.tsx'
+      - 'components/**'
+      - 'scripts/sync-android-web-assets.sh'
+      - '.github/workflows/freq-listener-android.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: chmod +x scripts/sync-android-web-assets.sh && ./scripts/sync-android-web-assets.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freq-listener-apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk

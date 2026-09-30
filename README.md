@@ -28,3 +28,12 @@ cd desktop
 npm install
 npm run dist:win
 ```
+
+## FREQ Listener (Android APK + in-dash)
+
+Android app with bundled listener UI and **Android Auto / car display** support. See [android/README.md](android/README.md).
+
+```bash
+./scripts/sync-android-web-assets.sh
+cd android && ./gradlew assembleRelease
+```
