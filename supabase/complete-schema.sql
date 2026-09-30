@@ -9,9 +9,8 @@
 --   • Trigger to provision rows when someone signs up via Supabase Auth
 --
 -- How to run: Supabase Dashboard → SQL Editor → paste this file → Run
--- (or: supabase db push / supabase migration up on a linked project)
 --
--- After this migration:
+-- After running:
 --   1. Authentication → URL configuration: add Site URL + redirect URLs
 --      (production Vercel URL and http://localhost:3000 for dev).
 --   2. Optional: disable email confirmation for instant sign-up.
