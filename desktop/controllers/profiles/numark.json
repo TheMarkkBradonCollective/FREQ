@@ -1,0 +1,10 @@
+{
+  "id": "numark",
+  "name": "Numark DJ",
+  "manufacturer": "Numark",
+  "match": {
+    "midiPortSubstrings": ["Numark", "Mixtrack", "Party Mix", "NS6"],
+    "audioDeviceSubstrings": ["Numark"]
+  },
+  "audioHints": ["Select the Numark USB audio device exposed after driver install."]
+}

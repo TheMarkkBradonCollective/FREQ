@@ -1,0 +1,73 @@
+{
+  "name": "freq-stream",
+  "productName": "FREQ Stream",
+  "version": "0.1.0",
+  "description": "Stream live DJ sets from your controller audio interface to Icecast",
+  "main": "dist-electron/main.js",
+  "author": "FREQ",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:dir": "npm run build && electron-builder --win --x64 --dir"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "typescript": "~5.8.2",
+    "vite": "^6.2.0",
+    "vite-plugin-electron": "^0.29.0",
+    "vite-plugin-electron-renderer": "^0.14.6"
+  },
+  "build": {
+    "appId": "com.freq.stream",
+    "productName": "FREQ Stream",
+    "copyright": "Copyright © FREQ",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "controllers/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "controllers",
+        "to": "controllers"
+      }
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "FREQ-Stream-${version}-${os}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "FREQ Stream"
+    },
+    "portable": {
+      "artifactName": "FREQ-Stream-${version}-Portable.exe"
+    }
+  }
+}

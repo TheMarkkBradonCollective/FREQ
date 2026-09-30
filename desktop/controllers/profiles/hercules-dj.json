@@ -1,0 +1,9 @@
+{
+  "id": "hercules-dj",
+  "name": "Hercules DJ",
+  "manufacturer": "Hercules",
+  "match": {
+    "midiPortSubstrings": ["Hercules", "DJControl", "DJ Console"],
+    "audioDeviceSubstrings": ["Hercules", "DJControl"]
+  }
+}

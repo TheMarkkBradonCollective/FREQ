@@ -1,0 +1,10 @@
+{
+  "id": "denon-dj-prime",
+  "name": "Denon DJ Prime / Engine",
+  "manufacturer": "Denon DJ",
+  "match": {
+    "midiPortSubstrings": ["Denon DJ", "SC", "Prime"],
+    "audioDeviceSubstrings": ["Denon DJ", "SC"]
+  },
+  "audioHints": ["Install Denon DJ drivers; stream Engine OS master USB record if available."]
+}

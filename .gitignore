@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env.local
+*.log
+desktop/release/
+desktop/dist/
+desktop/dist-electron/

@@ -1,0 +1,9 @@
+{
+  "id": "rane",
+  "name": "Rane DJ",
+  "manufacturer": "Rane",
+  "match": {
+    "midiPortSubstrings": ["Rane", "ONE", "Seventy", "MP2015"],
+    "audioDeviceSubstrings": ["Rane"]
+  }
+}

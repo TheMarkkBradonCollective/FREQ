@@ -1,0 +1,94 @@
+import { app, BrowserWindow, ipcMain } from 'electron';
+import path from 'path';
+import ffmpegStatic from 'ffmpeg-static';
+import { listAudioInputDevices } from './devices/audioDevices';
+import { listMidiPorts } from './devices/midiDevices';
+import {
+  detectControllers,
+  loadProfiles,
+  suggestAudioDevice,
+} from './controllers/registry';
+import type { StreamConfig } from './controllers/types';
+import {
+  getStreamStatus,
+  onStreamStatus,
+  startStream,
+  stopStream,
+} from './streaming/ffmpegStreamer';
+
+function ffmpegPath(): string {
+  if (ffmpegStatic) return ffmpegStatic;
+  return 'ffmpeg';
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    minWidth: 900,
+    minHeight: 640,
+    title: 'FREQ Stream',
+    backgroundColor: '#050505',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  if (process.env.VITE_DEV_SERVER_URL) {
+    win.loadURL(process.env.VITE_DEV_SERVER_URL);
+    win.webContents.openDevTools({ mode: 'detach' });
+  } else {
+    win.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  stopStream();
+  if (process.platform !== 'darwin') app.quit();
+});
+
+ipcMain.handle('freq:get-devices', async () => {
+  const [audioDevices, midiPorts] = await Promise.all([
+    listAudioInputDevices(ffmpegPath()),
+    listMidiPorts(),
+  ]);
+  const detected = detectControllers(midiPorts, audioDevices);
+  return {
+    audioDevices,
+    midiPorts,
+    detected,
+    suggestedAudioDevice: suggestAudioDevice(detected),
+    profiles: loadProfiles(),
+    platform: process.platform,
+    ffmpegPath: ffmpegPath(),
+  };
+});
+
+ipcMain.handle('freq:get-stream-status', () => getStreamStatus());
+
+ipcMain.handle('freq:start-stream', (_evt, config: StreamConfig) => {
+  startStream(ffmpegPath(), config);
+  return getStreamStatus();
+});
+
+ipcMain.handle('freq:stop-stream', () => {
+  stopStream();
+  return getStreamStatus();
+});
+
+ipcMain.on('freq:subscribe-stream-status', (evt) => {
+  const sender = evt.sender;
+  const unsubscribe = onStreamStatus((status) => {
+    if (!sender.isDestroyed()) sender.send('freq:stream-status', status);
+  });
+  sender.once('destroyed', unsubscribe);
+});
