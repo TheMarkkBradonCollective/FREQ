@@ -67,7 +67,7 @@ const App: React.FC = () => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [navMode, setNavMode] = useState<'LISTENER' | 'CREATOR'>(bundledListener ? 'LISTENER' : 'LISTENER');
-  const [notifications, setNotifications] = useState<AppNotification[]>(MOCK_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<AppNotification[]>(bundledListener ? [] : MOCK_NOTIFICATIONS);
 
   const hasStation = user?.hasStation ?? false;
 
@@ -190,12 +190,12 @@ const App: React.FC = () => {
 
       <div className="flex flex-1 min-h-0">
       {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
-        <SideRail stations={MOCK_STATIONS} activeId={activeStation?.id} onSelect={handleTuneIn} />
+        <SideRail stations={bundledListener ? [] : MOCK_STATIONS} activeId={activeStation?.id} onSelect={handleTuneIn} />
       )}
       <main className="flex-1 min-w-0 flex flex-col relative pb-14 lg:pb-0">
         {currentView === AppView.HOME && (
           <HomeFeed
-            stations={MOCK_STATIONS}
+            stations={bundledListener ? [] : MOCK_STATIONS}
             tab={activeHomeTab}
             query={query}
             category={category}

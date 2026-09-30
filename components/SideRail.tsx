@@ -9,6 +9,7 @@ interface SideRailProps {
 }
 
 const SideRail: React.FC<SideRailProps> = ({ stations, activeId, onSelect }) => (
+  stations.length === 0 ? null : (
   <aside className="tw-scroll sticky top-[50px] hidden h-[calc(100vh-50px)] w-60 shrink-0 overflow-y-auto border-r border-black bg-tw-side lg:block">
     <h2 className="px-4 pb-2 pt-4 text-[13px] font-bold uppercase tracking-wide text-tw-text">Recommended channels</h2>
     <ul>
@@ -37,6 +38,7 @@ const SideRail: React.FC<SideRailProps> = ({ stations, activeId, onSelect }) => 
       ))}
     </ul>
   </aside>
+  )
 );
 
 export default SideRail;

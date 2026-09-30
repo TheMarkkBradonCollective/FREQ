@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Compass, Heart, Play, SearchX } from 'lucide-react';
+import { Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
 import type { Station } from '../types';
 import StationCard from './StationCard';
 import { categoryArt, stationThumb } from '../lib/stationArt';
@@ -79,7 +79,7 @@ const CategoryGrid: React.FC<{ active: string | null; onPick: (name: string | nu
 const Empty: React.FC<{ icon: React.ElementType; title: string; body: string; children?: React.ReactNode }> = ({ icon: Icon, title, body, children }) => (
   <div className="mx-auto flex max-w-md flex-col items-center py-16 text-center">
     <span className="mb-4 grid h-16 w-16 place-items-center rounded-full bg-tw-side">
-      <Icon className="h-8 w-8 text-tw-purple-l" />
+      <Icon className={`h-8 w-8 ${bundledShell ? 'text-freq-neon' : 'text-tw-purple-l'}`} />
     </span>
     <h2 className="text-xl font-bold text-tw-text">{title}</h2>
     <p className="mt-2 text-sm leading-relaxed text-tw-muted">{body}</p>
@@ -98,12 +98,21 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
   const featured = live[0];
+  const quietCatalog = bundledShell && live.length === 0;
 
   const filtered = useMemo(() => {
     if (!category) return live;
     const match = CATEGORIES.find((c) => c.name === category)?.match;
     return match ? live.filter((s) => match.test(s.genre)) : live;
   }, [live, category]);
+
+  if (quietCatalog && (tab === 'HOME' || tab === 'BROWSE')) {
+    return (
+      <div className="p-4 sm:p-6">
+        <Empty icon={Radio} title="No live videos right now" body="When a channel goes live, it will show up here." />
+      </div>
+    );
+  }
 
   if (tab === 'SEARCH') {
     const q = query.trim().toLowerCase();
@@ -136,9 +145,11 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
             <Empty icon={Heart} title="You are not following anyone yet" body="Follow a channel from its page and it will show up here when it is live.">
               <PrimaryButton onClick={onBrowse}>Browse channels</PrimaryButton>
             </Empty>
-            <Section title="Live channels we think you'll like">
-              <Grid stations={live} onTuneIn={onTuneIn} />
-            </Section>
+            {live.length > 0 && (
+              <Section title="Live channels we think you'll like">
+                <Grid stations={live} onTuneIn={onTuneIn} />
+              </Section>
+            )}
           </>
         )}
       </div>
@@ -167,18 +178,19 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
 
   return (
     <div className="p-4 sm:p-6">
-      {bundledShell && onOpenProfile ? <LocalWifiJoin onOpenProfile={onOpenProfile} /> : null}
-      {isLocalChannel() ? (
-        <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/30 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
-          <ChannelKindBadge kind="local" />
-          <span>Press play on a station to hear the host on this WiFi. Local channel — no sign-in; nothing saved to the cloud.</span>
-        </p>
-      ) : (
-        <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-tw-border bg-tw-card px-4 py-3 text-sm text-tw-muted">
-          <ChannelKindBadge kind="satellite" />
-          <span>{channelKindHint()}</span>
-        </p>
-      )}
+      {!bundledShell && onOpenProfile ? <LocalWifiJoin onOpenProfile={onOpenProfile} /> : null}
+      {!bundledShell &&
+        (isLocalChannel() ? (
+          <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/30 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
+            <ChannelKindBadge kind="local" />
+            <span>Press play on a station to hear the host on this WiFi. Local channel — no sign-in; nothing saved to the cloud.</span>
+          </p>
+        ) : (
+          <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-tw-border bg-tw-card px-4 py-3 text-sm text-tw-muted">
+            <ChannelKindBadge kind="satellite" />
+            <span>{channelKindHint()}</span>
+          </p>
+        ))}
       {featured && (
         <section className="mb-8 grid gap-0 overflow-hidden rounded-lg bg-tw-card lg:grid-cols-[minmax(0,1fr)_340px]">
           <button type="button" onClick={() => onTuneIn(featured)} className="group relative block aspect-video w-full overflow-hidden bg-black text-left">
