@@ -174,25 +174,15 @@ export function setMicMaster(team: keyof MicMasters, gain: number) {
   update((state) => ({ ...state, masters: { ...state.masters, [team]: clamp(gain) } }));
 }
 
-/** Drop video mics whose source is gone, and hear a video mic only in the active scene. */
-export function syncVideoMicScenes(
-  sources: { id: string; kind: string; name: string }[],
-  scene?: { layers: { sourceId: string; visible: boolean }[] },
-) {
-  const ids = new Set(sources.filter((source) => source.kind === 'mic').map((source) => source.id));
-  const live = new Set((scene?.layers ?? []).filter((layer) => layer.visible && ids.has(layer.sourceId)).map((layer) => layer.sourceId));
+/** Video microphones stay up for production. They are not scene sources. */
+export function syncVideoMicScenes() {
   const state = readMics();
   let changed = false;
-  const mics = state.mics.filter((mic) => mic.team !== 'video' || ids.has(mic.id)).map((mic) => {
-    if (mic.team !== 'video') return mic;
-    const source = sources.find((item) => item.id === mic.id);
-    const name = source?.name || mic.name;
-    const inScene = live.has(mic.id);
-    if (mic.inScene === inScene && mic.name === name) return mic;
+  const mics = state.mics.map((mic) => {
+    if (mic.team !== 'video' || mic.inScene) return mic;
     changed = true;
-    return { ...mic, inScene, name };
+    return { ...mic, inScene: true };
   });
-  if (mics.length !== state.mics.length) changed = true;
   if (changed) writeMics({ ...state, mics });
 }
 

@@ -19,5 +19,6 @@ export function createLocalNetworkStation(partial?: Partial<Station>): Station {
     currentTrack: partial?.currentTrack,
     crew: partial?.crew,
     shown: partial?.shown,
+    clips: partial?.clips,
   };
 }

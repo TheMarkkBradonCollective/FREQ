@@ -1,6 +1,7 @@
+import { normalizeCrewDesk, type CrewDeskState } from '../../../shared/crewDesk';
 import { normalizePublished, type PublishedStation } from '../../../shared/stationDetails';
 
-export type DeskRole = 'dj' | 'video' | 'production';
+export type DeskRole = 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
 export type LinkedDesk = {
   id: string;
@@ -105,8 +106,23 @@ export function readStationCard(): PublishedStation | null {
 }
 
 export function writeStationCard(body: unknown, fallbackName = 'My Station'): PublishedStation {
-  stationCard = normalizePublished(body, fallbackName);
+  const next = normalizePublished(body, fallbackName);
+  if (stationCard && (next.at === 0 || next.at < stationCard.at)) return stationCard;
+  stationCard = next.at ? next : { ...next, at: Date.now() };
   return stationCard;
+}
+
+let crewDesk: CrewDeskState = normalizeCrewDesk(null);
+
+export function readCrewDesk(): CrewDeskState {
+  return crewDesk;
+}
+
+export function writeCrewDesk(body: unknown): CrewDeskState {
+  const next = normalizeCrewDesk(body);
+  if (next.at < crewDesk.at) return crewDesk;
+  crewDesk = next.at ? next : { ...next, at: Date.now() };
+  return crewDesk;
 }
 
 export function writeMix(patch: Partial<Pick<MixLevels, 'dj' | 'video' | 'master'>>): MixLevels {

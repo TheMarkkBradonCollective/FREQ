@@ -1,6 +1,6 @@
 # Ship a full platform release
 
-Every release uses **one version number** for everything. When you cut **0.1.4**, you rebuild and publish **all** artifacts — Android APK, FREQ Studio, and FREQ DJ Studio — even if only one part changed.
+Every release uses **one version number** for everything. **1.0.0** is the first release. When you cut it, rebuild and publish **all** artifacts — the Android APK and every desk installer — together.
 
 ## Before the first run
 
@@ -11,11 +11,11 @@ Every release uses **one version number** for everything. When you cut **0.1.4**
 
 | Input | Example |
 | --- | --- |
-| `release_tag` | `v0.1.4` |
-| `version` | `0.1.4` |
-| `android_version_code` | `11` (must increase every release) |
+| `release_tag` | `v1.0.0` |
+| `version` | `1.0.0` |
+| `android_version_code` | `12` (must increase every release) |
 | `bump_versions_on_main` | `true` |
-| `release_title` | (optional) defaults to `FREQ 0.1.4` |
+| `release_title` | (optional) defaults to `FREQ 1.0.0` |
 
 The workflow bumps `desktop/package.json` and Android `versionName` to the same semver, builds APK + four Windows installers, replaces `releases/` on `main`, and uploads **five files** to the GitHub Release.
 
@@ -28,12 +28,16 @@ The workflow bumps `desktop/package.json` and Android `versionName` to the same 
 | `FREQ-DJ-Studio-{version}-Setup.exe` / `-Portable.exe` |
 | `FREQ-Video-Studio-{version}-Setup.exe` / `-Portable.exe` |
 | `FREQ-Production-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Broadcast-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Digital-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Show-Production-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Moderator-{version}-Setup.exe` / `-Portable.exe` |
 
 ## Bump versions locally
 
 ```bash
 chmod +x scripts/bump-versions.sh scripts/release-apk-filename.sh
-./scripts/bump-versions.sh 0.1.4 11
+./scripts/bump-versions.sh 1.0.0 12
 ```
 
 ## Local full build

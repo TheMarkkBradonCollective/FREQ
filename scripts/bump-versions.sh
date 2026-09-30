@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Bump one FREQ platform version everywhere (Studio, DJ, Android APK, release filenames).
 # Usage: ./scripts/bump-versions.sh <semver> <android_version_code>
-# Example: ./scripts/bump-versions.sh 0.1.4 11
+# Example: ./scripts/bump-versions.sh 1.0.0 12
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${1:?semver e.g. 0.1.4}"
-VCODE="${2:?android versionCode integer e.g. 11}"
+VERSION="${1:?semver e.g. 1.0.0}"
+VCODE="${2:?android versionCode integer e.g. 12}"
 
 DESKTOP_PKG="$ROOT/desktop/package.json"
 GRADLE="$ROOT/android/app/build.gradle.kts"

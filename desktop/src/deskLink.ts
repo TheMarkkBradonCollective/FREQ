@@ -1,6 +1,6 @@
 import type { StudioEngine } from './studioEngine';
 
-export type DeskRole = 'dj' | 'video' | 'production';
+export type DeskRole = 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
 export type LinkedDesk = {
   id: string;

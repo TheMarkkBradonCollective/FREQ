@@ -17,6 +17,8 @@ export interface Station {
     schedule: boolean;
     videos: boolean;
   };
+  /** Clips the digital desk marked to publish. Missing means the catalog placeholders. */
+  clips?: { id: string; title: string; note: string }[];
   /** Video and custom station look. Audio stays available to every listener. */
   premiumStream?: boolean;
 }

@@ -32,11 +32,15 @@ function ffmpegPath(): string {
   return 'ffmpeg';
 }
 
-type DeskRole = 'host' | 'dj' | 'video' | 'production';
+type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
+
+function isDeskRole(value: string | undefined): value is DeskRole {
+  return value === 'host' || value === 'dj' || value === 'video' || value === 'production' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'moderator';
+}
 
 function appRole(): DeskRole {
   const fromEnv = process.env.FREQ_ROLE;
-  if (fromEnv === 'dj' || fromEnv === 'video' || fromEnv === 'production' || fromEnv === 'host') return fromEnv;
+  if (isDeskRole(fromEnv)) return fromEnv;
   const candidates = [
     path.join(process.resourcesPath, 'app-role.json'),
     path.join(__dirname, '../app-role.json'),
@@ -44,7 +48,7 @@ function appRole(): DeskRole {
   for (const file of candidates) {
     try {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { role?: string };
-      if (parsed.role === 'dj' || parsed.role === 'video' || parsed.role === 'production') return parsed.role;
+      if (isDeskRole(parsed.role) && parsed.role !== 'host') return parsed.role;
     } catch {
       /* host build has no role file */
     }
@@ -52,7 +56,7 @@ function appRole(): DeskRole {
   return 'host';
 }
 
-const viewWindows = new Map<string, BrowserWindow>();
+let popoutWindow: BrowserWindow | null = null;
 
 function loadStudio(win: BrowserWindow, query: Record<string, string>) {
   if (process.env.VITE_DEV_SERVER_URL) {
@@ -64,12 +68,9 @@ function loadStudio(win: BrowserWindow, query: Record<string, string>) {
   void win.loadFile(path.join(__dirname, '../dist', 'index.html'), { query });
 }
 
-type StudioView = 'production' | 'video';
-
-function openStudioView(view: StudioView) {
-  const existing = viewWindows.get(view);
-  if (existing && !existing.isDestroyed()) {
-    existing.focus();
+function openPopoutWindow() {
+  if (popoutWindow && !popoutWindow.isDestroyed()) {
+    popoutWindow.focus();
     return;
   }
   const displays = screen.getAllDisplays();
@@ -80,7 +81,7 @@ function openStudioView(view: StudioView) {
     y: other.workArea.y + 24,
     width: Math.min(1440, Math.max(960, other.workArea.width - 48)),
     height: Math.min(900, Math.max(680, other.workArea.height - 48)),
-    title: view === 'video' ? 'FREQ Host — Video' : 'FREQ Host — Production',
+    title: 'FREQ',
     backgroundColor: '#050505',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -88,15 +89,17 @@ function openStudioView(view: StudioView) {
       nodeIntegration: false,
     },
   });
-  viewWindows.set(view, win);
-  win.on('closed', () => viewWindows.delete(view));
-  loadStudio(win, { mirror: '1', view });
+  popoutWindow = win;
+  win.on('closed', () => {
+    if (popoutWindow === win) popoutWindow = null;
+  });
+  loadStudio(win, { mirror: '1' });
 }
 
 function createWindow() {
   const role = appRole();
-  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Production' : 'FREQ Host';
-  const page = role === 'dj' ? 'dj.html' : role === 'video' ? 'video.html' : role === 'production' ? 'production.html' : 'index.html';
+  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Production' : role === 'broadcast' ? 'FREQ Broadcast' : role === 'digital' ? 'FREQ Digital' : role === 'producer' ? 'FREQ Show Production' : role === 'moderator' ? 'FREQ Moderation' : 'FREQ Host';
+  const page = role === 'host' ? 'index.html' : `${role}.html`;
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -180,8 +183,8 @@ ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {
   writeStudioPcm(Buffer.from(chunk));
 });
 
-ipcMain.handle('freq:open-view', (_evt, view: StudioView) => {
-  if (appRole() === 'host') openStudioView(view === 'video' ? 'video' : 'production');
+ipcMain.handle('freq:open-view', () => {
+  openPopoutWindow();
 });
 
 ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());

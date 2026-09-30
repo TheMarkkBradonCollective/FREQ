@@ -32,7 +32,7 @@ declare global {
       liveState?: () => Promise<PublicLiveShow>;
       liveAction?: (action: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; show?: PublicLiveShow }>;
       onCallerPcm?: (cb: (payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'video' | 'production' }) => void) => () => void;
-      openView?: (view: 'production' | 'video') => Promise<void>;
+      openView?: (view?: string) => Promise<void>;
     };
   }
 }

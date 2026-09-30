@@ -5,7 +5,7 @@ import path from 'path';
 import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
 import { applyLiveAction, ingestCallerPcm, ingestDeskPcm, publicLiveShow } from '../live/session';
-import { hasDesk, joinDesk, leaveDesk, listDesks, readMicDesk, readMix, readShowLine, readStationCard, roleOfDesk, touchDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, type DeskRole } from './deskLink';
+import { hasDesk, joinDesk, leaveDesk, listDesks, readCrewDesk, readMicDesk, readMix, readShowLine, readStationCard, roleOfDesk, touchDesk, writeCrewDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, type DeskRole } from './deskLink';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -108,7 +108,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       req.on('end', () => {
         try {
           const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { op?: string; id?: string; role?: DeskRole; name?: string; note?: string };
-          if (body.op === 'join' && (body.role === 'dj' || body.role === 'video' || body.role === 'production')) {
+          if (body.op === 'join' && (body.role === 'dj' || body.role === 'video' || body.role === 'production' || body.role === 'broadcast' || body.role === 'digital' || body.role === 'producer' || body.role === 'moderator')) {
             const desk = joinDesk(body.role, body.name ?? body.role);
             res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
             res.end(JSON.stringify({ ok: true, desk }));
@@ -161,7 +161,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
         return;
       }
       const role = roleOfDesk(id);
-      if (!role) {
+      if (role !== 'dj' && role !== 'video' && role !== 'production') {
         res.writeHead(403, { 'Access-Control-Allow-Origin': '*' }).end();
         return;
       }
@@ -296,6 +296,36 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
     return;
   }
 
+  if (decoded === '/api/crew-desk') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readCrewDesk()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const next = writeCrewDesk(JSON.parse(Buffer.concat(chunks).toString() || '{}') as unknown);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
   if (decoded === '/api/studio') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') {
@@ -311,6 +341,9 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       const nowPlaying = card?.shown.nowPlaying !== false;
       const currentTrack = nowPlaying ? playing || queued || '' : '';
       res.writeHead(200, { 'Content-Type': 'application/json' });
+      const clips = readCrewDesk().clips
+        .filter((clip) => clip.publish && clip.title.trim())
+        .map((clip) => ({ id: clip.id, title: clip.title, note: clip.note }));
       res.end(
         JSON.stringify({
           channel: 'local',
@@ -318,6 +351,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
           live: isLanAudioLive(),
           port: boundPort,
           title,
+          clips,
           ...(card
             ? {
                 host: card.host,

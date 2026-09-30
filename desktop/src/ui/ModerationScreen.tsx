@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { deleteComment, readModeration, setViewerState, type ViewerState } from '../moderation';
 import { Dock } from './Dock';
 
@@ -12,6 +12,14 @@ const ACTIONS: { state: ViewerState; label: string }[] = [
 
 export function ModerationScreen() {
   const [store, setStore] = useState(readModeration);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'freq.moderation') setStore(readModeration());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   return (
     <div className="prod host-layout">

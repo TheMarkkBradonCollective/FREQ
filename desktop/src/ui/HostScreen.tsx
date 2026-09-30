@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import HostShowPanel from '../HostShowPanel';
-import { readShowBug, writeShowBug } from '../showBug';
+import { readShowBug, subscribeShowBug, writeShowBug } from '../showBug';
 import { Dock, DockTabs } from './Dock';
 import { MicRack } from './MicRack';
 import type { AirChannel } from './ProductionScreen';
@@ -15,17 +15,13 @@ type Props = {
   removeTrack: (id: string) => void;
   separateDj: boolean;
   extended: boolean;
-  teamDj: boolean;
-  teamVideo: boolean;
-  teamProduction: boolean;
-  setTeamDj: (on: boolean) => void;
-  setTeamVideo: (on: boolean) => void;
-  setTeamProduction: (on: boolean) => void;
 };
 
 export function HostScreen(props: Props) {
   const [bug, setBug] = useState(readShowBug);
   const [titleDraft, setTitleDraft] = useState('');
+
+  useEffect(() => subscribeShowBug(setBug), []);
 
   useEffect(() => {
     writeShowBug(readShowBug());
@@ -89,15 +85,7 @@ export function HostScreen(props: Props) {
       </div>
       <div className="prod-main">
         <Dock title="Station">
-          <StationPanel
-            extended={props.extended}
-            teamDj={props.teamDj}
-            teamVideo={props.teamVideo}
-            teamProduction={props.teamProduction}
-            setTeamDj={props.setTeamDj}
-            setTeamVideo={props.setTeamVideo}
-            setTeamProduction={props.setTeamProduction}
-          />
+          <StationPanel extended={props.extended} />
         </Dock>
         <Dock title="On the air">
           <div className="stack">
