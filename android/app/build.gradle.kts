@@ -11,13 +11,23 @@ android {
         applicationId = "com.freq.listener"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
+    }
+
+    signingConfigs {
+        create("beta") {
+            storeFile = file("freq-listener-beta.jks")
+            storePassword = "freqbeta2026"
+            keyAlias = "freq-listener"
+            keyPassword = "freqbeta2026"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("beta")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

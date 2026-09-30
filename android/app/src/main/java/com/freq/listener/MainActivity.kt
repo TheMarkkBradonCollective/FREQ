@@ -215,7 +215,7 @@ class MainActivity : AppCompatActivity() {
             <p>$detail</p>
             <p style="color:#adadb8;font-size:14px;">Tried: $failedUrl</p>
             <p>$hint</p>
-            <button style="background:#9147ff;color:#fff;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.openSettings()">Open app settings</button>
+            <button style="background:#00ff41;color:#001a08;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.openSettings()">Open app settings</button>
             <p style="color:#adadb8;font-size:14px;">Clear the URL field, tap Save, then reopen the app.</p>
             </body></html>
             """.trimIndent()

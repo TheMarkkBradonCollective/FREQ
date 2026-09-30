@@ -32,9 +32,9 @@ cd android
 ./gradlew assembleRelease
 ```
 
-Release APK: `android/app/build/outputs/apk/release/app-release-unsigned.apk`
+Release APK: `android/app/build/outputs/apk/release/app-release.apk` (signed with the repo **beta** keystore for sideload installs).
 
-Sign for production with your keystore (`apksigner` / Android Studio).
+If install fails with **App not installed**, uninstall any older FREQ Listener APK first (signature or version mismatch), then install again.
 
 ## Settings
 

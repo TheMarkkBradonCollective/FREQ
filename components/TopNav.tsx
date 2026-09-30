@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Bell, Radio, Search, X } from 'lucide-react';
 import type { UserAccount } from '../types/user';
+import { isBundledListener } from '../lib/clientMode';
+
+const bundledShell = isBundledListener();
 
 type Tab = 'HOME' | 'BROWSE' | 'FOLLOWING' | 'SEARCH';
 
@@ -25,8 +28,14 @@ const TopNav: React.FC<TopNavProps> = ({ user, tab, inHome, query, unread, onQue
     <button
       type="button"
       onClick={() => onTab(id)}
-      className={`hidden h-full items-center px-3 text-base font-semibold sm:flex ${
-        inHome && tab === id ? 'text-tw-purple-l' : 'text-tw-text hover:text-tw-purple-l'
+        className={`hidden h-full items-center px-3 text-base font-semibold sm:flex ${
+        inHome && tab === id
+          ? bundledShell
+            ? 'text-freq-neon'
+            : 'text-tw-purple-l'
+          : bundledShell
+            ? 'text-tw-text hover:text-freq-neon'
+            : 'text-tw-text hover:text-tw-purple-l'
       }`}
     >
       {label}
@@ -58,8 +67,10 @@ const TopNav: React.FC<TopNavProps> = ({ user, tab, inHome, query, unread, onQue
     <header className="safe-top sticky top-0 z-40 border-b border-black bg-tw-card shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
       <div className="flex h-[50px] items-center gap-1 px-3 sm:px-4">
         <button type="button" onClick={() => onTab('HOME')} className="mr-2 flex items-center gap-2 rounded px-1 py-1 hover:bg-tw-hover" aria-label="FREQ home">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-tw-purple">
-            <Radio className="h-[18px] w-[18px] text-white" />
+          <span
+            className={`grid h-8 w-8 place-items-center rounded-lg ${bundledShell ? 'bg-freq-neon text-black' : 'bg-tw-purple'}`}
+          >
+            <Radio className={`h-[18px] w-[18px] ${bundledShell ? 'text-black' : 'text-white'}`} />
           </span>
           <span className="text-lg font-black tracking-tight text-white">FREQ</span>
         </button>

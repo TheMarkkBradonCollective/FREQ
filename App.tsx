@@ -32,22 +32,30 @@ import { isSupabaseConfigured } from './services/supabaseClient';
 
 const bundledListener = isBundledListener();
 
-const SplashScreen: React.FC = () => (
-  <div className="fixed inset-0 bg-tw-bg flex flex-col items-center justify-center z-50 animate-fade-out" style={{ animationDelay: '2.5s' }}>
-    <div className="w-64 h-32 mb-6 opacity-90">
-      <AudioVisualizer isActive={true} barCount={20} color="#9147ff" />
+const SplashScreen: React.FC = () => {
+  const bundled = bundledListener;
+  const accent = bundled ? '#00ff41' : '#9147ff';
+  return (
+    <div className="fixed inset-0 bg-tw-bg flex flex-col items-center justify-center z-50 animate-fade-out" style={{ animationDelay: '2.5s' }}>
+      <div className="w-64 h-32 mb-6 opacity-90">
+        <AudioVisualizer isActive={true} barCount={20} color={accent} />
+      </div>
+      <div className="flex items-center gap-3 mb-3">
+        <span
+          className={`grid h-14 w-14 place-items-center rounded-xl ${bundled ? 'bg-freq-neon text-black shadow-[0_0_24px_rgba(0,255,65,0.35)]' : 'bg-tw-purple'}`}
+        >
+          <Radio className={`h-8 w-8 ${bundled ? 'text-black' : 'text-white'}`} />
+        </span>
+        <h1 className="text-7xl font-black tracking-tighter text-white">FREQ</h1>
+      </div>
+      <p
+        className={`text-sm font-semibold tracking-[0.4em] uppercase animate-pulse-fast ${bundled ? 'text-freq-electric' : 'text-tw-purple-l'}`}
+      >
+        Own the air
+      </p>
     </div>
-    <div className="flex items-center gap-3 mb-3">
-      <span className="grid h-14 w-14 place-items-center rounded-xl bg-tw-purple">
-        <Radio className="h-8 w-8 text-white" />
-      </span>
-      <h1 className="text-7xl font-black tracking-tighter text-white">FREQ</h1>
-    </div>
-    <p className="text-tw-purple-l text-sm font-semibold tracking-[0.4em] uppercase animate-pulse-fast">
-      Own the air
-    </p>
-  </div>
-);
+  );
+};
 
 const App: React.FC = () => {
   const { user, requireAuth, refreshUser } = useAuth();
@@ -143,7 +151,9 @@ const App: React.FC = () => {
   };
 
   const unread = user ? notifications.filter((n) => !n.read).length : 0;
-  const twitchView = [AppView.HOME, AppView.LISTEN, AppView.PROFILE, AppView.NOTIFICATIONS, AppView.AUTH, AppView.ACCOUNT].includes(currentView);
+  const twitchView =
+    !bundledListener &&
+    [AppView.HOME, AppView.LISTEN, AppView.PROFILE, AppView.NOTIFICATIONS, AppView.AUTH, AppView.ACCOUNT].includes(currentView);
 
   useEffect(() => {
     if (twitchView) document.documentElement.dataset.ui = 'twitch';
@@ -155,7 +165,9 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-tw-bg text-tw-text font-sans selection:bg-tw-purple selection:text-white animate-fade-in relative flex flex-col">
+    <div
+      className={`min-h-screen bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col ${bundledListener ? 'selection:bg-freq-neon selection:text-black' : 'selection:bg-tw-purple selection:text-white'}`}
+    >
       {!isSupabaseConfigured() && !bundledListener && (
         <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
           Accounts, billing, and stream settings need Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY on Vercel, then redeploy.

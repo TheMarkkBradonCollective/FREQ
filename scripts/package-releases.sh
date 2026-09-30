@@ -17,7 +17,12 @@ VER="$(node -p "require('./package.json').version")"
 APK_VER="$(grep versionName "$ROOT/android/app/build.gradle.kts" | sed -E 's/.*"([^"]+)".*/\1/')"
 
 mkdir -p "$RELEASES"
-cp "$ROOT/android/app/build/outputs/apk/release/app-release-unsigned.apk" "$RELEASES/FREQ-Listener-${APK_VER}.apk"
+SIGNED_APK="$ROOT/android/app/build/outputs/apk/release/app-release.apk"
+if [[ ! -f "$SIGNED_APK" ]]; then
+  echo "Missing signed release APK at $SIGNED_APK" >&2
+  exit 1
+fi
+cp "$SIGNED_APK" "$RELEASES/FREQ-Listener-${APK_VER}.apk"
 cp "$DESKTOP/release/FREQ-${VER}-win-x64.exe" "$RELEASES/FREQ-Studio-${VER}-Setup.exe"
 cp "$DESKTOP/release/FREQ-${VER}-Portable.exe" "$RELEASES/FREQ-Studio-${VER}-Portable.exe"
 cp "$DESKTOP/release/FREQ-DJ-Studio-${VER}-win-x64.exe" "$RELEASES/FREQ-DJ-Studio-${VER}-Setup.exe"
