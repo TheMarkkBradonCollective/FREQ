@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
 import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
-import { getStoredHost, hostAvailable, saveHost, servedByHost } from '../lib/hostBase';
+import { getStoredHost, hostAvailable, isLocalStudioSession, saveHost, servedByStudioWifi } from '../lib/hostBase';
 import { isBundledListener } from '../lib/clientMode';
 
 const bundled = isBundledListener();
@@ -47,11 +47,12 @@ const INITIAL_POLL = {
 
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn }) => {
   const { user } = useAuth();
-  const interact = () => gateInteraction(user, onNeedSignIn);
   const canWatchPremium = user?.billing.planId === 'pro';
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const [host, setHost] = useState(getStoredHost);
+  const localStudio = isLocalStudioSession() || Boolean(host);
+  const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
   const [hostDraft, setHostDraft] = useState('');
   const [editingHost, setEditingHost] = useState(false);
   const streamUrl = host ? `${host}/live.mp3` : hostAvailable() ? `${window.location.origin}/live.mp3` : '';
@@ -98,19 +99,28 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       });
   };
 
+  const guestLabel = () => {
+    try {
+      return sessionStorage.getItem('freq_caller_name')?.trim() || 'Guest';
+    } catch {
+      return 'Guest';
+    }
+  };
+
   const send = (text: string, isRequest: boolean) => {
-    if (!user) return;
-    const color = USER_COLORS[user.handle.length % USER_COLORS.length];
+    if (!user && !localStudio) return;
+    const label = user?.displayName ?? guestLabel();
+    const color = USER_COLORS[label.length % USER_COLORS.length];
     setMessages((current) => [
       ...current,
       {
         id: `u-${Date.now()}`,
-        user: user.displayName,
+        user: label,
         text,
         timestamp: new Date(),
         color,
         isRequest,
-        badges: user.billing.planId === 'pro' ? ['sub'] : undefined,
+        badges: user?.billing.planId === 'pro' ? ['sub'] : undefined,
       },
     ]);
   };
@@ -156,11 +166,11 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               );
             })}
           </div>
-          {!user && <p className="mt-2 text-[11px] text-tw-muted">Log in to vote.</p>}
+          {!user && !localStudio && <p className="mt-2 text-[11px] text-tw-muted">Log in to vote.</p>}
         </div>
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [poll, voted, studioShow, user, total, pollOpen],
+    [poll, voted, studioShow, user, localStudio, total, pollOpen],
   );
 
   const share = () => {
@@ -236,7 +246,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               </span>
             </div>
           </div>
-          {bundled && (host || !servedByHost()) && (
+          {bundled && !servedByStudioWifi() && (
             <div className="flex flex-wrap items-center gap-2 bg-tw-card px-3 py-2 text-xs text-tw-muted">
               {host && !editingHost ? (
                 <>
@@ -339,12 +349,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
         <div className="min-h-0 flex-1 overflow-y-auto lg:flex-none lg:overflow-visible lg:pb-8">
           {activeTab === 'CHAT' && (
             <div className="h-full lg:hidden">
-              <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="h-full" compact />
+              <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="h-full" compact guestChat={localStudio} />
             </div>
           )}
 
           <div className={activeTab === 'LIVE' ? '' : 'hidden'}>
-            <LiveShow onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user)} />
+            <LiveShow onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user) || localStudio} />
             {!studioShow && (
               <div className="mx-auto flex max-w-md flex-col items-center px-6 py-14 text-center">
                 <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-tw-side">
@@ -405,7 +415,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       </div>
 
       <aside className="hidden h-full w-[340px] shrink-0 border-l border-black lg:flex">
-        <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" />
+        <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" guestChat={localStudio} />
       </aside>
     </div>
   );

@@ -193,6 +193,10 @@ export default function App() {
 
   const streamTab = (
     <div className="stack">
+      <div className="notice">
+        No sign-in or FREQ account is required. <strong>GO LIVE</strong> puts your mix on this WiFi only — phones use the link in the top bar
+        or the FREQ Listener app. Internet relay stays off until you add an Icecast password in a future build.
+      </div>
       {separateDj ? (
         <div className="notice">Separate DJ is on. The on-air mix is the DJ capture plus your mic.</div>
       ) : (
@@ -288,6 +292,7 @@ export default function App() {
           </div>
         </div>
         <Switch checked={separateDj} onChange={setSeparateDj} label="Separate DJ" />
+        <span className="hint hidden xl:inline">WiFi broadcast · no account</span>
         <div className="spacer" />
         <div className="wifi">
           {wifiUrls.length === 0 && <span className="dim">WiFi share starting…</span>}

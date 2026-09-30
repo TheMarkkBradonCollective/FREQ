@@ -193,6 +193,7 @@ const App: React.FC = () => {
             onBrowse={() => goHomeTab('BROWSE')}
             onSignIn={() => openAuth('signin')}
             onSignUp={() => openAuth('signup')}
+            onOpenProfile={() => setCurrentView(AppView.PROFILE)}
           />
         )}
         {currentView === AppView.STUDIO && isDesktopHost() && (

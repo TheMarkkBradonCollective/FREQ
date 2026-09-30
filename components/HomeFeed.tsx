@@ -4,6 +4,11 @@ import type { Station } from '../types';
 import StationCard from './StationCard';
 import { categoryArt, stationThumb } from '../lib/stationArt';
 import { compact, viewers } from '../lib/format';
+import { isBundledListener } from '../lib/clientMode';
+import { servedByStudioWifi } from '../lib/hostBase';
+import LocalWifiJoin from './LocalWifiJoin';
+
+const bundledShell = isBundledListener();
 
 export type HomeTab = 'HOME' | 'BROWSE' | 'FOLLOWING' | 'SEARCH';
 
@@ -35,6 +40,7 @@ interface HomeFeedProps {
   onBrowse: () => void;
   onSignIn: () => void;
   onSignUp: () => void;
+  onOpenProfile?: () => void;
 }
 
 const Section: React.FC<{ title: string; children: React.ReactNode; action?: React.ReactNode }> = ({ title, children, action }) => (
@@ -87,7 +93,7 @@ const SecondaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> =
   <button type="button" className={`h-9 rounded-md bg-tw-border px-4 text-sm font-semibold text-tw-text hover:bg-tw-hover ${className}`} {...props} />
 );
 
-const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, signedIn, onCategory, onTuneIn, onBrowse, onSignIn, onSignUp }) => {
+const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, signedIn, onCategory, onTuneIn, onBrowse, onSignIn, onSignUp, onOpenProfile }) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
   const featured = live[0];
@@ -160,6 +166,12 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
 
   return (
     <div className="p-4 sm:p-6">
+      {bundledShell && onOpenProfile ? <LocalWifiJoin onOpenProfile={onOpenProfile} /> : null}
+      {servedByStudioWifi() ? (
+        <p className="mb-6 rounded-lg border border-[#19d36b]/30 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
+          You are on a FREQ Studio WiFi link — press play to hear the host. Chat, polls, and requests work without signing in.
+        </p>
+      ) : null}
       {featured && (
         <section className="mb-8 grid gap-0 overflow-hidden rounded-lg bg-tw-card lg:grid-cols-[minmax(0,1fr)_340px]">
           <button type="button" onClick={() => onTuneIn(featured)} className="group relative block aspect-video w-full overflow-hidden bg-black text-left">

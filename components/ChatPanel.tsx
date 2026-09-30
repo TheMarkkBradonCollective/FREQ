@@ -13,6 +13,8 @@ interface ChatPanelProps {
   pinned?: React.ReactNode;
   className?: string;
   compact?: boolean;
+  /** WiFi / Studio session: chat without a cloud account. */
+  guestChat?: boolean;
 }
 
 const Badge: React.FC<{ kind: 'host' | 'mod' | 'sub' | 'vip' }> = ({ kind }) => {
@@ -23,7 +25,7 @@ const Badge: React.FC<{ kind: 'host' | 'mod' | 'sub' | 'vip' }> = ({ kind }) => 
   return <Gem className={`${common} text-[#ff4ecd]`} aria-label="VIP" />;
 };
 
-const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSignIn, pinned, className = '', compact = false }) => {
+const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSignIn, pinned, className = '', compact = false, guestChat = false }) => {
   const [draft, setDraft] = useState('');
   const [requestMode, setRequestMode] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -33,7 +35,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
   }, [messages.length]);
 
   const submit = () => {
-    if (!user) {
+    if (!user && !guestChat) {
       onNeedSignIn();
       return;
     }
@@ -87,16 +89,16 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
           )}
           <input
             value={draft}
-            readOnly={!user}
-            onFocus={() => !user && onNeedSignIn()}
+            readOnly={!user && !guestChat}
+            onFocus={() => !user && !guestChat && onNeedSignIn()}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => event.key === 'Enter' && submit()}
-            placeholder={!user ? 'Log in to chat' : requestMode ? 'Artist - Track name' : 'Send a message'}
+            placeholder={!user && !guestChat ? 'Log in to chat' : !user ? 'Chat as guest (WiFi)' : requestMode ? 'Artist - Track name' : 'Send a message'}
             className="h-9 min-w-0 flex-1 bg-transparent px-1 text-sm text-tw-text placeholder:text-tw-muted focus:outline-none"
           />
           <button
             type="button"
-            onClick={() => (user ? setRequestMode((on) => !on) : onNeedSignIn())}
+            onClick={() => (user || guestChat ? setRequestMode((on) => !on) : onNeedSignIn())}
             className={`grid h-8 w-8 place-items-center rounded ${requestMode ? 'text-tw-purple-l' : 'text-tw-muted hover:bg-white/10 hover:text-tw-text'}`}
             aria-label="Request a song"
             title="Request a song"
@@ -111,7 +113,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
                 key={emoji}
                 type="button"
                 onClick={() => {
-                  if (!user) return onNeedSignIn();
+                  if (!user && !guestChat) return onNeedSignIn();
                   onSend(emoji, false);
                 }}
                 className="grid h-8 w-8 place-items-center rounded-md bg-tw-side text-base hover:bg-tw-hover"

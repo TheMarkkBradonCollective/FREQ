@@ -7,7 +7,7 @@ Hosts use it to:
 - Load music from the computer onto four decks, with pitch, a crossfader on A/B, and levels on C/D
 - Add a microphone
 - Use a DJ controller (DDJ-RB and the other profiles) as the master input
-- Go live so people on the same WiFi can listen
+- Go live on your WiFi (no account) so phones on the same network can listen via the link in the top bar or the FREQ Listener APK
 - Run the show with them: open voice lines, answer or decline, hang up, start and bring back polls, show the library, take requests, and publish the set list
 - Check **Separate DJ** when someone else is mixing. The decks leave this desk. The host keeps the show controls, the mic, and a master level for the DJ audio coming in on a capture card
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mic2, PhoneOff, BarChart2, ListMusic, Music, Radio } from 'lucide-react';
 import type { PublicLiveShow } from '../shared/liveShow';
-import { hostBase } from '../lib/hostBase';
+import { isLocalStudioSession, studioApiBase } from '../lib/hostBase';
 
 function callerId() {
   const key = 'freq_caller_id';
@@ -38,7 +38,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
 
   const refresh = async () => {
     try {
-      const response = await fetch(`${hostBase()}/api/live?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+      const response = await fetch(`${studioApiBase()}/api/live?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
       if (!response.ok) throw new Error('offline');
       const next = (await response.json()) as PublicLiveShow;
       setShow(next);
@@ -56,12 +56,17 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
   }, [clientId]);
 
   const act = async (action: Record<string, unknown>) => {
-    if (!signedIn) {
+    const local = isLocalStudioSession();
+    if (!signedIn && !local) {
       onNeedSignIn();
       return;
     }
+    if (local && !signedIn && !name.trim()) {
+      setNote('Enter a display name below (no account needed on WiFi).');
+      return;
+    }
     setNote('');
-    const response = await fetch(`${hostBase()}/api/live`, {
+    const response = await fetch(`${studioApiBase()}/api/live`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...action, clientId }),
@@ -104,7 +109,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
             pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
           }
           const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
-          void fetch(`${hostBase()}/api/caller-pcm?clientId=${encodeURIComponent(clientId)}&rate=${rate}`, {
+          void fetch(`${studioApiBase()}/api/caller-pcm?clientId=${encodeURIComponent(clientId)}&rate=${rate}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/octet-stream' },
             body: bytes,
@@ -290,7 +295,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
                     type="button"
                     disabled={!open}
                     onClick={() => {
-                      if (!signedIn) {
+                      if (!signedIn && !isLocalStudioSession()) {
                         onNeedSignIn();
                         return;
                       }

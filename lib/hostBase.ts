@@ -1,3 +1,5 @@
+import { isBundledListener } from './clientMode';
+
 const KEY = 'freq_host';
 
 function normalize(raw: string): string {
@@ -31,19 +33,49 @@ export function saveHost(raw: string): string {
   return host;
 }
 
-/** True when this page itself is served by a FREQ Studio (same origin has /live.mp3). */
-export function servedByHost(): boolean {
+/** LAN / loopback — typical FREQ Studio WiFi share addresses. */
+export function isPrivateNetworkHost(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return true;
+  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(hostname);
+}
+
+/**
+ * Listener UI is being served from FREQ Studio on the LAN (WiFi share link).
+ * Not the public website and not the APK asset origin.
+ */
+export function servedByStudioWifi(): boolean {
   if (typeof window === 'undefined') return false;
   const { protocol, hostname } = window.location;
   if (protocol !== 'http:' && protocol !== 'https:') return false;
-  return hostname !== 'appassets.androidplatform.net';
+  if (hostname === 'appassets.androidplatform.net') return false;
+  return isBundledListener() && isPrivateNetworkHost(hostname);
 }
 
-/** Base URL for /live.mp3 and /api/live. Empty string means same origin. */
-export function hostBase(): string {
-  return getStoredHost();
+/** Connected to a host PC (saved address or this page is Studio WiFi). */
+export function isLocalStudioSession(): boolean {
+  return Boolean(getStoredHost()) || servedByStudioWifi();
+}
+
+/**
+ * Base URL for /live.mp3 and /api/live.
+ * Empty string = same origin (Studio WiFi page in the phone browser).
+ */
+export function studioApiBase(): string {
+  const stored = getStoredHost();
+  if (stored) return stored;
+  if (servedByStudioWifi()) return '';
+  return '';
 }
 
 export function hostAvailable(): boolean {
-  return Boolean(getStoredHost()) || servedByHost();
+  return isLocalStudioSession();
+}
+
+/** @deprecated use studioApiBase / isLocalStudioSession */
+export function hostBase(): string {
+  return studioApiBase();
+}
+
+export function servedByHost(): boolean {
+  return servedByStudioWifi();
 }
