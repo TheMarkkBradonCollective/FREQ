@@ -1,5 +1,7 @@
 # FREQ platform split
 
+**Local channel (WiFi)** vs **Satellite channel (online)** — who hears the mix, sign-in, and what gets saved — is defined in [CHANNELS.md](./CHANNELS.md).
+
 ## Website (this repo — Vite/React)
 
 | Allowed | Not allowed |

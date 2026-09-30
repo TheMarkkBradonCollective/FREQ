@@ -19,6 +19,8 @@ import {
   resetEphemeralGuest,
   setEphemeralCallerName,
 } from '../lib/localBetaSession';
+import ChannelKindBadge from './ChannelKindBadge';
+import { channelKind, CHANNEL_SPECS } from '../lib/channelKind';
 
 const bundled = isBundledListener();
 
@@ -61,6 +63,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const [host, setHost] = useState(getStoredHost);
   const localStudio = isLocalStudioSession() || Boolean(host);
   const localBeta = isLocalBetaTestMode() || Boolean(host);
+  const kind = channelKind();
+  const channelSpec = CHANNEL_SPECS[kind];
   const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
   const [hostDraft, setHostDraft] = useState('');
   const [editingHost, setEditingHost] = useState(false);
@@ -233,12 +237,15 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   return (
     <div className="flex h-[calc(100dvh-106px)] flex-col overflow-hidden bg-tw-bg lg:h-[calc(100vh-50px)] lg:flex-row">
-      {localBeta && (
-        <div className="shrink-0 border-b border-tw-purple/30 bg-tw-purple/10 px-3 py-2 text-center text-xs leading-relaxed text-tw-purple-l">
-          Local WiFi test — chat, follow, tips, and polls work like the live app. Nothing is saved when you leave or when the host stops streaming.
-          {betaToast && <span className="mt-1 block font-semibold text-tw-text">{betaToast}</span>}
-        </div>
-      )}
+      <div
+        className={`shrink-0 border-b px-3 py-2 text-center text-xs leading-relaxed ${localBeta ? 'border-tw-purple/30 bg-tw-purple/10 text-tw-purple-l' : 'border-tw-border bg-tw-card text-tw-muted'}`}
+      >
+        <span className="inline-flex flex-wrap items-center justify-center gap-2">
+          <ChannelKindBadge kind={kind} />
+          <span>{localBeta ? channelSpec.persistence : channelSpec.interactions}</span>
+        </span>
+        {betaToast && <span className="mt-1 block font-semibold text-tw-text">{betaToast}</span>}
+      </div>
       <div className="tw-scroll flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
         <div className="shrink-0 bg-black">
           <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">

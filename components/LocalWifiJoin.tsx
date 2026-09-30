@@ -24,7 +24,8 @@ const LocalWifiJoin: React.FC<{ onOpenProfile: () => void }> = ({ onOpenProfile 
           </p>
           <p className="mt-2 flex items-center gap-1.5 text-xs text-tw-muted">
             <Smartphone className="h-3.5 w-3.5" />
-            Studio and this app are separate builds — built for offline WiFi testing before the public site is live.
+            That is a <strong className="font-semibold text-tw-text">local channel</strong> (same WiFi). Browsing stations here without a host link is the{' '}
+            <strong className="font-semibold text-tw-text">satellite channel</strong> experience — online stations from the public site, sign-in to interact, data saved in the cloud.
           </p>
         </div>
       </div>
