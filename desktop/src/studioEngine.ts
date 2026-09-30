@@ -1,10 +1,113 @@
+import { analyzeBuffer, type TrackAnalysis } from './dj/analyze';
+
 export type DeckId = 'A' | 'B' | 'C' | 'D';
 export type MeterId = DeckId | 'MIC' | 'MASTER';
+export type EqBand = 'hi' | 'mid' | 'low';
+export type FxType = 'off' | 'echo' | 'delay' | 'reverb' | 'flanger' | 'phaser' | 'crush' | 'filter';
+export type CrossCurve = 'smooth' | 'linear' | 'cut';
+export type XfAssign = 'A' | 'THRU' | 'B';
+
+const DECKS: DeckId[] = ['A', 'B', 'C', 'D'];
+
+type SlipAnchor = { time: number; at: number; rate: number };
+
+/**
+ * Dual-delay Doppler shifter. Bypassed (bit-clean) at 0 semitones so key lock
+ * without a shift sounds like the browser's own master-tempo.
+ */
+class DopplerPitch {
+  readonly input: GainNode;
+  readonly output: GainNode;
+  private readonly dry: GainNode;
+  private readonly wet: GainNode;
+  private readonly delays: DelayNode[];
+  private readonly depth: GainNode[];
+  private readonly lfo: OscillatorNode;
+  private readonly fade: OscillatorNode;
+  private readonly phase: DelayNode;
+  private readonly fadePhase: DelayNode;
+  private started = false;
+  private readonly windowSec = 0.045;
+
+  constructor(private readonly ctx: AudioContext) {
+    this.input = ctx.createGain();
+    this.output = ctx.createGain();
+    this.dry = ctx.createGain();
+    this.wet = ctx.createGain();
+    this.wet.gain.value = 0;
+    this.input.connect(this.dry);
+    this.dry.connect(this.output);
+    this.lfo = ctx.createOscillator();
+    this.lfo.type = 'sawtooth';
+    this.lfo.frequency.value = 1;
+    this.fade = ctx.createOscillator();
+    this.fade.type = 'sine';
+    this.fade.frequency.value = 1;
+    this.phase = ctx.createDelay(8);
+    this.fadePhase = ctx.createDelay(8);
+    this.delays = [ctx.createDelay(0.2), ctx.createDelay(0.2)];
+    this.depth = [ctx.createGain(), ctx.createGain()];
+    const bias = ctx.createConstantSource();
+    bias.offset.value = this.windowSec / 2;
+    this.lfo.connect(this.depth[0]);
+    this.depth[0].connect(this.delays[0].delayTime);
+    this.lfo.connect(this.phase);
+    this.phase.connect(this.depth[1]);
+    this.depth[1].connect(this.delays[1].delayTime);
+    bias.connect(this.delays[0].delayTime);
+    bias.connect(this.delays[1].delayTime);
+    [0, 1].forEach((index) => {
+      const amp = ctx.createGain();
+      const amount = ctx.createGain();
+      amount.gain.value = 0.5;
+      const center = ctx.createConstantSource();
+      center.offset.value = 0.5;
+      const fade = index === 0 ? this.fade : this.fadePhase;
+      if (index === 1) this.fade.connect(this.fadePhase);
+      fade.connect(amount);
+      amount.connect(amp.gain);
+      center.connect(amp.gain);
+      this.input.connect(this.delays[index]);
+      this.delays[index].connect(amp);
+      amp.connect(this.wet);
+      center.start();
+    });
+    this.wet.connect(this.output);
+    bias.start();
+  }
+
+  start() {
+    if (this.started) return;
+    this.started = true;
+    this.lfo.start();
+    this.fade.start();
+  }
+
+  setSemitones(semitones: number) {
+    const now = this.ctx.currentTime;
+    if (Math.abs(semitones) < 0.05) {
+      this.dry.gain.setTargetAtTime(1, now, 0.01);
+      this.wet.gain.setTargetAtTime(0, now, 0.01);
+      return;
+    }
+    this.dry.gain.setTargetAtTime(0, now, 0.015);
+    this.wet.gain.setTargetAtTime(1, now, 0.015);
+    const factor = 2 ** (semitones / 12);
+    const hz = Math.max(0.15, Math.abs(1 - factor) / this.windowSec);
+    const sign = factor >= 1 ? -1 : 1;
+    this.lfo.frequency.setTargetAtTime(hz, now, 0.02);
+    this.fade.frequency.setTargetAtTime(hz, now, 0.02);
+    this.phase.delayTime.setTargetAtTime(Math.min(7.5, 0.5 / hz), now, 0.02);
+    this.fadePhase.delayTime.setTargetAtTime(Math.min(7.5, 0.5 / hz), now, 0.02);
+    this.depth.forEach((node) => node.gain.setTargetAtTime(sign * (this.windowSec / 2), now, 0.02));
+  }
+}
 
 export class StudioEngine {
   private readonly analysers = {} as Record<MeterId, AnalyserNode>;
   private readonly meterBuffers = {} as Record<MeterId, Float32Array<ArrayBuffer>>;
   private readonly peakCache = new Map<string, Float32Array>();
+  private readonly analysisCache = new Map<string, TrackAnalysis>();
 
   readonly ctx = new AudioContext();
   readonly decks: Record<DeckId, HTMLAudioElement> = {
@@ -13,24 +116,81 @@ export class StudioEngine {
     C: new Audio(),
     D: new Audio(),
   };
+
   private readonly gains: Record<DeckId, GainNode>;
+  private readonly trims: Record<DeckId, GainNode>;
+  private readonly dry: Record<DeckId, GainNode>;
+  private readonly sends: Record<DeckId, GainNode>;
+  private readonly cues: Record<DeckId, GainNode>;
+  private readonly filters: Record<DeckId, BiquadFilterNode>;
+  private readonly eqs: Record<DeckId, { hi: BiquadFilterNode; mid: BiquadFilterNode; low: BiquadFilterNode }>;
+  private readonly shifters: Record<DeckId, DopplerPitch>;
   private readonly micGain: GainNode;
   private readonly callerGain: GainNode;
   private readonly djGain: GainNode;
   private readonly master: GainNode;
+  private readonly fxInput: GainNode;
+  private readonly fxReturn: GainNode;
+  private readonly fxUnits: Record<Exclude<FxType, 'off'>, { input: GainNode; apply: (bpm: number, beats: number, wet: number) => void }>;
+  private readonly hpAudio = new Audio();
+  private readonly hpCue: GainNode;
+  private readonly hpMasterSend: GainNode;
+  private readonly hpLevel: GainNode;
+  private readonly sampleGain: GainNode;
+  private readonly sampleBuffers: (AudioBuffer | null)[] = Array.from({ length: 8 }, () => null);
+  private readonly sampleSources: (AudioBufferSourceNode | null)[] = Array.from({ length: 8 }, () => null);
+  private sampleLoop = false;
+  private recDest: MediaStreamAudioDestinationNode;
+  private recorder: MediaRecorder | null = null;
+  private recChunks: Blob[] = [];
   private callerPlayhead = 0;
   private streaming = false;
   private decksLive = true;
   private micStream: MediaStream | null = null;
   private djStream: MediaStream | null = null;
   private djNode: MediaStreamAudioSourceNode | null = null;
+  private fader: Record<DeckId, number> = { A: 1, B: 1, C: 0, D: 0 };
+  private assign: Record<DeckId, XfAssign> = { A: 'A', B: 'B', C: 'THRU', D: 'THRU' };
+  private cross = 0.5;
+  private curve: CrossCurve = 'smooth';
+  private fxType: FxType = 'echo';
+  private fxWet = 0;
+  private fxBeats = 1;
+  private tempoBpm = 120;
+  private fxOn: Record<DeckId, boolean> = { A: false, B: false, C: false, D: false };
+  private keyLock: Record<DeckId, boolean> = { A: true, B: true, C: true, D: true };
+  private readonly rate: Record<DeckId, number> = { A: 1, B: 1, C: 1, D: 1 };
+  private readonly bend: Record<DeckId, number> = { A: 1, B: 1, C: 1, D: 1 };
+  private readonly loops: Record<DeckId, { inn: number; out: number } | null> = { A: null, B: null, C: null, D: null };
+  private readonly slipAnchor: Record<DeckId, SlipAnchor | null> = { A: null, B: null, C: null, D: null };
+  private cueMix = 0;
+  private hpSeparated = false;
+  private timer = 0;
+  private audioStarted = false;
 
   constructor() {
-    this.gains = {
-      A: this.ctx.createGain(),
-      B: this.ctx.createGain(),
-      C: this.ctx.createGain(),
-      D: this.ctx.createGain(),
+    this.gains = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
+    this.trims = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
+    this.dry = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
+    this.sends = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
+    this.cues = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
+    this.filters = {
+      A: this.ctx.createBiquadFilter(),
+      B: this.ctx.createBiquadFilter(),
+      C: this.ctx.createBiquadFilter(),
+      D: this.ctx.createBiquadFilter(),
+    };
+    this.eqs = {
+      A: this.makeEq(),
+      B: this.makeEq(),
+      C: this.makeEq(),
+      D: this.makeEq(),
+    };
+    this.shifters = {
+      A: new DopplerPitch(this.ctx),
+      B: new DopplerPitch(this.ctx),
+      C: new DopplerPitch(this.ctx),
+      D: new DopplerPitch(this.ctx),
     };
     this.micGain = this.ctx.createGain();
     this.micGain.gain.value = 0;
@@ -40,19 +200,66 @@ export class StudioEngine {
     this.djGain.gain.value = 1;
     this.master = this.ctx.createGain();
     this.master.gain.value = 1;
-    this.gains.C.gain.value = 0;
-    this.gains.D.gain.value = 0;
+    this.fxInput = this.ctx.createGain();
+    this.fxReturn = this.ctx.createGain();
+    this.sampleGain = this.ctx.createGain();
+    this.sampleGain.gain.value = 0.9;
+    this.hpCue = this.ctx.createGain();
+    this.hpMasterSend = this.ctx.createGain();
+    this.hpMasterSend.gain.value = 0;
+    this.hpLevel = this.ctx.createGain();
+    this.hpLevel.gain.value = 0.85;
 
     const mix = this.ctx.createGain();
-    (Object.keys(this.decks) as DeckId[]).forEach((id) => {
-      this.ctx.createMediaElementSource(this.decks[id]).connect(this.gains[id]);
+    DECKS.forEach((id) => {
+      this.decks[id].preservesPitch = true;
+      this.cues[id].gain.value = 0;
+      this.sends[id].gain.value = 0;
+      this.ctx.createMediaElementSource(this.decks[id]).connect(this.shifters[id].input);
+      this.shifters[id].output.connect(this.trims[id]);
+      const eq = this.eqs[id];
+      this.trims[id].connect(eq.low);
+      eq.low.connect(eq.mid);
+      eq.mid.connect(eq.hi);
+      eq.hi.connect(this.filters[id]);
+      this.filters[id].connect(this.dry[id]);
+      this.filters[id].connect(this.sends[id]);
+      this.filters[id].connect(this.cues[id]);
+      this.dry[id].connect(this.gains[id]);
+      this.sends[id].connect(this.fxInput);
+      this.cues[id].connect(this.hpCue);
       this.gains[id].connect(mix);
     });
     this.micGain.connect(mix);
     this.callerGain.connect(mix);
     this.djGain.connect(mix);
+    this.sampleGain.connect(mix);
+    this.fxReturn.connect(mix);
     mix.connect(this.master);
     this.master.connect(this.ctx.destination);
+
+    this.fxUnits = {
+      echo: this.makeDelayFx(0.48),
+      delay: this.makeDelayFx(0.32),
+      reverb: this.makeReverb(),
+      flanger: this.makeFlanger(),
+      phaser: this.makePhaser(),
+      crush: this.makeCrush(),
+      filter: this.makeFilterFx(),
+    };
+    this.fxInput.connect(this.fxUnits.echo.input);
+
+    const cueSum = this.ctx.createGain();
+    this.hpCue.connect(cueSum);
+    this.master.connect(this.hpMasterSend);
+    this.hpMasterSend.connect(cueSum);
+    cueSum.connect(this.hpLevel);
+    const hpDest = this.ctx.createMediaStreamDestination();
+    this.hpLevel.connect(hpDest);
+    this.hpAudio.srcObject = hpDest.stream;
+
+    this.recDest = this.ctx.createMediaStreamDestination();
+    this.master.connect(this.recDest);
 
     const tap = (id: MeterId, node: AudioNode) => {
       const analyser = this.ctx.createAnalyser();
@@ -62,14 +269,14 @@ export class StudioEngine {
       this.analysers[id] = analyser;
       this.meterBuffers[id] = new Float32Array(analyser.fftSize);
     };
-    (Object.keys(this.decks) as DeckId[]).forEach((id) => tap(id, this.gains[id]));
+    DECKS.forEach((id) => tap(id, this.filters[id]));
     tap('MIC', this.micGain);
     tap('MASTER', this.master);
 
     const processor = this.ctx.createScriptProcessor(4096, 2, 2);
     const silent = this.ctx.createGain();
     silent.gain.value = 0;
-    mix.connect(processor);
+    this.master.connect(processor);
     processor.connect(silent);
     silent.connect(this.ctx.destination);
     processor.onaudioprocess = (event) => {
@@ -86,7 +293,187 @@ export class StudioEngine {
       window.freqStream.pushPcm(pcm.buffer);
     };
 
-    this.setCrossfader(0.5);
+    this.applyMix();
+    this.applyFilter('A', 0);
+    this.applyFilter('B', 0);
+    this.applyFilter('C', 0);
+    this.applyFilter('D', 0);
+  }
+
+  private makeEq() {
+    const low = this.ctx.createBiquadFilter();
+    low.type = 'lowshelf';
+    low.frequency.value = 180;
+    const mid = this.ctx.createBiquadFilter();
+    mid.type = 'peaking';
+    mid.frequency.value = 1000;
+    mid.Q.value = 0.9;
+    const hi = this.ctx.createBiquadFilter();
+    hi.type = 'highshelf';
+    hi.frequency.value = 4200;
+    return { hi, mid, low };
+  }
+
+  private makeDelayFx(feedback: number) {
+    const input = this.ctx.createGain();
+    const delay = this.ctx.createDelay(8);
+    const fb = this.ctx.createGain();
+    fb.gain.value = feedback;
+    const tone = this.ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 4500;
+    const out = this.ctx.createGain();
+    input.connect(delay);
+    delay.connect(out);
+    delay.connect(tone);
+    tone.connect(fb);
+    fb.connect(delay);
+    out.connect(this.fxReturn);
+    return {
+      input,
+      apply: (bpm: number, beats: number) => {
+        delay.delayTime.value = Math.min(7.5, (60 / Math.max(40, bpm)) * beats);
+      },
+    };
+  }
+
+  private makeReverb() {
+    const input = this.ctx.createGain();
+    const convolver = this.ctx.createConvolver();
+    const seconds = 1.8;
+    const length = Math.floor(this.ctx.sampleRate * seconds);
+    const impulse = this.ctx.createBuffer(2, length, this.ctx.sampleRate);
+    for (let channel = 0; channel < 2; channel += 1) {
+      const data = impulse.getChannelData(channel);
+      for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2.4;
+    }
+    convolver.buffer = impulse;
+    input.connect(convolver);
+    convolver.connect(this.fxReturn);
+    return { input, apply: () => {} };
+  }
+
+  private makeFlanger() {
+    const input = this.ctx.createGain();
+    const delay = this.ctx.createDelay(0.05);
+    delay.delayTime.value = 0.005;
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 0.28;
+    const depth = this.ctx.createGain();
+    depth.gain.value = 0.003;
+    const fb = this.ctx.createGain();
+    fb.gain.value = 0.35;
+    const out = this.ctx.createGain();
+    lfo.connect(depth);
+    depth.connect(delay.delayTime);
+    input.connect(delay);
+    delay.connect(fb);
+    fb.connect(delay);
+    delay.connect(out);
+    out.connect(this.fxReturn);
+    return {
+      input,
+      apply: () => {
+        if (lfo.context.currentTime >= 0 && (lfo as OscillatorNode & { __on?: boolean }).__on !== true) {
+          try {
+            lfo.start();
+            (lfo as OscillatorNode & { __on?: boolean }).__on = true;
+          } catch {
+            /* already started */
+          }
+        }
+      },
+    };
+  }
+
+  private makePhaser() {
+    const input = this.ctx.createGain();
+    const stages = [0, 1, 2, 3].map(() => {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'allpass';
+      filter.frequency.value = 800;
+      return filter;
+    });
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 0.35;
+    const depth = this.ctx.createGain();
+    depth.gain.value = 700;
+    const offset = this.ctx.createConstantSource();
+    offset.offset.value = 900;
+    lfo.connect(depth);
+    stages.forEach((filter) => {
+      depth.connect(filter.frequency);
+      offset.connect(filter.frequency);
+    });
+    let node: AudioNode = input;
+    stages.forEach((filter) => {
+      node.connect(filter);
+      node = filter;
+    });
+    const out = this.ctx.createGain();
+    node.connect(out);
+    out.connect(this.fxReturn);
+    return {
+      input,
+      apply: () => {
+        try {
+          lfo.start();
+          offset.start();
+        } catch {
+          /* already started */
+        }
+      },
+    };
+  }
+
+  private makeCrush() {
+    const input = this.ctx.createGain();
+    const shaper = this.ctx.createWaveShaper();
+    const steps = 7;
+    const curve = new Float32Array(256);
+    for (let i = 0; i < curve.length; i += 1) {
+      const x = (i / (curve.length - 1)) * 2 - 1;
+      curve[i] = Math.round(x * steps) / steps;
+    }
+    shaper.curve = curve;
+    input.connect(shaper);
+    shaper.connect(this.fxReturn);
+    return { input, apply: () => {} };
+  }
+
+  private makeFilterFx() {
+    const input = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1800;
+    filter.Q.value = 6;
+    input.connect(filter);
+    filter.connect(this.fxReturn);
+    return {
+      input,
+      apply: (_bpm: number, _beats: number, wet: number) => {
+        filter.frequency.value = 280 + (1 - wet) * 7200;
+      },
+    };
+  }
+
+  start() {
+    if (this.timer) return;
+    this.timer = window.setInterval(() => this.serviceDecks(), 20);
+  }
+
+  stop() {
+    window.clearInterval(this.timer);
+    this.timer = 0;
+  }
+
+  private serviceDecks() {
+    DECKS.forEach((id) => {
+      const audio = this.decks[id];
+      const loop = this.loops[id];
+      if (!loop || !audio.src || audio.paused) return;
+      if (audio.currentTime >= loop.out - 0.02) audio.currentTime = loop.inn;
+    });
   }
 
   get deckA() {
@@ -99,23 +486,61 @@ export class StudioEngine {
 
   async resume() {
     if (this.ctx.state !== 'running') await this.ctx.resume();
+    if (!this.audioStarted) {
+      this.audioStarted = true;
+      DECKS.forEach((id) => this.shifters[id].start());
+      void this.hpAudio.play().catch(() => undefined);
+    }
+  }
+
+  private crossLaw(value: number, curve: CrossCurve) {
+    const t = Math.min(1, Math.max(0, value));
+    if (curve === 'linear') return { a: 1 - t, b: t };
+    if (curve === 'cut') {
+      const a = t < 0.47 ? 1 : t > 0.53 ? 0 : 1 - (t - 0.47) / 0.06;
+      const b = t > 0.53 ? 1 : t < 0.47 ? 0 : (t - 0.47) / 0.06;
+      return { a, b };
+    }
+    return { a: Math.cos((t * Math.PI) / 2), b: Math.sin((t * Math.PI) / 2) };
+  }
+
+  private applyMix() {
+    if (!this.decksLive) {
+      DECKS.forEach((id) => {
+        this.gains[id].gain.value = 0;
+      });
+      return;
+    }
+    const law = this.crossLaw(this.cross, this.curve);
+    DECKS.forEach((id) => {
+      const side = this.assign[id] === 'A' ? law.a : this.assign[id] === 'B' ? law.b : 1;
+      this.gains[id].gain.value = this.fader[id] * side;
+    });
   }
 
   setCrossfader(value: number) {
-    if (!this.decksLive) return;
-    const x = Math.min(1, Math.max(0, value));
-    this.gains.A.gain.value = Math.cos((x * Math.PI) / 2);
-    this.gains.B.gain.value = Math.sin((x * Math.PI) / 2);
+    this.cross = Math.min(1, Math.max(0, value));
+    this.applyMix();
   }
 
-  setChannelGain(deck: 'C' | 'D', value: number) {
-    if (!this.decksLive) return;
-    this.gains[deck].gain.value = value;
+  setCrossCurve(curve: CrossCurve) {
+    this.curve = curve;
+    this.applyMix();
+  }
+
+  setChannelGain(deck: DeckId, value: number) {
+    this.fader[deck] = value;
+    this.applyMix();
+  }
+
+  setAssign(deck: DeckId, assign: XfAssign) {
+    this.assign[deck] = assign;
+    this.applyMix();
   }
 
   muteDecks() {
     this.decksLive = false;
-    (Object.keys(this.decks) as DeckId[]).forEach((id) => {
+    DECKS.forEach((id) => {
       this.decks[id].pause();
       this.gains[id].gain.value = 0;
     });
@@ -123,6 +548,7 @@ export class StudioEngine {
 
   enableDecks() {
     this.decksLive = true;
+    this.applyMix();
   }
 
   setMaster(value: number) {
@@ -131,6 +557,156 @@ export class StudioEngine {
 
   setDjMaster(value: number) {
     this.djGain.gain.value = value;
+  }
+
+  setTrim(deck: DeckId, value: number) {
+    this.trims[deck].gain.value = value;
+  }
+
+  setEq(deck: DeckId, band: EqBand, knob: number) {
+    const db = knob <= 0.001 ? -80 : knob < 0.5 ? -36 * (1 - knob / 0.5) : 12 * ((knob - 0.5) / 0.5);
+    this.eqs[deck][band].gain.value = db;
+  }
+
+  private applyFilter(deck: DeckId, value: number) {
+    const filter = this.filters[deck];
+    if (Math.abs(value) < 0.03) {
+      filter.type = 'lowpass';
+      filter.frequency.value = 20000;
+      filter.Q.value = 0.7;
+      return;
+    }
+    const amount = Math.abs(value);
+    const freq = 80 * 10 ** ((1 - amount) * 2.35);
+    filter.Q.value = 0.7;
+    if (value < 0) {
+      filter.type = 'lowpass';
+      filter.frequency.value = Math.max(80, Math.min(18000, freq));
+    } else {
+      filter.type = 'highpass';
+      filter.frequency.value = Math.max(80, Math.min(12000, 80 * 10 ** (amount * 2.15)));
+    }
+  }
+
+  setFilter(deck: DeckId, value: number) {
+    this.applyFilter(deck, Math.max(-1, Math.min(1, value)));
+  }
+
+  setCue(deck: DeckId, on: boolean) {
+    this.cues[deck].gain.value = on ? 1 : 0;
+  }
+
+  setCueMix(value: number) {
+    this.cueMix = Math.max(0, Math.min(1, value));
+    this.hpCue.gain.value = Math.cos((this.cueMix * Math.PI) / 2);
+    this.hpMasterSend.gain.value = this.hpSeparated ? Math.sin((this.cueMix * Math.PI) / 2) : 0;
+  }
+
+  setHeadphoneLevel(value: number) {
+    this.hpLevel.gain.value = Math.max(0, value);
+  }
+
+  async setHeadphoneDevice(deviceId: string) {
+    this.hpSeparated = Boolean(deviceId);
+    this.setCueMix(this.cueMix);
+    const audio = this.hpAudio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+    if (audio.setSinkId) await audio.setSinkId(deviceId);
+  }
+
+  setFxType(type: FxType) {
+    this.fxType = type;
+    this.fxInput.disconnect();
+    if (type !== 'off') this.fxInput.connect(this.fxUnits[type].input);
+    this.applyFx();
+  }
+
+  setFxWet(value: number) {
+    this.fxWet = Math.max(0, Math.min(1, value));
+    this.applyFx();
+  }
+
+  setFxBeats(beats: number) {
+    this.fxBeats = beats;
+    this.applyFx();
+  }
+
+  setFxAssign(deck: DeckId, on: boolean) {
+    this.fxOn[deck] = on;
+    this.applyFx();
+  }
+
+  setTempo(bpm: number) {
+    if (bpm > 40) this.tempoBpm = bpm;
+    this.applyFx();
+  }
+
+  private applyFx() {
+    const active = this.fxType !== 'off' && this.fxWet > 0.001;
+    DECKS.forEach((id) => {
+      const on = active && this.fxOn[id];
+      this.dry[id].gain.value = on ? 1 - this.fxWet : 1;
+      this.sends[id].gain.value = on ? this.fxWet : 0;
+    });
+    if (this.fxType !== 'off') this.fxUnits[this.fxType].apply(this.tempoBpm, this.fxBeats, this.fxWet);
+  }
+
+  private rebaseSlip(deck: DeckId) {
+    const anchor = this.slipAnchor[deck];
+    if (!anchor) return;
+    const now = this.ctx.currentTime;
+    anchor.time += (now - anchor.at) * anchor.rate;
+    anchor.at = now;
+    anchor.rate = this.decks[deck].playbackRate;
+  }
+
+  private ghostTime(deck: DeckId) {
+    const anchor = this.slipAnchor[deck];
+    if (!anchor) return this.decks[deck].currentTime;
+    const dur = this.decks[deck].duration;
+    let time = anchor.time + (this.ctx.currentTime - anchor.at) * anchor.rate;
+    if (Number.isFinite(dur) && dur > 0) time = ((time % dur) + dur) % dur;
+    return time;
+  }
+
+  setSlip(deck: DeckId, on: boolean) {
+    if (on) {
+      if (!this.slipAnchor[deck]) {
+        this.slipAnchor[deck] = { time: this.decks[deck].currentTime || 0, at: this.ctx.currentTime, rate: this.decks[deck].playbackRate || 1 };
+      }
+      return;
+    }
+    if (!this.slipAnchor[deck]) return;
+    const time = this.ghostTime(deck);
+    this.slipAnchor[deck] = null;
+    this.seekSeconds(deck, time);
+    const loop = this.loops[deck];
+    if (loop && (time < loop.inn || time >= loop.out)) this.loops[deck] = null;
+  }
+
+  slipOn(deck: DeckId) {
+    return Boolean(this.slipAnchor[deck]);
+  }
+
+  releaseSlip(deck: DeckId) {
+    if (!this.slipAnchor[deck]) return;
+    const time = this.ghostTime(deck);
+    this.seekSeconds(deck, time);
+    this.slipAnchor[deck] = { time, at: this.ctx.currentTime, rate: this.decks[deck].playbackRate || 1 };
+    const loop = this.loops[deck];
+    if (loop && (time < loop.inn || time >= loop.out)) this.loops[deck] = null;
+  }
+
+  setLoop(deck: DeckId, inn: number, out: number) {
+    if (!(out > inn + 0.01)) return;
+    this.loops[deck] = { inn, out };
+  }
+
+  clearLoop(deck: DeckId) {
+    this.loops[deck] = null;
+  }
+
+  getLoop(deck: DeckId) {
+    return this.loops[deck];
   }
 
   async attachDjInput(deviceId: string) {
@@ -158,7 +734,19 @@ export class StudioEngine {
   }
 
   load(deck: DeckId, url: string) {
+    this.loops[deck] = null;
+    this.slipAnchor[deck] = null;
     this.decks[deck].src = url;
+    this.decks[deck].preservesPitch = this.keyLock[deck];
+  }
+
+  async play(deck: DeckId) {
+    await this.resume();
+    if (this.decks[deck].paused) await this.decks[deck].play();
+  }
+
+  pause(deck: DeckId) {
+    this.decks[deck].pause();
   }
 
   async toggle(deck: DeckId) {
@@ -168,8 +756,37 @@ export class StudioEngine {
     else audio.pause();
   }
 
-  setPitch(deck: DeckId, rate: number) {
-    this.decks[deck].playbackRate = rate;
+  currentRate(deck: DeckId) {
+    return this.rate[deck];
+  }
+
+  setPitch(deck: DeckId, next: number) {
+    const rate = Math.max(0.25, Math.min(4, next));
+    if (Math.abs(rate - this.rate[deck]) < 0.0001 && Math.abs(this.decks[deck].playbackRate - rate * this.bend[deck]) < 0.0001) return;
+    this.rebaseSlip(deck);
+    this.rate[deck] = rate;
+    const applied = rate * this.bend[deck];
+    this.decks[deck].playbackRate = applied;
+    if (this.slipAnchor[deck]) this.slipAnchor[deck]!.rate = applied;
+  }
+
+  /** Momentary bend. `factor` of 1 restores the pitched rate. */
+  nudge(deck: DeckId, factor: number) {
+    this.rebaseSlip(deck);
+    this.bend[deck] = factor;
+    const applied = this.rate[deck] * factor;
+    this.decks[deck].playbackRate = applied;
+    if (this.slipAnchor[deck]) this.slipAnchor[deck]!.rate = applied;
+  }
+
+  setKeyLock(deck: DeckId, on: boolean) {
+    this.keyLock[deck] = on;
+    this.decks[deck].preservesPitch = on;
+    if (!on) this.shifters[deck].setSemitones(0);
+  }
+
+  setKeyShift(deck: DeckId, semitones: number) {
+    this.shifters[deck].setSemitones(this.keyLock[deck] ? semitones : 0);
   }
 
   async enableMic() {
@@ -208,7 +825,6 @@ export class StudioEngine {
     this.streaming = on;
   }
 
-  /** 0..1 meter position for a channel (RMS mapped from -60 dB to 0 dB). */
   level(id: MeterId): number {
     const analyser = this.analysers[id];
     const buffer = this.meterBuffers[id];
@@ -233,33 +849,119 @@ export class StudioEngine {
     if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(1, Math.max(0, fraction)) * audio.duration;
   }
 
+  seekSeconds(deck: DeckId, time: number) {
+    const audio = this.decks[deck];
+    const dur = audio.duration;
+    if (!Number.isFinite(dur) || dur <= 0) {
+      audio.currentTime = Math.max(0, time);
+      return;
+    }
+    audio.currentTime = Math.max(0, Math.min(dur - 0.01, time));
+  }
+
   cue(deck: DeckId) {
     this.decks[deck].pause();
     this.decks[deck].currentTime = 0;
   }
 
   unload(deck: DeckId) {
+    this.loops[deck] = null;
+    this.slipAnchor[deck] = null;
     this.decks[deck].pause();
     this.decks[deck].removeAttribute('src');
     this.decks[deck].load();
   }
 
-  async peaks(url: string, buckets = 4000): Promise<Float32Array> {
+  async loadSample(slot: number, url: string) {
+    await this.resume();
+    const decoded = await this.ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    this.sampleBuffers[slot] = decoded;
+    return decoded.duration;
+  }
+
+  setSampleLoop(on: boolean) {
+    this.sampleLoop = on;
+  }
+
+  setSampleGain(value: number) {
+    this.sampleGain.gain.value = value;
+  }
+
+  sampleIsPlaying(slot: number) {
+    return Boolean(this.sampleSources[slot]);
+  }
+
+  triggerSample(slot: number) {
+    const buffer = this.sampleBuffers[slot];
+    if (!buffer) return false;
+    void this.resume();
+    this.stopSample(slot);
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = this.sampleLoop;
+    source.connect(this.sampleGain);
+    source.onended = () => {
+      if (this.sampleSources[slot] === source) this.sampleSources[slot] = null;
+    };
+    source.start();
+    this.sampleSources[slot] = source;
+    return true;
+  }
+
+  stopSample(slot: number) {
+    const source = this.sampleSources[slot];
+    if (!source) return;
+    try {
+      source.stop();
+    } catch {
+      /* already stopped */
+    }
+    this.sampleSources[slot] = null;
+  }
+
+  toggleSample(slot: number) {
+    if (this.sampleSources[slot]) this.stopSample(slot);
+    else this.triggerSample(slot);
+  }
+
+  startRecording() {
+    if (this.recorder && this.recorder.state === 'recording') return;
+    this.recChunks = [];
+    const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+    this.recorder = new MediaRecorder(this.recDest.stream, { mimeType: mime });
+    this.recorder.ondataavailable = (event) => {
+      if (event.data.size) this.recChunks.push(event.data);
+    };
+    this.recorder.start(1000);
+  }
+
+  stopRecording() {
+    const recorder = this.recorder;
+    if (!recorder || recorder.state === 'inactive') return Promise.resolve(new Blob());
+    return new Promise<Blob>((resolve) => {
+      recorder.onstop = () => resolve(new Blob(this.recChunks, { type: recorder.mimeType || 'audio/webm' }));
+      recorder.stop();
+    });
+  }
+
+  recording() {
+    return this.recorder?.state === 'recording';
+  }
+
+  async analyze(url: string): Promise<TrackAnalysis> {
+    const cached = this.analysisCache.get(url);
+    if (cached) return cached;
+    const decoded = await this.ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    const result = analyzeBuffer(decoded);
+    this.analysisCache.set(url, result);
+    this.peakCache.set(url, result.peaks);
+    return result;
+  }
+
+  async peaks(url: string): Promise<Float32Array> {
     const cached = this.peakCache.get(url);
     if (cached) return cached;
-    const response = await fetch(url);
-    const decoded = await this.ctx.decodeAudioData(await response.arrayBuffer());
-    const data = decoded.getChannelData(0);
-    const size = Math.max(1, Math.floor(data.length / buckets));
-    const out = new Float32Array(buckets);
-    for (let i = 0; i < buckets; i += 1) {
-      let peak = 0;
-      const start = i * size;
-      const end = Math.min(data.length, start + size);
-      for (let j = start; j < end; j += 8) peak = Math.max(peak, Math.abs(data[j]));
-      out[i] = peak;
-    }
-    this.peakCache.set(url, out);
-    return out;
+    const result = await this.analyze(url);
+    return result.peaks;
   }
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StudioEngine } from './studioEngine';
-import { DeckBoard, LibraryView, useDesk } from './ui/Desk';
-import { Dock } from './ui/Dock';
+import { useDesk } from './ui/Desk';
+import { DjWorkspace } from './ui/DjScreen';
 import { Meter } from './ui/Meter';
 
 export default function DjApp() {
@@ -34,12 +34,7 @@ export default function DjApp() {
       </header>
 
       <main className="workspace">
-        <DeckBoard engine={engine} desk={desk} showMaster />
-        <div className="lower lower-single">
-          <Dock title="Collection" className="lower-lib">
-            <LibraryView desk={desk} />
-          </Dock>
-        </div>
+        <DjWorkspace engine={engine} desk={desk} showMaster />
       </main>
 
       <footer className="statusbar">

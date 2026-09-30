@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from 'electron';
+import { app, BrowserWindow, ipcMain, screen, session } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
@@ -49,13 +49,52 @@ function isDjApp() {
   return false;
 }
 
+const viewWindows = new Map<string, BrowserWindow>();
+
+function loadStudio(win: BrowserWindow, query: Record<string, string>) {
+  if (process.env.VITE_DEV_SERVER_URL) {
+    const base = process.env.VITE_DEV_SERVER_URL.replace(/\/$/, '');
+    const params = new URLSearchParams(query).toString();
+    void win.loadURL(params ? `${base}/?${params}` : base);
+    return;
+  }
+  void win.loadFile(path.join(__dirname, '../dist', 'index.html'), { query });
+}
+
+function openProductionView() {
+  const existing = viewWindows.get('production');
+  if (existing && !existing.isDestroyed()) {
+    existing.focus();
+    return;
+  }
+  const displays = screen.getAllDisplays();
+  const current = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const other = displays.find((display) => display.id !== current.id) ?? current;
+  const win = new BrowserWindow({
+    x: other.workArea.x + 24,
+    y: other.workArea.y + 24,
+    width: Math.min(1440, Math.max(960, other.workArea.width - 48)),
+    height: Math.min(900, Math.max(680, other.workArea.height - 48)),
+    title: 'FREQ Studio — Production',
+    backgroundColor: '#050505',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  viewWindows.set('production', win);
+  win.on('closed', () => viewWindows.delete('production'));
+  loadStudio(win, { mirror: '1', view: 'production' });
+}
+
 function createWindow() {
   const dj = isDjApp();
   const win = new BrowserWindow({
-    width: 1100,
-    height: 760,
-    minWidth: 900,
-    minHeight: 640,
+    width: 1360,
+    height: 860,
+    minWidth: 1020,
+    minHeight: 680,
     title: dj ? 'FREQ DJ Studio' : 'FREQ Studio',
     backgroundColor: '#050505',
     webPreferences: {
@@ -76,7 +115,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission === 'media' || permission === 'audioCapture' || permission === 'videoCapture');
+    callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex'].includes(String(permission)));
   });
   createWindow();
   if (!isDjApp()) {
@@ -132,6 +171,10 @@ ipcMain.handle('freq:live-action', (_evt, action: Record<string, unknown> & { ty
 
 ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {
   writeStudioPcm(Buffer.from(chunk));
+});
+
+ipcMain.handle('freq:open-view', () => {
+  if (!isDjApp()) openProductionView();
 });
 
 ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());

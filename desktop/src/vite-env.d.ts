@@ -1,5 +1,3 @@
-declare const __APP_VERSION__: string;
-
 import type { StreamConfig, StreamStatus } from '../electron/controllers/types';
 import type { PublicLiveShow } from '../../shared/liveShow';
 
@@ -19,6 +17,7 @@ interface DeviceSnapshot {
 }
 
 declare global {
+  const __APP_VERSION__: string;
   interface Window {
     freqStream: {
       getDevices: () => Promise<DeviceSnapshot>;
@@ -33,6 +32,7 @@ declare global {
       liveState?: () => Promise<PublicLiveShow>;
       liveAction?: (action: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; show?: PublicLiveShow }>;
       onCallerPcm?: (cb: (payload: { pcm: Uint8Array; rate: number }) => void) => () => void;
+      openView?: (view: 'production') => Promise<void>;
     };
   }
 }

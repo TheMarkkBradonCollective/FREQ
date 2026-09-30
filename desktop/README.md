@@ -2,30 +2,39 @@
 
 FREQ Studio is the desktop app for hosts. It is not the public website.
 
-Hosts use it to:
+FREQ Studio has two full screens. Use **DJ** and **Production** in the top bar (Alt+1 / Alt+2). **Other screen** opens production on a second monitor. Audio stays in the main window.
 
-- Load music from the computer onto four decks, with pitch, a crossfader on A/B, and levels on C/D
-- Add a microphone
-- Use a DJ controller (DDJ-RB and the other profiles) as the master input
-- Go live on your WiFi (no account) so phones on the same network can listen via the link in the top bar or the FREQ Listener APK
-- Run the show with them: open voice lines, answer or decline, hang up, start and bring back polls, show the library, take requests, and publish the set list
-- Check **Separate DJ** when someone else is mixing. The decks leave this desk. The host keeps the show controls, the mic, and a master level for the DJ audio coming in on a capture card
+**DJ screen**
 
-**FREQ DJ Studio** is the separate Windows app for that DJ: four decks, pitch, crossfader, mic, and a master output. Route that master into the host's capture card. Serato and Rekordbox can feed the same capture card.
+- Four decks with scrolling and overview waveforms, colored by low / mid / high
+- BPM, Camelot key, beat grid, tap tempo, and grid nudge
+- Pitch with ±6/8/10/16/50% range, key lock, key shift, and pitch bend
+- Sync and a tempo master, with quantize
+- Hot cues, memory cues, slip, auto loops, manual in/out, beat jump
+- Performance pads for cues, loops, jumps, the sampler, and key
+- 3-band EQ, filter, channel faders, crossfader curves, and crossfader assign
+- Beat FX (echo, delay, reverb, flanger, phaser, crusher, filter), headphone cue, mix recording
+- Crates, a Prepare list, history, related tracks, and MIDI learn
+
+**Production screen**
+
+- What is on the air, large enough to read from the booth
+- Voice lines, polls, requests, the set list, stream input, and premium camera tools
+- Mic and master
+
+Check **Separate DJ** when someone else is mixing. The decks on this computer mute. The production screen takes the DJ master from a capture card. FREQ DJ Studio, Serato, and Rekordbox can all feed that card.
+
+**FREQ DJ Studio** is the separate Windows app for that DJ: the same DJ screen, without the production show. Route its master into the host's capture card.
 
 Premium hosts can also turn on a camera and design the station look. That video view is only for premium members on the website. Every listener can still hear the audio.
 
-The public site is served on the WiFi link so phones can listen. The Studio window itself stays the mixing desk.
+The public site is served on the WiFi link so phones can listen.
 
-## What this is (and is not)
+## Hardware
 
-| FREQ Stream | Serato / Rekordbox |
-|-------------|-------------------|
-| Captures master audio + sends to Icecast | Full DJ engine + licensed hardware maps |
-| Uses controller **USB audio interface** | Controls decks, pads, jog wheels in-app |
-| Extensible JSON **profiles** | Closed, vendor-specific |
+Controller profiles still describe the USB audio device. MIDI learn on the DJ screen binds faders, pads, and buttons on this computer. Official Serato and Rekordbox mappings are not included.
 
-**Recommended workflow for DDJ-RB:** Install Pioneer/Rekordbox drivers → DJ with Rekordbox (or any DAW) → select the DDJ-RB **rec/master** input in FREQ Stream → Go live.
+**Separate DJ with a DDJ-RB:** Install the Pioneer driver → mix in FREQ DJ Studio, Serato, or Rekordbox → select the controller **rec/master** on the production screen → Go live.
 
 ## Build the `.exe` (on Windows)
 
