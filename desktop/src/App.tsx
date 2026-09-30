@@ -4,17 +4,21 @@ import { publishSnapshot, subscribeStudio, type StudioSnapshot } from './studioB
 import { StudioEngine } from './studioEngine';
 import { useDesk, type Track } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
-import { Dock, Switch } from './ui/Dock';
+import { Switch } from './ui/Dock';
 import { Meter } from './ui/Meter';
 import { useVideoStudio } from './video/useVideoStudio';
+import { readAppRole } from './appRole';
+import { readExtended } from './license/extended';
+import { HostScreen } from './ui/HostScreen';
 import { MirrorProduction, ProductionScreen } from './ui/ProductionScreen';
 import { MirrorVideo, VideoScreen } from './ui/VideoScreen';
 
 type LiveSource = 'studio' | 'device';
-type ScreenId = 'dj' | 'production' | 'video';
+type ScreenId = 'host' | 'dj' | 'production' | 'video';
 
 function parseScreenId(value: string | null): ScreenId | null {
-  if (value === 'dj' || value === 'production' || value === 'video') return value;
+  if (value === 'host' || value === 'dj' || value === 'production' || value === 'video') return value;
+  if (value === 'show') return 'host';
   return null;
 }
 
@@ -27,15 +31,22 @@ function timer(ms: number) {
 }
 
 function StudioApp() {
+  const role = readAppRole();
   const engine = useMemo(() => new StudioEngine(), []);
   const video = useVideoStudio();
   const [separateDj, setSeparateDj] = useState(false);
   const desk = useDesk(engine, !separateDj);
+  const [extended, setExtended] = useState(readExtended);
+  const [teamDj, setTeamDj] = useState(() => localStorage.getItem('freq.team.dj') !== '0');
+  const [teamVideo, setTeamVideo] = useState(() => localStorage.getItem('freq.team.video') !== '0');
+  const [teamProduction, setTeamProduction] = useState(() => localStorage.getItem('freq.team.production') !== '0');
   const [screen, setScreen] = useState<ScreenId>(() => {
+    if (role === 'video') return 'video';
+    if (role === 'production') return 'production';
     const requested = parseScreenId(new URLSearchParams(window.location.search).get('screen'));
     if (requested) return requested;
     const saved = parseScreenId(localStorage.getItem('freq.screen'));
-    return saved ?? 'dj';
+    return saved ?? 'host';
   });
   const [playlist, setPlaylist] = useState<{ id: string; title: string }[]>([]);
   const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
@@ -95,9 +106,10 @@ function StudioApp() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey) return;
-      if (event.code === 'Digit1') setScreen('dj');
-      if (event.code === 'Digit2') setScreen('production');
-      if (event.code === 'Digit3') setScreen('video');
+      if (event.code === 'Digit1') setScreen('host');
+      if (event.code === 'Digit2') setScreen('dj');
+      if (event.code === 'Digit3') setScreen('production');
+      if (event.code === 'Digit4') setScreen('video');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -150,7 +162,7 @@ function StudioApp() {
     }
     const liveSource = separateDj ? 'studio' : source;
     if (liveSource === 'device' && !audioDevice) {
-      setError('Pick the controller audio device first (Stream tab on the production screen).');
+      setError('Pick the controller audio device on the Production desk.');
       setScreen('production');
       return;
     }
@@ -304,7 +316,7 @@ function StudioApp() {
         break;
       case 'setSeparateDj':
         setSeparateDj(command.value);
-        if (command.value) setScreen('production');
+        if (command.value) setScreen('host');
         break;
       case 'setSource':
         setSource(command.value);
@@ -386,32 +398,58 @@ function StudioApp() {
   }), [engine]);
 
   const errorText = error || (status === 'error' ? 'Stream error' : '');
+  const showHost = role === 'host';
+  const showDj = showHost && extended && teamDj && !separateDj;
+  const showVideo = role === 'video' || (showHost && extended && teamVideo);
+  const showProduction = role === 'production' || (showHost && extended && teamProduction);
+  const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ PRODUCTION' : 'FREQ HOST';
+  const screenLabel = screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : 'Video';
+
+  useEffect(() => {
+    localStorage.setItem('freq.team.dj', teamDj ? '1' : '0');
+    localStorage.setItem('freq.team.video', teamVideo ? '1' : '0');
+    localStorage.setItem('freq.team.production', teamProduction ? '1' : '0');
+  }, [teamDj, teamVideo, teamProduction]);
+
+  useEffect(() => {
+    if (screen === 'host' && !showHost) setScreen(role === 'video' ? 'video' : 'production');
+    else if (screen === 'dj' && !showDj) setScreen(showHost ? 'host' : 'production');
+    else if (screen === 'video' && !showVideo) setScreen(showHost ? 'host' : 'production');
+    else if (screen === 'production' && !showProduction) setScreen(showHost ? 'host' : 'video');
+  }, [role, screen, showDj, showHost, showProduction, showVideo]);
 
   return (
     <div className="shell">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">F</span>
+          <span className={`brand-mark ${role === 'video' ? 'brand-video' : role === 'production' ? 'brand-prod' : ''}`}>F</span>
           <div>
-            <b>FREQ STUDIO</b>
-            <small>{screen === 'dj' ? 'DJ screen' : screen === 'production' ? 'Production screen' : 'Video screen'}</small>
+            <b>{brand}</b>
+            <small>{screenLabel}</small>
           </div>
         </div>
         <div className="screens" role="tablist">
-          <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>
-          <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Production</button>
-          <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>
+          {showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
+          {showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
+          {showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Production</button>}
+          {showVideo && <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>}
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('production')}>Prod monitor</button>
-        <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('video')}>Video monitor</button>
-        <Switch
-          checked={separateDj}
-          onChange={(on) => {
-            setSeparateDj(on);
-            if (on) setScreen('production');
-          }}
-          label="Separate DJ"
-        />
+        {showHost && extended && showProduction && (
+          <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('production')}>Sound monitor</button>
+        )}
+        {showHost && extended && showVideo && (
+          <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('video')}>Video monitor</button>
+        )}
+        {showProduction && (
+          <Switch
+            checked={separateDj}
+            onChange={(on) => {
+              setSeparateDj(on);
+              if (on) setScreen(showHost ? 'host' : 'production');
+            }}
+            label="Separate DJ"
+          />
+        )}
         <div className="spacer" />
         <div className="wifi">
           {wifiUrls.length === 0 && <span className="dim">WiFi share starting…</span>}
@@ -447,21 +485,29 @@ function StudioApp() {
       </header>
 
       <main className="workspace">
-        {screen === 'dj' && !separateDj && <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />}
-        {screen === 'dj' && separateDj && (
-          <Dock title="DJ screen">
-            <div className="stack">
-              <div className="notice">
-                Separate DJ is on, so the decks on this computer are muted. Mix in FREQ DJ Studio, Serato, or Rekordbox and send that master into the capture card. Production stays on its own screen.
-              </div>
-              <div className="row">
-                <button type="button" className="btn btn-go" onClick={() => setScreen('production')}>Open production</button>
-                <button type="button" className="btn" onClick={() => setSeparateDj(false)}>Mix on these decks</button>
-              </div>
-            </div>
-          </Dock>
+        {screen === 'host' && showHost && (
+          <HostScreen
+            extended={extended}
+            onExtended={(on) => {
+              setExtended(on);
+              if (!on) setScreen('host');
+            }}
+            teamDj={teamDj}
+            teamVideo={teamVideo}
+            teamProduction={teamProduction}
+            setTeamDj={setTeamDj}
+            setTeamVideo={setTeamVideo}
+            setTeamProduction={setTeamProduction}
+            channels={airChannels()}
+            playlist={playlist}
+            addTitle={(title) => setPlaylist((current) => [...current, { id: `title-${Date.now()}`, title }])}
+            moveTrack={moveTrack}
+            removeTrack={(id) => setPlaylist((current) => current.filter((item) => item.id !== id))}
+            separateDj={separateDj}
+          />
         )}
-        {screen === 'production' && (
+        {screen === 'dj' && showDj && <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />}
+        {screen === 'production' && showProduction && (
           <ProductionScreen
             engine={engine}
             separateDj={separateDj}
@@ -480,10 +526,6 @@ function StudioApp() {
             setChannelTitle={(index, value) => setChannelTitles((current) => current.map((item, i) => (i === index ? value : item)))}
             channelOn={channelOn.slice(0, desk.deckCount)}
             setChannelOn={(index, value) => setChannelOn((current) => current.map((item, i) => (i === index ? value : item)))}
-            playlist={playlist}
-            addTitle={(title) => setPlaylist((current) => [...current, { id: `title-${Date.now()}`, title }])}
-            moveTrack={moveTrack}
-            removeTrack={(id) => setPlaylist((current) => current.filter((item) => item.id !== id))}
             source={source}
             setSource={setSource}
             audioDevice={audioDevice}
@@ -493,7 +535,7 @@ function StudioApp() {
             wifiUrls={wifiUrls}
           />
         )}
-        {screen === 'video' && (
+        {screen === 'video' && showVideo && (
           <VideoScreen
             studio={video}
             stationTitle={stationTitle}
@@ -506,11 +548,11 @@ function StudioApp() {
 
       <footer className="statusbar">
         <span className={`sb-dot ${live ? 'sb-live' : errorText ? 'sb-err' : ''}`} />
-        <span>{errorText || (live ? 'Streaming' : screen === 'dj' ? 'DJ screen' : screen === 'production' ? 'Production screen' : 'Video screen')}</span>
+        <span>{errorText || (live ? 'Streaming' : screenLabel)}</span>
         <span className="sb-sep" />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         <div className="spacer" />
-        <span>{screen === 'dj' ? 'Z/X deck A · N/M deck B · Alt+2 production · Alt+3 video' : screen === 'production' ? 'Alt+1 DJ · Alt+3 video' : 'Alt+1 DJ · Alt+2 production'}</span>
+        <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 production' : ''}{showVideo ? ' · Alt+4 video' : ''}</span>
         <span className="sb-sep" />
         <span>v{__APP_VERSION__}</span>
       </footer>

@@ -39,6 +39,8 @@ export default defineConfig({
       input: {
         index: path.resolve(__dirname, 'index.html'),
         dj: path.resolve(__dirname, 'dj.html'),
+        video: path.resolve(__dirname, 'video.html'),
+        production: path.resolve(__dirname, 'production.html'),
       },
     },
   },

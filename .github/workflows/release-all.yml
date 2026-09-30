@@ -116,10 +116,12 @@ jobs:
         run: |
           chmod +x scripts/bump-versions.sh
           ./scripts/bump-versions.sh "${{ inputs.version }}" "${{ inputs.android_version_code }}"
-      - name: Build Studio + DJ
+      - name: Build Host, DJ, Video, and Production
         run: |
           npm run dist:win
           npm run dist:dj:win
+          npm run dist:video:win
+          npm run dist:production:win
         working-directory: desktop
       - name: Collect installers
         shell: pwsh
@@ -177,10 +179,10 @@ jobs:
           | File | |
           | --- | --- |
           | ${APK_NAME} | Android app (bundled FREQ UI) |
-          | FREQ-Studio-${VER}-Setup.exe | FREQ Studio installer |
-          | FREQ-Studio-${VER}-Portable.exe | FREQ Studio portable |
-          | FREQ-DJ-Studio-${VER}-Setup.exe | FREQ DJ Studio installer |
-          | FREQ-DJ-Studio-${VER}-Portable.exe | FREQ DJ Studio portable |
+          | FREQ-Host-${VER}-Setup.exe / -Portable.exe | Host |
+          | FREQ-DJ-Studio-${VER}-Setup.exe / -Portable.exe | DJ |
+          | FREQ-Video-Studio-${VER}-Setup.exe / -Portable.exe | Video |
+          | FREQ-Production-${VER}-Setup.exe / -Portable.exe | Production |
 
           See docs/RELEASE-PROCESS.md."
           if gh release view "$TAG" >/dev/null 2>&1; then

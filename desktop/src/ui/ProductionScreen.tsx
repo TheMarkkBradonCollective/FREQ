@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import HostShowPanel from '../HostShowPanel';
 import type { StudioSnapshot } from '../studioBus';
 import { publishCommand, subscribeStudio } from '../studioBus';
 import type { StudioEngine } from '../studioEngine';
-import { Dock, DockTabs, Switch } from './Dock';
+import { Dock, Switch } from './Dock';
 import { Meter } from './Meter';
 
 export type AirChannel = { id: string; title: string; playing: boolean; bpm: string; key: string; elapsed: string };
@@ -27,10 +26,6 @@ type Props = {
   setChannelTitle: (index: number, value: string) => void;
   channelOn: boolean[];
   setChannelOn: (index: number, value: boolean) => void;
-  playlist: { id: string; title: string }[];
-  addTitle: (title: string) => void;
-  moveTrack: (index: number, direction: -1 | 1) => void;
-  removeTrack: (id: string) => void;
   source: 'studio' | 'device';
   setSource: (value: 'studio' | 'device') => void;
   audioDevice: string;
@@ -46,14 +41,6 @@ function readLevel(engine: StudioEngine | undefined, levels: StudioSnapshot['lev
 }
 
 export function ProductionScreen(props: Props) {
-  const [titleDraft, setTitleDraft] = useState('');
-  const add = () => {
-    const title = titleDraft.trim();
-    if (!title) return;
-    props.addTitle(title);
-    setTitleDraft('');
-  };
-
   const streamTab = (
     <div className="stack">
       <div className="notice">
@@ -92,27 +79,6 @@ export function ProductionScreen(props: Props) {
         <span>Listeners</span>
         <b>{props.wifiUrls.length ? `${props.wifiUrls.length} WiFi link${props.wifiUrls.length > 1 ? 's' : ''} open` : 'WiFi share starting'}</b>
       </div>
-    </div>
-  );
-
-  const setListTab = (
-    <div className="stack">
-      <div className="row">
-        <input className="input grow" value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && add()} placeholder="Add a song title to the set list" />
-        <button type="button" className="btn" onClick={add}>Add</button>
-      </div>
-      <ol className="rows numbered">
-        {props.playlist.length === 0 && <li className="row-empty">Use + SET on the DJ screen, or type titles above. Listeners see this order.</li>}
-        {props.playlist.map((track, index) => (
-          <li key={track.id} className="row-item">
-            <span className="num mono">{index + 1}</span>
-            <span className="grow">{track.title}</span>
-            <button type="button" className="icon-btn" onClick={() => props.moveTrack(index, -1)} title="Move up">↑</button>
-            <button type="button" className="icon-btn" onClick={() => props.moveTrack(index, 1)} title="Move down">↓</button>
-            <button type="button" className="icon-btn danger" onClick={() => props.removeTrack(track.id)} title="Remove">✕</button>
-          </li>
-        ))}
-      </ol>
     </div>
   );
 
@@ -191,13 +157,9 @@ export function ProductionScreen(props: Props) {
         </Dock>
       </div>
       <div className="prod-main">
-        <DockTabs
-          tabs={[
-            { id: 'show', label: 'Show controls', content: <HostShowPanel /> },
-            { id: 'set', label: 'Set list', badge: props.playlist.length, content: setListTab },
-            { id: 'stream', label: 'Stream & input', content: streamTab },
-          ]}
-        />
+        <Dock title="Sound desk">
+          {streamTab}
+        </Dock>
       </div>
     </div>
   );
@@ -232,7 +194,7 @@ export function MirrorProduction() {
   if (!snap || now - seen > 2500) {
     return (
       <div className="shell">
-        <header className="topbar"><b>FREQ STUDIO · PRODUCTION</b></header>
+        <header className="topbar"><b>FREQ PRODUCTION</b></header>
         <main className="workspace"><div className="notice">Waiting for the main Studio window. Leave FREQ Studio open on the DJ screen.</div></main>
       </div>
     );
@@ -246,7 +208,7 @@ export function MirrorProduction() {
           <span className="brand-mark">F</span>
           <div>
             <b>FREQ STUDIO</b>
-            <small>Production screen</small>
+            <small>Sound desk</small>
           </div>
         </div>
         <Switch checked={snap.separateDj} onChange={(value) => publishCommand({ type: 'setSeparateDj', value })} label="Separate DJ" />
@@ -287,10 +249,6 @@ export function MirrorProduction() {
           setChannelTitle={(index, value) => publishCommand({ type: 'setChannelTitle', index, value })}
           channelOn={snap.channelOn}
           setChannelOn={(index, value) => publishCommand({ type: 'setChannelOn', index, value })}
-          playlist={snap.playlist}
-          addTitle={(title) => publishCommand({ type: 'addTitle', title })}
-          moveTrack={(index, direction) => publishCommand({ type: 'moveTrack', index, direction })}
-          removeTrack={(id) => publishCommand({ type: 'removeTrack', id })}
           source={snap.source}
           setSource={(value) => publishCommand({ type: 'setSource', value })}
           audioDevice={snap.audioDevice}
@@ -302,7 +260,7 @@ export function MirrorProduction() {
       </main>
       <footer className="statusbar">
         <span className={`sb-dot ${live ? 'sb-live' : ''}`} />
-        <span>{snap.error || (live ? 'Streaming' : 'Production screen')}</span>
+        <span>{snap.error || (live ? 'Streaming' : 'Production')}</span>
         <div className="spacer" />
         <span>Audio is playing in the main Studio window</span>
       </footer>

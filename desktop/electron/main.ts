@@ -32,8 +32,11 @@ function ffmpegPath(): string {
   return 'ffmpeg';
 }
 
-function isDjApp() {
-  if (process.env.FREQ_ROLE === 'dj') return true;
+type DeskRole = 'host' | 'dj' | 'video' | 'production';
+
+function appRole(): DeskRole {
+  const fromEnv = process.env.FREQ_ROLE;
+  if (fromEnv === 'dj' || fromEnv === 'video' || fromEnv === 'production' || fromEnv === 'host') return fromEnv;
   const candidates = [
     path.join(process.resourcesPath, 'app-role.json'),
     path.join(__dirname, '../app-role.json'),
@@ -41,12 +44,12 @@ function isDjApp() {
   for (const file of candidates) {
     try {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { role?: string };
-      if (parsed.role === 'dj') return true;
+      if (parsed.role === 'dj' || parsed.role === 'video' || parsed.role === 'production') return parsed.role;
     } catch {
-      /* studio build has no role file */
+      /* host build has no role file */
     }
   }
-  return false;
+  return 'host';
 }
 
 const viewWindows = new Map<string, BrowserWindow>();
@@ -77,7 +80,7 @@ function openStudioView(view: StudioView) {
     y: other.workArea.y + 24,
     width: Math.min(1440, Math.max(960, other.workArea.width - 48)),
     height: Math.min(900, Math.max(680, other.workArea.height - 48)),
-    title: view === 'video' ? 'FREQ Studio — Video' : 'FREQ Studio — Production',
+    title: view === 'video' ? 'FREQ Host — Video' : 'FREQ Host — Production',
     backgroundColor: '#050505',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -91,13 +94,15 @@ function openStudioView(view: StudioView) {
 }
 
 function createWindow() {
-  const dj = isDjApp();
+  const role = appRole();
+  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Production' : 'FREQ Host';
+  const page = role === 'dj' ? 'dj.html' : role === 'video' ? 'video.html' : role === 'production' ? 'production.html' : 'index.html';
   const win = new BrowserWindow({
-    width: 1360,
-    height: 860,
-    minWidth: 1020,
-    minHeight: 680,
-    title: dj ? 'FREQ DJ Studio' : 'FREQ Studio',
+    width: 1440,
+    height: 900,
+    minWidth: 1180,
+    minHeight: 720,
+    title,
     backgroundColor: '#050505',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -108,10 +113,10 @@ function createWindow() {
 
   if (process.env.VITE_DEV_SERVER_URL) {
     const base = process.env.VITE_DEV_SERVER_URL.replace(/\/$/, '');
-    win.loadURL(dj ? `${base}/dj.html` : base);
+    win.loadURL(role === 'host' ? base : `${base}/${page}`);
     win.webContents.openDevTools({ mode: 'detach' });
   } else {
-    win.loadFile(path.join(__dirname, '../dist', dj ? 'dj.html' : 'index.html'));
+    win.loadFile(path.join(__dirname, '../dist', page));
   }
 }
 
@@ -120,7 +125,7 @@ app.whenReady().then(() => {
     callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex'].includes(String(permission)));
   });
   createWindow();
-  if (!isDjApp()) {
+  if (appRole() === 'host' || appRole() === 'production') {
     void startWifiShare().catch((err) => {
       console.error('WiFi share server failed:', err);
     });
