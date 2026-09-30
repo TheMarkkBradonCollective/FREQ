@@ -1,77 +1,59 @@
 import React from 'react';
 import { AppNotification } from '../types';
-import { Radio, Calendar, Megaphone, Check, Bell } from 'lucide-react';
+import { Bell, Calendar, Check, Megaphone, Radio } from 'lucide-react';
 
 interface NotificationsViewProps {
   notifications: AppNotification[];
   onMarkAllRead: () => void;
 }
 
-const NotificationsView: React.FC<NotificationsViewProps> = ({ notifications, onMarkAllRead }) => {
-  const getIcon = (type: AppNotification['type']) => {
-    switch (type) {
-      case 'LIVE': return <Radio className="w-5 h-5 text-freq-alert animate-pulse" />;
-      case 'REMINDER': return <Calendar className="w-5 h-5 text-freq-electric" />;
-      case 'ANNOUNCEMENT': return <Megaphone className="w-5 h-5 text-freq-neon" />;
-    }
-  };
-
-  const getBorderColor = (type: AppNotification['type']) => {
-    switch (type) {
-      case 'LIVE': return 'border-l-freq-alert';
-      case 'REMINDER': return 'border-l-freq-electric';
-      case 'ANNOUNCEMENT': return 'border-l-freq-neon';
-      default: return 'border-l-zinc-700';
-    }
-  };
-
-  return (
-    <div className="p-6 max-w-3xl mx-auto animate-fade-in pb-24">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-3xl font-black text-white tracking-tighter flex items-center gap-3">
-           NOTIFICATIONS
-           {notifications.some(n => !n.read) && <span className="w-3 h-3 bg-freq-alert rounded-full"></span>}
-        </h1>
-        <button 
-           onClick={onMarkAllRead}
-           className="text-xs font-mono font-bold text-gray-500 hover:text-white flex items-center gap-2 border border-zinc-800 px-3 py-1.5 rounded bg-zinc-900"
-        >
-           <Check className="w-3 h-3" /> MARK ALL READ
-        </button>
-      </div>
-
-      <div className="space-y-4">
-         {notifications.length === 0 ? (
-            <div className="text-center py-20 text-gray-500">
-               <Bell className="w-12 h-12 mx-auto mb-4 opacity-20" />
-               <p>No notifications yet.</p>
-            </div>
-         ) : (
-            notifications.map((notification) => (
-              <div 
-                key={notification.id} 
-                className={`p-6 bg-zinc-900 border border-zinc-800 rounded-xl border-l-4 ${getBorderColor(notification.type)} ${notification.read ? 'opacity-60' : 'bg-zinc-800/50'}`}
-              >
-                <div className="flex items-start gap-4">
-                  <div className="mt-1 p-2 rounded-full bg-black border border-zinc-800">
-                    {getIcon(notification.type)}
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex justify-between items-start mb-2">
-                       <h4 className={`text-lg font-bold leading-tight ${notification.read ? 'text-gray-400' : 'text-white'}`}>
-                         {notification.title}
-                       </h4>
-                       <span className="text-xs font-mono text-gray-600 uppercase tracking-wider whitespace-nowrap">{notification.timestamp}</span>
-                    </div>
-                    <p className="text-sm text-gray-400 leading-relaxed">{notification.message}</p>
-                  </div>
-                </div>
-              </div>
-            ))
-         )}
-      </div>
-    </div>
-  );
+const ICON: Record<AppNotification['type'], { icon: React.ElementType; tone: string }> = {
+  LIVE: { icon: Radio, tone: 'bg-tw-live text-white' },
+  REMINDER: { icon: Calendar, tone: 'bg-tw-purple text-white' },
+  ANNOUNCEMENT: { icon: Megaphone, tone: 'bg-tw-border text-tw-text' },
 };
+
+const NotificationsView: React.FC<NotificationsViewProps> = ({ notifications, onMarkAllRead }) => (
+  <div className="mx-auto w-full max-w-2xl animate-fade-in p-4 sm:p-6">
+    <div className="mb-4 flex items-center justify-between">
+      <h1 className="text-2xl font-bold text-tw-text">Notifications</h1>
+      <button
+        type="button"
+        onClick={onMarkAllRead}
+        className="flex h-8 items-center gap-1.5 rounded-md bg-tw-border px-3 text-xs font-semibold text-tw-text hover:bg-tw-hover"
+      >
+        <Check className="h-3.5 w-3.5" /> Mark all read
+      </button>
+    </div>
+
+    {notifications.length === 0 ? (
+      <div className="py-20 text-center text-tw-muted">
+        <Bell className="mx-auto mb-4 h-12 w-12 opacity-30" />
+        <p>No notifications yet.</p>
+      </div>
+    ) : (
+      <ul className="space-y-2">
+        {notifications.map((notification) => {
+          const { icon: Icon, tone } = ICON[notification.type];
+          return (
+            <li key={notification.id} className={`flex items-start gap-3 rounded-lg p-3.5 ${notification.read ? 'bg-tw-card/60' : 'bg-tw-card'}`}>
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${tone}`}>
+                <Icon className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className={`text-sm font-semibold leading-5 ${notification.read ? 'text-tw-muted' : 'text-tw-text'}`}>{notification.title}</h2>
+                  <span className="shrink-0 text-xs text-tw-muted">{notification.timestamp}</span>
+                </div>
+                <p className="mt-0.5 text-sm leading-relaxed text-tw-muted">{notification.message}</p>
+              </div>
+              {!notification.read && <i className="mt-2 h-2 w-2 shrink-0 rounded-full bg-tw-purple" />}
+            </li>
+          );
+        })}
+      </ul>
+    )}
+  </div>
+);
 
 export default NotificationsView;

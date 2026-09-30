@@ -17,6 +17,18 @@
   --color-freq-electric: #00f3ff;
   --color-freq-alert: #ff0033;
 
+  --color-tw-bg: #0e0e10;
+  --color-tw-card: #18181b;
+  --color-tw-side: #1f1f23;
+  --color-tw-hover: #26262c;
+  --color-tw-border: #2f2f35;
+  --color-tw-text: #efeff1;
+  --color-tw-muted: #adadb8;
+  --color-tw-purple: #9147ff;
+  --color-tw-purple-hover: #772ce8;
+  --color-tw-purple-l: #bf94ff;
+  --color-tw-live: #eb0400;
+
   --animate-pulse-fast: pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-fade-in: fadeIn 0.5s ease-out forwards;
   --animate-fade-out: fadeOut 0.5s ease-in forwards;
@@ -52,8 +64,43 @@
 }
 
 body {
-  background-color: #050505;
-  color: #ffffff;
+  background-color: #0e0e10;
+  color: #efeff1;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-ui='twitch'] {
+  --color-freq-neon: #9147ff;
+  --color-freq-electric: #bf94ff;
+  --color-freq-black: #0e0e10;
+  --color-freq-panel: #18181b;
+}
+html[data-ui='twitch'] .bg-freq-neon.text-black {
+  color: #fff;
+}
+html[data-ui='twitch'] .bg-freq-neon.text-black:hover {
+  background-color: #772ce8;
+}
+html[data-ui='twitch'] .border-freq-neon\/30,
+html[data-ui='twitch'] .border-freq-neon\/50 {
+  border-color: rgb(145 71 255 / 0.4);
+}
+
+.chat-scroll::-webkit-scrollbar,
+.tw-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.chat-scroll::-webkit-scrollbar-thumb,
+.tw-scroll::-webkit-scrollbar-thumb {
+  background: #3a3a3d;
+  border-radius: 4px;
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.safe-top {
+  padding-top: env(safe-area-inset-top);
 }
 
 .scrollbar-hide::-webkit-scrollbar {

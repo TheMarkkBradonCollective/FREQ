@@ -1,110 +1,86 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Station, ChatMessage } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart2, Calendar, DollarSign, Heart, Pause, Play, Share2, Users, Volume2, VolumeX } from 'lucide-react';
+import type { ChatMessage, Station } from '../types';
 import { MOCK_CHAT } from '../constants';
 import AudioVisualizer from './AudioVisualizer';
+import ChatPanel from './ChatPanel';
 import LiveShow from './LiveShow';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
-import { 
-  Play, Pause, Volume2, Heart, MessageCircle, 
-  DollarSign, Share2, Calendar, Clock, Info, Mic2, Send, PlayCircle,
-  Music, Crown, Shield, Flame, ThumbsUp, BarChart2, X, Download, ChevronDown, ChevronUp,
-  ListMusic
-} from 'lucide-react';
+import { stationThumb } from '../lib/stationArt';
+import { compact } from '../lib/format';
+import { getStoredHost, hostAvailable, saveHost, servedByHost } from '../lib/hostBase';
+import { isBundledListener } from '../lib/clientMode';
+
+const bundled = isBundledListener();
 
 interface StationListenerViewProps {
   station: Station;
   onNeedSignIn: () => void;
 }
 
-type Tab = 'CHAT' | 'SCHEDULE' | 'REPLAYS' | 'ABOUT';
+type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'VIDEOS' | 'ABOUT';
 
-// Extended mock data for the enhanced view
-const MOCK_POLL = {
-  question: "Next Genre Switch?",
+const SCHEDULE = [
+  { day: 'Today', time: '10:00 PM', title: 'Late Night Lo-Fi', active: true },
+  { day: 'Wed', time: '9:00 PM', title: 'Guest Mix: DJ Sol', active: false },
+  { day: 'Fri', time: '11:00 PM', title: 'Weekend Warmup', active: false },
+];
+
+const VIDEOS = [
+  { id: 1, title: 'Midnight City Vibes Vol. 4', when: '2 days ago', length: '1:45:00', views: 1240 },
+  { id: 2, title: 'Interview with Gunship', when: '5 days ago', length: '55:12', views: 3500 },
+  { id: 3, title: 'Analog Dreams Sunday', when: '1 week ago', length: '2:10:41', views: 980 },
+  { id: 4, title: 'The Drop that Changed Everything', when: '2 weeks ago', length: '2:30', views: 540 },
+];
+
+const USER_COLORS = ['#9147ff', '#00b2ff', '#ff7a1a', '#19d36b', '#ff2f6d', '#ffb800'];
+
+const INITIAL_POLL = {
+  question: 'Next genre switch?',
   options: [
-    { label: "Deep House", votes: 45, percent: 45 },
-    { label: "Drum & Bass", votes: 30, percent: 30 },
-    { label: "Chillout", votes: 25, percent: 25 }
+    { label: 'Deep House', votes: 45 },
+    { label: 'Drum & Bass', votes: 30 },
+    { label: 'Chillout', votes: 25 },
   ],
-  isActive: true
 };
-
-const MOCK_REPLAYS = [
-  { 
-    id: 1, 
-    title: "Midnight City Vibes Vol. 4", 
-    date: "2 days ago", 
-    duration: "1h 45m", 
-    plays: 1240, 
-    description: "Deep dive into 80s synth culture plus a guest mix.",
-    timestamps: [
-      { time: "00:00", label: "Intro & Weather Report" },
-      { time: "15:30", label: "Track of the Week: TimeCop1983" },
-      { time: "45:00", label: "Guest Mix: DJ Neon" },
-      { time: "1:30:00", label: "Listener Q&A" }
-    ]
-  },
-  { 
-    id: 2, 
-    title: "Interview with Gunship", 
-    date: "5 days ago", 
-    duration: "55m", 
-    plays: 3500, 
-    description: "Exclusive interview about their upcoming album.",
-    timestamps: [
-      { time: "00:00", label: "Intro" },
-      { time: "05:00", label: "Interview Start" },
-      { time: "30:00", label: "New Single Premiere" }
-    ]
-  },
-  { 
-    id: 3, 
-    title: "Analog Dreams Sunday", 
-    date: "1 week ago", 
-    duration: "2h 10m", 
-    plays: 980, 
-    description: "Just music. No talk. Pure vibes.",
-    timestamps: []
-  },
-];
-
-const MOCK_HIGHLIGHTS = [
-  { id: 101, title: "The Drop that Changed Everything", duration: "2:30", plays: 540 },
-  { id: 102, title: "Funny Rant about AI Music", duration: "4:15", plays: 890 },
-];
-
-const QUICK_REACTIONS = ["🔥", "❤️", "💯", "👏"];
 
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn }) => {
   const { user } = useAuth();
   const interact = () => gateInteraction(user, onNeedSignIn);
   const canWatchPremium = user?.billing.planId === 'pro';
-  const [listenError, setListenError] = useState('');
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [studioShow, setStudioShow] = useState(false);
+
   const audioRef = useRef<HTMLAudioElement>(null);
-  const streamUrl =
-    window.location.protocol === 'http:' || window.location.protocol === 'https:'
-      ? `${window.location.origin}/live.mp3`
-      : '';
-  const [activeTab, setActiveTab] = useState<Tab>('CHAT');
+  const [host, setHost] = useState(getStoredHost);
+  const [hostDraft, setHostDraft] = useState('');
+  const [editingHost, setEditingHost] = useState(false);
+  const streamUrl = host ? `${host}/live.mp3` : hostAvailable() ? `${window.location.origin}/live.mp3` : '';
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [listenError, setListenError] = useState('');
   const [volume, setVolume] = useState(80);
-  const [isFollowing, setIsFollowing] = useState(false);
-  
-  // Chat State
-  const [requestMode, setRequestMode] = useState(false);
-  const [poll, setPoll] = useState(MOCK_POLL);
-  const [chatInput, setChatInput] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [studioShow, setStudioShow] = useState(false);
+  const [tab, setTab] = useState<Tab>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches ? 'ABOUT' : 'CHAT',
+  );
+  const [following, setFollowing] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>(MOCK_CHAT);
+  const [poll, setPoll] = useState(INITIAL_POLL);
+  const [voted, setVoted] = useState<number | null>(null);
+  const [shared, setShared] = useState(false);
+  const [pollOpen, setPollOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches);
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume / 100;
-  }, [volume]);
+    if (audioRef.current) {
+      audioRef.current.volume = volume / 100;
+      audioRef.current.muted = muted;
+    }
+  }, [volume, muted]);
 
   const togglePlayback = () => {
     const audio = audioRef.current;
     if (!audio || !streamUrl) {
-      setIsPlaying((playing) => !playing);
+      setListenError(bundled ? 'Enter your host address above to hear their live mix.' : 'No live audio yet. The host has to go live from FREQ Studio.');
       return;
     }
     if (isPlaying) {
@@ -118,434 +94,319 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       .then(() => setIsPlaying(true))
       .catch(() => {
         setIsPlaying(false);
-        setListenError('No live audio yet. The host has to go live from the FREQ app on this WiFi.');
+        setListenError('No live audio yet. The host has to go live from FREQ Studio on this WiFi.');
       });
   };
 
-  // Replay State
-  const [expandedReplay, setExpandedReplay] = useState<number | null>(null);
-
-  const renderBadge = (msg: ChatMessage) => {
-    if (msg.isHost) return <Crown className="w-3 h-3 text-yellow-400 inline mr-1" fill="currentColor" />;
-    if (msg.user === 'ModBot' || msg.user.includes('Mod')) return <Shield className="w-3 h-3 text-blue-400 inline mr-1" fill="currentColor" />;
-    return null;
+  const send = (text: string, isRequest: boolean) => {
+    if (!user) return;
+    const color = USER_COLORS[user.handle.length % USER_COLORS.length];
+    setMessages((current) => [
+      ...current,
+      {
+        id: `u-${Date.now()}`,
+        user: user.displayName,
+        text,
+        timestamp: new Date(),
+        color,
+        isRequest,
+        badges: user.billing.planId === 'pro' ? ['sub'] : undefined,
+      },
+    ]);
   };
 
-  const renderTabContent = () => {
-    switch (activeTab) {
-      case 'CHAT':
-        return (
-          <div className="flex flex-col h-full relative">
-            
-            {/* Active Poll Widget */}
-            {poll.isActive && !studioShow && (
-              <div className="bg-zinc-900/80 border-b border-zinc-800 p-4 backdrop-blur-sm sticky top-0 z-10">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2 text-freq-neon font-mono text-xs font-bold uppercase tracking-wider">
-                    <BarChart2 className="w-4 h-4" />
-                    Live Poll
-                  </div>
-                  <span className="text-xs text-gray-500 font-mono">100 Votes</span>
-                </div>
-                <h4 className="text-sm font-bold text-white mb-3">{poll.question}</h4>
-                <div className="space-y-2">
-                  {poll.options.map((opt, i) => (
-                    <div
-                      key={i}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => interact()}
-                      onKeyDown={(e) => e.key === 'Enter' && interact()}
-                      className="relative h-8 bg-black rounded overflow-hidden cursor-pointer group hover:bg-zinc-800 transition-colors"
-                    >
-                      <div 
-                        className="absolute top-0 left-0 h-full bg-zinc-800 transition-all duration-1000 group-hover:bg-zinc-700" 
-                        style={{ width: `${opt.percent}%` }}
-                      />
-                      <div className="absolute inset-0 flex items-center justify-between px-3">
-                        <span className="text-xs font-bold relative z-10">{opt.label}</span>
-                        <span className="text-xs font-mono text-gray-400 relative z-10">{opt.percent}%</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Chat Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 pb-4">
-               {MOCK_CHAT.map((msg) => (
-                 <div key={msg.id} className="animate-fade-in group">
-                   <div className="flex items-baseline gap-2">
-                     <span className={`font-bold text-sm font-mono whitespace-nowrap ${msg.isHost ? 'text-yellow-400' : 'text-gray-400'}`}>
-                        {renderBadge(msg)}
-                        {msg.user}:
-                     </span>
-                     <span className="text-gray-200 text-sm leading-relaxed">{msg.text}</span>
-                   </div>
-                 </div>
-               ))}
-               
-               {/* Mock Song Request Message */}
-               {!studioShow && <div className="animate-fade-in flex items-baseline gap-2 bg-zinc-900/50 p-2 rounded border-l-2 border-freq-electric">
-                  <span className="font-bold text-sm font-mono text-gray-400">Listener42:</span>
-                  <div className="flex items-center gap-2 text-freq-electric text-sm">
-                    <Music className="w-3 h-3" />
-                    <span>Requested: <span className="font-bold text-white">Daft Punk - Veridis Quo</span></span>
-                  </div>
-               </div>}
-
-               <div className="text-xs text-zinc-600 font-mono text-center py-4">
-                 Welcome to the chat room. Be nice.
-               </div>
-            </div>
-
-            {/* Interactions Area */}
-            <div className="p-4 bg-gradient-to-t from-black via-black to-transparent space-y-3">
-              
-              {/* Quick Reactions */}
-              <div className="flex gap-2 justify-center">
-                 {QUICK_REACTIONS.map((emoji) => (
-                   <button
-                     key={emoji}
-                     type="button"
-                     onClick={() => interact()}
-                     className="w-10 h-10 rounded-full bg-zinc-900/80 border border-zinc-800 hover:border-freq-neon hover:scale-110 hover:bg-zinc-800 transition-all text-lg flex items-center justify-center backdrop-blur"
-                   >
-                     {emoji}
-                   </button>
-                 ))}
-              </div>
-
-              {/* Input Area */}
-              <div className="flex gap-2 items-end">
-                 <div className={`flex-1 bg-zinc-900/90 backdrop-blur border rounded-2xl px-4 py-2 transition-colors relative flex items-center gap-2 ${requestMode ? 'border-freq-electric' : 'border-zinc-700 focus-within:border-freq-neon'}`}>
-                   {requestMode && (
-                     <div className="flex items-center gap-1 bg-freq-electric/10 text-freq-electric px-2 py-1 rounded text-xs font-bold whitespace-nowrap">
-                       <Music className="w-3 h-3" />
-                       REQUEST
-                       <button onClick={() => setRequestMode(false)} className="hover:text-white"><X className="w-3 h-3 ml-1" /></button>
-                     </div>
-                   )}
-                   <input 
-                     type="text" 
-                     value={chatInput}
-                     onChange={(e) => setChatInput(e.target.value)}
-                     className="bg-transparent w-full text-sm focus:outline-none text-white py-2" 
-                     placeholder={
-                       user
-                         ? requestMode
-                           ? 'Artist - Track Name'
-                           : 'Say something...'
-                         : 'Sign in to chat, react, and request songs'
-                     }
-                     onKeyDown={(e) => {
-                       if (e.key === 'Enter' && chatInput.trim()) {
-                         if (!interact()) return;
-                         setChatInput('');
-                         setRequestMode(false);
-                       }
-                     }}
-                     readOnly={!user}
-                     onFocus={() => {
-                       if (!user) onNeedSignIn();
-                     }}
-                   />
-                   
-                   {!requestMode && !studioShow && (
-                     <button
-                       type="button"
-                       onClick={() => interact() && setRequestMode(true)}
-                       className="p-2 text-gray-500 hover:text-freq-electric transition-colors"
-                       title="Request a Song"
-                     >
-                       <Music className="w-4 h-4" />
-                     </button>
-                   )}
-                 </div>
-
-                 <button
-                   type="button"
-                   onClick={() => {
-                     if (!chatInput.trim()) {
-                       if (!user) onNeedSignIn();
-                       return;
-                     }
-                     if (!interact()) return;
-                     setChatInput('');
-                     setRequestMode(false);
-                   }}
-                   className={`p-3 rounded-full text-black font-bold transition-all shadow-lg hover:scale-105 ${requestMode ? 'bg-freq-electric hover:bg-white' : 'bg-freq-neon hover:bg-white'}`}
-                 >
-                   <Send className="w-5 h-5" />
-                 </button>
-              </div>
-            </div>
-          </div>
-        );
-      
-      case 'SCHEDULE':
-        return (
-          <div className="p-6 space-y-6 animate-fade-in">
-            <h3 className="font-mono font-bold text-gray-500 text-xs tracking-widest uppercase mb-4">Upcoming Broadcasts</h3>
-            {[
-              { day: 'TODAY', time: '10:00 PM', title: 'Late Night Lo-Fi', active: true },
-              { day: 'WED', time: '09:00 PM', title: 'Guest Mix: DJ Sol', active: false },
-              { day: 'FRI', time: '11:00 PM', title: 'Weekend Warmup', active: false },
-            ].map((slot, i) => (
-              <div key={i} className={`flex items-center justify-between p-4 rounded-lg border ${slot.active ? 'bg-zinc-900 border-freq-neon/50' : 'border-zinc-800'}`}>
-                <div className="flex items-center gap-4">
-                  <div className={`p-2 rounded-lg ${slot.active ? 'bg-freq-neon text-black' : 'bg-zinc-800 text-gray-500'}`}>
-                    <Calendar className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className={`font-bold ${slot.active ? 'text-white' : 'text-gray-400'}`}>{slot.title}</h4>
-                    <p className="text-xs font-mono text-gray-500">{slot.day} • {slot.time}</p>
-                  </div>
-                </div>
-                {slot.active && <span className="text-xs font-bold text-freq-neon bg-freq-neon/10 px-2 py-1 rounded">NEXT</span>}
-              </div>
-            ))}
-          </div>
-        );
-
-      case 'REPLAYS':
-        return (
-          <div className="p-6 space-y-8 animate-fade-in pb-20">
-             
-             {/* Past Shows Section */}
-             <div>
-               <h3 className="font-mono font-bold text-gray-500 text-xs tracking-widest uppercase mb-4 flex items-center gap-2">
-                 <Clock className="w-4 h-4" /> Past Shows
-               </h3>
-               <div className="space-y-4">
-                 {MOCK_REPLAYS.map((replay) => (
-                   <div key={replay.id} className="bg-zinc-900/50 border border-zinc-800 rounded-lg overflow-hidden transition-all hover:border-zinc-700">
-                      <div className="p-4 flex items-start gap-4">
-                        <div className="w-12 h-12 bg-zinc-800 rounded flex flex-col items-center justify-center text-gray-400 border border-zinc-700 shrink-0">
-                          <span className="text-[10px] font-bold uppercase">{replay.date.split(' ')[1]}</span>
-                          <span className="text-lg font-bold text-white">{Math.floor(Math.random() * 30) + 1}</span>
-                        </div>
-                        
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-bold text-white truncate">{replay.title}</h4>
-                          <div className="flex items-center gap-3 text-xs text-gray-500 font-mono mt-1">
-                            <span>{replay.duration}</span>
-                            <span className="w-1 h-1 bg-zinc-700 rounded-full"></span>
-                            <span>{replay.plays.toLocaleString()} plays</span>
-                          </div>
-                          <p className="text-sm text-gray-400 mt-2 line-clamp-1">{replay.description}</p>
-                        </div>
-
-                        <div className="flex flex-col gap-2">
-                          <button className="p-2 bg-freq-electric text-black rounded-full hover:bg-white transition-colors" title="Play">
-                            <Play className="w-4 h-4 fill-current" />
-                          </button>
-                          <button className="p-2 text-gray-500 hover:text-white transition-colors" title="Download">
-                             <Download className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Action Bar / Timestamps Toggle */}
-                      <div className="bg-black/40 px-4 py-2 flex items-center justify-between border-t border-zinc-800/50">
-                         <button 
-                           onClick={() => setExpandedReplay(expandedReplay === replay.id ? null : replay.id)}
-                           className="flex items-center gap-2 text-xs font-mono font-bold text-gray-500 hover:text-freq-neon transition-colors"
-                         >
-                           <ListMusic className="w-3 h-3" />
-                           {expandedReplay === replay.id ? 'HIDE TIMESTAMPS' : 'TIMESTAMPS'}
-                           {expandedReplay === replay.id ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                         </button>
-                      </div>
-
-                      {/* Expandable Timestamps */}
-                      {expandedReplay === replay.id && replay.timestamps.length > 0 && (
-                        <div className="bg-black/60 p-4 border-t border-zinc-800/50 animate-fade-in">
-                           <ul className="space-y-2">
-                             {replay.timestamps.map((ts, idx) => (
-                               <li key={idx} className="flex items-start gap-3 text-sm group cursor-pointer hover:bg-white/5 p-1 rounded">
-                                 <span className="font-mono text-freq-electric text-xs mt-0.5">{ts.time}</span>
-                                 <span className="text-gray-400 group-hover:text-white transition-colors">{ts.label}</span>
-                               </li>
-                             ))}
-                           </ul>
-                        </div>
-                      )}
-                      {expandedReplay === replay.id && replay.timestamps.length === 0 && (
-                        <div className="bg-black/60 p-4 text-xs text-gray-600 font-mono text-center">No timestamps available.</div>
-                      )}
-                   </div>
-                 ))}
-               </div>
-             </div>
-
-             {/* Highlights Section */}
-             <div>
-                <h3 className="font-mono font-bold text-gray-500 text-xs tracking-widest uppercase mb-4 flex items-center gap-2">
-                   <Flame className="w-4 h-4" /> Highlights
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {MOCK_HIGHLIGHTS.map((highlight) => (
-                    <div key={highlight.id} className="bg-zinc-900/30 border border-zinc-800 hover:border-freq-alert/50 rounded-lg p-3 flex items-center gap-3 cursor-pointer group transition-all">
-                       <div className="w-10 h-10 rounded bg-zinc-800 flex items-center justify-center text-freq-alert group-hover:bg-freq-alert group-hover:text-white transition-colors">
-                          <Play className="w-4 h-4 fill-current" />
-                       </div>
-                       <div className="flex-1 min-w-0">
-                          <h4 className="font-bold text-gray-300 text-sm group-hover:text-white truncate">{highlight.title}</h4>
-                          <span className="text-xs font-mono text-gray-500">{highlight.duration} • {highlight.plays} views</span>
-                       </div>
-                    </div>
-                  ))}
-                </div>
-             </div>
-
-          </div>
-        );
-
-      case 'ABOUT':
-        return (
-          <div className="p-6 space-y-6 animate-fade-in">
-            <div>
-              <h3 className="font-mono font-bold text-gray-500 text-xs tracking-widest uppercase mb-2">About The Host</h3>
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-12 h-12 rounded-full overflow-hidden border border-zinc-700">
-                  <img src={station.avatarUrl} alt={station.host} className="w-full h-full object-cover" />
-                </div>
-                <div>
-                  <div className="font-bold text-white">{station.host}</div>
-                  <div className="text-xs text-freq-electric">@producer_pro</div>
-                </div>
-              </div>
-              <p className="text-gray-400 text-sm leading-relaxed border-l-2 border-zinc-800 pl-4">
-                {station.description} Broadcasting live from the underground. Bringing you the best unreleased tracks and deep cuts from around the globe.
-              </p>
-            </div>
-            
-            <div>
-               <h3 className="font-mono font-bold text-gray-500 text-xs tracking-widest uppercase mb-2">Genres</h3>
-               <div className="flex gap-2">
-                 {station.genre.split('/').map(g => (
-                   <span key={g} className="px-3 py-1 bg-zinc-900 rounded border border-zinc-800 text-xs text-gray-300 font-mono">
-                     {g.trim()}
-                   </span>
-                 ))}
-               </div>
-            </div>
-          </div>
-        );
-    }
+  const vote = (index: number) => {
+    if (!interact() || voted !== null) return;
+    setVoted(index);
+    setPoll((current) => ({
+      ...current,
+      options: current.options.map((option, i) => (i === index ? { ...option, votes: option.votes + 1 } : option)),
+    }));
   };
+
+  const total = poll.options.reduce((sum, option) => sum + option.votes, 0);
+  const pollCard = useMemo(
+    () =>
+      studioShow ? null : (
+        <div className="rounded-md border border-tw-border bg-tw-side p-3">
+          <button type="button" onClick={() => setPollOpen((open) => !open)} className="flex w-full items-center justify-between text-xs font-bold uppercase tracking-wide text-tw-purple-l">
+            <span className="flex items-center gap-1.5"><BarChart2 className="h-3.5 w-3.5" /> Poll</span>
+            <span className="flex items-center gap-2 font-medium normal-case text-tw-muted">
+              {!pollOpen && <span className="max-w-[160px] truncate text-tw-text">{poll.question}</span>}
+              {total} votes
+            </span>
+          </button>
+          {pollOpen && <p className="mb-2 mt-2 text-sm font-semibold text-tw-text">{poll.question}</p>}
+          <div className={`space-y-1.5 ${pollOpen ? '' : 'hidden'}`}>
+            {poll.options.map((option, index) => {
+              const percent = Math.round((option.votes / total) * 100);
+              return (
+                <button
+                  key={option.label}
+                  type="button"
+                  onClick={() => vote(index)}
+                  className={`relative h-8 w-full overflow-hidden rounded border text-left ${voted === index ? 'border-tw-purple' : 'border-tw-border hover:border-tw-muted'}`}
+                >
+                  <span className="absolute inset-y-0 left-0 bg-tw-purple/30 transition-all duration-500" style={{ width: `${percent}%` }} />
+                  <span className="relative flex items-center justify-between px-2.5 text-xs font-semibold text-tw-text">
+                    <span>{option.label}</span>
+                    <span className="text-tw-muted">{percent}%</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {!user && <p className="mt-2 text-[11px] text-tw-muted">Log in to vote.</p>}
+        </div>
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [poll, voted, studioShow, user, total, pollOpen],
+  );
+
+  const share = () => {
+    void navigator.clipboard?.writeText(window.location.href);
+    setShared(true);
+    setTimeout(() => setShared(false), 1500);
+  };
+
+  const tabs: { id: Tab; label: string; hideOnDesktop?: boolean; dot?: boolean }[] = [
+    { id: 'CHAT', label: 'Chat', hideOnDesktop: true },
+    { id: 'LIVE', label: 'Live show', dot: studioShow },
+    { id: 'ABOUT', label: 'About' },
+    { id: 'SCHEDULE', label: 'Schedule' },
+    { id: 'VIDEOS', label: 'Videos' },
+  ];
+
+  const activeTab = tab;
 
   return (
-    <div className="flex flex-col h-full bg-black">
-      {/* Top Section / Header */}
-      <div className="relative h-[45vh] min-h-[400px] flex flex-col items-center justify-center p-6 overflow-hidden">
-        {/* Background Visualizer */}
-        <div className="absolute inset-0 opacity-30 pointer-events-none">
-          <AudioVisualizer isActive={isPlaying} barCount={60} color="#00f3ff" />
-        </div>
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black pointer-events-none" />
+    <div className="flex h-[calc(100dvh-106px)] flex-col overflow-hidden bg-tw-bg lg:h-[calc(100vh-50px)] lg:flex-row">
+      <div className="tw-scroll flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
+        <div className="shrink-0 bg-black">
+          <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">
+            {streamUrl && <audio ref={audioRef} src={streamUrl} preload="none" />}
+            <img src={stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+            <div className="absolute inset-0 bg-black/35" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-70">
+              <AudioVisualizer isActive={isPlaying} barCount={48} color="#bf94ff" />
+            </div>
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40" />
 
-        <div className="relative z-10 flex flex-col items-center text-center max-w-2xl w-full">
-           {streamUrl && <audio ref={audioRef} src={streamUrl} preload="none" />}
-           <div className="w-40 h-40 md:w-56 md:h-56 rounded-xl shadow-[0_0_40px_rgba(0,0,0,0.5)] border-4 border-zinc-900/50 relative mb-6 group">
-              <img src={station.avatarUrl} className="w-full h-full rounded-lg object-cover" />
-              <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 px-4 py-1 bg-freq-black rounded-full border border-freq-alert/30 flex items-center gap-2 whitespace-nowrap shadow-lg">
-                 <span className="w-2 h-2 bg-freq-alert rounded-full animate-pulse"></span>
-                 <span className="text-xs font-black text-white tracking-wider">LIVE</span>
-                 <span className="text-xs font-mono text-gray-400 border-l border-zinc-800 pl-2 ml-1">{station.listeners.toLocaleString()} LISTENING</span>
-              </div>
-           </div>
+            <div className="absolute left-3 top-3 flex items-center gap-2">
+              <span className="rounded bg-tw-live px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Live</span>
+              <span className="flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 text-xs font-medium text-white">
+                <i className="h-2 w-2 rounded-full bg-tw-live" />
+                {compact(station.listeners)}
+              </span>
+            </div>
+            {station.premiumStream && canWatchPremium && (
+              <span className="absolute right-3 top-3 rounded bg-tw-purple px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Premium video</span>
+            )}
 
-           <h1 className="text-3xl md:text-5xl font-black text-white mb-2 tracking-tight">{station.name}</h1>
-           <p className="text-freq-electric font-mono text-sm tracking-widest uppercase mb-4">@{station.host}</p>
-           {station.premiumStream && (
-             <div className="w-full max-w-xl mb-6 rounded-xl border border-freq-electric/40 overflow-hidden bg-zinc-950">
-               {canWatchPremium ? (
-                 <div className="aspect-video flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black p-6">
-                   <span className="text-xs font-mono text-freq-neon mb-2">PREMIUM VIDEO</span>
-                   <p className="text-white font-black text-2xl">{station.name}</p>
-                   <p className="text-gray-400 text-sm mt-2">Camera and station design from the host&apos;s FREQ Studio.</p>
-                 </div>
-               ) : (
-                 <div className="p-6 text-center">
-                   <p className="font-black text-white">Premium stream</p>
-                   <p className="text-sm text-gray-400 mt-2">You can still listen. Only premium members can watch the video and custom station.</p>
-                 </div>
-               )}
-             </div>
-           )}
+            <button
+              type="button"
+              onClick={togglePlayback}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              className={`absolute inset-0 m-auto grid h-16 w-16 place-items-center rounded-full bg-tw-purple/95 text-white shadow-xl transition hover:scale-105 hover:bg-tw-purple-hover ${isPlaying ? 'opacity-0 group-hover:opacity-100' : ''}`}
+            >
+              {isPlaying ? <Pause className="h-7 w-7 fill-current" /> : <Play className="ml-1 h-7 w-7 fill-current" />}
+            </button>
 
-           {/* Main Controls */}
-           <div className="flex items-center gap-6 mb-8 w-full justify-center">
-             <button
-                type="button"
-                onClick={() => {
-                  if (!interact()) return;
-                  setIsFollowing(!isFollowing);
+            <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 px-3 pb-2.5 pt-8">
+              <button type="button" onClick={togglePlayback} className="rounded p-1.5 text-white hover:bg-white/15" aria-label={isPlaying ? 'Pause' : 'Play'}>
+                {isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />}
+              </button>
+              <button type="button" onClick={() => setMuted((m) => !m)} className="rounded p-1.5 text-white hover:bg-white/15" aria-label={muted ? 'Unmute' : 'Mute'}>
+                {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={muted ? 0 : volume}
+                onChange={(event) => {
+                  setMuted(false);
+                  setVolume(Number(event.target.value));
                 }}
-                className={`p-3 rounded-full border transition-all ${isFollowing ? 'bg-freq-alert border-freq-alert text-white' : 'bg-black/50 border-zinc-700 text-gray-400 hover:text-white hover:border-white'}`}
-                title={user ? 'Follow' : 'Sign in to follow'}
-             >
-               <Heart className={`w-6 h-6 ${isFollowing ? 'fill-current' : ''}`} />
-             </button>
-
-             <button 
-               onClick={togglePlayback}
-               className="w-16 h-16 md:w-20 md:h-20 bg-white rounded-full flex items-center justify-center text-black hover:scale-105 transition-transform shadow-[0_0_30px_rgba(255,255,255,0.2)]"
-             >
-               {isPlaying ? <Pause className="w-8 h-8 md:w-10 md:h-10 fill-black" /> : <Play className="w-8 h-8 md:w-10 md:h-10 fill-black ml-1" />}
-             </button>
-
-             <button
-               type="button"
-               onClick={() => interact()}
-               className="p-3 rounded-full bg-black/50 border border-zinc-700 text-gray-400 hover:text-freq-neon hover:border-freq-neon transition-colors"
-               title={user ? 'Support' : 'Sign in to tip'}
-             >
-               <DollarSign className="w-6 h-6" />
-             </button>
-           </div>
-           {listenError && <p className="text-xs text-freq-alert mb-4 max-w-sm">{listenError}</p>}
-           {streamUrl && !listenError && (
-             <p className="text-[11px] font-mono text-gray-500 mb-4">Same WiFi plays the host&apos;s live mix.</p>
-           )}
-           
-           {/* Volume Slider (Subtle) */}
-           <div className="flex items-center gap-3 w-48 opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity duration-500">
-              <Volume2 className="w-4 h-4 text-gray-500" />
-              <input 
-                type="range" 
-                value={volume} 
-                onChange={(e) => setVolume(Number(e.target.value))}
-                className="w-full h-1 bg-zinc-800 rounded-full appearance-none accent-white cursor-pointer" 
+                aria-label="Volume"
+                className="hidden h-1 w-24 cursor-pointer appearance-none rounded-full bg-white/30 accent-white sm:block"
               />
-           </div>
+              <span className="ml-auto flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-white">
+                <i className="h-2 w-2 animate-pulse rounded-full bg-tw-live" /> Live
+              </span>
+            </div>
+          </div>
+          {bundled && (host || !servedByHost()) && (
+            <div className="flex flex-wrap items-center gap-2 bg-tw-card px-3 py-2 text-xs text-tw-muted">
+              {host && !editingHost ? (
+                <>
+                  <i className="h-2 w-2 rounded-full bg-[#19d36b]" />
+                  <span>Connected to host <b className="text-tw-text">{host.replace(/^https?:\/\//, '')}</b></span>
+                  <button type="button" onClick={() => { setEditingHost(true); setHostDraft(host.replace(/^https?:\/\//, '')); }} className="font-semibold text-tw-purple-l hover:underline">
+                    Change
+                  </button>
+                </>
+              ) : (
+                <form
+                  className="flex w-full items-center gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setHost(saveHost(hostDraft));
+                    setEditingHost(false);
+                    setListenError('');
+                  }}
+                >
+                  <span className="shrink-0">Host on your WiFi</span>
+                  <input
+                    value={hostDraft}
+                    onChange={(event) => setHostDraft(event.target.value)}
+                    placeholder="192.168.1.10:8787"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    className="h-8 min-w-0 flex-1 rounded border border-tw-border bg-tw-bg px-2 text-tw-text placeholder:text-tw-muted focus:border-tw-purple focus:outline-none"
+                  />
+                  <button type="submit" className="h-8 shrink-0 rounded bg-tw-purple px-3 font-semibold text-white hover:bg-tw-purple-hover">Connect</button>
+                </form>
+              )}
+            </div>
+          )}
+          {(listenError || (streamUrl && !isPlaying)) && (
+            <p className={`px-3 py-1.5 text-xs ${listenError ? 'bg-tw-live/15 text-[#ff8f8f]' : 'bg-tw-card text-tw-muted'}`}>
+              {listenError || 'On the same WiFi as the host? Press play to hear their live mix.'}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-2 pt-3 sm:px-4 sm:pb-3 sm:pt-4">
+          <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+            <img src={station.avatarUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-tw-live ring-offset-2 ring-offset-tw-bg sm:h-14 sm:w-14" />
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold leading-6 text-tw-text">{station.name}</h1>
+              <p className="truncate text-sm font-semibold leading-5 text-tw-text">{station.currentTrack ? `Now playing: ${station.currentTrack}` : station.description}</p>
+              <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">@{station.host}</p>
+              <div className="mt-1.5 hidden flex-wrap gap-1.5 sm:flex">
+                {station.genre.split('/').map((tag) => (
+                  <span key={tag} className="rounded-full bg-tw-border px-2.5 py-0.5 text-xs font-semibold text-tw-muted">{tag.trim()}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => interact() && setFollowing((f) => !f)}
+              className={`flex h-9 items-center gap-1.5 rounded-md px-3.5 text-sm font-semibold ${following ? 'bg-tw-border text-tw-text hover:bg-tw-hover' : 'bg-tw-purple text-white hover:bg-tw-purple-hover'}`}
+            >
+              <Heart className={`h-4 w-4 ${following ? 'fill-current text-tw-live' : ''}`} />
+              {following ? 'Following' : 'Follow'}
+            </button>
+            <button
+              type="button"
+              onClick={() => interact()}
+              className="flex h-9 items-center gap-1.5 rounded-md bg-tw-border px-2.5 text-sm font-semibold text-tw-text hover:bg-tw-hover sm:px-3"
+            >
+              <DollarSign className="h-4 w-4" /> <span className="hidden sm:inline">Tip</span>
+            </button>
+            <button type="button" onClick={share} className="grid h-9 w-9 place-items-center rounded-md bg-tw-border text-tw-text hover:bg-tw-hover" aria-label="Share">
+              {shared ? <span className="text-[10px] font-bold">Copied</span> : <Share2 className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        {station.premiumStream && !canWatchPremium && (
+          <p className="mx-4 mb-3 shrink-0 rounded-md border border-tw-purple/40 bg-tw-purple/10 px-3 py-2 text-xs leading-relaxed text-tw-purple-l">
+            Premium stream. You can still listen. Only premium members can watch the video and custom station.
+          </p>
+        )}
+
+        <div className="tw-scroll flex shrink-0 overflow-x-auto border-b border-tw-border px-2">
+          {tabs.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`relative whitespace-nowrap px-4 py-3 text-sm font-semibold ${item.hideOnDesktop ? 'lg:hidden' : ''} ${
+                activeTab === item.id ? 'text-tw-purple-l' : 'text-tw-muted hover:text-tw-text'
+              }`}
+            >
+              {item.label}
+              {item.dot && <i className="absolute right-2 top-2.5 h-2 w-2 rounded-full bg-tw-live" />}
+              {activeTab === item.id && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded bg-tw-purple" />}
+            </button>
+          ))}
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto lg:flex-none lg:overflow-visible lg:pb-8">
+          {activeTab === 'CHAT' && (
+            <div className="h-full lg:hidden">
+              <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="h-full" compact />
+            </div>
+          )}
+
+          <div className={activeTab === 'LIVE' ? '' : 'hidden'}>
+            <LiveShow onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user)} />
+            {!studioShow && (
+              <div className="mx-auto flex max-w-md flex-col items-center px-6 py-14 text-center">
+                <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-tw-side">
+                  <Users className="h-7 w-7 text-tw-purple-l" />
+                </span>
+                <h3 className="text-lg font-bold text-tw-text">No live show right now</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-tw-muted">
+                  When the host runs FREQ Studio on your WiFi, the voice line, polls, song requests, and set list show up here.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {activeTab === 'ABOUT' && (
+            <div className="space-y-5 p-4">
+              <div className="rounded-lg bg-tw-card p-4">
+                <h2 className="text-base font-bold text-tw-text">About {station.name}</h2>
+                <p className="mt-1 text-sm text-tw-muted">{compact(station.listeners)} listeners tuned in</p>
+                <p className="mt-3 text-sm leading-relaxed text-tw-text">
+                  {station.description} Broadcasting live from the underground, bringing you unreleased tracks and deep cuts from around the globe.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'SCHEDULE' && (
+            <ul className="space-y-2 p-4">
+              {SCHEDULE.map((slot) => (
+                <li key={slot.title} className={`flex items-center gap-3 rounded-lg border p-3 ${slot.active ? 'border-tw-purple bg-tw-purple/10' : 'border-tw-border bg-tw-card'}`}>
+                  <span className={`grid h-11 w-11 place-items-center rounded-md ${slot.active ? 'bg-tw-purple text-white' : 'bg-tw-border text-tw-muted'}`}>
+                    <Calendar className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-tw-text">{slot.title}</p>
+                    <p className="text-xs text-tw-muted">{slot.day} · {slot.time}</p>
+                  </div>
+                  {slot.active && <span className="rounded bg-tw-purple px-2 py-0.5 text-[11px] font-bold uppercase text-white">Next</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {activeTab === 'VIDEOS' && (
+            <div className="grid grid-cols-1 gap-x-4 gap-y-6 p-4 sm:grid-cols-2 xl:grid-cols-3">
+              {VIDEOS.map((video) => (
+                <button key={video.id} type="button" className="group text-left" onClick={() => interact()}>
+                  <div className="relative aspect-video overflow-hidden rounded-md bg-tw-card">
+                    <img src={stationThumb(video.title)} alt="" className="h-full w-full object-cover transition group-hover:scale-105" draggable={false} />
+                    <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium text-white">{video.length}</span>
+                  </div>
+                  <p className="mt-2 truncate text-sm font-semibold text-tw-text group-hover:text-tw-purple-l">{video.title}</p>
+                  <p className="text-xs text-tw-muted">{compact(video.views)} views · {video.when}</p>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      <LiveShow onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user)} />
-
-      {/* Tabs Navigation */}
-      <div className="flex items-center justify-center border-b border-zinc-800 bg-black sticky top-0 z-20">
-         {(['CHAT', 'SCHEDULE', 'REPLAYS', 'ABOUT'] as Tab[]).map((tab) => (
-           <button
-             key={tab}
-             onClick={() => setActiveTab(tab)}
-             className={`px-6 py-4 text-xs font-bold font-mono tracking-widest border-b-2 transition-colors ${activeTab === tab ? 'border-freq-neon text-white' : 'border-transparent text-zinc-500 hover:text-zinc-300'}`}
-           >
-             {tab}
-           </button>
-         ))}
-      </div>
-
-      {/* Tab Content Area */}
-      <div className="flex-1 overflow-hidden bg-freq-panel">
-         <div className="h-full overflow-y-auto custom-scrollbar">
-           {renderTabContent()}
-         </div>
-      </div>
+      <aside className="hidden h-full w-[340px] shrink-0 border-l border-black lg:flex">
+        <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" />
+      </aside>
     </div>
   );
 };

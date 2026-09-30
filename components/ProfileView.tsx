@@ -1,10 +1,17 @@
 import React from 'react';
-import { User, Settings, LogOut, Mic, Headphones, CreditCard, Radio } from 'lucide-react';
+import { ChevronRight, CreditCard, Headphones, LogOut, Mic, Radio, Settings, Smartphone, User } from 'lucide-react';
 import { AppView } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { isBundledListener } from '../lib/clientMode';
 
 const bundledListener = isBundledListener();
+
+declare global {
+  interface Window {
+    /** Injected by the Android listener app. */
+    FreqNative?: { openSettings: () => void };
+  }
+}
 
 interface ProfileViewProps {
   mode: 'LISTENER' | 'CREATOR';
@@ -14,134 +21,103 @@ interface ProfileViewProps {
   onSignIn: () => void;
 }
 
-const ProfileView: React.FC<ProfileViewProps> = ({
-  mode,
-  onSwitchMode,
-  hasStation,
-  onNavigate,
-  onSignIn,
-}) => {
-  const { user, signOut } = useAuth();
+const Row: React.FC<{ icon: React.ElementType; label: string; hint?: string; tone?: 'default' | 'danger' | 'accent'; onClick: () => void }> = ({
+  icon: Icon,
+  label,
+  hint,
+  tone = 'default',
+  onClick,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex w-full items-center gap-3 rounded-lg bg-tw-card px-4 py-3.5 text-left transition-colors hover:bg-tw-hover"
+  >
+    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${tone === 'danger' ? 'bg-tw-live/15' : 'bg-tw-border'}`}>
+      <Icon className={`h-[18px] w-[18px] ${tone === 'danger' ? 'text-[#ff6b6b]' : tone === 'accent' ? 'text-tw-purple-l' : 'text-tw-muted'}`} />
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className={`block text-sm font-semibold ${tone === 'danger' ? 'text-[#ff6b6b]' : 'text-tw-text'}`}>{label}</span>
+      {hint && <span className="block truncate text-xs text-tw-muted">{hint}</span>}
+    </span>
+    {tone !== 'danger' && <ChevronRight className="h-4 w-4 text-tw-muted" />}
+  </button>
+);
 
-  if (!user) {
-    return (
-      <div className="p-6 max-w-2xl mx-auto animate-fade-in pb-24 text-center">
-        <h1 className="text-3xl font-black text-white mb-4 tracking-tighter">PROFILE</h1>
-        <p className="text-gray-500 mb-8">
-          {bundledListener
-            ? 'Listening is free without an account. Sign in to follow, chat, vote, and request songs.'
-            : 'Listening is free without an account. Sign in to follow, chat, and manage billing or broadcast settings.'}
-        </p>
-        <button
-          onClick={onSignIn}
-          className="bg-freq-neon text-black px-8 py-3 rounded-lg font-black hover:bg-white"
-        >
-          Sign in or create account
-        </button>
-      </div>
-    );
-  }
+const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStation, onNavigate, onSignIn }) => {
+  const { user, signOut } = useAuth();
+  const nativeSettings = typeof window !== 'undefined' ? window.FreqNative : undefined;
 
   return (
-    <div className="p-6 max-w-2xl mx-auto animate-fade-in pb-24">
-      <h1 className="text-3xl font-black text-white mb-8 tracking-tighter">PROFILE</h1>
-
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 mb-8 flex items-center gap-6">
-        <div className="w-20 h-20 rounded-full bg-zinc-800 border-2 border-zinc-700 flex items-center justify-center text-gray-400">
-          <User className="w-8 h-8" />
-        </div>
-        <div>
-          <h2 className="text-xl font-bold text-white">{user.displayName}</h2>
-          <p className="text-sm text-gray-500 font-mono">@{user.handle}</p>
-          <p className="text-xs text-gray-600 mt-1">{user.email}</p>
-          <div className="flex gap-2 mt-3 flex-wrap">
-            <span className="bg-zinc-800 text-xs px-2 py-1 rounded text-gray-400 border border-zinc-700">
-              {user.billing.planLabel}
-            </span>
-            {hasStation && (
-              <span className="bg-freq-neon/10 text-xs px-2 py-1 rounded text-freq-neon border border-freq-neon/20">
-                Broadcaster
-              </span>
-            )}
-          </div>
+    <div className="mx-auto w-full max-w-2xl animate-fade-in space-y-4 p-4 sm:p-6">
+      <div className="flex items-center gap-4 rounded-lg bg-tw-card p-5">
+        <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-tw-purple text-2xl font-black text-white">
+          {user ? user.displayName.slice(0, 1).toUpperCase() : <User className="h-7 w-7" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-bold text-tw-text">{user ? user.displayName : 'Guest listener'}</h1>
+          <p className="truncate text-sm text-tw-muted">{user ? `@${user.handle}` : 'Listening is free. No account needed.'}</p>
+          {user && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className="rounded-full bg-tw-border px-2.5 py-0.5 text-xs font-semibold text-tw-muted">{user.billing.planLabel}</span>
+              {hasStation && <span className="rounded-full bg-tw-purple/20 px-2.5 py-0.5 text-xs font-semibold text-tw-purple-l">Broadcaster</span>}
+            </div>
+          )}
         </div>
       </div>
 
-      {!bundledListener && (
-        <div className="bg-gradient-to-br from-zinc-900 to-black border border-zinc-800 rounded-xl p-6 mb-8">
-          <h3 className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-4">App experience</h3>
-          <div className="grid grid-cols-2 gap-4">
-            <button
-              onClick={() => onSwitchMode('LISTENER')}
-              className={`p-4 rounded-xl border flex flex-col items-center gap-3 transition-all ${
-                mode === 'LISTENER'
-                  ? 'bg-zinc-800 border-freq-neon text-white'
-                  : 'bg-transparent border-zinc-800 text-gray-500 hover:border-zinc-600'
-              }`}
-            >
-              <Headphones className={`w-8 h-8 ${mode === 'LISTENER' ? 'text-freq-neon' : 'text-gray-600'}`} />
-              <span className="font-bold text-sm">Listener</span>
-            </button>
-            <button
-              onClick={() => onSwitchMode('CREATOR')}
-              className={`p-4 rounded-xl border flex flex-col items-center gap-3 transition-all ${
-                mode === 'CREATOR'
-                  ? 'bg-zinc-800 border-freq-electric text-white'
-                  : 'bg-transparent border-zinc-800 text-gray-500 hover:border-zinc-600'
-              }`}
-            >
-              <Mic className={`w-8 h-8 ${mode === 'CREATOR' ? 'text-freq-electric' : 'text-gray-600'}`} />
-              <span className="font-bold text-sm">Creator</span>
-            </button>
+      {!user && (
+        <div className="rounded-lg bg-tw-card p-5 text-center">
+          <p className="mb-4 text-sm leading-relaxed text-tw-muted">
+            {bundledListener
+              ? 'Sign in to follow channels, chat, vote in polls, and request songs.'
+              : 'Sign in to follow, chat, and manage billing or broadcast settings.'}
+          </p>
+          <button type="button" onClick={onSignIn} className="h-10 w-full rounded-md bg-tw-purple text-sm font-semibold text-white hover:bg-tw-purple-hover">
+            Log in or sign up
+          </button>
+        </div>
+      )}
+
+      {user && !bundledListener && (
+        <div className="rounded-lg bg-tw-card p-4">
+          <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-tw-muted">App experience</h2>
+          <div className="grid grid-cols-2 gap-3">
+            {(['LISTENER', 'CREATOR'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => onSwitchMode(option)}
+                className={`flex flex-col items-center gap-2 rounded-lg border-2 p-4 transition-colors ${
+                  mode === option ? 'border-tw-purple bg-tw-purple/10 text-tw-text' : 'border-tw-border text-tw-muted hover:border-tw-muted'
+                }`}
+              >
+                {option === 'LISTENER' ? <Headphones className="h-7 w-7" /> : <Mic className="h-7 w-7" />}
+                <span className="text-sm font-semibold">{option === 'LISTENER' ? 'Listener' : 'Creator'}</span>
+              </button>
+            ))}
           </div>
           {!hasStation && mode === 'CREATOR' && (
-            <div className="mt-4 p-3 bg-freq-alert/10 border border-freq-alert/20 rounded text-xs text-freq-alert text-center">
-              Create your station page on the web — go live only from FREQ Stream (Windows).
-            </div>
+            <p className="mt-3 rounded bg-tw-live/10 p-2.5 text-center text-xs text-[#ff8f8f]">
+              Create your station page on the web. You go live from FREQ Studio on Windows.
+            </p>
           )}
         </div>
       )}
 
       <div className="space-y-2">
-        <button
-          onClick={() => onNavigate(AppView.ACCOUNT)}
-          className="w-full p-4 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center gap-3 hover:bg-zinc-800 transition-colors"
-        >
-          <Settings className="w-5 h-5 text-gray-400" />
-          <span className="font-bold text-white">Account settings</span>
-        </button>
-        <button
-          onClick={() => onNavigate(AppView.BILLING)}
-          className="w-full p-4 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center gap-3 hover:bg-zinc-800 transition-colors"
-        >
-          <CreditCard className="w-5 h-5 text-gray-400" />
-          <span className="font-bold text-white">Billing & plans</span>
-        </button>
-        {!bundledListener && (
-          <button
-            onClick={() => onNavigate(AppView.SETTINGS)}
-            className="w-full p-4 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center gap-3 hover:bg-zinc-800 transition-colors"
-          >
-            <Radio className="w-5 h-5 text-gray-400" />
-            <span className="font-bold text-white">Station & stream settings</span>
-          </button>
+        {nativeSettings && (
+          <Row icon={Smartphone} label="Listener app settings" hint="Choose the address the app opens" onClick={() => nativeSettings.openSettings()} />
         )}
-        {!bundledListener && (
-          <button
-            onClick={() => onNavigate(AppView.HOST_APPS)}
-            className="w-full p-4 bg-zinc-900 border border-freq-neon/30 rounded-lg flex items-center gap-3 hover:bg-zinc-800 transition-colors"
-          >
-            <Mic className="w-5 h-5 text-freq-neon" />
-            <span className="font-bold text-freq-neon">Download broadcaster app</span>
-          </button>
+        {user && (
+          <>
+            <Row icon={Settings} label="Account settings" onClick={() => onNavigate(AppView.ACCOUNT)} />
+            <Row icon={CreditCard} label="Billing & plans" onClick={() => onNavigate(AppView.BILLING)} />
+            {!bundledListener && <Row icon={Radio} label="Station & stream settings" onClick={() => onNavigate(AppView.SETTINGS)} />}
+            {!bundledListener && <Row icon={Mic} label="Download broadcaster app" tone="accent" onClick={() => onNavigate(AppView.HOST_APPS)} />}
+            <Row icon={LogOut} label="Log out" tone="danger" onClick={() => signOut().then(() => onNavigate(AppView.HOME))} />
+          </>
         )}
-        <button
-          onClick={() => signOut().then(() => onNavigate(AppView.HOME))}
-          className="w-full p-4 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center gap-3 hover:bg-zinc-800 transition-colors"
-        >
-          <LogOut className="w-5 h-5 text-red-500" />
-          <span className="font-bold text-red-500">Log out</span>
-        </button>
       </div>
     </div>
   );

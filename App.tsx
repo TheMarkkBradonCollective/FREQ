@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AppView, Station, AppNotification } from './types';
 import { MOCK_STATIONS, MOCK_NOTIFICATIONS } from './constants';
-import StationCard from './components/StationCard';
 import BroadcasterStudio from './components/BroadcasterStudio';
 import StationListenerView from './components/StationListenerView';
 import DesktopBroadcastControls from './components/DesktopBroadcastControls';
@@ -21,7 +20,10 @@ import AccountSettingsView from './components/AccountSettingsView';
 import BillingView from './components/BillingView';
 import HostAppsGate from './components/HostAppsGate';
 import WifiShareBar from './components/WifiShareBar';
-import { Radio, MapPin, Search, User } from 'lucide-react';
+import HomeFeed, { type HomeTab } from './components/HomeFeed';
+import TopNav from './components/TopNav';
+import SideRail from './components/SideRail';
+import { Radio } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
 import { isDesktopHost } from './lib/desktopHost';
@@ -31,20 +33,21 @@ import { isSupabaseConfigured } from './services/supabaseClient';
 const bundledListener = isBundledListener();
 
 const SplashScreen: React.FC = () => (
-  <div className="fixed inset-0 bg-black flex flex-col items-center justify-center z-50 animate-fade-out" style={{ animationDelay: '2.5s' }}>
-    <div className="w-64 h-32 mb-6 opacity-80">
-      <AudioVisualizer isActive={true} barCount={20} color="#00ff41" />
+  <div className="fixed inset-0 bg-tw-bg flex flex-col items-center justify-center z-50 animate-fade-out" style={{ animationDelay: '2.5s' }}>
+    <div className="w-64 h-32 mb-6 opacity-90">
+      <AudioVisualizer isActive={true} barCount={20} color="#9147ff" />
     </div>
-    <h1 className="text-8xl font-black tracking-tighter text-white mb-4 animate-pulse">
-      FREQ
-    </h1>
-    <p className="text-freq-neon font-mono text-lg tracking-[0.5em] uppercase animate-pulse-fast">
-      Own the Air.
+    <div className="flex items-center gap-3 mb-3">
+      <span className="grid h-14 w-14 place-items-center rounded-xl bg-tw-purple">
+        <Radio className="h-8 w-8 text-white" />
+      </span>
+      <h1 className="text-7xl font-black tracking-tighter text-white">FREQ</h1>
+    </div>
+    <p className="text-tw-purple-l text-sm font-semibold tracking-[0.4em] uppercase animate-pulse-fast">
+      Own the air
     </p>
   </div>
 );
-
-type HomeTab = 'LIVE' | 'GENRES' | 'FOLLOWING' | 'LOCAL' | 'SEARCH';
 
 const App: React.FC = () => {
   const { user, requireAuth, refreshUser } = useAuth();
@@ -52,7 +55,9 @@ const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<AppView>(AppView.HOME);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [activeStation, setActiveStation] = useState<Station | null>(null);
-  const [activeHomeTab, setActiveHomeTab] = useState<HomeTab>('LIVE');
+  const [activeHomeTab, setActiveHomeTab] = useState<HomeTab>('HOME');
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
   const [navMode, setNavMode] = useState<'LISTENER' | 'CREATOR'>(bundledListener ? 'LISTENER' : 'LISTENER');
   const [notifications, setNotifications] = useState<AppNotification[]>(MOCK_NOTIFICATIONS);
 
@@ -132,163 +137,64 @@ const App: React.FC = () => {
     setCurrentView(view);
   };
 
-  const renderHome = () => (
-    <div className="p-6 max-w-7xl mx-auto pb-24">
-      <div className="mb-10 text-center pt-8">
-        <h1 className="text-5xl md:text-7xl font-black tracking-tighter mb-4 text-white">
-          OWN THE <span className="text-transparent bg-clip-text bg-gradient-to-r from-freq-neon to-freq-electric">AIR.</span>
-        </h1>
-        <p className="text-gray-400 text-lg max-w-2xl mx-auto font-light">
-          {bundledListener
-            ? 'Listen without signing in. Sign in only to chat, follow, vote, and request songs.'
-            : 'Listen free on web and mobile. Sign in to interact; creators broadcast from FREQ Studio on PC.'}
-        </p>
-      </div>
+  const goHomeTab = (tab: HomeTab) => {
+    setActiveHomeTab(tab);
+    setCurrentView(AppView.HOME);
+  };
 
-      <div className="flex items-center justify-center gap-2 md:gap-8 mb-10 border-b border-zinc-800 pb-1 overflow-x-auto scrollbar-hide">
-        {['LIVE', 'GENRES', 'FOLLOWING', 'LOCAL', 'SEARCH'].map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveHomeTab(tab as HomeTab)}
-            className={`text-xs md:text-sm font-mono font-bold tracking-widest pb-4 px-4 border-b-2 transition-colors whitespace-nowrap ${
-              activeHomeTab === tab
-                ? 'border-freq-neon text-freq-neon'
-                : 'border-transparent text-gray-500 hover:text-white'
-            }`}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
+  const unread = user ? notifications.filter((n) => !n.read).length : 0;
+  const twitchView = [AppView.HOME, AppView.LISTEN, AppView.PROFILE, AppView.NOTIFICATIONS, AppView.AUTH, AppView.ACCOUNT].includes(currentView);
 
-      <div className="min-h-[400px]">
-        {activeHomeTab === 'LIVE' && (
-          <div className="animate-fade-in">
-            <div className="flex items-center gap-2 mb-6">
-              <span className="relative flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-freq-alert opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-freq-alert"></span>
-              </span>
-              <h2 className="text-xl font-bold text-white tracking-wide">LIVE NOW</h2>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {MOCK_STATIONS.filter((s) => s.isLive).map((station) => (
-                <StationCard key={station.id} station={station} onClick={() => handleTuneIn(station)} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activeHomeTab === 'GENRES' && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-fade-in">
-            {['Hip-Hop', 'R&B', 'EDM', 'Talk', 'Gospel', 'Jazz', 'Underground', 'Local Radio'].map((genre) => (
-              <div
-                key={genre}
-                className="aspect-[4/3] bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex items-end hover:border-freq-electric hover:bg-zinc-800 cursor-pointer transition-all group relative overflow-hidden"
-              >
-                <h3 className="font-black text-xl md:text-2xl text-white italic tracking-tighter relative z-10 group-hover:text-freq-electric transition-colors">
-                  {genre}
-                </h3>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {activeHomeTab === 'FOLLOWING' && (
-          <div className="flex flex-col items-center justify-center py-20 text-center animate-fade-in border border-dashed border-zinc-800 rounded-xl">
-            <User className="w-12 h-12 text-gray-600 mb-4" />
-            <h3 className="text-2xl font-bold text-white mb-2">Your feed is empty</h3>
-            <p className="text-gray-500 max-w-sm mb-6">Sign in to follow broadcasters and get alerts.</p>
-            <button
-              onClick={() => openAuth('signup')}
-              className="bg-freq-neon text-black px-6 py-2 rounded font-bold hover:bg-white transition-colors"
-            >
-              Create free account
-            </button>
-          </div>
-        )}
-
-        {activeHomeTab === 'LOCAL' && (
-          <div className="animate-fade-in">
-            <div className="flex items-center justify-between mb-6 bg-zinc-900/50 p-4 rounded-lg border border-zinc-800">
-              <h2 className="text-xl font-bold text-white tracking-wide flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-freq-electric" />
-                NEARBY BROADCASTS
-              </h2>
-              <span className="text-xs font-mono font-bold text-freq-electric border border-freq-electric/30 px-2 py-1 rounded bg-freq-electric/10">
-                SAN FRANCISCO, CA
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {MOCK_STATIONS.slice(0, 2).map((station) => (
-                <StationCard key={station.id} station={station} onClick={() => handleTuneIn(station)} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activeHomeTab === 'SEARCH' && (
-          <div className="max-w-2xl mx-auto py-6 animate-fade-in">
-            <div className="relative group">
-              <Search className="absolute left-6 top-1/2 -translate-y-1/2 w-6 h-6 text-gray-500 group-focus-within:text-freq-neon transition-colors" />
-              <input
-                type="text"
-                placeholder="Search stations, hosts, or tags..."
-                className="w-full bg-zinc-900 border border-zinc-800 rounded-full py-6 pl-16 pr-6 text-xl text-white focus:outline-none focus:border-freq-neon transition-all"
-              />
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  useEffect(() => {
+    if (twitchView) document.documentElement.dataset.ui = 'twitch';
+    else delete document.documentElement.dataset.ui;
+  }, [twitchView]);
 
   if (showSplash) {
     return <SplashScreen />;
   }
 
   return (
-    <div className="min-h-screen bg-freq-black text-white font-sans selection:bg-freq-neon selection:text-black animate-fade-in relative flex flex-col">
+    <div className="min-h-screen bg-tw-bg text-tw-text font-sans selection:bg-tw-purple selection:text-white animate-fade-in relative flex flex-col">
       {!isSupabaseConfigured() && !bundledListener && (
         <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
           Accounts, billing, and stream settings need Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY on Vercel, then redeploy.
         </div>
       )}
       <WifiShareBar />
-      <header className="h-16 border-b border-zinc-900 flex items-center justify-between px-6 bg-freq-black/80 backdrop-blur z-40 sticky top-0">
-        <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView(AppView.HOME)}>
-          <Radio className="w-6 h-6 text-freq-neon" />
-          <span className="font-black text-xl tracking-tighter">FREQ</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="hidden sm:inline text-xs font-mono font-bold text-gray-500 uppercase">
-            {navMode === 'CREATOR' ? 'Creator hub' : 'Public listening'}
-          </span>
-          {user ? (
-            <button
-              onClick={() => setCurrentView(AppView.PROFILE)}
-              className="text-xs font-bold px-3 py-1.5 rounded-full border border-zinc-700 hover:border-freq-neon"
-            >
-              {user.displayName}
-            </button>
-          ) : (
-            <>
-              <button onClick={() => openAuth('signin')} className="text-xs font-bold text-gray-400 hover:text-white">
-                Sign in
-              </button>
-              <button
-                onClick={() => openAuth('signup')}
-                className="text-xs font-bold px-3 py-1.5 rounded-full bg-freq-neon text-black hover:bg-white"
-              >
-                Sign up
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+      <TopNav
+        user={user}
+        tab={activeHomeTab}
+        inHome={currentView === AppView.HOME}
+        query={query}
+        unread={unread}
+        onQuery={setQuery}
+        onTab={goHomeTab}
+        onAlerts={() => handleNavigation(AppView.NOTIFICATIONS)}
+        onProfile={() => setCurrentView(AppView.PROFILE)}
+        onSignIn={() => openAuth('signin')}
+        onSignUp={() => openAuth('signup')}
+      />
 
-      <main className="flex-1 flex flex-col relative">
-        {currentView === AppView.HOME && renderHome()}
+      <div className="flex flex-1 min-h-0">
+      {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
+        <SideRail stations={MOCK_STATIONS} activeId={activeStation?.id} onSelect={handleTuneIn} />
+      )}
+      <main className="flex-1 min-w-0 flex flex-col relative pb-14 lg:pb-0">
+        {currentView === AppView.HOME && (
+          <HomeFeed
+            stations={MOCK_STATIONS}
+            tab={activeHomeTab}
+            query={query}
+            category={category}
+            signedIn={Boolean(user)}
+            onCategory={setCategory}
+            onTuneIn={handleTuneIn}
+            onBrowse={() => goHomeTab('BROWSE')}
+            onSignIn={() => openAuth('signin')}
+            onSignUp={() => openAuth('signup')}
+          />
+        )}
         {currentView === AppView.STUDIO && isDesktopHost() && (
           <>
             <DesktopBroadcastControls />
@@ -344,9 +250,18 @@ const App: React.FC = () => {
           <NotificationsView notifications={notifications} onMarkAllRead={handleMarkAllRead} />
         )}
       </main>
+      </div>
 
       {currentView !== AppView.AUTH && (
-        <BottomNavigation currentView={currentView} onNavigate={handleNavigation} mode={navMode} />
+        <BottomNavigation
+          currentView={currentView}
+          onNavigate={handleNavigation}
+          mode={navMode}
+          homeTab={activeHomeTab}
+          onHomeTab={goHomeTab}
+          unread={unread}
+          alwaysVisible={bundledListener || navMode === 'CREATOR'}
+        />
       )}
     </div>
   );
