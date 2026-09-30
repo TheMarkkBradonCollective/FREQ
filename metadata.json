@@ -1,0 +1,8 @@
+{
+  "name": "FREQ - Own the Air",
+  "description": "A creator-owned live audio platform. Run your own radio station without algorithms. Live broadcasting, music scheduling, and real human connection.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": []
+}

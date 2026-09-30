@@ -1,0 +1,56 @@
+export interface Station {
+  id: string;
+  name: string;
+  host: string;
+  listeners: number;
+  genre: string;
+  isLive: boolean;
+  avatarUrl: string;
+  description: string;
+  currentTrack?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  user: string;
+  text: string;
+  timestamp: Date;
+  isHost?: boolean;
+}
+
+export interface Song {
+  id: string;
+  title: string;
+  artist: string;
+  duration: string;
+  coverUrl: string;
+}
+
+export interface AppNotification {
+  id: string;
+  type: 'LIVE' | 'REMINDER' | 'ANNOUNCEMENT';
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+}
+
+export enum AppView {
+  HOME = 'HOME',
+  STUDIO = 'STUDIO',
+  LISTEN = 'LISTEN',
+  CREATE_STATION = 'CREATE_STATION',
+  DASHBOARD = 'DASHBOARD',
+  SCHEDULE = 'SCHEDULE',
+  MUSIC_MANAGER = 'MUSIC_MANAGER',
+  MONETIZATION = 'MONETIZATION',
+  ANALYTICS = 'ANALYTICS',
+  SETTINGS = 'SETTINGS',
+  PROFILE = 'PROFILE',
+  NOTIFICATIONS = 'NOTIFICATIONS'
+}
+
+export interface CopilotSuggestion {
+  type: 'script' | 'title' | 'idea';
+  content: string;
+}
