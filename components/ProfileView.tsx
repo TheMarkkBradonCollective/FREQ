@@ -79,7 +79,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
         <div className="rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-5">
           <h2 className="text-sm font-bold text-tw-text">Host on your WiFi</h2>
           <p className="mt-2 text-sm leading-relaxed text-tw-muted">
-            No FREQ account needed. Open FREQ Studio on your PC, press <strong className="text-tw-text">GO LIVE</strong>, and share the link in the top bar so
+            No FREQ account needed. Open FREQ Host Studio on your PC, press <strong className="text-tw-text">GO LIVE</strong>, and share the link in the top bar so
             phones on the same network can listen.
           </p>
           <button
@@ -125,7 +125,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
           </div>
           {!hasStation && mode === 'CREATOR' && (
             <p className="mt-3 rounded bg-tw-live/10 p-2.5 text-center text-xs text-[#ff8f8f]">
-              Create your station page on the web. You go live from FREQ Studio on Windows.
+              Create your station page on the web. You go live from FREQ Host Studio on Windows.
             </p>
           )}
         </div>
@@ -133,10 +133,10 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
 
       <div className="space-y-2">
         {nativeSettings && (
-          <Row icon={Smartphone} label="FREQ Studio on WiFi" hint="Optional. Leave this alone to use the app on this phone." onClick={() => nativeSettings.openSettings()} />
+          <Row icon={Smartphone} label="FREQ Host Studio on WiFi" hint="Optional. Leave this alone to use the app on this phone." onClick={() => nativeSettings.openSettings()} />
         )}
         {!user && !bundledListener && onHostWifi && (
-          <Row icon={Mic} label="Download FREQ Studio" hint="WiFi broadcast — no account" tone="accent" onClick={onHostWifi} />
+          <Row icon={Mic} label="Download FREQ Host Studio" hint="WiFi broadcast — no account" tone="accent" onClick={onHostWifi} />
         )}
         {user && (
           <>

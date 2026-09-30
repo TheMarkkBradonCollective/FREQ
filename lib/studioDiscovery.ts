@@ -35,7 +35,7 @@ export function localStationFromStudio(info: StudioInfo | null): Station {
   const written = info.description?.trim();
   const fallback = info.live
     ? 'Your host is on air on this network. Press play to hear the Studio mix.'
-    : 'Connected to FREQ Studio on this Wi‑Fi. The host has not pressed GO LIVE yet.';
+    : 'Connected to FREQ Host Studio on this Wi‑Fi. The host has not pressed GO LIVE yet.';
   return createLocalNetworkStation({
     name: info.title,
     host: info.host,

@@ -1,7 +1,7 @@
 import { AppView } from '../types';
 import { isDesktopHost } from './desktopHost';
 
-/** LAN / WiFi hosting never requires a FREQ cloud account (FREQ Studio or dev bridge). */
+/** LAN / WiFi hosting never requires a FREQ cloud account (FREQ Host Studio or dev bridge). */
 export function localWifiHostRequiresAccount(): boolean {
   return false;
 }

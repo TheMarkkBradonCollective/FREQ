@@ -1,8 +1,8 @@
 # FREQ — Own the air
 
-Live radio for DJs and listeners: **website** (listen, accounts, billing), **FREQ Studio** (Windows host — DJ, Production, Video), **FREQ DJ Studio**, and **FREQ Listener** (Android).
+Live radio for DJs and listeners: **website** (listen, accounts, billing), **FREQ Host Studio**, **FREQ DJ Studio**, **FREQ Sound Studio**, **FREQ Video Studio**, **FREQ Producer Studio**, and **FREQ Listener** (Android).
 
-**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Host** is the Windows app for the show. **DJ**, **Production**, and **Video** are separate screens: two decks by default (up to four, or follow a plugged-in controller); production is the live mix; video is Preview and Live, with a scene spot for each source tab. **Pop out** opens the current tab on a second display. WiFi **GO LIVE** needs no FREQ account. See [desktop/README.md](desktop/README.md).
+**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Host Studio** is the Windows app for the show. **DJ Studio**, **Sound Studio**, and **Video Studio** are separate apps: two decks by default (up to four, or follow a plugged-in controller); Sound Studio is the live mix; Video Studio is Preview and Live, with a scene spot for each source tab. **Pop out** opens the current tab on a second display. WiFi **GO LIVE** needs no FREQ account. See [desktop/README.md](desktop/README.md).
 
 ## Run locally (WiFi)
 
@@ -17,7 +17,7 @@ Open `http://localhost:3000`. Other devices on the same WiFi use the **Network**
 
 **Accounts (optional):** Copy [.env.example](.env.example) to `.env.local`, set Supabase keys, and run the database script once — [docs/SUPABASE.md](docs/SUPABASE.md) · [`supabase/complete-schema.sql`](supabase/complete-schema.sql).
 
-FREQ Studio on Windows also serves listeners on the LAN (see the WiFi bar in the app, usually port **8787**).
+FREQ Host Studio also serves listeners on the LAN (see the WiFi bar in the app, usually port **8787**).
 
 ## Database (new Supabase project)
 
@@ -32,16 +32,16 @@ FREQ Studio on Windows also serves listeners on the LAN (see the WiFi bar in the
 | Artifact | Description |
 | --- | --- |
 | `FREQ-{version}.apk` | Android app (bundled FREQ UI) |
-| `FREQ-Host-{version}-Setup.exe` / `-Portable.exe` | FREQ Host |
+| `FREQ-Host-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Host Studio |
 | `FREQ-DJ-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ DJ Studio |
 | `FREQ-Video-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Video Studio |
-| `FREQ-Production-{version}-Setup.exe` / `-Portable.exe` | FREQ Production |
-| `FREQ-Broadcast-{version}-Setup.exe` / `-Portable.exe` | FREQ Broadcast |
-| `FREQ-Digital-{version}-Setup.exe` / `-Portable.exe` | FREQ Digital |
-| `FREQ-Show-Production-{version}-Setup.exe` / `-Portable.exe` | FREQ Show Production |
-| `FREQ-Moderator-{version}-Setup.exe` / `-Portable.exe` | FREQ Moderation |
+| `FREQ-Sound-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Sound Studio |
+| `FREQ-Broadcast-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Broadcast Studio |
+| `FREQ-Digital-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Digital Studio |
+| `FREQ-Producer-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Producer Studio |
+| `FREQ-Moderation-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Moderation Studio |
 
-**1.0.0** ships `FREQ-1.0.0.apk` and the Host, DJ, Video, Production, Broadcast, Digital, Show Production, and Moderation installers together.
+**1.0.0** ships `FREQ-1.0.0.apk` and the Host Studio, DJ Studio, Video Studio, Sound Studio, Broadcast Studio, Digital Studio, Producer Studio, and Moderation Studio installers together.
 
 ### Build Studio (Windows)
 

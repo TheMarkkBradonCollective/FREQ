@@ -30,22 +30,22 @@ if [[ ! -f "$SIGNED_APK" ]]; then
 fi
 cp "$SIGNED_APK" "$RELEASES/$APK_NAME"
 for name in \
-  "FREQ-Host-${VER}-Setup.exe" \
-  "FREQ-Host-${VER}-Portable.exe" \
+  "FREQ-Host-Studio-${VER}-Setup.exe" \
+  "FREQ-Host-Studio-${VER}-Portable.exe" \
   "FREQ-DJ-Studio-${VER}-Setup.exe" \
   "FREQ-DJ-Studio-${VER}-Portable.exe" \
   "FREQ-Video-Studio-${VER}-Setup.exe" \
   "FREQ-Video-Studio-${VER}-Portable.exe" \
-  "FREQ-Production-${VER}-Setup.exe" \
-  "FREQ-Production-${VER}-Portable.exe" \
-  "FREQ-Broadcast-${VER}-Setup.exe" \
-  "FREQ-Broadcast-${VER}-Portable.exe" \
-  "FREQ-Digital-${VER}-Setup.exe" \
-  "FREQ-Digital-${VER}-Portable.exe" \
-  "FREQ-Show-Production-${VER}-Setup.exe" \
-  "FREQ-Show-Production-${VER}-Portable.exe" \
-  "FREQ-Moderator-${VER}-Setup.exe" \
-  "FREQ-Moderator-${VER}-Portable.exe"
+  "FREQ-Sound-Studio-${VER}-Setup.exe" \
+  "FREQ-Sound-Studio-${VER}-Portable.exe" \
+  "FREQ-Broadcast-Studio-${VER}-Setup.exe" \
+  "FREQ-Broadcast-Studio-${VER}-Portable.exe" \
+  "FREQ-Digital-Studio-${VER}-Setup.exe" \
+  "FREQ-Digital-Studio-${VER}-Portable.exe" \
+  "FREQ-Producer-Studio-${VER}-Setup.exe" \
+  "FREQ-Producer-Studio-${VER}-Portable.exe" \
+  "FREQ-Moderation-Studio-${VER}-Setup.exe" \
+  "FREQ-Moderation-Studio-${VER}-Portable.exe"
 do
   cp "$DESKTOP/release/$name" "$RELEASES/"
 done

@@ -337,7 +337,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       const card = readStationCard();
       const playing = show.channels?.find((ch) => ch.playing && ch.title && ch.title !== 'Empty')?.title?.trim();
       const queued = show.playlist?.[0]?.title?.trim();
-      const title = card?.name?.trim() || readShowLine().title.trim() || queued || 'FREQ Studio';
+      const title = card?.name?.trim() || readShowLine().title.trim() || queued || 'FREQ Host Studio';
       const nowPlaying = card?.shown.nowPlaying !== false;
       const currentTrack = nowPlaying ? playing || queued || '' : '';
       res.writeHead(200, { 'Content-Type': 'application/json' });

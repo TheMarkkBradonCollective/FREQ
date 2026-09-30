@@ -131,7 +131,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         <Empty
           icon={Radio}
           title="No host on your network yet"
-          body="When FREQ Studio is running on this Wi‑Fi and you connect the app to its link, the host appears here automatically."
+          body="When FREQ Host Studio is running on this Wi‑Fi and you connect the app to its link, the host appears here automatically."
         />
       </div>
     );
@@ -206,7 +206,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         <section className="mb-6 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-4 sm:p-5">
           <h2 className="text-base font-bold text-tw-text">Host on your WiFi — no account</h2>
           <p className="mt-1 text-sm leading-relaxed text-tw-muted">
-            People on your local network can listen as soon as you go live from FREQ Studio. Sign-in is only needed for internet stations and cloud settings.
+            People on your local network can listen as soon as you go live from FREQ Host Studio. Sign-in is only needed for internet stations and cloud settings.
           </p>
           <button
             type="button"

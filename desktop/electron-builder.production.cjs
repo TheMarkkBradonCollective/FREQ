@@ -3,7 +3,7 @@ const base = require('./package.json').build;
 module.exports = {
   ...base,
   appId: 'com.freq.production',
-  productName: 'FREQ Production',
+  productName: 'FREQ Sound Studio',
   extraResources: [
     { from: 'controllers', to: 'controllers' },
     { from: 'roles/production.json', to: 'app-role.json' },
@@ -11,13 +11,13 @@ module.exports = {
   ],
   win: {
     ...base.win,
-    artifactName: 'FREQ-Production-${version}-Setup.${ext}',
+    artifactName: 'FREQ-Sound-Studio-${version}-Setup.${ext}',
   },
   nsis: {
     ...base.nsis,
-    shortcutName: 'FREQ Production',
+    shortcutName: 'FREQ Sound Studio',
   },
   portable: {
-    artifactName: 'FREQ-Production-${version}-Portable.exe',
+    artifactName: 'FREQ-Sound-Studio-${version}-Portable.exe',
   },
 };

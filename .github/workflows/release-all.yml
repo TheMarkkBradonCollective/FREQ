@@ -185,14 +185,14 @@ jobs:
           | File | |
           | --- | --- |
           | ${APK_NAME} | Android app (bundled FREQ UI) |
-          | FREQ-Host-${VER}-Setup.exe / -Portable.exe | Host |
-          | FREQ-DJ-Studio-${VER}-Setup.exe / -Portable.exe | DJ |
-          | FREQ-Video-Studio-${VER}-Setup.exe / -Portable.exe | Video |
-          | FREQ-Production-${VER}-Setup.exe / -Portable.exe | Production |
-          | FREQ-Broadcast-${VER}-Setup.exe / -Portable.exe | Broadcast |
-          | FREQ-Digital-${VER}-Setup.exe / -Portable.exe | Digital |
-          | FREQ-Show-Production-${VER}-Setup.exe / -Portable.exe | Show Production |
-          | FREQ-Moderator-${VER}-Setup.exe / -Portable.exe | Moderation |
+          | FREQ-Host-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Host Studio |
+          | FREQ-DJ-Studio-${VER}-Setup.exe / -Portable.exe | FREQ DJ Studio |
+          | FREQ-Video-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Video Studio |
+          | FREQ-Sound-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Sound Studio |
+          | FREQ-Broadcast-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Broadcast Studio |
+          | FREQ-Digital-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Digital Studio |
+          | FREQ-Producer-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Producer Studio |
+          | FREQ-Moderation-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Moderation Studio |
 
           See docs/RELEASE-PROCESS.md."
           if gh release view "$TAG" >/dev/null 2>&1; then

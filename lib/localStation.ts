@@ -15,7 +15,7 @@ export function createLocalNetworkStation(partial?: Partial<Station>): Station {
     avatarUrl: partial?.avatarUrl ?? stationThumb('Local Network'),
     description:
       partial?.description ??
-      'Live mix from FREQ Studio on this Wi‑Fi. For testing, practice, and preview — not listed on the public internet.',
+      'Live mix from FREQ Host Studio on this Wi‑Fi. For testing, practice, and preview — not listed on the public internet.',
     currentTrack: partial?.currentTrack,
     crew: partial?.crew,
     shown: partial?.shown,

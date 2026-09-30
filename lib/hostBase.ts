@@ -34,14 +34,14 @@ export function saveHost(raw: string): string {
   return host;
 }
 
-/** LAN / loopback — typical FREQ Studio WiFi share addresses. */
+/** LAN / loopback — typical FREQ Host Studio WiFi share addresses. */
 export function isPrivateNetworkHost(hostname: string): boolean {
   if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return true;
   return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(hostname);
 }
 
 /**
- * Listener UI is being served from FREQ Studio on the LAN (WiFi share link).
+ * Listener UI is being served from FREQ Host Studio on the LAN (WiFi share link).
  * APK loads `http://<host-pc>:8787` or phones open the same link in a browser.
  */
 export function servedByStudioWifi(): boolean {

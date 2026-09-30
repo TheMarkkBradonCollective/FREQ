@@ -17,7 +17,7 @@ Accounts, billing, and stream settings are stored in **Supabase** (`profiles`, `
 
 ## Broadcast clients
 
-- **FREQ Studio (Windows `.exe`)** — required to send audio. **No FREQ sign-in** — open the app, press **GO LIVE**, and share the WiFi link. Hosts mix on four channels and run the shared show from here: voice lines, polls, song requests, library visibility, and the set list. That show lives in the Studio process and is served on the WiFi link with the listener site. **Separate DJ** hides the decks and takes the DJ master from a capture card, with a master volume on this desk.
+- **FREQ Host Studio (Windows `.exe`)** — required to send audio. **No FREQ sign-in** — open the app, press **GO LIVE**, and share the WiFi link. Hosts mix on four channels and run the shared show from here: voice lines, polls, song requests, library visibility, and the set list. That show lives in the Studio process and is served on the WiFi link with the listener site. **Separate DJ** hides the decks and takes the DJ master from a capture card, with a master volume on this desk.
 - **FREQ DJ Studio (Windows `.exe`)** — the DJ's mix app: library, four decks, and master output. The host captures that output. It does not go live by itself.
 - **FREQ Listener (Android APK)** — listen on phone / in-dash; not a broadcaster.
 
@@ -27,13 +27,13 @@ Listening and browsing stations work **without** an account on web and in the li
 
 On the **public website**, sign-in is required to follow, chat, react, vote, request songs, join voice lines, and other interactions.
 
-On **FREQ Studio WiFi** (Studio `.exe` GO LIVE, or the APK pointed at a Studio link), the same interactions work **without** a cloud account — listeners use a display name on the LAN. That path is for offline WiFi beta testing of Studio + Listener together.
+On **FREQ Host Studio WiFi** (Studio `.exe` GO LIVE, or the APK pointed at a Studio link), the same interactions work **without** a cloud account — listeners use a display name on the LAN. That path is for offline WiFi beta testing of Studio + Listener together.
 
 ### What talks to the public website?
 
 | Client | Default load | Depends on Vercel? |
 |--------|----------------|-------------------|
-| **FREQ Studio `.exe`** | Local Studio UI (`file://` inside the app) | **No** — WiFi share serves a **listener-only** web build from `resources/web` inside the installer. |
+| **FREQ Host Studio `.exe`** | Local Studio UI (`file://` inside the app) | **No** — WiFi share serves a **listener-only** web build from `resources/web` inside the installer. |
 | **FREQ Listener APK** | Bundled `freq-web` assets inside the app | **No** — not your deployed site unless you type a Studio WiFi address in Settings. |
 | **Public website** | Vercel | Yes (that is the product). |
 

@@ -43,8 +43,8 @@ jobs:
         with:
           name: freq-studio-windows-1.0.0
           path: |
-            desktop/release/FREQ-Studio-*-Setup.exe
-            desktop/release/FREQ-Studio-*-Portable.exe
+            desktop/release/FREQ-Host-Studio-*-Setup.exe
+            desktop/release/FREQ-Host-Studio-*-Portable.exe
             desktop/release/FREQ-DJ-Studio-*-Setup.exe
             desktop/release/FREQ-DJ-Studio-*-Portable.exe
             desktop/release/FREQ-DJ-Studio-*-win-*.exe
