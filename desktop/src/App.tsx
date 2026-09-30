@@ -339,6 +339,7 @@ function StudioApp() {
     liveSceneId: '',
     liveSceneName: 'Scene',
     selectedSourceId: null,
+    pendingSlots: {},
     videoSourceCount: 0,
   }));
   snapRef.current = () => ({
@@ -381,6 +382,7 @@ function StudioApp() {
     liveSceneId: video.liveSceneId,
     liveSceneName: video.liveSceneName,
     selectedSourceId: video.selectedSourceId,
+    pendingSlots: video.pendingSlots,
     videoSourceCount: video.sources.length,
   });
 
@@ -484,6 +486,9 @@ function StudioApp() {
         break;
       case 'videoSelectSource':
         videoRef.current.setSelectedSourceId(command.id);
+        break;
+      case 'videoClearSlot':
+        videoRef.current.clearSlot(command.kind);
         break;
       case 'videoRemoveSource':
         videoRef.current.removeSource(command.id);

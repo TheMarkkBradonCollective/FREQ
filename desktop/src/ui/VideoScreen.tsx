@@ -5,7 +5,7 @@ import { readHostBase } from '../deskLink';
 import { readShowBug, subscribeShowBug, type ShowBug } from '../showBug';
 import type { VideoStudio } from '../video/useVideoStudio';
 import { readAppRole } from '../appRole';
-import { previewLayers } from '../video/layers';
+import { SLOT_ORDER, SLOT_PLACE, composeSlots } from '../video/layers';
 import type { SceneLayer, SourceKind } from '../video/types';
 import { DockTabs } from './Dock';
 import { MicRack } from './MicRack';
@@ -138,49 +138,14 @@ function PictureCanvas({
   );
 }
 
-const LIBRARY: Record<SourceKind, { mark: string; hint: string; empty: string; add: string }> = {
-  camera: {
-    mark: 'CAM',
-    hint: 'Cameras stay in this list. Select one for the preview scene, then Transition to put it on Live.',
-    empty: 'No cameras yet. Add one, select it, then Transition.',
-    add: '+ Camera',
-  },
-  display: {
-    mark: 'DSP',
-    hint: 'Displays stay in this list. Select one for the preview scene, then Transition to put it on Live.',
-    empty: 'No displays yet. Add one, select it, then Transition.',
-    add: '+ Display',
-  },
-  text: {
-    mark: 'TXT',
-    hint: 'Text sits on top of the picture, above the station title. Add a line, select it, then Transition.',
-    empty: 'No text yet. Add a line, select it, then Transition.',
-    add: '+ Text',
-  },
-  image: {
-    mark: 'IMG',
-    hint: 'Images sit on top of the picture. Add one, select it, then Transition.',
-    empty: 'No images yet. Add one, select it, then Transition.',
-    add: '+ Image',
-  },
-  video: {
-    mark: 'VID',
-    hint: 'A video file fills the picture and keeps any text or images. Add one, select it, then Transition.',
-    empty: 'No videos yet. Add one, select it, then Transition.',
-    add: '+ Video',
-  },
-  color: {
-    mark: 'CLR',
-    hint: 'A color fills the picture and keeps any text or images. Pick one, select it, then Transition.',
-    empty: 'No colors yet. Add one, select it, then Transition.',
-    add: '+ Color',
-  },
-  browser: {
-    mark: 'WEB',
-    hint: 'A web page fills the picture and keeps any text or images. Add the address, select it, then Transition.',
-    empty: 'No pages yet. Add an address, select it, then Transition.',
-    add: '+ Page',
-  },
+const LIBRARY: Record<SourceKind, { mark: string; empty: string; add: string }> = {
+  camera: { mark: 'CAM', empty: 'No cameras yet.', add: '+ Camera' },
+  display: { mark: 'DSP', empty: 'No displays yet.', add: '+ Display' },
+  text: { mark: 'TXT', empty: 'No text yet.', add: '+ Text' },
+  image: { mark: 'IMG', empty: 'No images yet.', add: '+ Image' },
+  video: { mark: 'VID', empty: 'No videos yet.', add: '+ Video' },
+  color: { mark: 'CLR', empty: 'No colors yet.', add: '+ Color' },
+  browser: { mark: 'WEB', empty: 'No pages yet.', add: '+ Page' },
 };
 
 function SourceLibrary({ studio, kind, mirror }: { studio: VideoStudio; kind: SourceKind; mirror?: boolean }) {
@@ -192,6 +157,7 @@ function SourceLibrary({ studio, kind, mirror }: { studio: VideoStudio; kind: So
   const sources = studio.sources.filter((source) => source.kind === kind);
   const selected = sources.find((source) => source.id === studio.selectedSourceId) ?? null;
   const onLive = new Set((studio.liveScene?.layers ?? []).map((layer) => layer.sourceId));
+  const onScene = new Set((studio.activeScene?.layers ?? []).map((layer) => layer.sourceId));
 
   useEffect(() => {
     if (kind !== 'camera') return;
@@ -213,7 +179,9 @@ function SourceLibrary({ studio, kind, mirror }: { studio: VideoStudio; kind: So
 
   return (
     <div className="obs-panel-body">
-      <p className="hint">{meta.hint}</p>
+      <p className="hint">
+        This scene keeps a {SLOT_PLACE[kind].toLowerCase()} spot for this tab. Pick an item and Preview swaps that spot. Transition saves it and sends the scene Live.
+      </p>
       <div className="obs-toolbar">
         {kind === 'camera' && (
           <select className="input select" value={pickCamera} onChange={(event) => setPickCamera(event.target.value)} aria-label="Camera device">
@@ -274,6 +242,8 @@ function SourceLibrary({ studio, kind, mirror }: { studio: VideoStudio; kind: So
             <button type="button" className="obs-item-main" onClick={() => studio.setSelectedSourceId(source.id)}>
               <span className={`obs-kind obs-kind-${source.kind}`}>{meta.mark}</span>
               <span className="obs-item-name">{source.name}</span>
+              {studio.pendingSlots[kind] === source.id && <span className="dim">Preview</span>}
+              {onScene.has(source.id) && <span className="dim">Scene</span>}
               {onLive.has(source.id) && <span className="dim">Live</span>}
             </button>
             <button type="button" className="icon-btn danger" title="Remove" onClick={() => studio.removeSource(source.id)}>✕</button>
@@ -364,21 +334,22 @@ function ScenesPanel({ studio }: { studio: VideoStudio }) {
         )}
       </div>
       <div className="obs-scenes-col">
-        <div className="obs-subhead">On {scene?.name ?? 'scene'}</div>
+        <div className="obs-subhead">Spots on {scene?.name ?? 'scene'}</div>
         <ul className="obs-list">
-          {!scene?.layers.length && <li className="obs-empty">Select a source from the tabs, then Transition. Text and images stay on top of the picture.</li>}
-          {scene?.layers.map((layer, index) => {
-            const source = studio.sources.find((item) => item.id === layer.sourceId);
-            if (!source) return null;
+          {SLOT_ORDER.map((kind) => {
+            const preview = composeSlots(scene?.layers ?? [], studio.pendingSlots, studio.sources);
+            const layer = preview.find((item) => studio.sources.find((source) => source.id === item.sourceId)?.kind === kind);
+            const source = layer ? studio.sources.find((item) => item.id === layer.sourceId) : undefined;
+            const pending = Boolean(source && studio.pendingSlots[kind] === source.id);
             return (
-              <li key={layer.sourceId} className="obs-item">
-                <button type="button" className={`icon-btn t-mini ${layer.visible ? 'btn-on' : ''}`} title="Show in program" onClick={() => studio.setLayerVisible(scene.id, layer.sourceId, !layer.visible)}>
-                  {layer.visible ? 'ON' : 'OFF'}
-                </button>
-                <span className="obs-item-name grow">{source.name}</span>
-                <button type="button" className="icon-btn" disabled={index === 0} onClick={() => studio.moveLayer(scene.id, layer.sourceId, -1)} title="Move up">↑</button>
-                <button type="button" className="icon-btn" disabled={index === scene.layers.length - 1} onClick={() => studio.moveLayer(scene.id, layer.sourceId, 1)} title="Move down">↓</button>
-                <button type="button" className="icon-btn danger" onClick={() => studio.toggleSourceInActiveScene(layer.sourceId)} title="Remove from scene">✕</button>
+              <li key={kind} className="obs-item">
+                <span className={`obs-kind obs-kind-${kind}`}>{LIBRARY[kind].mark}</span>
+                <span className="obs-item-name grow">{source ? source.name : 'Empty'}</span>
+                <span className="dim">{SLOT_PLACE[kind]}</span>
+                {pending && <span className="dim">Preview</span>}
+                {source && (
+                  <button type="button" className="icon-btn danger" title="Clear this spot" onClick={() => studio.clearSlot(kind)}>✕</button>
+                )}
               </li>
             );
           })}
@@ -398,8 +369,7 @@ export type VideoScreenProps = {
 };
 
 function composedPreview(studio: VideoStudio): SceneLayer[] {
-  const selected = studio.sources.find((source) => source.id === studio.selectedSourceId);
-  return previewLayers(studio.activeScene?.layers ?? [], selected, studio.sources);
+  return composeSlots(studio.activeScene?.layers ?? [], studio.pendingSlots, studio.sources);
 }
 
 export function VideoScreen(props: VideoScreenProps) {
@@ -417,7 +387,7 @@ export function VideoScreen(props: VideoScreenProps) {
           live={false}
           sceneName={studio.activeSceneName}
           layers={composedPreview(studio)}
-          empty="Select a source from the tabs below. Transition sends this picture to Live."
+          empty="Pick an item on a tab. It takes that tab's spot on this scene. Transition saves the scene and sends it Live."
         />
         <div className="obs-transition">
           <button type="button" className="btn btn-go" onClick={studio.transition}>Transition</button>
@@ -431,7 +401,7 @@ export function VideoScreen(props: VideoScreenProps) {
           live
           sceneName={studio.liveSceneName}
           layers={studio.liveScene?.layers ?? []}
-          empty="Nothing is live yet. Select a source and click Transition."
+          empty="Nothing is live yet. Set the spots on Preview, then Transition."
         />
       </div>
       <div className="obs-dock">
@@ -525,6 +495,7 @@ function VideoScreenMirror({ snap }: { snap: StudioSnapshot }) {
     liveScene: snap.videoScenes.find((scene) => scene.id === snap.liveSceneId) ?? snap.videoScenes[0],
     liveSceneName: snap.liveSceneName,
     selectedSourceId: snap.selectedSourceId,
+    pendingSlots: snap.pendingSlots ?? {},
     setSelectedSourceId: (id: string | null) => publishCommand({ type: 'videoSelectSource', id }),
     setActiveSceneId: (id: string) => publishCommand({ type: 'setActiveSceneId', value: id }),
     error: '',
@@ -559,6 +530,7 @@ function VideoScreenMirror({ snap }: { snap: StudioSnapshot }) {
     moveLayer: (sceneId: string, sourceId: string, direction: -1 | 1) => publishCommand({ type: 'videoMoveLayer', sceneId, sourceId, direction }),
     toggleSourceInActiveScene: (sourceId: string) => publishCommand({ type: 'videoToggleSourceInScene', sourceId }),
     transition: () => publishCommand({ type: 'videoTransition' }),
+    clearSlot: (kind: SourceKind) => publishCommand({ type: 'videoClearSlot', kind }),
     getStream: () => null,
     hasLiveVideo: () => snap.cameraOn,
     streamRevision: 0,
