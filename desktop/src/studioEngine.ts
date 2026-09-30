@@ -1,25 +1,41 @@
+type DeckId = 'A' | 'B' | 'C' | 'D';
+
 export class StudioEngine {
   readonly ctx = new AudioContext();
-  readonly deckA = new Audio();
-  readonly deckB = new Audio();
-  private readonly gainA: GainNode;
-  private readonly gainB: GainNode;
+  readonly decks: Record<DeckId, HTMLAudioElement> = {
+    A: new Audio(),
+    B: new Audio(),
+    C: new Audio(),
+    D: new Audio(),
+  };
+  private readonly gains: Record<DeckId, GainNode>;
   private readonly micGain: GainNode;
+  private readonly callerGain: GainNode;
+  private callerPlayhead = 0;
   private streaming = false;
   private micStream: MediaStream | null = null;
 
   constructor() {
-    this.gainA = this.ctx.createGain();
-    this.gainB = this.ctx.createGain();
+    this.gains = {
+      A: this.ctx.createGain(),
+      B: this.ctx.createGain(),
+      C: this.ctx.createGain(),
+      D: this.ctx.createGain(),
+    };
     this.micGain = this.ctx.createGain();
     this.micGain.gain.value = 0;
+    this.callerGain = this.ctx.createGain();
+    this.callerGain.gain.value = 1;
+    this.gains.C.gain.value = 0;
+    this.gains.D.gain.value = 0;
 
     const mix = this.ctx.createGain();
-    this.ctx.createMediaElementSource(this.deckA).connect(this.gainA);
-    this.ctx.createMediaElementSource(this.deckB).connect(this.gainB);
-    this.gainA.connect(mix);
-    this.gainB.connect(mix);
+    (Object.keys(this.decks) as DeckId[]).forEach((id) => {
+      this.ctx.createMediaElementSource(this.decks[id]).connect(this.gains[id]);
+      this.gains[id].connect(mix);
+    });
     this.micGain.connect(mix);
+    this.callerGain.connect(mix);
     mix.connect(this.ctx.destination);
 
     const processor = this.ctx.createScriptProcessor(4096, 2, 2);
@@ -45,30 +61,41 @@ export class StudioEngine {
     this.setCrossfader(0.5);
   }
 
+  get deckA() {
+    return this.decks.A;
+  }
+
+  get deckB() {
+    return this.decks.B;
+  }
+
   async resume() {
     if (this.ctx.state !== 'running') await this.ctx.resume();
   }
 
   setCrossfader(value: number) {
     const x = Math.min(1, Math.max(0, value));
-    this.gainA.gain.value = Math.cos((x * Math.PI) / 2);
-    this.gainB.gain.value = Math.sin((x * Math.PI) / 2);
+    this.gains.A.gain.value = Math.cos((x * Math.PI) / 2);
+    this.gains.B.gain.value = Math.sin((x * Math.PI) / 2);
   }
 
-  load(deck: 'A' | 'B', url: string) {
-    const audio = deck === 'A' ? this.deckA : this.deckB;
-    audio.src = url;
+  setChannelGain(deck: 'C' | 'D', value: number) {
+    this.gains[deck].gain.value = value;
   }
 
-  async toggle(deck: 'A' | 'B') {
+  load(deck: DeckId, url: string) {
+    this.decks[deck].src = url;
+  }
+
+  async toggle(deck: DeckId) {
     await this.resume();
-    const audio = deck === 'A' ? this.deckA : this.deckB;
+    const audio = this.decks[deck];
     if (audio.paused) await audio.play();
     else audio.pause();
   }
 
-  setPitch(deck: 'A' | 'B', rate: number) {
-    (deck === 'A' ? this.deckA : this.deckB).playbackRate = rate;
+  setPitch(deck: DeckId, rate: number) {
+    this.decks[deck].playbackRate = rate;
   }
 
   async enableMic() {
@@ -81,6 +108,26 @@ export class StudioEngine {
 
   setMicGain(value: number) {
     this.micGain.gain.value = value;
+  }
+
+  pushCallerPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number) {
+    void this.ctx.resume();
+    const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const count = Math.floor(view.byteLength / 2);
+    if (count < 1) return;
+    const samples = new Int16Array(view.buffer, view.byteOffset, count);
+    const floats = new Float32Array(count);
+    for (let i = 0; i < count; i += 1) floats[i] = samples[i] / 0x8000;
+    const rate = sampleRate > 0 ? sampleRate : 44100;
+    const buffer = this.ctx.createBuffer(1, count, rate);
+    buffer.copyToChannel(floats, 0);
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.callerGain);
+    const now = this.ctx.currentTime;
+    if (this.callerPlayhead < now || this.callerPlayhead - now > 0.6) this.callerPlayhead = now + 0.04;
+    source.start(this.callerPlayhead);
+    this.callerPlayhead += buffer.duration;
   }
 
   setStreaming(on: boolean) {

@@ -43,6 +43,10 @@ export default defineConfig(({ mode }) => {
             timeout: 0,
             proxyTimeout: 0,
           },
+          '/api': {
+            target: 'http://127.0.0.1:8787',
+            changeOrigin: true,
+          },
         },
       },
         preview: {
@@ -55,6 +59,10 @@ export default defineConfig(({ mode }) => {
             changeOrigin: true,
             timeout: 0,
             proxyTimeout: 0,
+          },
+          '/api': {
+            target: 'http://127.0.0.1:8787',
+            changeOrigin: true,
           },
         },
       },

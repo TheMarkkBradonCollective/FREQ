@@ -17,6 +17,14 @@ import {
   writeStudioPcm,
 } from './streaming/ffmpegStreamer';
 import { startWifiShare, stopWifiShare, wifiShareStatus } from './sharing/wifiServer';
+import { applyLiveAction, onCallerAudio, publicLiveShow } from './live/session';
+
+onCallerAudio((pcm, rate) => {
+  const payload = { pcm: new Uint8Array(pcm), rate };
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('freq:caller-pcm', payload);
+  }
+});
 
 function ffmpegPath(): string {
   if (ffmpegStatic) return ffmpegStatic;
@@ -89,6 +97,12 @@ ipcMain.handle('freq:start-stream', (_evt, config: StreamConfig) => {
 ipcMain.handle('freq:stop-stream', () => {
   stopStream();
   return getStreamStatus();
+});
+
+ipcMain.handle('freq:live-state', () => publicLiveShow());
+ipcMain.handle('freq:live-action', (_evt, action: Record<string, unknown> & { type: string }) => {
+  const result = applyLiveAction(action, true);
+  return { ...result, show: publicLiveShow() };
 });
 
 ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {

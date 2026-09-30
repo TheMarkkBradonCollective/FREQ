@@ -15,7 +15,7 @@ Accounts, billing, and stream settings are stored in **Supabase** (`profiles`, `
 
 ## Broadcast clients
 
-- **FREQ Stream (Windows `.exe`)** — required to send audio to Icecast.
+- **FREQ Studio (Windows `.exe`)** — required to send audio. Hosts mix on four channels and run the shared show from here: voice lines, polls, song requests, library visibility, and the set list. That show lives in the Studio process and is served on the WiFi link with the listener site.
 - **FREQ Listener (Android APK)** — listen on phone / in-dash; not a broadcaster.
 
 ## Listener apps

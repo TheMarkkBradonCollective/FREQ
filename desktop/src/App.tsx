@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StudioEngine } from './studioEngine';
+import HostShowPanel from './HostShowPanel';
 
 type Track = { id: string; name: string; url: string };
 type LiveSource = 'studio' | 'device';
@@ -10,9 +11,17 @@ export default function App() {
   const [library, setLibrary] = useState<Track[]>([]);
   const [deckAName, setDeckAName] = useState('Empty');
   const [deckBName, setDeckBName] = useState('Empty');
+  const [deckCName, setDeckCName] = useState('Empty');
+  const [deckDName, setDeckDName] = useState('Empty');
+  const [playlist, setPlaylist] = useState<{ id: string; title: string }[]>([]);
   const [cross, setCross] = useState(0.5);
   const [pitchA, setPitchA] = useState(1);
   const [pitchB, setPitchB] = useState(1);
+  const [pitchC, setPitchC] = useState(1);
+  const [pitchD, setPitchD] = useState(1);
+  const [gainC, setGainC] = useState(0);
+  const [gainD, setGainD] = useState(0);
+  const [playing, setPlaying] = useState({ A: false, B: false, C: false, D: false });
   const [micOn, setMicOn] = useState(false);
   const [micGain, setMicGain] = useState(0.8);
   const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
@@ -49,7 +58,15 @@ export default function App() {
   useEffect(() => {
     engine.setPitch('A', pitchA);
     engine.setPitch('B', pitchB);
-  }, [engine, pitchA, pitchB]);
+    engine.setPitch('C', pitchC);
+    engine.setPitch('D', pitchD);
+  }, [engine, pitchA, pitchB, pitchC, pitchD]);
+
+  useEffect(() => {
+    return window.freqStream.onCallerPcm?.((payload) => {
+      engine.pushCallerPcm(payload.pcm, payload.rate);
+    });
+  }, [engine]);
 
   useEffect(() => {
     if (!premiumHost || !cameraOn) {
@@ -77,11 +94,58 @@ export default function App() {
     setLibrary((current) => [...current, ...next]);
   };
 
-  const loadDeck = (deck: 'A' | 'B', track: Track) => {
+  const loadDeck = (deck: 'A' | 'B' | 'C' | 'D', track: Track) => {
     engine.load(deck, track.url);
-    if (deck === 'A') setDeckAName(track.name);
-    else setDeckBName(track.name);
+    if (deck === 'C') {
+      setGainC(0.85);
+      engine.setChannelGain('C', 0.85);
+    }
+    if (deck === 'D') {
+      setGainD(0.85);
+      engine.setChannelGain('D', 0.85);
+    }
+    const names = { A: setDeckAName, B: setDeckBName, C: setDeckCName, D: setDeckDName };
+    names[deck](track.name);
   };
+
+  const queueTrack = (track: Track) => {
+    setPlaylist((current) => [...current, { id: `${track.id}-${Date.now()}`, title: track.name }]);
+  };
+
+  const moveTrack = (index: number, direction: -1 | 1) => {
+    setPlaylist((current) => {
+      const next = current.slice();
+      const target = index + direction;
+      if (target < 0 || target >= next.length) return current;
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
+  const toggleDeck = async (deck: 'A' | 'B' | 'C' | 'D') => {
+    await engine.toggle(deck);
+    setPlaying((current) => ({ ...current, [deck]: !engine.decks[deck].paused }));
+  };
+
+  useEffect(() => {
+    const push = () => {
+      void window.freqStream.liveAction?.({
+        type: 'syncShow',
+        library: library.map((track) => ({ id: track.id, title: track.name })),
+        channels: [
+          { index: 1, title: deckAName, playing: !engine.decks.A.paused && Boolean(engine.decks.A.src) },
+          { index: 2, title: deckBName, playing: !engine.decks.B.paused && Boolean(engine.decks.B.src) },
+          { index: 3, title: deckCName, playing: !engine.decks.C.paused && Boolean(engine.decks.C.src) },
+          { index: 4, title: deckDName, playing: !engine.decks.D.paused && Boolean(engine.decks.D.src) },
+        ],
+        playlist,
+      });
+    };
+    push();
+    const timer = setInterval(push, 1000);
+    return () => clearInterval(timer);
+  }, [deckAName, deckBName, deckCName, deckDName, engine, library, playlist]);
 
   const armMic = async () => {
     await engine.enableMic();
@@ -142,32 +206,67 @@ export default function App() {
             {library.map((track) => (
               <li key={track.id}>
                 {track.name}{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('A', track)}>Deck A</button>{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('B', track)}>Deck B</button>
+                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('A', track)}>A</button>{' '}
+                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('B', track)}>B</button>{' '}
+                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('C', track)}>C</button>{' '}
+                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('D', track)}>D</button>{' '}
+                <button type="button" className="btn btn-ghost" onClick={() => queueTrack(track)}>Queue</button>
               </li>
             ))}
           </ul>
+          <h2>Show playlist</h2>
+          <p>This is the set list listeners see, in order, for the show.</p>
+          <ol className="list">
+            {playlist.length === 0 && <li>Queue tracks when the show has a planned set.</li>}
+            {playlist.map((track, index) => (
+              <li key={track.id}>
+                {track.title}{' '}
+                <button type="button" className="btn btn-ghost" onClick={() => moveTrack(index, -1)}>Up</button>{' '}
+                <button type="button" className="btn btn-ghost" onClick={() => moveTrack(index, 1)}>Down</button>{' '}
+                <button type="button" className="btn btn-ghost" onClick={() => setPlaylist((current) => current.filter((item) => item.id !== track.id))}>Remove</button>
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section className="panel">
           <h2>Decks</h2>
-          <div className="grid two">
+          <p>A and B ride the crossfader. C and D are the extra channels on a 4-channel controller.</p>
+          <div className="grid four">
             <div>
-              <strong>Deck A</strong>
+              <strong>Deck A {playing.A ? '· playing' : ''}</strong>
               <div className="mono">{deckAName}</div>
-              <button type="button" className="btn btn-primary" onClick={() => engine.toggle('A')}>Play / Pause</button>
+              <button type="button" className="btn btn-primary" onClick={() => toggleDeck('A')}>Play / Pause</button>
               <label>Pitch {pitchA.toFixed(2)}</label>
               <input type="range" min={0.92} max={1.08} step={0.001} value={pitchA} onChange={(event) => setPitchA(Number(event.target.value))} />
             </div>
             <div>
-              <strong>Deck B</strong>
+              <strong>Deck B {playing.B ? '· playing' : ''}</strong>
               <div className="mono">{deckBName}</div>
-              <button type="button" className="btn btn-primary" onClick={() => engine.toggle('B')}>Play / Pause</button>
+              <button type="button" className="btn btn-primary" onClick={() => toggleDeck('B')}>Play / Pause</button>
               <label>Pitch {pitchB.toFixed(2)}</label>
               <input type="range" min={0.92} max={1.08} step={0.001} value={pitchB} onChange={(event) => setPitchB(Number(event.target.value))} />
             </div>
+            <div>
+              <strong>Deck C {playing.C ? '· playing' : ''}</strong>
+              <div className="mono">{deckCName}</div>
+              <button type="button" className="btn btn-primary" onClick={() => toggleDeck('C')}>Play / Pause</button>
+              <label>Pitch {pitchC.toFixed(2)}</label>
+              <input type="range" min={0.92} max={1.08} step={0.001} value={pitchC} onChange={(event) => setPitchC(Number(event.target.value))} />
+              <label>Level {gainC.toFixed(2)}</label>
+              <input type="range" min={0} max={1} step={0.01} value={gainC} onChange={(event) => { const value = Number(event.target.value); setGainC(value); engine.setChannelGain('C', value); }} />
+            </div>
+            <div>
+              <strong>Deck D {playing.D ? '· playing' : ''}</strong>
+              <div className="mono">{deckDName}</div>
+              <button type="button" className="btn btn-primary" onClick={() => toggleDeck('D')}>Play / Pause</button>
+              <label>Pitch {pitchD.toFixed(2)}</label>
+              <input type="range" min={0.92} max={1.08} step={0.001} value={pitchD} onChange={(event) => setPitchD(Number(event.target.value))} />
+              <label>Level {gainD.toFixed(2)}</label>
+              <input type="range" min={0} max={1} step={0.01} value={gainD} onChange={(event) => { const value = Number(event.target.value); setGainD(value); engine.setChannelGain('D', value); }} />
+            </div>
           </div>
-          <label>Crossfader</label>
+          <label>Crossfader A — B</label>
           <input type="range" min={0} max={1} step={0.01} value={cross} onChange={(event) => setCross(Number(event.target.value))} />
           <div className="row" style={{ marginTop: 12 }}>
             <button type="button" className="btn btn-ghost" onClick={armMic}>{micOn ? 'Mic armed' : 'Add mic'}</button>
@@ -212,6 +311,8 @@ export default function App() {
         </div>
         {error && <p className="status-error">{error}</p>}
       </section>
+
+      <HostShowPanel />
 
       <section className="panel" style={{ marginTop: 16 }}>
         <h2>Premium host</h2>

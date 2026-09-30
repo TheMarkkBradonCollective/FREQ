@@ -4,10 +4,11 @@ FREQ Studio is the desktop app for hosts. It is not the public website.
 
 Hosts use it to:
 
-- Load music from the computer onto two decks, with pitch and a crossfader
+- Load music from the computer onto four decks, with pitch, a crossfader on A/B, and levels on C/D
 - Add a microphone
 - Use a DJ controller (DDJ-RB and the other profiles) as the master input
 - Go live so people on the same WiFi can listen
+- Run the show with them: open voice lines, answer or decline, hang up, start and bring back polls, show the library, take requests, and publish the set list
 
 Premium hosts can also turn on a camera and design the station look. That video view is only for premium members on the website. Every listener can still hear the audio.
 

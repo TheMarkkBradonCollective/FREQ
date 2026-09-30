@@ -52,6 +52,9 @@ header p {
   .grid.two {
     grid-template-columns: 1fr 1fr;
   }
+  .grid.four {
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+  }
 }
 
 .panel {
@@ -71,9 +74,14 @@ header p {
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-bottom: 10px;
+}
+
+.row input[type='number'] {
+  width: 88px;
 }
 
 label {
@@ -84,13 +92,21 @@ label {
 }
 
 input,
-select {
+select,
+textarea {
   width: 100%;
   background: #0a0a0a;
   border: 1px solid var(--border);
   color: #fff;
   border-radius: 8px;
   padding: 10px 12px;
+}
+
+.mono {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  color: var(--electric);
+  word-break: break-word;
 }
 
 .btn {

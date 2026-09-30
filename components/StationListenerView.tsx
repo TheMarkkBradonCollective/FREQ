@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Station, ChatMessage } from '../types';
 import { MOCK_CHAT } from '../constants';
 import AudioVisualizer from './AudioVisualizer';
+import LiveShow from './LiveShow';
 import { useAuth } from '../context/AuthContext';
 import { 
   Play, Pause, Volume2, Heart, MessageCircle, 
@@ -77,6 +78,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
   const { user } = useAuth();
   const canWatchPremium = user?.billing.planId === 'pro';
   const [listenError, setListenError] = useState('');
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [studioShow, setStudioShow] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const streamUrl =
     window.location.protocol === 'http:' || window.location.protocol === 'https:'
@@ -132,7 +135,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
           <div className="flex flex-col h-full relative">
             
             {/* Active Poll Widget */}
-            {poll.isActive && (
+            {poll.isActive && !studioShow && (
               <div className="bg-zinc-900/80 border-b border-zinc-800 p-4 backdrop-blur-sm sticky top-0 z-10">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2 text-freq-neon font-mono text-xs font-bold uppercase tracking-wider">
@@ -174,13 +177,13 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                ))}
                
                {/* Mock Song Request Message */}
-               <div className="animate-fade-in flex items-baseline gap-2 bg-zinc-900/50 p-2 rounded border-l-2 border-freq-electric">
+               {!studioShow && <div className="animate-fade-in flex items-baseline gap-2 bg-zinc-900/50 p-2 rounded border-l-2 border-freq-electric">
                   <span className="font-bold text-sm font-mono text-gray-400">Listener42:</span>
                   <div className="flex items-center gap-2 text-freq-electric text-sm">
                     <Music className="w-3 h-3" />
                     <span>Requested: <span className="font-bold text-white">Daft Punk - Veridis Quo</span></span>
                   </div>
-               </div>
+               </div>}
 
                <div className="text-xs text-zinc-600 font-mono text-center py-4">
                  Welcome to the chat room. Be nice.
@@ -226,7 +229,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
                      }}
                    />
                    
-                   {!requestMode && (
+                   {!requestMode && !studioShow && (
                      <button 
                        onClick={() => setRequestMode(true)}
                        className="p-2 text-gray-500 hover:text-freq-electric transition-colors"
@@ -476,6 +479,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
            </div>
         </div>
       </div>
+
+      <LiveShow onAvailability={setStudioShow} />
 
       {/* Tabs Navigation */}
       <div className="flex items-center justify-center border-b border-zinc-800 bg-black sticky top-0 z-20">

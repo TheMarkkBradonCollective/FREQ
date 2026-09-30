@@ -2,7 +2,9 @@ import fs from 'fs';
 import http from 'http';
 import os from 'os';
 import path from 'path';
+import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
+import { applyLiveAction, ingestCallerPcm, publicLiveShow } from '../live/session';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -56,6 +58,65 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
   } catch {
     res.writeHead(400).end('Bad request');
     return;
+  }
+
+  if (decoded === '/api/caller-pcm') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(405).end();
+      return;
+    }
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const clientId = url.searchParams.get('clientId') ?? '';
+    const rate = Number(url.searchParams.get('rate') || 44100);
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 65536) req.destroy();
+      else chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const ok = ingestCallerPcm(clientId, Buffer.concat(chunks), rate);
+      res.writeHead(ok ? 204 : 403, { 'Access-Control-Allow-Origin': '*' });
+      res.end();
+    });
+    return;
+  }
+
+  if (decoded === '/api/live') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      const clientId = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('clientId') ?? undefined;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(publicLiveShow(clientId ?? undefined)));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as Record<string, unknown> & { type: string };
+          const result = applyLiveAction(body, false);
+          res.writeHead(result.ok ? 200 : 400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ ...result, show: publicLiveShow(String(body.clientId || '')) }));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
   }
 
   if (decoded === '/live.mp3') {
