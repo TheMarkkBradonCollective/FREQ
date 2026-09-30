@@ -43,9 +43,10 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
       - name: Rename APK for release
         run: |
-          VERSION=$(grep -E 'versionName = ' android/app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
-          cp android/app/build/outputs/apk/release/app-release.apk "FREQ-Listener-${VERSION}.apk"
+          chmod +x scripts/release-apk-filename.sh
+          NAME=$(./scripts/release-apk-filename.sh)
+          cp android/app/build/outputs/apk/release/app-release.apk "$NAME"
       - uses: actions/upload-artifact@v4
         with:
-          name: freq-listener-apk
-          path: FREQ-Listener-*.apk
+          name: freq-platform-apk
+          path: FREQ-*.apk

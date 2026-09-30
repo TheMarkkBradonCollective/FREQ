@@ -1,37 +1,22 @@
-## FREQ Studio / DJ 0.1.3 · Listener 0.1.8
+## FREQ 0.1.3
 
-Major host update: separate **DJ**, **Production**, and **Video** screens, two-deck default with optional four decks, and an OBS-style video mixer.
+Full platform release: **Android app**, **FREQ Studio**, and **FREQ DJ Studio** at the same version.
 
-### Studio / DJ 0.1.3
+### Highlights
 
-- **DJ screen:** Two decks by default; **Add deck** up to four; controller-aware deck count when hardware is plugged in
-- **Production screen:** On-air cards, show controls, set list, stream input, mic and master
-- **Video screen:** Program preview, **Sources** (camera + display capture), **Scenes** (layering like OBS/Streamlabs)
-- **Prod monitor** / **Video monitor** for a second display; WiFi **GO LIVE** still needs no FREQ account
-- All video/branding features unlocked in this build (activation tiers may come later in the `.exe`)
+- **DJ / Production / Video** screens; two-deck default; OBS-style video mixer
+- All Studio video/branding unlocked in this build
+- **Staff console** (support → founder) when `supabase/complete-schema.sql` is applied
+- Bundled web UI in the Android app and Studio WiFi share
 
-### Listener 0.1.8
+### Downloads (v0.1.3)
 
-- Bundled listener UI rebuilt from the same web app (no premium paywall on video badges)
-- Same APK loader fixes as 0.1.7 (`freq-web` assets served from the package)
-
-### Website (main, after v0.1.3 tag)
-
-- **Staff console** and roles (support → founder) when `supabase/complete-schema.sql` is applied — [STAFF.md](./STAFF.md)
-- Single database bootstrap: [supabase/complete-schema.sql](../supabase/complete-schema.sql)
-
-### Downloads
-
-| File | App |
+| File | |
 | --- | --- |
-| `FREQ-Listener-0.1.8.apk` | Android listener |
+| `FREQ-0.1.3.apk` | Android app |
 | `FREQ-Studio-0.1.3-Setup.exe` | FREQ Studio installer |
 | `FREQ-Studio-0.1.3-Portable.exe` | FREQ Studio portable |
 | `FREQ-DJ-Studio-0.1.3-Setup.exe` | FREQ DJ Studio installer |
 | `FREQ-DJ-Studio-0.1.3-Portable.exe` | FREQ DJ Studio portable |
 
-All five files are on [GitHub Release v0.1.3](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.3) and under `releases/` on `main`.
-
-Future releases: **Actions → Release all** ([RELEASE-PROCESS.md](./RELEASE-PROCESS.md)).
-
-See [CHANNELS.md](./CHANNELS.md) for local WiFi vs public website behavior.
+See [RELEASE-PROCESS.md](./RELEASE-PROCESS.md) for the next release.

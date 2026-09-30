@@ -27,17 +27,15 @@ FREQ Studio on Windows also serves listeners on the LAN (see the WiFi bar in the
 
 ## Downloads
 
-**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — Listener **0.1.8**, Studio/DJ **0.1.3** ([v0.1.3 notes](docs/RELEASE-v0.1.3.md)).
-
-**Next release:** use one workflow to ship **APK + all four `.exe` files + `releases/` on `main` + GitHub Release** — [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md) · Actions → **Release all**.
+**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — one version ships **everything** ([v0.1.3 notes](docs/RELEASE-v0.1.3.md)). Cut the next drop with **Actions → Release all (full platform)** ([docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md)).
 
 | Artifact | Description |
 | --- | --- |
-| `releases/FREQ-Listener-0.1.8.apk` | Android listener (bundled UI) |
-| `FREQ-Studio-0.1.3-Setup.exe` / `-Portable.exe` | FREQ Studio (build on Windows or CI) |
-| `FREQ-DJ-Studio-0.1.3-Setup.exe` / `-Portable.exe` | FREQ DJ Studio |
+| `FREQ-{version}.apk` | Android app (bundled FREQ UI) |
+| `FREQ-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Studio |
+| `FREQ-DJ-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ DJ Studio |
 
-On `main`, `releases/` includes **0.1.8 APK** and **Studio/DJ 0.1.3** `.exe` files — same as [GitHub Release v0.1.3](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.3). Next time use **Release all** ([docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md)).
+Example for **0.1.3**: `FREQ-0.1.3.apk` plus the four Studio/DJ `.exe` files on [v0.1.3](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.3) and in `releases/`.
 
 ### Build Studio (Windows)
 

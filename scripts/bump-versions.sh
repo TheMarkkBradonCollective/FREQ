@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Bump FREQ Studio/DJ (desktop) and Listener (Android) versions in repo files.
-# Usage: ./scripts/bump-versions.sh <studio_version> <listener_version> <android_version_code>
+# Bump one FREQ platform version everywhere (Studio, DJ, Android APK, release filenames).
+# Usage: ./scripts/bump-versions.sh <semver> <android_version_code>
+# Example: ./scripts/bump-versions.sh 0.1.4 11
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STUDIO="${1:?studio semver e.g. 0.1.4}"
-LISTENER="${2:?listener semver e.g. 0.1.9}"
-VCODE="${3:?android versionCode integer e.g. 10}"
+VERSION="${1:?semver e.g. 0.1.4}"
+VCODE="${2:?android versionCode integer e.g. 11}"
 
 DESKTOP_PKG="$ROOT/desktop/package.json"
 GRADLE="$ROOT/android/app/build.gradle.kts"
@@ -20,24 +20,22 @@ node -e "
 const fs = require('fs');
 const p = '$DESKTOP_PKG';
 const j = JSON.parse(fs.readFileSync(p, 'utf8'));
-j.version = '$STUDIO';
+j.version = '$VERSION';
 fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
 "
 
-# Keep package-lock in sync with desktop/package.json
 if [[ -f "$ROOT/desktop/package-lock.json" ]]; then
   node -e "
 const fs = require('fs');
 const p = '$ROOT/desktop/package-lock.json';
 const j = JSON.parse(fs.readFileSync(p, 'utf8'));
-j.version = '$STUDIO';
-if (j.packages && j.packages['']) j.packages[''].version = '$STUDIO';
+j.version = '$VERSION';
+if (j.packages && j.packages['']) j.packages[''].version = '$VERSION';
 fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
 "
 fi
 
 sed -i "s/versionCode = [0-9]*/versionCode = $VCODE/" "$GRADLE"
-sed -i "s/versionName = \"[^\"]*\"/versionName = \"$LISTENER\"/" "$GRADLE"
+sed -i "s/versionName = \"[^\"]*\"/versionName = \"$VERSION\"/" "$GRADLE"
 
-echo "Studio/DJ -> $STUDIO (desktop/package.json)"
-echo "Listener  -> $LISTENER (versionCode $VCODE)"
+echo "FREQ platform version -> $VERSION (desktop + Android versionName, versionCode $VCODE)"

@@ -1,32 +1,25 @@
-name: Release all (APK + Studio + DJ + GitHub Release)
+name: Release all (full platform)
 
-# One manual run: bump versions (optional), build everything, update releases/ on main,
-# and attach all artifacts to a GitHub Release.
-#
-# Requires: Settings → Actions → General → Workflow permissions → Read and write.
-# Secrets: uses GITHUB_TOKEN (default). Android signing uses android/app/freq-listener-beta.jks in repo.
+# One version, one release: rebuild and publish APK + Studio + DJ together every time.
 
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Git tag and GitHub Release name (e.g. v0.1.4)'
+        description: 'Git tag and GitHub Release (e.g. v0.1.4)'
         required: true
-      studio_version:
-        description: 'FREQ Studio / DJ semver (desktop/package.json)'
-        required: true
-      listener_version:
-        description: 'FREQ Listener semver (Android versionName)'
+      version:
+        description: 'Platform semver (desktop + Android + all artifact names)'
         required: true
       android_version_code:
-        description: 'Android versionCode (must increase every APK upload)'
+        description: 'Android versionCode (integer, must increase each release)'
         required: true
       bump_versions_on_main:
         description: 'Commit version bumps to main before building'
         type: boolean
         default: true
       release_title:
-        description: 'GitHub Release title (optional)'
+        description: 'GitHub Release title (optional, default FREQ {version})'
         required: false
         default: ''
 
@@ -48,10 +41,7 @@ jobs:
       - name: Bump version files
         run: |
           chmod +x scripts/bump-versions.sh
-          ./scripts/bump-versions.sh \
-            "${{ inputs.studio_version }}" \
-            "${{ inputs.listener_version }}" \
-            "${{ inputs.android_version_code }}"
+          ./scripts/bump-versions.sh "${{ inputs.version }}" "${{ inputs.android_version_code }}"
       - name: Commit version bumps
         run: |
           git config user.name "github-actions[bot]"
@@ -60,7 +50,7 @@ jobs:
           if git diff --staged --quiet; then
             echo "Version files already match inputs."
           else
-            git commit -m "chore(release): bump Studio ${{ inputs.studio_version }} Listener ${{ inputs.listener_version }}"
+            git commit -m "chore(release): bump platform to ${{ inputs.version }}"
             git push origin main
           fi
 
@@ -78,14 +68,10 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: chmod +x scripts/bump-versions.sh scripts/sync-android-web-assets.sh
+      - run: chmod +x scripts/bump-versions.sh scripts/sync-android-web-assets.sh scripts/release-apk-filename.sh
       - name: Ensure versions (when bump job skipped)
         if: inputs.bump_versions_on_main == false
-        run: |
-          ./scripts/bump-versions.sh \
-            "${{ inputs.studio_version }}" \
-            "${{ inputs.listener_version }}" \
-            "${{ inputs.android_version_code }}"
+        run: ./scripts/bump-versions.sh "${{ inputs.version }}" "${{ inputs.android_version_code }}"
       - run: ./scripts/sync-android-web-assets.sh
       - uses: actions/setup-java@v4
         with:
@@ -97,12 +83,12 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
       - name: Stage APK
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk \
-            "FREQ-Listener-${{ inputs.listener_version }}.apk"
+          NAME=$(./scripts/release-apk-filename.sh "${{ inputs.version }}")
+          cp android/app/build/outputs/apk/release/app-release.apk "$NAME"
       - uses: actions/upload-artifact@v4
         with:
-          name: listener-apk
-          path: FREQ-Listener-*.apk
+          name: platform-apk
+          path: FREQ-*.apk
           retention-days: 5
 
   build-windows:
@@ -129,10 +115,7 @@ jobs:
         shell: bash
         run: |
           chmod +x scripts/bump-versions.sh
-          ./scripts/bump-versions.sh \
-            "${{ inputs.studio_version }}" \
-            "${{ inputs.listener_version }}" \
-            "${{ inputs.android_version_code }}"
+          ./scripts/bump-versions.sh "${{ inputs.version }}" "${{ inputs.android_version_code }}"
       - name: Build Studio + DJ
         run: |
           npm run dist:win
@@ -148,7 +131,7 @@ jobs:
           if (-not (Get-ChildItem release-bundle/*.exe)) { throw "No .exe outputs" }
       - uses: actions/upload-artifact@v4
         with:
-          name: studio-windows
+          name: platform-windows
           path: release-bundle/*.exe
           retention-days: 5
 
@@ -163,40 +146,51 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Copy into releases/
+      - name: Stage release bundle
         run: |
+          chmod +x scripts/release-apk-filename.sh
+          VER="${{ inputs.version }}"
+          APK_NAME=$(./scripts/release-apk-filename.sh "$VER")
+          mkdir -p release-bundle
+          find artifacts -type f -name '*.apk' -exec cp {} "release-bundle/$APK_NAME" \;
+          find artifacts -type f -name '*.exe' -exec cp {} release-bundle/ \;
+          ls -la release-bundle/
+      - name: Replace releases/ with this platform drop
+        run: |
+          rm -rf releases
           mkdir -p releases
-          find artifacts -type f \( -name '*.apk' -o -name '*.exe' \) -exec cp {} releases/ \;
+          cp release-bundle/* releases/
           ls -la releases/
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ inputs.release_tag }}"
-          STUDIO="${{ inputs.studio_version }}"
-          LISTENER="${{ inputs.listener_version }}"
+          VER="${{ inputs.version }}"
+          APK_NAME=$(./scripts/release-apk-filename.sh "$VER")
           TITLE="${{ inputs.release_title }}"
           if [[ -z "$TITLE" ]]; then
-            TITLE="FREQ ${STUDIO} · Listener ${LISTENER}"
+            TITLE="FREQ ${VER}"
           fi
-          NOTES="Unified release from **Release all** workflow.
+          NOTES="Full platform release **${VER}** — website bundle, Android app, FREQ Studio, and FREQ DJ Studio ship together.
 
-          | File | App |
+          | File | |
           | --- | --- |
-          | FREQ-Listener-${LISTENER}.apk | Android listener |
-          | FREQ-Studio-${STUDIO}-Setup.exe | FREQ Studio installer |
-          | FREQ-Studio-${STUDIO}-Portable.exe | FREQ Studio portable |
-          | FREQ-DJ-Studio-${STUDIO}-Setup.exe | FREQ DJ Studio installer |
-          | FREQ-DJ-Studio-${STUDIO}-Portable.exe | FREQ DJ Studio portable |
+          | ${APK_NAME} | Android app (bundled FREQ UI) |
+          | FREQ-Studio-${VER}-Setup.exe | FREQ Studio installer |
+          | FREQ-Studio-${VER}-Portable.exe | FREQ Studio portable |
+          | FREQ-DJ-Studio-${VER}-Setup.exe | FREQ DJ Studio installer |
+          | FREQ-DJ-Studio-${VER}-Portable.exe | FREQ DJ Studio portable |
 
-          See docs/RELEASE-PROCESS.md on \`main\`."
+          See docs/RELEASE-PROCESS.md."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
           else
             gh release create "$TAG" --title "$TITLE" --notes "$NOTES" --target main
           fi
-          find releases -maxdepth 1 -type f \( -name '*.apk' -o -name '*.exe' \) -print0 | \
-            xargs -0 -I{} gh release upload "$TAG" {} --clobber
+          for f in releases/*; do
+            gh release upload "$TAG" "$f" --clobber
+          done
       - name: Commit releases/ on main
         run: |
           git config user.name "github-actions[bot]"
@@ -205,6 +199,6 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes under releases/."
           else
-            git commit -m "chore(release): ${{ inputs.release_tag }} artifacts"
+            git commit -m "chore(release): ${{ inputs.release_tag }} full platform artifacts"
             git push origin main
           fi
