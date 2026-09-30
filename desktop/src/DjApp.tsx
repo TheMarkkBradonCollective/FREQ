@@ -48,7 +48,7 @@ export default function DjApp() {
         <div className="spacer" />
         <span>Master output goes to your speakers or capture card</span>
         <span className="sb-sep" />
-        <span>v0.1.1</span>
+        <span>v{__APP_VERSION__}</span>
       </footer>
     </div>
   );

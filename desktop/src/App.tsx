@@ -402,7 +402,7 @@ export default function App() {
         <div className="spacer" />
         <span>Listeners connect over WiFi to this PC</span>
         <span className="sb-sep" />
-        <span>v0.1.1</span>
+        <span>v{__APP_VERSION__}</span>
       </footer>
     </div>
   );
