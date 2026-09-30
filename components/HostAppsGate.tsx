@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowLeft, Download, Mic, Monitor, Shield } from 'lucide-react';
 import { PLATFORM } from '../constants/platform';
 import { useAuth } from '../context/AuthContext';
+import { isDesktopHost } from '../lib/desktopHost';
 
 interface HostAppsGateProps {
   onBack: () => void;
@@ -9,6 +10,7 @@ interface HostAppsGateProps {
 
 const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
   const { user } = useAuth();
+  const inStudioApp = isDesktopHost();
 
   return (
     <div className="p-6 max-w-3xl mx-auto pb-24 animate-fade-in">
@@ -23,13 +25,24 @@ const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
         <div>
           <h1 className="text-3xl font-black tracking-tighter text-white">Broadcast from the app</h1>
           <p className="text-gray-400 mt-2 leading-relaxed">
-            The FREQ website is for <strong className="text-white">listening</strong> and managing your
-            account, stream settings, and monetization. Live hosting is only available through{' '}
-            <strong className="text-freq-neon">FREQ Stream (Windows)</strong> or future native broadcaster
-            apps — not in the browser.
+            The FREQ website is for <strong className="text-white">listening</strong> and optional account
+            tools. <strong className="text-freq-neon">WiFi hosting does not require sign-in</strong> — install{' '}
+            <strong className="text-white">FREQ Studio</strong>, press <strong className="text-white">GO LIVE</strong>, and
+            share the link so anyone on your network can listen.
           </p>
         </div>
       </div>
+
+      {PLATFORM.localLanBroadcastWithoutAccount && (
+        <div className="mb-8 rounded-xl border border-freq-neon/40 bg-freq-neon/5 p-5 text-sm text-gray-300">
+          <p className="font-bold text-freq-neon">Local network (WiFi / LAN)</p>
+          <p className="mt-2 leading-relaxed">
+            {inStudioApp
+              ? 'You are in FREQ Studio. Open the Stream tab and tap GO LIVE — listeners on the same WiFi use the link in the top bar. No FREQ account, station page, or stream key required.'
+              : 'Download FREQ Studio for Windows, connect to WiFi, and go live immediately. Icecast credentials below are only for broadcasting to the public internet.'}
+          </p>
+        </div>
+      )}
 
       {user?.stream && (
         <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 mb-8 font-mono text-sm">
@@ -85,8 +98,8 @@ const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
       <div className="mt-8 p-4 border border-dashed border-zinc-700 rounded-xl flex items-center gap-3 text-gray-500 text-sm">
         <Mic className="w-5 h-5 shrink-0" />
         <span>
-          After installing FREQ Stream, connect your DJ controller, enter the ingest details above, and tap Go
-          live from your PC.
+          For WiFi-only hosting: install FREQ Studio, press GO LIVE, and share the LAN link — no ingest setup. Add
+          stream keys only when you want listeners on the public internet.
         </span>
       </div>
     </div>

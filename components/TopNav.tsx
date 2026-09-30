@@ -19,9 +19,23 @@ interface TopNavProps {
   onProfile: () => void;
   onSignIn: () => void;
   onSignUp: () => void;
+  onHostWifi?: () => void;
 }
 
-const TopNav: React.FC<TopNavProps> = ({ user, tab, inHome, query, unread, onQuery, onTab, onAlerts, onProfile, onSignIn, onSignUp }) => {
+const TopNav: React.FC<TopNavProps> = ({
+  user,
+  tab,
+  inHome,
+  query,
+  unread,
+  onQuery,
+  onTab,
+  onAlerts,
+  onProfile,
+  onSignIn,
+  onSignUp,
+  onHostWifi,
+}) => {
   const [searchOpen, setSearchOpen] = useState(false);
 
   const link = (id: Tab, label: string) => (
@@ -97,6 +111,15 @@ const TopNav: React.FC<TopNavProps> = ({ user, tab, inHome, query, unread, onQue
           </button>
         ) : (
           <div className="ml-1 flex items-center gap-2">
+            {!bundledShell && onHostWifi ? (
+              <button
+                type="button"
+                onClick={onHostWifi}
+                className="hidden h-8 rounded-md bg-freq-neon px-3 text-sm font-bold text-black hover:brightness-110 sm:block"
+              >
+                Host WiFi
+              </button>
+            ) : null}
             <button type="button" onClick={onSignIn} className="h-8 rounded-md bg-tw-border px-3 text-sm font-semibold text-tw-text hover:bg-tw-hover">
               Log in
             </button>

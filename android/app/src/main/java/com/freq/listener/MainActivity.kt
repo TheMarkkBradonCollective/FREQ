@@ -184,6 +184,10 @@ class MainActivity : AppCompatActivity() {
                 loadListenerHome()
             }
         }
+
+        /** Studio WiFi URL from Listener app settings (empty when using built-in UI only). */
+        @JavascriptInterface
+        fun getListenerUrl(): String = customListenerUrl().orEmpty()
     }
 
     private fun interceptBundled(uri: android.net.Uri): WebResourceResponse? {

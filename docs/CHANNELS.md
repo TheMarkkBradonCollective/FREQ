@@ -13,9 +13,10 @@ FREQ uses two ways to listen. They share the same **listener UI** (Twitch-style 
 | **Live show** | Voice line, polls, requests, and set list from **`/api/live`** on that same PC — in memory while the host is live. |
 | **Account** | **Not required** for listening or interactions (WiFi beta). |
 | **Persistence** | **Ephemeral** — chat, polls, guest name, follow/tip test actions are **not** written to Supabase and **reset** when you leave, when the show goes offline, or when the host stops streaming. |
-| **Station cards in the app** | Demo/browse shell; the **real** audio is always **this host’s single live mix**, not separate internet stations. |
+| **Station cards in the app** | **FREQ Listener (APK)** shows **only** hosts on your network (one Studio session). No public satellite catalog in the listener build. |
+| **EXE → APK** | Studio on the host PC serves the listener UI and APIs on port **8787**; the APK reaches it over **LAN** (paste the Studio link in app settings). |
 
-Use local channels to **test Studio + Listener together** before going on the public site.
+Use local channels to **test, practice, and preview Studio + Listener together** before going on the public site.
 
 ## Satellite channel (online)
 

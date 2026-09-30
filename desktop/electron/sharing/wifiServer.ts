@@ -89,6 +89,34 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
     return;
   }
 
+  if (decoded === '/api/studio') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      const show = publicLiveShow();
+      const title =
+        show.playlist?.[0]?.title?.trim() ||
+        show.channels?.find((ch) => ch.playing)?.title?.trim() ||
+        'FREQ Studio';
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          channel: 'local',
+          purpose: 'testing',
+          live: isLanAudioLive(),
+          port: boundPort,
+          title,
+        }),
+      );
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
   if (decoded === '/api/live') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');

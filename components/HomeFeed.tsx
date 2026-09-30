@@ -6,6 +6,7 @@ import { categoryArt, stationThumb } from '../lib/stationArt';
 import { compact, viewers } from '../lib/format';
 import { isBundledListener } from '../lib/clientMode';
 import LocalWifiJoin from './LocalWifiJoin';
+import ListenerLocalConnect from './ListenerLocalConnect';
 import ChannelKindBadge from './ChannelKindBadge';
 import { channelKindHint, isLocalChannel } from '../lib/channelKind';
 
@@ -42,6 +43,7 @@ interface HomeFeedProps {
   onSignIn: () => void;
   onSignUp: () => void;
   onOpenProfile?: () => void;
+  onHostWifi?: () => void;
 }
 
 const Section: React.FC<{ title: string; children: React.ReactNode; action?: React.ReactNode }> = ({ title, children, action }) => (
@@ -94,11 +96,25 @@ const SecondaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> =
   <button type="button" className={`h-9 rounded-md bg-tw-border px-4 text-sm font-semibold text-tw-text hover:bg-tw-hover ${className}`} {...props} />
 );
 
-const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, signedIn, onCategory, onTuneIn, onBrowse, onSignIn, onSignUp, onOpenProfile }) => {
+const HomeFeed: React.FC<HomeFeedProps> = ({
+  stations,
+  tab,
+  query,
+  category,
+  signedIn,
+  onCategory,
+  onTuneIn,
+  onBrowse,
+  onSignIn,
+  onSignUp,
+  onOpenProfile,
+  onHostWifi,
+}) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
   const featured = live[0];
-  const quietCatalog = bundledShell && live.length === 0;
+  const localNetworkCatalog = bundledShell;
+  const quietCatalog = localNetworkCatalog && live.length === 0;
 
   const filtered = useMemo(() => {
     if (!category) return live;
@@ -106,10 +122,28 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
     return match ? live.filter((s) => match.test(s.genre)) : live;
   }, [live, category]);
 
-  if (quietCatalog && (tab === 'HOME' || tab === 'BROWSE')) {
+  if (localNetworkCatalog && tab === 'BROWSE') {
     return (
       <div className="p-4 sm:p-6">
-        <Empty icon={Radio} title="No live videos right now" body="When a channel goes live, it will show up here." />
+        {onOpenProfile ? <ListenerLocalConnect onOpenProfile={onOpenProfile} /> : null}
+        <Empty
+          icon={Compass}
+          title="No browse catalog on the LAN"
+          body="Local preview shows one host from your network after you connect to FREQ Studio. Public satellite stations live on the website, not in this listener app."
+        />
+      </div>
+    );
+  }
+
+  if (quietCatalog && tab === 'HOME') {
+    return (
+      <div className="p-4 sm:p-6">
+        {onOpenProfile ? <ListenerLocalConnect onOpenProfile={onOpenProfile} /> : null}
+        <Empty
+          icon={Radio}
+          title="No host on your network yet"
+          body="When FREQ Studio is running on this Wi‑Fi and you connect the app to its link, the host appears here automatically."
+        />
       </div>
     );
   }
@@ -132,6 +166,18 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
   }
 
   if (tab === 'FOLLOWING') {
+    if (localNetworkCatalog) {
+      return (
+        <div className="p-4 sm:p-6">
+          <h1 className="mb-2 text-2xl font-bold text-tw-text">Following</h1>
+          <Empty
+            icon={Heart}
+            title="Following is for the public site"
+            body="This listener build is for local Wi‑Fi preview with FREQ Studio. Follow creators on the satellite channel at the public FREQ website."
+          />
+        </div>
+      );
+    }
     return (
       <div className="p-4 sm:p-6">
         <h1 className="mb-2 text-2xl font-bold text-tw-text">Following</h1>
@@ -156,7 +202,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
     );
   }
 
-  if (tab === 'BROWSE') {
+  if (tab === 'BROWSE' && !localNetworkCatalog) {
     return (
       <div className="p-4 sm:p-6">
         <h1 className="mb-4 text-3xl font-bold text-tw-text">Browse</h1>
@@ -178,19 +224,39 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
 
   return (
     <div className="p-4 sm:p-6">
+      {bundledShell && onOpenProfile ? <ListenerLocalConnect onOpenProfile={onOpenProfile} /> : null}
+      {!bundledShell && onHostWifi ? (
+        <section className="mb-6 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-4 sm:p-5">
+          <h2 className="text-base font-bold text-tw-text">Host on your WiFi — no account</h2>
+          <p className="mt-1 text-sm leading-relaxed text-tw-muted">
+            People on your local network can listen as soon as you go live from FREQ Studio. Sign-in is only needed for internet stations and cloud settings.
+          </p>
+          <button
+            type="button"
+            onClick={onHostWifi}
+            className="mt-3 h-9 rounded-md bg-freq-neon px-4 text-sm font-bold text-black hover:brightness-110"
+          >
+            Start local hosting
+          </button>
+        </section>
+      ) : null}
       {!bundledShell && onOpenProfile ? <LocalWifiJoin onOpenProfile={onOpenProfile} /> : null}
-      {!bundledShell &&
-        (isLocalChannel() ? (
-          <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/30 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
-            <ChannelKindBadge kind="local" />
-            <span>Press play on a station to hear the host on this WiFi. Local channel — no sign-in; nothing saved to the cloud.</span>
-          </p>
-        ) : (
-          <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-tw-border bg-tw-card px-4 py-3 text-sm text-tw-muted">
-            <ChannelKindBadge kind="satellite" />
-            <span>{channelKindHint()}</span>
-          </p>
-        ))}
+      {(bundledShell || isLocalChannel()) && (
+        <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/30 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
+          <ChannelKindBadge kind="local" />
+          <span>
+            {bundledShell
+              ? 'Local network preview — one host from FREQ Studio on this Wi‑Fi. Testing and practice only; nothing saved to the cloud.'
+              : 'Press play to hear the host on this WiFi. Local channel — no sign-in; nothing saved to the cloud.'}
+          </span>
+        </p>
+      )}
+      {!bundledShell && !isLocalChannel() && (
+        <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-tw-border bg-tw-card px-4 py-3 text-sm text-tw-muted">
+          <ChannelKindBadge kind="satellite" />
+          <span>{channelKindHint()}</span>
+        </p>
+      )}
       {featured && (
         <section className="mb-8 grid gap-0 overflow-hidden rounded-lg bg-tw-card lg:grid-cols-[minmax(0,1fr)_340px]">
           <button type="button" onClick={() => onTuneIn(featured)} className="group relative block aspect-video w-full overflow-hidden bg-black text-left">
@@ -226,25 +292,29 @@ const HomeFeed: React.FC<HomeFeedProps> = ({ stations, tab, query, category, sig
         </section>
       )}
 
-      <Section title="Live channels we think you'll like">
+      <Section title={bundledShell ? 'Host on your network' : "Live channels we think you'll like"}>
         <Grid stations={live} onTuneIn={onTuneIn} />
       </Section>
 
-      <Section
-        title="Categories we think you'll like"
-        action={
-          <button type="button" onClick={onBrowse} className="text-sm font-semibold text-tw-purple-l hover:underline">
-            Show all
-          </button>
-        }
-      >
-        <CategoryGrid active={null} onPick={(name) => { onCategory(name); onBrowse(); }} />
-      </Section>
+      {!bundledShell && (
+        <>
+          <Section
+            title="Categories we think you'll like"
+            action={
+              <button type="button" onClick={onBrowse} className="text-sm font-semibold text-tw-purple-l hover:underline">
+                Show all
+              </button>
+            }
+          >
+            <CategoryGrid active={null} onPick={(name) => { onCategory(name); onBrowse(); }} />
+          </Section>
 
-      {offline.length > 0 && (
-        <Section title="Recently live">
-          <Grid stations={offline} onTuneIn={onTuneIn} />
-        </Section>
+          {offline.length > 0 && (
+            <Section title="Recently live">
+              <Grid stations={offline} onTuneIn={onTuneIn} />
+            </Section>
+          )}
+        </>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppView, Station, AppNotification } from './types';
 import { MOCK_STATIONS, MOCK_NOTIFICATIONS } from './constants';
 import BroadcasterStudio from './components/BroadcasterStudio';
@@ -29,8 +29,13 @@ import { markStationCreated } from './services/authService';
 import { isDesktopHost } from './lib/desktopHost';
 import { isBundledListener } from './lib/clientMode';
 import { isSupabaseConfigured } from './services/supabaseClient';
+import { localHostEntryView } from './lib/hostEntry';
+import { isLocalStudioSession } from './lib/hostBase';
+import { syncNativeListenerUrl } from './lib/nativeHostSync';
+import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
 
 const bundledListener = isBundledListener();
+const desktopHostShell = isDesktopHost();
 
 const SplashScreen: React.FC = () => {
   const bundled = bundledListener;
@@ -60,20 +65,41 @@ const SplashScreen: React.FC = () => {
 const App: React.FC = () => {
   const { user, requireAuth, refreshUser } = useAuth();
   const [showSplash, setShowSplash] = useState(true);
-  const [currentView, setCurrentView] = useState<AppView>(AppView.HOME);
+  const [currentView, setCurrentView] = useState<AppView>(() =>
+    desktopHostShell ? localHostEntryView() : AppView.HOME,
+  );
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [activeStation, setActiveStation] = useState<Station | null>(null);
   const [activeHomeTab, setActiveHomeTab] = useState<HomeTab>('HOME');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const [navMode, setNavMode] = useState<'LISTENER' | 'CREATOR'>(bundledListener ? 'LISTENER' : 'LISTENER');
+  const [navMode, setNavMode] = useState<'LISTENER' | 'CREATOR'>(() =>
+    desktopHostShell ? 'CREATOR' : 'LISTENER',
+  );
   const [notifications, setNotifications] = useState<AppNotification[]>(bundledListener ? [] : MOCK_NOTIFICATIONS);
 
   const hasStation = user?.hasStation ?? false;
+  const localNetworkStation = useLocalNetworkStation(bundledListener);
+  const listenerStations =
+    bundledListener && localNetworkStation && isLocalStudioSession() ? [localNetworkStation] : bundledListener ? [] : MOCK_STATIONS;
+  const autoOpenedLocalListen = useRef(false);
+
+  useEffect(() => {
+    if (bundledListener) syncNativeListenerUrl();
+  }, []);
+
+  useEffect(() => {
+    if (!bundledListener || !localNetworkStation || !isLocalStudioSession()) return;
+    setActiveStation(localNetworkStation);
+    if (autoOpenedLocalListen.current) return;
+    autoOpenedLocalListen.current = true;
+    setCurrentView(AppView.LISTEN);
+  }, [localNetworkStation, bundledListener]);
 
   useEffect(() => {
     const listenerApp = /FREQListener/i.test(navigator.userAgent);
-    const timer = setTimeout(() => setShowSplash(false), listenerApp ? 900 : 3000);
+    const fastSplash = listenerApp || desktopHostShell;
+    const timer = setTimeout(() => setShowSplash(false), fastSplash ? 900 : 3000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -109,6 +135,7 @@ const App: React.FC = () => {
       ];
       if (!creatorViews.includes(view) && view !== AppView.PROFILE) return true;
       if (view === AppView.PROFILE || view === AppView.HOST_APPS) return true;
+      if (view === AppView.STUDIO && isDesktopHost()) return true;
       return requireAuth(() => openAuth('signin'));
     },
     [requireAuth, openAuth, bundledListener],
@@ -132,8 +159,14 @@ const App: React.FC = () => {
     setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
   };
 
+  const openLocalHost = useCallback(() => {
+    setNavMode('CREATOR');
+    setCurrentView(localHostEntryView());
+  }, []);
+
   const handleNavigation = (view: AppView) => {
     if (view === AppView.STUDIO) {
+      setNavMode('CREATOR');
       setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
       return;
     }
@@ -186,16 +219,17 @@ const App: React.FC = () => {
         onProfile={() => setCurrentView(AppView.PROFILE)}
         onSignIn={() => openAuth('signin')}
         onSignUp={() => openAuth('signup')}
+        onHostWifi={bundledListener ? undefined : openLocalHost}
       />
 
       <div className="flex flex-1 min-h-0">
       {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
-        <SideRail stations={bundledListener ? [] : MOCK_STATIONS} activeId={activeStation?.id} onSelect={handleTuneIn} />
+        <SideRail stations={listenerStations} activeId={activeStation?.id} onSelect={handleTuneIn} />
       )}
       <main className="flex-1 min-w-0 flex flex-col relative pb-14 lg:pb-0">
         {currentView === AppView.HOME && (
           <HomeFeed
-            stations={bundledListener ? [] : MOCK_STATIONS}
+            stations={listenerStations}
             tab={activeHomeTab}
             query={query}
             category={category}
@@ -206,6 +240,7 @@ const App: React.FC = () => {
             onSignIn={() => openAuth('signin')}
             onSignUp={() => openAuth('signup')}
             onOpenProfile={() => setCurrentView(AppView.PROFILE)}
+            onHostWifi={bundledListener ? undefined : openLocalHost}
           />
         )}
         {currentView === AppView.STUDIO && isDesktopHost() && (
@@ -250,13 +285,14 @@ const App: React.FC = () => {
               if (bundledListener && mode === 'CREATOR') return;
               setNavMode(mode);
               if (mode === 'CREATOR' && !user) {
-                openAuth('signin');
+                openLocalHost();
                 return;
               }
               setCurrentView(mode === 'CREATOR' && hasStation ? AppView.DASHBOARD : AppView.HOME);
             }}
             onNavigate={handleNavigation}
             onSignIn={() => openAuth('signin')}
+            onHostWifi={bundledListener ? undefined : openLocalHost}
           />
         )}
         {currentView === AppView.NOTIFICATIONS && (

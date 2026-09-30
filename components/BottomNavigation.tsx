@@ -1,6 +1,8 @@
 import React from 'react';
 import { Bell, Calendar, Compass, Heart, Home, LayoutDashboard, Mic, BarChart2, User } from 'lucide-react';
 import { AppView } from '../types';
+import { isDesktopHost } from '../lib/desktopHost';
+import { isBundledListener } from '../lib/clientMode';
 
 type HomeTab = 'HOME' | 'BROWSE' | 'FOLLOWING' | 'SEARCH';
 
@@ -34,13 +36,24 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
   const shell = `safe-bottom fixed inset-x-0 bottom-0 z-50 border-t border-black bg-tw-card ${alwaysVisible ? '' : 'lg:hidden'}`;
   const inHome = currentView === AppView.HOME;
 
+  const showListenerHostTab = !isBundledListener() && !isDesktopHost();
+
   if (mode === 'LISTENER') {
     return (
       <nav className={shell} aria-label="Primary">
         <div className="mx-auto flex h-14 max-w-xl items-stretch">
           <Item icon={Home} label="Home" active={inHome && (homeTab === 'HOME' || homeTab === 'SEARCH')} onClick={() => onHomeTab('HOME')} />
           <Item icon={Compass} label="Browse" active={inHome && homeTab === 'BROWSE'} onClick={() => onHomeTab('BROWSE')} />
-          <Item icon={Heart} label="Following" active={inHome && homeTab === 'FOLLOWING'} onClick={() => onHomeTab('FOLLOWING')} />
+          {showListenerHostTab ? (
+            <Item
+              icon={Mic}
+              label="Host"
+              active={currentView === AppView.HOST_APPS}
+              onClick={() => onNavigate(AppView.STUDIO)}
+            />
+          ) : (
+            <Item icon={Heart} label="Following" active={inHome && homeTab === 'FOLLOWING'} onClick={() => onHomeTab('FOLLOWING')} />
+          )}
           <Item icon={Bell} label="Alerts" badge={unread} active={currentView === AppView.NOTIFICATIONS} onClick={() => onNavigate(AppView.NOTIFICATIONS)} />
           <Item icon={User} label="You" active={currentView === AppView.PROFILE} onClick={() => onNavigate(AppView.PROFILE)} />
         </div>

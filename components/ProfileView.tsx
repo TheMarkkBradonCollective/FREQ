@@ -9,7 +9,7 @@ const bundledListener = isBundledListener();
 declare global {
   interface Window {
     /** Injected by the Android listener app. */
-    FreqNative?: { openSettings: () => void };
+    FreqNative?: { openSettings: () => void; getListenerUrl?: () => string };
   }
 }
 
@@ -19,6 +19,7 @@ interface ProfileViewProps {
   hasStation: boolean;
   onNavigate: (view: AppView) => void;
   onSignIn: () => void;
+  onHostWifi?: () => void;
 }
 
 const Row: React.FC<{ icon: React.ElementType; label: string; hint?: string; tone?: 'default' | 'danger' | 'accent'; onClick: () => void }> = ({
@@ -44,7 +45,7 @@ const Row: React.FC<{ icon: React.ElementType; label: string; hint?: string; ton
   </button>
 );
 
-const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStation, onNavigate, onSignIn }) => {
+const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStation, onNavigate, onSignIn, onHostWifi }) => {
   const { user, signOut } = useAuth();
   const nativeSettings = typeof window !== 'undefined' ? window.FreqNative : undefined;
 
@@ -66,12 +67,29 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
         </div>
       </div>
 
+      {!user && !bundledListener && onHostWifi && (
+        <div className="rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-5">
+          <h2 className="text-sm font-bold text-tw-text">Host on your WiFi</h2>
+          <p className="mt-2 text-sm leading-relaxed text-tw-muted">
+            No FREQ account needed. Open FREQ Studio on your PC, press <strong className="text-tw-text">GO LIVE</strong>, and share the link in the top bar so
+            phones on the same network can listen.
+          </p>
+          <button
+            type="button"
+            onClick={onHostWifi}
+            className="mt-4 h-10 w-full rounded-md bg-freq-neon text-sm font-bold text-black hover:brightness-110"
+          >
+            Go live on local network
+          </button>
+        </div>
+      )}
+
       {!user && (
         <div className="rounded-lg bg-tw-card p-5 text-center">
           <p className="mb-4 text-sm leading-relaxed text-tw-muted">
             {bundledListener
-              ? 'Sign in to follow channels, chat, vote in polls, and request songs.'
-              : 'Sign in to follow, chat, and manage billing or broadcast settings.'}
+              ? 'Sign in to follow channels, chat, vote in polls, and request songs on the public site.'
+              : 'Optional: sign in to follow channels, chat online, and manage billing or internet stream settings.'}
           </p>
           <button type="button" onClick={onSignIn} className="h-10 w-full rounded-md bg-tw-purple text-sm font-semibold text-white hover:bg-tw-purple-hover">
             Log in or sign up
@@ -108,6 +126,9 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
       <div className="space-y-2">
         {nativeSettings && (
           <Row icon={Smartphone} label="FREQ Studio on WiFi" hint="Optional. Leave this alone to use the app on this phone." onClick={() => nativeSettings.openSettings()} />
+        )}
+        {!user && !bundledListener && onHostWifi && (
+          <Row icon={Mic} label="Download FREQ Studio" hint="WiFi broadcast — no account" tone="accent" onClick={onHostWifi} />
         )}
         {user && (
           <>
