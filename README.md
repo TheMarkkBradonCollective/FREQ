@@ -65,3 +65,4 @@ Details: [android/README.md](android/README.md).
 | SQL bootstrap | [supabase/complete-schema.sql](supabase/complete-schema.sql) |
 | Studio / DJ / Video | [desktop/README.md](desktop/README.md) |
 | Android listener | [android/README.md](android/README.md) |
+| **Ship all artifacts** | [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md) |
