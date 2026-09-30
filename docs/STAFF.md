@@ -17,9 +17,8 @@ Higher ranks inherit the permissions of lower tiers in the app (`types/staff.ts`
 
 ## Database setup
 
-1. Run `supabase/migrations/20260930000000_freq_accounts.sql` if you have not already.
-2. Run `supabase/migrations/20260930100000_staff_roles.sql`.
-3. Promote your first founder in the SQL editor (replace with your auth user id from **Authentication → Users**):
+1. Run [`supabase/migrations/20260930000000_initial_website.sql`](../supabase/migrations/20260930000000_initial_website.sql) on a new Supabase project (includes staff tables).
+2. Promote your first founder in the SQL editor (replace with your auth user id from **Authentication → Users**):
 
 ```sql
 insert into public.staff_members (user_id, role, title)
@@ -27,7 +26,7 @@ values ('YOUR-USER-UUID', 'founder', 'Founder')
 on conflict (user_id) do update set role = excluded.role, title = excluded.title;
 ```
 
-4. Sign out and back in on the website so the session loads `staff` on your profile.
+3. Sign out and back in on the website so the session loads `staff` on your profile.
 
 ## Assigning staff in the app
 
