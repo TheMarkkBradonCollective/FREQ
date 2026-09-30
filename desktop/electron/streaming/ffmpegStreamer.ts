@@ -1,5 +1,6 @@
 import { spawn, ChildProcessWithoutNullFields } from 'child_process';
 import type { StreamConfig, StreamStatus } from '../controllers/types';
+import { resetLiveShow } from '../live/session';
 import { pushLanAudio, setLanAudioLive } from '../sharing/lanAudio';
 
 let proc: ChildProcessWithoutNullFields | null = null;
@@ -159,6 +160,7 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
 
 export function stopStream(): void {
   setLanAudioLive(false);
+  resetLiveShow();
   studioStdin = null;
   if (!proc) {
     setStatus({ state: 'idle' });

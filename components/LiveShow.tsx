@@ -2,8 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Mic2, PhoneOff, BarChart2, ListMusic, Music, Radio } from 'lucide-react';
 import type { PublicLiveShow } from '../shared/liveShow';
 import { isLocalStudioSession, studioApiBase } from '../lib/hostBase';
+import {
+  getEphemeralCallerId,
+  getEphemeralCallerName,
+  isLocalBetaTestMode,
+  setEphemeralCallerName,
+} from '../lib/localBetaSession';
 
-function callerId() {
+function persistedCallerId() {
   const key = 'freq_caller_id';
   try {
     const existing = sessionStorage.getItem(key);
@@ -16,6 +22,10 @@ function callerId() {
   }
 }
 
+function initialCallerId() {
+  return isLocalBetaTestMode() ? getEphemeralCallerId() : persistedCallerId();
+}
+
 interface LiveShowProps {
   onAvailability?: (online: boolean) => void;
   onNeedSignIn: () => void;
@@ -23,9 +33,12 @@ interface LiveShowProps {
 }
 
 const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signedIn }) => {
-  const [clientId] = useState(callerId);
+  const ephemeral = isLocalBetaTestMode();
+  const canUseShow = signedIn || ephemeral;
+  const [clientId] = useState(initialCallerId);
   const [show, setShow] = useState<PublicLiveShow | null>(null);
   const [name, setName] = useState(() => {
+    if (ephemeral) return getEphemeralCallerName();
     try {
       return sessionStorage.getItem('freq_caller_name') || '';
     } catch {
@@ -140,6 +153,10 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
 
   const saveName = (value: string) => {
     setName(value);
+    if (ephemeral) {
+      setEphemeralCallerName(value);
+      return;
+    }
     try {
       sessionStorage.setItem('freq_caller_name', value);
     } catch {
@@ -150,9 +167,14 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
   return (
     <section className="p-4">
       <div className="max-w-5xl mx-auto space-y-5">
-        <div className="flex items-center gap-2 text-tw-purple-l font-mono text-xs font-bold uppercase tracking-[0.2em]">
+        <div className="flex flex-wrap items-center gap-2 text-tw-purple-l font-mono text-xs font-bold uppercase tracking-[0.2em]">
           <Radio className="w-4 h-4" />
           Live with the host
+          {ephemeral && (
+            <span className="rounded border border-tw-purple/40 bg-tw-purple/10 px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-tw-purple-l">
+              Local test — nothing saved
+            </span>
+          )}
         </div>
 
         <div className="grid gap-3 md:grid-cols-2">
@@ -240,7 +262,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
           {cooling && <div className="text-sm text-tw-muted">You can get back in line in {you?.cooldownSecLeft}s.</div>}
           {show.linesOpen && !inLine && !cooling && (
             <div className="flex gap-2">
-              {signedIn ? (
+              {canUseShow ? (
                 <>
                   <input
                     value={name}
@@ -327,9 +349,9 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
                 <button
                   key={track.id}
                   type="button"
-                  disabled={!show.requestsOpen || !signedIn}
+                  disabled={!show.requestsOpen || !canUseShow}
                   onClick={() => {
-                    if (!signedIn) {
+                    if (!canUseShow) {
                       onNeedSignIn();
                       return;
                     }
@@ -345,7 +367,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
         )}
 
         {show.requestsOpen &&
-          (signedIn ? (
+          (canUseShow ? (
             <form
               className="flex gap-2"
               onSubmit={(event) => {

@@ -235,6 +235,24 @@ export function onCallerAudio(cb: CallerAudio) {
   onAudio = cb;
 }
 
+/** Host stopped streaming — wipe listener show state (WiFi beta is ephemeral). */
+export function resetLiveShow() {
+  const fresh = emptyLiveShow();
+  liveShow.linesOpen = fresh.linesOpen;
+  liveShow.cooldownSec = fresh.cooldownSec;
+  liveShow.queueMaxSec = fresh.queueMaxSec;
+  liveShow.callers = fresh.callers;
+  liveShow.cooldowns = fresh.cooldowns;
+  liveShow.poll = fresh.poll;
+  liveShow.showLibrary = fresh.showLibrary;
+  liveShow.requestsOpen = fresh.requestsOpen;
+  liveShow.display = fresh.display;
+  liveShow.library = fresh.library;
+  liveShow.channels = fresh.channels;
+  liveShow.playlist = fresh.playlist;
+  liveShow.requests = fresh.requests;
+}
+
 export function ingestCallerPcm(clientId: string, pcm: Buffer, sampleRate: number) {
   const live = liveShow.callers.some((caller) => caller.id === clientId && caller.status === 'live');
   if (!live || pcm.length < 2) return false;

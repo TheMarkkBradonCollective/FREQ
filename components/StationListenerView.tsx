@@ -11,6 +11,14 @@ import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
 import { getStoredHost, hostAvailable, isLocalStudioSession, saveHost, servedByStudioWifi } from '../lib/hostBase';
 import { isBundledListener } from '../lib/clientMode';
+import {
+  freshLocalBetaPoll,
+  getEphemeralCallerName,
+  isLocalBetaTestMode,
+  localBetaWelcomeChat,
+  resetEphemeralGuest,
+  setEphemeralCallerName,
+} from '../lib/localBetaSession';
 
 const bundled = isBundledListener();
 
@@ -52,6 +60,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const audioRef = useRef<HTMLAudioElement>(null);
   const [host, setHost] = useState(getStoredHost);
   const localStudio = isLocalStudioSession() || Boolean(host);
+  const localBeta = isLocalBetaTestMode() || Boolean(host);
   const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
   const [hostDraft, setHostDraft] = useState('');
   const [editingHost, setEditingHost] = useState(false);
@@ -65,11 +74,34 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches ? 'ABOUT' : 'CHAT',
   );
   const [following, setFollowing] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>(MOCK_CHAT);
-  const [poll, setPoll] = useState(INITIAL_POLL);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => (localBeta ? localBetaWelcomeChat() : MOCK_CHAT));
+  const [poll, setPoll] = useState(() => (localBeta ? freshLocalBetaPoll() : INITIAL_POLL));
   const [voted, setVoted] = useState<number | null>(null);
   const [shared, setShared] = useState(false);
+  const [betaToast, setBetaToast] = useState('');
+  const [liveResetKey, setLiveResetKey] = useState(0);
   const [pollOpen, setPollOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches);
+
+  const resetLocalListenerUi = () => {
+    setMessages(localBetaWelcomeChat());
+    setPoll(freshLocalBetaPoll());
+    setVoted(null);
+    setFollowing(false);
+    resetEphemeralGuest();
+    setLiveResetKey((key) => key + 1);
+  };
+
+  useEffect(() => {
+    if (!localBeta) return;
+    return () => resetLocalListenerUi();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localBeta]);
+
+  useEffect(() => {
+    if (!localBeta || studioShow) return;
+    resetLocalListenerUi();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studioShow, localBeta]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -100,6 +132,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   };
 
   const guestLabel = () => {
+    if (localBeta) {
+      const ephemeral = getEphemeralCallerName().trim();
+      return ephemeral || 'Guest';
+    }
     try {
       return sessionStorage.getItem('freq_caller_name')?.trim() || 'Guest';
     } catch {
@@ -107,9 +143,15 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     }
   };
 
+  const flashBetaToast = (text: string) => {
+    setBetaToast(text);
+    window.setTimeout(() => setBetaToast(''), 2200);
+  };
+
   const send = (text: string, isRequest: boolean) => {
     if (!user && !localStudio) return;
     const label = user?.displayName ?? guestLabel();
+    if (localBeta && label !== 'Guest') setEphemeralCallerName(label);
     const color = USER_COLORS[label.length % USER_COLORS.length];
     setMessages((current) => [
       ...current,
@@ -191,6 +233,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   return (
     <div className="flex h-[calc(100dvh-106px)] flex-col overflow-hidden bg-tw-bg lg:h-[calc(100vh-50px)] lg:flex-row">
+      {localBeta && (
+        <div className="shrink-0 border-b border-tw-purple/30 bg-tw-purple/10 px-3 py-2 text-center text-xs leading-relaxed text-tw-purple-l">
+          Local WiFi test — chat, follow, tips, and polls work like the live app. Nothing is saved when you leave or when the host stops streaming.
+          {betaToast && <span className="mt-1 block font-semibold text-tw-text">{betaToast}</span>}
+        </div>
+      )}
       <div className="tw-scroll flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
         <div className="shrink-0 bg-black">
           <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">
@@ -304,7 +352,13 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => interact() && setFollowing((f) => !f)}
+              onClick={() => {
+                if (!interact()) return;
+                setFollowing((f) => {
+                  if (localBeta) flashBetaToast(!f ? 'Following (test only — not saved).' : 'Unfollowed (test only — not saved).');
+                  return !f;
+                });
+              }}
               className={`flex h-9 items-center gap-1.5 rounded-md px-3.5 text-sm font-semibold ${following ? 'bg-tw-border text-tw-text hover:bg-tw-hover' : 'bg-tw-purple text-white hover:bg-tw-purple-hover'}`}
             >
               <Heart className={`h-4 w-4 ${following ? 'fill-current text-tw-live' : ''}`} />
@@ -312,7 +366,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             </button>
             <button
               type="button"
-              onClick={() => interact()}
+              onClick={() => {
+                if (!interact()) return;
+                if (localBeta) flashBetaToast('Tip sent (test only — no payment, not saved).');
+              }}
               className="flex h-9 items-center gap-1.5 rounded-md bg-tw-border px-2.5 text-sm font-semibold text-tw-text hover:bg-tw-hover sm:px-3"
             >
               <DollarSign className="h-4 w-4" /> <span className="hidden sm:inline">Tip</span>
@@ -354,7 +411,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           )}
 
           <div className={activeTab === 'LIVE' ? '' : 'hidden'}>
-            <LiveShow onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user) || localStudio} />
+            <LiveShow key={liveResetKey} onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user) || localStudio} />
             {!studioShow && (
               <div className="mx-auto flex max-w-md flex-col items-center px-6 py-14 text-center">
                 <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-tw-side">
