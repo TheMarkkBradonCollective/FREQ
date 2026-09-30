@@ -1,5 +1,6 @@
 package com.freq.listener
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -33,7 +34,7 @@ class SettingsActivity : AppCompatActivity() {
                     prefs.edit()
                         .putString(MainActivity.KEY_LISTENER_URL, input.text.toString().trim())
                         .apply()
-                    finish()
+                    returnToListener()
                 }
             }
 
@@ -43,7 +44,7 @@ class SettingsActivity : AppCompatActivity() {
                 setOnClickListener {
                     input.setText("")
                     prefs.edit().remove(MainActivity.KEY_LISTENER_URL).apply()
-                    finish()
+                    returnToListener()
                 }
             }
 
@@ -56,5 +57,14 @@ class SettingsActivity : AppCompatActivity() {
                 addView(useBundled)
             }
         setContentView(layout)
+    }
+
+    private fun returnToListener() {
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            },
+        )
+        finish()
     }
 }

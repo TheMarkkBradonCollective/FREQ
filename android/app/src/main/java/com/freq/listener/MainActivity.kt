@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var assetLoader: WebViewAssetLoader
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
+    private var lastListenerTarget: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,6 +95,15 @@ class MainActivity : AppCompatActivity() {
                 ): android.webkit.WebResourceResponse? {
                     assetLoader.shouldInterceptRequest(request.url)?.let { return it }
                     return super.shouldInterceptRequest(view, request)
+                }
+
+                @Deprecated("Deprecated in API 21")
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    url: String,
+                ): android.webkit.WebResourceResponse? {
+                    assetLoader.shouldInterceptRequest(android.net.Uri.parse(url))?.let { return it }
+                    return super.shouldInterceptRequest(view, url)
                 }
 
                 override fun shouldOverrideUrlLoading(
@@ -176,7 +186,20 @@ class MainActivity : AppCompatActivity() {
             )
             return
         }
-        webView.loadUrl(if (custom.isNullOrEmpty()) bundledListenerUrl() else custom)
+        val target = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
+        lastListenerTarget = target
+        webView.loadUrl(target)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::webView.isInitialized) return
+        val custom = customListenerUrl()
+        val target = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
+        if (target != lastListenerTarget) {
+            webView.clearHistory()
+            loadListenerHome()
+        }
     }
 
     private fun customListenerUrl(): String? {

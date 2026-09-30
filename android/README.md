@@ -49,6 +49,7 @@ adb shell am start -n com.freq.listener/.SettingsActivity
 ## Troubleshooting
 
 - **“FREQ could not load / network error”:** This is the app’s own error page when the **start URL** fails — not proof that FREQ “checks the website.” Common causes: (1) **Settings → custom URL** pointing at a dead hosted site or a Studio WiFi address that is offline — open **You → Listener app settings** (or the button on the error page), clear the field, **Use built-in listener UI**, reopen; (2) an APK built **without** running `sync-android-web-assets.sh` (no `freq-web` inside the package). The default is the bundled UI, not Vercel.
-- **Black screen on open:** Install the latest `releases/FREQ-Listener-0.1.3.apk` (older builds used `file://` and could not run ES modules). Current builds bundle CSS/fonts inside the APK — no public website or CDN required for the UI.
+- **“FREQ could not load / network error” on the built-in UI:** Upgrade to **`FREQ-Listener-0.1.5.apk`** or newer. Older builds compressed web assets inside the APK, which Android WebView cannot load.
+- **Black screen on open:** Install the latest `releases/FREQ-Listener-0.1.5.apk` (older builds used `file://` and could not run ES modules). Current builds bundle CSS/fonts inside the APK — no public website or CDN required for the UI.
 - **App missing on car screen:** Confirm Unknown sources in Android Auto developer settings, reconnect USB, try launching a navigation app once then FREQ.
 - **No audio:** Grant microphone permission if a station uses live input; check volume and Bluetooth routing on the head unit.
