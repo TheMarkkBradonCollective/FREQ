@@ -1337,11 +1337,6 @@ textarea.input {
   font-weight: 800;
   color: var(--faint);
 }
-.obs-premium-tag {
-  margin-left: auto;
-  color: var(--neon);
-  font-weight: 700;
-}
 .obs-canvas {
   position: relative;
   aspect-ratio: 16 / 9;

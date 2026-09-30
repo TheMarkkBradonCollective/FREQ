@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { StudioSnapshot } from '../studioBus';
 import { publishCommand, subscribeStudio } from '../studioBus';
 import type { VideoStudio } from '../video/useVideoStudio';
-import { DockTabs, Switch } from './Dock';
+import { DockTabs } from './Dock';
 
 function SourceVideo({ stream, className, style }: { stream: MediaStream | null; className?: string; style?: React.CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -19,12 +19,10 @@ function ProgramPreview({
   studio,
   accent,
   stationTitle,
-  premiumHost,
 }: {
   studio: VideoStudio;
   accent: string;
   stationTitle: string;
-  premiumHost: boolean;
 }) {
   const scene = studio.activeScene;
   const layers = scene?.layers.filter((layer) => layer.visible) ?? [];
@@ -35,9 +33,8 @@ function ProgramPreview({
       <div className="obs-program-head">
         <span className="obs-program-label">Program</span>
         <span className="dim">{scene?.name ?? 'Scene'}</span>
-        {premiumHost && <span className="obs-premium-tag">Premium out</span>}
       </div>
-      <div className="obs-canvas" style={{ borderColor: premiumHost ? accent : 'var(--line)' }}>
+      <div className="obs-canvas" style={{ borderColor: accent }}>
         {!hasPicture && <div className="obs-canvas-empty">Add a camera or display under Sources, then put it in this scene.</div>}
         {layers.map((layer) => {
           const stream = studio.getStream(layer.sourceId);
@@ -57,11 +54,9 @@ function ProgramPreview({
             />
           );
         })}
-        {premiumHost && (
-          <div className="obs-brand" style={{ color: accent }}>
-            {stationTitle.trim() || 'My Station'}
-          </div>
-        )}
+        <div className="obs-brand" style={{ color: accent }}>
+          {stationTitle.trim() || 'My Station'}
+        </div>
       </div>
     </div>
   );
@@ -188,8 +183,6 @@ function ScenesPanel({ studio }: { studio: VideoStudio }) {
 
 export type VideoScreenProps = {
   studio: VideoStudio;
-  premiumHost: boolean;
-  setPremiumHost: (value: boolean) => void;
   stationTitle: string;
   setStationTitle: (value: string) => void;
   accent: string;
@@ -201,7 +194,7 @@ export function VideoScreen(props: VideoScreenProps) {
   const { studio } = props;
   return (
     <div className="video-studio">
-      <ProgramPreview studio={studio} accent={props.accent} stationTitle={props.stationTitle} premiumHost={props.premiumHost} />
+      <ProgramPreview studio={studio} accent={props.accent} stationTitle={props.stationTitle} />
       <div className="obs-dock">
         <DockTabs
           tabs={[
@@ -211,23 +204,15 @@ export function VideoScreen(props: VideoScreenProps) {
         />
       </div>
       <div className="obs-brand-bar">
-        <Switch checked={props.premiumHost} onChange={props.setPremiumHost} label="Send video to premium listeners" />
-        {props.premiumHost && (
-          <>
-            <label className="field grow">
-              <span>Station title</span>
-              <input className="input" value={props.stationTitle} onChange={(event) => props.setStationTitle(event.target.value)} />
-            </label>
-            <label className="field">
-              <span>Accent</span>
-              <input className="input color" type="color" value={props.accent} onChange={(event) => props.setAccent(event.target.value)} />
-            </label>
-          </>
-        )}
+        <label className="field grow">
+          <span>Station title</span>
+          <input className="input" value={props.stationTitle} onChange={(event) => props.setStationTitle(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>Accent</span>
+          <input className="input color" type="color" value={props.accent} onChange={(event) => props.setAccent(event.target.value)} />
+        </label>
         {props.mirror && <span className="dim">Program preview stays on the main Video tab. These controls still drive the show.</span>}
-        {!props.premiumHost && (
-          <span className="dim">WiFi listeners always hear the DJ mix. Turn this on when you want paying members on the website to see this program.</span>
-        )}
       </div>
     </div>
   );
@@ -319,8 +304,6 @@ function VideoScreenMirror({ snap }: { snap: StudioSnapshot }) {
     <VideoScreen
       mirror
       studio={studioStub}
-      premiumHost={snap.premiumHost}
-      setPremiumHost={(value) => publishCommand({ type: 'setPremiumHost', value })}
       stationTitle={snap.stationTitle}
       setStationTitle={(value) => publishCommand({ type: 'setStationTitle', value })}
       accent={snap.accent}

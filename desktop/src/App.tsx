@@ -48,7 +48,6 @@ function StudioApp() {
   const [status, setStatus] = useState('idle');
   const [wifiUrls, setWifiUrls] = useState<string[]>([]);
   const [copied, setCopied] = useState('');
-  const [premiumHost, setPremiumHost] = useState(false);
   const [stationTitle, setStationTitle] = useState('My Station');
   const [accent, setAccent] = useState('#00ff41');
   const [error, setError] = useState('');
@@ -244,7 +243,6 @@ function StudioApp() {
     inputs: [],
     channelTitles: [],
     channelOn: [],
-    premiumHost: false,
     cameraOn: false,
     stationTitle: '',
     accent: '#00ff41',
@@ -282,7 +280,6 @@ function StudioApp() {
     inputs: inputs.map((device) => ({ deviceId: device.deviceId, label: device.label })),
     channelTitles,
     channelOn,
-    premiumHost,
     cameraOn: video.hasLiveVideo(),
     stationTitle,
     accent,
@@ -346,9 +343,6 @@ function StudioApp() {
         break;
       case 'removeTrack':
         setPlaylist((current) => current.filter((item) => item.id !== command.id));
-        break;
-      case 'setPremiumHost':
-        setPremiumHost(command.value);
         break;
       case 'setStationTitle':
         setStationTitle(command.value);
@@ -502,8 +496,6 @@ function StudioApp() {
         {screen === 'video' && (
           <VideoScreen
             studio={video}
-            premiumHost={premiumHost}
-            setPremiumHost={setPremiumHost}
             stationTitle={stationTitle}
             setStationTitle={setStationTitle}
             accent={accent}

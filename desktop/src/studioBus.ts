@@ -31,7 +31,6 @@ export type StudioSnapshot = {
   inputs: { deviceId: string; label: string }[];
   channelTitles: string[];
   channelOn: boolean[];
-  premiumHost: boolean;
   /** True when any video source is live (program canvas). */
   cameraOn: boolean;
   stationTitle: string;
@@ -58,7 +57,6 @@ export type StudioCommand =
   | { type: 'addTitle'; title: string }
   | { type: 'moveTrack'; index: number; direction: -1 | 1 }
   | { type: 'removeTrack'; id: string }
-  | { type: 'setPremiumHost'; value: boolean }
   | { type: 'setStationTitle'; value: string }
   | { type: 'setAccent'; value: string }
   | { type: 'setActiveSceneId'; value: string }

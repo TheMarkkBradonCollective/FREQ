@@ -57,8 +57,6 @@ const INITIAL_POLL = {
 
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn }) => {
   const { user } = useAuth();
-  const canWatchPremium = user?.billing.planId === 'pro';
-
   const audioRef = useRef<HTMLAudioElement>(null);
   const [host, setHost] = useState(getStoredHost);
   const localStudio = isLocalStudioSession() || Boolean(host);
@@ -264,8 +262,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 {compact(station.listeners)}
               </span>
             </div>
-            {station.premiumStream && canWatchPremium && (
-              <span className="absolute right-3 top-3 rounded bg-tw-purple px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Premium video</span>
+            {station.premiumStream && (
+              <span className="absolute right-3 top-3 rounded bg-tw-purple px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Live video</span>
             )}
 
             <button
@@ -386,12 +384,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             </button>
           </div>
         </div>
-
-        {station.premiumStream && !canWatchPremium && (
-          <p className="mx-4 mb-3 shrink-0 rounded-md border border-tw-purple/40 bg-tw-purple/10 px-3 py-2 text-xs leading-relaxed text-tw-purple-l">
-            Premium stream. You can still listen. Only premium members can watch the video and custom station.
-          </p>
-        )}
 
         <div className="tw-scroll flex shrink-0 overflow-x-auto border-b border-tw-border px-2">
           {tabs.map((item) => (
