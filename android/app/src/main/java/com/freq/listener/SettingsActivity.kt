@@ -40,7 +40,7 @@ class SettingsActivity : AppCompatActivity() {
 
         val useBundled =
             Button(this).apply {
-                text = "Use built-in listener UI"
+                text = "Use the app on this phone"
                 setOnClickListener {
                     input.setText("")
                     prefs.edit().remove(MainActivity.KEY_LISTENER_URL).apply()

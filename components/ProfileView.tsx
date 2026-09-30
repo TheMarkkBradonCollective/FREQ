@@ -107,7 +107,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
 
       <div className="space-y-2">
         {nativeSettings && (
-          <Row icon={Smartphone} label="Listener app settings" hint="Choose the address the app opens" onClick={() => nativeSettings.openSettings()} />
+          <Row icon={Smartphone} label="FREQ Studio on WiFi" hint="Optional. Leave this alone to use the app on this phone." onClick={() => nativeSettings.openSettings()} />
         )}
         {user && (
           <>

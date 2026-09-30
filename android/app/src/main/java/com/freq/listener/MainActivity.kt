@@ -9,7 +9,6 @@ import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.webkit.JavascriptInterface
@@ -18,6 +17,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -27,16 +27,16 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var carBanner: TextView
-    private lateinit var assetLoader: WebViewAssetLoader
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
     private var lastListenerTarget: String? = null
+    @Volatile private var servedBundledDocument = false
+    @Volatile private var failurePageVisible = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,34 +77,25 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = true
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            @Suppress("DEPRECATION")
+            safeBrowsingEnabled = false
             userAgentString = buildUserAgent(userAgentString)
         }
         webView.setBackgroundColor(0xFF0E0E10.toInt())
         webView.addJavascriptInterface(NativeBridge(), "FreqNative")
-
-        assetLoader =
-            WebViewAssetLoader.Builder()
-                .addPathHandler("/freq-web/", WebViewAssetLoader.AssetsPathHandler(this))
-                .build()
 
         webView.webViewClient =
             object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest,
-                ): android.webkit.WebResourceResponse? {
-                    assetLoader.shouldInterceptRequest(request.url)?.let { return it }
-                    return super.shouldInterceptRequest(view, request)
-                }
+                ): WebResourceResponse? = interceptBundled(request.url)
 
                 @Deprecated("Deprecated in API 21")
                 override fun shouldInterceptRequest(
                     view: WebView,
                     url: String,
-                ): android.webkit.WebResourceResponse? {
-                    assetLoader.shouldInterceptRequest(android.net.Uri.parse(url))?.let { return it }
-                    return super.shouldInterceptRequest(view, url)
-                }
+                ): WebResourceResponse? = interceptBundled(android.net.Uri.parse(url))
 
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
@@ -126,8 +117,20 @@ class MainActivity : AppCompatActivity() {
                     request: WebResourceRequest,
                     error: WebResourceError,
                 ) {
-                    if (!request.isForMainFrame) return
-                    showLoadFailurePage(view, request.url.toString(), error.description.toString())
+                    if (!request.isForMainFrame || failurePageVisible) return
+                    if (servedBundledDocument && request.url.host == BundledWeb.HOST) return
+                    showLoadFailurePage(view, usingCustomUrl())
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    errorResponse: WebResourceResponse,
+                ) {
+                    if (!request.isForMainFrame || failurePageVisible) return
+                    if (errorResponse.statusCode < 400) return
+                    if (servedBundledDocument && request.url.host == BundledWeb.HOST) return
+                    showLoadFailurePage(view, usingCustomUrl())
                 }
             }
 
@@ -166,7 +169,31 @@ class MainActivity : AppCompatActivity() {
         fun openSettings() {
             runOnUiThread { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
+
+        @JavascriptInterface
+        fun retryLoad() {
+            runOnUiThread { loadListenerHome() }
+        }
+
+        @JavascriptInterface
+        fun useBuiltIn() {
+            runOnUiThread {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_LISTENER_URL).apply()
+                if (::webView.isInitialized) webView.clearHistory()
+                lastListenerTarget = null
+                loadListenerHome()
+            }
+        }
     }
+
+    private fun interceptBundled(uri: android.net.Uri): WebResourceResponse? {
+        if (uri.host != BundledWeb.HOST) return null
+        val response = BundledWeb.response(assets, uri.path) ?: return null
+        if (response.statusCode == 200) servedBundledDocument = true
+        return response
+    }
+
+    private fun usingCustomUrl(): Boolean = !customListenerUrl().isNullOrEmpty()
 
     private fun buildUserAgent(defaultUa: String): String {
         return if (isCarUi()) {
@@ -177,13 +204,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun loadListenerHome() {
+        failurePageVisible = false
+        servedBundledDocument = false
         val custom = customListenerUrl()
         if (custom.isNullOrEmpty() && !bundledListenerUiPresent()) {
-            showLoadFailurePage(
-                webView,
-                bundledListenerUrl(),
-                "Bundled listener UI is missing from this APK (freq-web assets were not packaged).",
-            )
+            showLoadFailurePage(webView, usingCustom = false, missingBundle = true)
             return
         }
         val target = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
@@ -207,7 +232,7 @@ class MainActivity : AppCompatActivity() {
         return prefs.getString(KEY_LISTENER_URL, null)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun bundledListenerUrl(): String = "https://appassets.androidplatform.net/freq-web/index.html"
+    private fun bundledListenerUrl(): String = BundledWeb.ENTRY_URL
 
     private fun bundledListenerUiPresent(): Boolean =
         try {
@@ -217,29 +242,42 @@ class MainActivity : AppCompatActivity() {
             false
         }
 
-    private fun showLoadFailurePage(view: WebView, failedUrl: String, detail: String) {
-        val custom = customListenerUrl()
-        val usingCustom = !custom.isNullOrEmpty()
-        val hint =
-            when {
-                usingCustom ->
-                    "Settings has a custom address ($custom). Clear it to use the listener UI built into this APK, " +
-                        "or enter a FREQ Studio WiFi link (for example http://192.168.1.10:8787) while Studio is running on your network."
-                !bundledListenerUiPresent() ->
-                    "Install a release APK built with ./scripts/sync-android-web-assets.sh before assembleRelease."
-                else ->
-                    "The built-in listener UI does not use your public website. Reinstall the latest APK if this persists."
+    private fun showLoadFailurePage(view: WebView, usingCustom: Boolean, missingBundle: Boolean = false) {
+        failurePageVisible = true
+        val title: String
+        val body: String
+        val actions: String
+        when {
+            usingCustom -> {
+                title = "Studio link didn’t open"
+                body = "FREQ is already on this phone. Open that, or change the optional Studio address in settings."
+                actions =
+                    """
+                    <button style="background:#00ff41;color:#001a08;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.useBuiltIn()">Open FREQ</button>
+                    <button style="background:#2a2a2e;color:#efeff1;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;margin-left:8px;" onclick="FreqNative.openSettings()">Studio settings</button>
+                    """.trimIndent()
             }
+            missingBundle -> {
+                title = "FREQ didn’t open"
+                body = "This install is missing the listener files. Install the latest APK."
+                actions = ""
+            }
+            else -> {
+                title = "FREQ didn’t open"
+                body = "The listener is built into this app. Try again."
+                actions =
+                    """
+                    <button style="background:#00ff41;color:#001a08;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.retryLoad()">Try again</button>
+                    """.trimIndent()
+            }
+        }
         val html =
             """
             <!DOCTYPE html>
             <html><body style="background:#0e0e10;color:#efeff1;font-family:sans-serif;padding:24px;line-height:1.5;">
-            <h1>FREQ could not load</h1>
-            <p>$detail</p>
-            <p style="color:#adadb8;font-size:14px;">Tried: $failedUrl</p>
-            <p>$hint</p>
-            <button style="background:#00ff41;color:#001a08;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.openSettings()">Open app settings</button>
-            <p style="color:#adadb8;font-size:14px;">Clear the URL field, tap Save, then reopen the app.</p>
+            <h1>$title</h1>
+            <p>$body</p>
+            <p>$actions</p>
             </body></html>
             """.trimIndent()
         view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
