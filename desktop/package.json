@@ -1,7 +1,7 @@
 {
   "name": "freq-stream",
   "productName": "FREQ Host",
-  "version": "0.1.4",
+  "version": "1.0.0",
   "description": "Stream live DJ sets from your controller audio interface to Icecast",
   "main": "dist-electron/main.js",
   "author": "FREQ",

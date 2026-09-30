@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Git tag and GitHub Release (e.g. v0.1.4)'
+        description: 'Git tag and GitHub Release (e.g. v1.0.0)'
         required: true
       version:
         description: 'Platform semver (desktop + Android + all artifact names)'

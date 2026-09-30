@@ -2,7 +2,7 @@
 
 Live radio for DJs and listeners: **website** (listen, accounts, billing), **FREQ Studio** (Windows host — DJ, Production, Video), **FREQ DJ Studio**, and **FREQ Listener** (Android).
 
-**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Studio** is the Windows app for hosts. **DJ**, **Production**, and **Video** are separate screens: two decks by default (up to four, or follow a plugged-in controller); production is the live show; video is an OBS-style mixer (Sources and Scenes). **Prod monitor** / **Video monitor** for a second display. WiFi **GO LIVE** needs no FREQ account. See [desktop/README.md](desktop/README.md).
+**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Host** is the Windows app for the show. **DJ**, **Production**, and **Video** are separate screens: two decks by default (up to four, or follow a plugged-in controller); production is the live mix; video is Preview and Live, with a scene spot for each source tab. **Prod monitor** / **Video monitor** for a second display. WiFi **GO LIVE** needs no FREQ account. See [desktop/README.md](desktop/README.md).
 
 ## Run locally (WiFi)
 
@@ -27,7 +27,7 @@ FREQ Studio on Windows also serves listeners on the LAN (see the WiFi bar in the
 
 ## Downloads
 
-**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — one version ships **everything** ([v0.1.4 notes](docs/RELEASE-v0.1.4.md)). Cut the next drop with **Actions → Release all (full platform)** ([docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md)).
+**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.0.0** is the first release. One version ships **everything** ([v1.0.0 notes](docs/RELEASE-v1.0.0.md)). Cut it with **Actions → Release all (full platform)** ([docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md)).
 
 | Artifact | Description |
 | --- | --- |
@@ -41,7 +41,7 @@ FREQ Studio on Windows also serves listeners on the LAN (see the WiFi bar in the
 | `FREQ-Show-Production-{version}-Setup.exe` / `-Portable.exe` | FREQ Show Production |
 | `FREQ-Moderator-{version}-Setup.exe` / `-Portable.exe` | FREQ Moderation |
 
-Example for **0.1.4**: `FREQ-0.1.4.apk` plus Host, DJ, Video, and Production installers on [v0.1.4](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.4). Broadcast, Digital, Show Production, and Moderation build with the same release script.
+**1.0.0** ships `FREQ-1.0.0.apk` and the Host, DJ, Video, Production, Broadcast, Digital, Show Production, and Moderation installers together.
 
 ### Build Studio (Windows)
 

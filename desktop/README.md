@@ -55,8 +55,8 @@ npm run dist:dj:win
 
 Outputs in `desktop/release/`:
 
-- `FREQ-Studio-0.1.3-Setup.exe` — NSIS installer
-- `FREQ-Studio-0.1.3-Portable.exe` — portable executable
+- `FREQ-Host-1.0.0-Setup.exe` — NSIS installer
+- `FREQ-Host-1.0.0-Portable.exe` — portable executable
 
 Cross-building from Linux may require Wine/NSIS; **building on your Windows PC with the DDJ-RB connected is the most reliable path.**
 
