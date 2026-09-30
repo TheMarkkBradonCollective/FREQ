@@ -207,8 +207,8 @@ export function MirrorProduction() {
   if (!snap || now - seen > 2500) {
     return (
       <div className="shell">
-        <header className="topbar"><b>FREQ PRODUCTION</b></header>
-        <main className="workspace"><div className="notice">Waiting for the main Studio window. Leave FREQ Studio open on the DJ screen.</div></main>
+        <header className="topbar"><b>FREQ SOUND STUDIO</b></header>
+        <main className="workspace"><div className="notice">Waiting for the main window. Leave FREQ Host Studio open on the DJ screen.</div></main>
       </div>
     );
   }

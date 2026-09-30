@@ -1,12 +1,12 @@
 /** Product rules: the public website is listen + account management only. */
 export const PLATFORM = {
   webCanBroadcast: false,
-  /** WiFi / LAN hosting from FREQ Studio — no FREQ sign-in. Cloud relay needs stream settings. */
+  /** WiFi / LAN hosting from FREQ Host Studio — no FREQ sign-in. Cloud relay needs stream settings. */
   localLanBroadcastWithoutAccount: true,
   broadcastClients: [
     {
       id: 'freq-stream-win',
-      name: 'FREQ Studio (Windows)',
+      name: 'FREQ Host Studio (Windows)',
       description: 'Go live on your WiFi instantly — no account. Optional Icecast for internet listeners.',
       href: 'https://github.com/TheMarkkBradonCollective/FREQ/releases/latest',
     },

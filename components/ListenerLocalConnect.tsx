@@ -16,7 +16,7 @@ const ListenerLocalConnect: React.FC<ListenerLocalConnectProps> = ({ onOpenProfi
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
         <ChannelKindBadge kind="local" />
         <span>
-          <strong className="font-semibold">Local preview (optional).</strong> Connect to FREQ Studio on your Wi‑Fi for testing and practice. Scroll down for{' '}
+          <strong className="font-semibold">Local preview (optional).</strong> Connect to FREQ Host Studio on your Wi‑Fi for testing and practice. Scroll down for{' '}
           <strong className="font-semibold">live online stations</strong> from the public site.
         </span>
       </div>
@@ -27,9 +27,9 @@ const ListenerLocalConnect: React.FC<ListenerLocalConnectProps> = ({ onOpenProfi
             <Radio className="h-6 w-6" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-bold text-tw-text">Connect to FREQ Studio (EXE → APK)</h2>
+            <h2 className="text-base font-bold text-tw-text">Connect to FREQ Host Studio (EXE → APK)</h2>
             <p className="mt-1 text-sm leading-relaxed text-tw-muted">
-              On the host PC, open <strong className="text-tw-text">FREQ Studio</strong> and press{' '}
+              On the host PC, open <strong className="text-tw-text">FREQ Host Studio</strong> and press{' '}
               <strong className="text-tw-text">GO LIVE</strong>. Copy the Wi‑Fi link from the top bar (for example{' '}
               <span className="font-mono text-freq-neon">http://192.168.1.10:8787</span>).
             </p>

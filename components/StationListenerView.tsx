@@ -116,7 +116,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const togglePlayback = () => {
     const audio = audioRef.current;
     if (!audio || !streamUrl) {
-      setListenError(bundled ? 'Enter your host address above to hear their live mix.' : 'No live audio yet. The host has to go live from FREQ Studio.');
+      setListenError(bundled ? 'Enter your host address above to hear their live mix.' : 'No live audio yet. The host has to go live from FREQ Host Studio.');
       return;
     }
     if (isPlaying) {
@@ -130,7 +130,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       .then(() => setIsPlaying(true))
       .catch(() => {
         setIsPlaying(false);
-        setListenError('No live audio yet. The host has to go live from FREQ Studio on this WiFi.');
+        setListenError('No live audio yet. The host has to go live from FREQ Host Studio on this WiFi.');
       });
   };
 
@@ -431,7 +431,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 </span>
                 <h3 className="text-lg font-bold text-tw-text">No live show right now</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-tw-muted">
-                  When the host runs FREQ Studio on your WiFi, the voice line, polls, song requests, and set list show up here.
+                  When the host runs FREQ Host Studio on your WiFi, the voice line, polls, song requests, and set list show up here.
                 </p>
               </div>
             )}

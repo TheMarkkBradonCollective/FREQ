@@ -38,7 +38,7 @@ If install fails with **App not installed**, uninstall any older FREQ Listener A
 
 ## Settings
 
-The app opens the listener packaged in the APK. Settings can optionally store a FREQ Studio WiFi address. Leave that blank.
+The app opens the listener packaged in the APK. Settings can optionally store a FREQ Host Studio WiFi address. Leave that blank.
 
 Open settings via `adb`:
 

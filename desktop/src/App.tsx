@@ -613,7 +613,7 @@ function StudioApp() {
     showDigital,
     showProducer,
   };
-  const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ PRODUCTION' : role === 'broadcast' ? 'FREQ BROADCAST' : role === 'digital' ? 'FREQ DIGITAL' : role === 'producer' ? 'FREQ PRODUCER' : role === 'moderator' ? 'FREQ MODERATION' : 'FREQ HOST';
+  const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ SOUND STUDIO' : role === 'broadcast' ? 'FREQ BROADCAST STUDIO' : role === 'digital' ? 'FREQ DIGITAL STUDIO' : role === 'producer' ? 'FREQ PRODUCER STUDIO' : role === 'moderator' ? 'FREQ MODERATION STUDIO' : 'FREQ HOST STUDIO';
   const screenLabel = screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : screen === 'video' ? 'Video' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
 
   const linkStop = useRef<(() => void) | null>(null);

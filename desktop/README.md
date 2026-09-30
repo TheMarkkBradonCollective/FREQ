@@ -1,8 +1,8 @@
-# FREQ Studio (Windows)
+# FREQ Host Studio (Windows)
 
-FREQ Studio is the desktop app for hosts. It is not the public website.
+FREQ Host Studio is the desktop app for hosts. It is not the public website.
 
-FREQ Studio has three full screens. Use **DJ**, **Production**, and **Video** in the top bar (Alt+1 / Alt+2 / Alt+3). **Pop out** opens the current tab on a second display. Audio stays in the main window.
+FREQ Host Studio has the show screens. **Pop out** opens the current tab on a second display. Audio stays in the main window. DJ, sound, and video each have their own studio app: FREQ DJ Studio, FREQ Sound Studio, and FREQ Video Studio.
 
 **DJ screen**
 
@@ -51,12 +51,12 @@ npm run dist:win
 npm run dist:dj:win
 ```
 
-`dist:win` builds FREQ Studio. `dist:dj:win` builds FREQ DJ Studio.
+`dist:win` builds FREQ Host Studio. `dist:dj:win` builds FREQ DJ Studio.
 
 Outputs in `desktop/release/`:
 
-- `FREQ-Host-1.0.0-Setup.exe` — NSIS installer
-- `FREQ-Host-1.0.0-Portable.exe` — portable executable
+- `FREQ-Host-Studio-1.0.0-Setup.exe` — NSIS installer
+- `FREQ-Host-Studio-1.0.0-Portable.exe` — portable executable
 
 Cross-building from Linux may require Wine/NSIS; **building on your Windows PC with the DDJ-RB connected is the most reliable path.**
 

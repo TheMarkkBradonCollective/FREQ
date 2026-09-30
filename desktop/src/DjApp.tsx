@@ -38,7 +38,7 @@ export default function DjApp() {
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
         <div className="spacer" />
-        <div className="hint">Link to FREQ Host in Settings. No capture card on this PC.</div>
+        <div className="hint">Link to FREQ Host Studio in Settings. No capture card on this PC.</div>
         <div className="master-h">
           <span>MASTER</span>
           <Meter horizontal read={() => engine.level('MASTER')} />

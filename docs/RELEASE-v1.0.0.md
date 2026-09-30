@@ -16,13 +16,13 @@ First release. One version for the Android app and every desk installer.
 | File | |
 | --- | --- |
 | `FREQ-1.0.0.apk` | Android app |
-| `FREQ-Host-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Host |
+| `FREQ-Host-Studio-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Host Studio |
 | `FREQ-DJ-Studio-1.0.0-Setup.exe` / `-Portable.exe` | FREQ DJ Studio |
 | `FREQ-Video-Studio-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Video Studio |
-| `FREQ-Production-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Production |
-| `FREQ-Broadcast-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Broadcast |
-| `FREQ-Digital-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Digital |
-| `FREQ-Show-Production-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Show Production |
-| `FREQ-Moderator-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Moderation |
+| `FREQ-Sound-Studio-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Sound Studio |
+| `FREQ-Broadcast-Studio-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Broadcast Studio |
+| `FREQ-Digital-Studio-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Digital Studio |
+| `FREQ-Producer-Studio-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Producer Studio |
+| `FREQ-Moderation-Studio-1.0.0-Setup.exe` / `-Portable.exe` | FREQ Moderation Studio |
 
 See [RELEASE-PROCESS.md](./RELEASE-PROCESS.md) to cut this release.

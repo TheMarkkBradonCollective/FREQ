@@ -97,7 +97,7 @@ export function SettingsScreen(props: Props) {
       setStatus('Linked to host');
       props.onLink?.(id);
     } catch {
-      setError('No host at that address. Open FREQ Host on this PC, or type its address if the desk is on another computer.');
+      setError('No host at that address. Open FREQ Host Studio on this PC, or type its address if the desk is on another computer.');
       setStatus('Not linked');
     }
   };

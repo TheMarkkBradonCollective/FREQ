@@ -24,14 +24,14 @@ The workflow bumps `desktop/package.json` and Android `versionName` to the same 
 | File |
 | --- |
 | `FREQ-{version}.apk` |
-| `FREQ-Host-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Host-Studio-{version}-Setup.exe` / `-Portable.exe` |
 | `FREQ-DJ-Studio-{version}-Setup.exe` / `-Portable.exe` |
 | `FREQ-Video-Studio-{version}-Setup.exe` / `-Portable.exe` |
-| `FREQ-Production-{version}-Setup.exe` / `-Portable.exe` |
-| `FREQ-Broadcast-{version}-Setup.exe` / `-Portable.exe` |
-| `FREQ-Digital-{version}-Setup.exe` / `-Portable.exe` |
-| `FREQ-Show-Production-{version}-Setup.exe` / `-Portable.exe` |
-| `FREQ-Moderator-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Sound-Studio-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Broadcast-Studio-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Digital-Studio-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Producer-Studio-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Moderation-Studio-{version}-Setup.exe` / `-Portable.exe` |
 
 ## Bump versions locally
 

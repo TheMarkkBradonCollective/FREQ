@@ -98,7 +98,7 @@ function openPopoutWindow() {
 
 function createWindow() {
   const role = appRole();
-  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Production' : role === 'broadcast' ? 'FREQ Broadcast' : role === 'digital' ? 'FREQ Digital' : role === 'producer' ? 'FREQ Show Production' : role === 'moderator' ? 'FREQ Moderation' : 'FREQ Host';
+  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Sound Studio' : role === 'broadcast' ? 'FREQ Broadcast Studio' : role === 'digital' ? 'FREQ Digital Studio' : role === 'producer' ? 'FREQ Producer Studio' : role === 'moderator' ? 'FREQ Moderation Studio' : 'FREQ Host Studio';
   const page = role === 'host' ? 'index.html' : `${role}.html`;
   const win = new BrowserWindow({
     width: 1440,
