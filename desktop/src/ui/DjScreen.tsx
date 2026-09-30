@@ -529,7 +529,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
             ? `${desk.hardwareLabel} · ${desk.deckCount} decks`
             : `Laptop · ${desk.deckCount} decks`}
         </span>
-        <span className="dim">{desk.hardwareLabel ? 'Controller sets the deck count. Add more any time.' : 'No controller needed. Mix here, then go live.'}</span>
+        <span className="dim">{desk.hardwareLabel ? 'Controller sets the deck count. Add more any time.' : 'No controller needed. Mix here, then go on air.'}</span>
         <button type="button" className="btn btn-sm" onClick={desk.removeDeck} disabled={desk.deckCount <= 2}>Remove deck</button>
         <button type="button" className="btn btn-sm" onClick={desk.addDeck} disabled={desk.deckCount >= 4}>Add deck</button>
       </div>

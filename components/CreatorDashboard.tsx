@@ -4,6 +4,7 @@ import {
   Radio, TrendingUp, ArrowRight, Clock, MoreHorizontal, BarChart2 
 } from 'lucide-react';
 import { AppView } from '../types';
+import { BROADCAST } from '../shared/broadcastLanguage';
 
 interface CreatorDashboardProps {
   onNavigate: (view: AppView) => void;
@@ -12,7 +13,7 @@ interface CreatorDashboardProps {
 const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
   // Mock Data for Dashboard
   const stats = [
-    { label: 'Live Listeners', value: '0', icon: Radio, change: 'Offline', color: 'text-gray-500', bg: 'bg-zinc-900', action: () => onNavigate(AppView.ANALYTICS) },
+    { label: 'Listeners on air', value: '0', icon: Radio, change: BROADCAST.offAir, color: 'text-gray-500', bg: 'bg-zinc-900', action: () => onNavigate(AppView.ANALYTICS) },
     { label: 'Total Followers', value: '1.2k', icon: Users, change: '+12% this week', color: 'text-freq-neon', bg: 'bg-zinc-900', action: () => onNavigate(AppView.ANALYTICS) },
     { label: 'Revenue (Est.)', value: '$340', icon: DollarSign, change: '+$45 today', color: 'text-freq-electric', bg: 'bg-zinc-900', action: () => onNavigate(AppView.MONETIZATION) },
   ];
@@ -86,8 +87,8 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
                     <Mic className="w-6 h-6" />
                  </div>
                  <div className="text-left">
-                    <h3 className="font-black text-xl tracking-tighter">GO LIVE</h3>
-                    <p className="text-sm font-medium opacity-70">Go live from FREQ Stream on your PC. The website cannot host audio.</p>
+                    <h3 className="font-black text-xl tracking-tighter">{BROADCAST.goOnAir.toUpperCase()}</h3>
+                    <p className="text-sm font-medium opacity-70">Go on air from FREQ Host Studio on your PC. The website cannot host audio.</p>
                  </div>
               </div>
               <ArrowRight className="w-6 h-6 transform group-hover:translate-x-1 transition-transform" />

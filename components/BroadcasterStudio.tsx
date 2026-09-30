@@ -7,6 +7,7 @@ import {
 import AudioVisualizer from './AudioVisualizer';
 import { MOCK_CHAT, MOCK_PLAYLIST } from '../constants';
 import { ChatMessage } from '../types';
+import { BROADCAST } from '../shared/broadcastLanguage';
 
 const BroadcasterStudio: React.FC = () => {
   const [isLive, setIsLive] = useState(false);
@@ -77,7 +78,7 @@ const BroadcasterStudio: React.FC = () => {
                 className={`w-24 h-24 rounded-full border-4 flex flex-col items-center justify-center shadow-2xl transition-all hover:scale-105 active:scale-95 z-10 ${isLive ? 'bg-freq-alert border-white text-white shadow-[0_0_50px_rgba(255,0,51,0.5)]' : 'bg-zinc-800 border-zinc-700 text-gray-500 hover:text-white hover:border-gray-500'}`}
               >
                  <Radio className={`w-8 h-8 mb-1 ${isLive ? 'animate-pulse' : ''}`} />
-                 <span className="font-black text-[10px] tracking-widest">{isLive ? 'ON AIR' : 'GO LIVE'}</span>
+                 <span className="font-black text-[10px] tracking-widest">{isLive ? BROADCAST.onAir.toUpperCase() : BROADCAST.goOnAir.toUpperCase()}</span>
               </button>
 
               {isLive && (

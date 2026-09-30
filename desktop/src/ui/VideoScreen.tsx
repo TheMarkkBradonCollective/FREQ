@@ -10,6 +10,7 @@ import type { SceneLayer, SourceKind } from '../video/types';
 import { DockTabs } from './Dock';
 import { MicRack } from './MicRack';
 import { ShowTicker } from './ShowTicker';
+import { BROADCAST } from '../../../shared/broadcastLanguage';
 
 function SourceVideo({ stream, className, style }: { stream: MediaStream | null; className?: string; style?: React.CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -180,7 +181,7 @@ function SourceLibrary({ studio, kind, mirror }: { studio: VideoStudio; kind: So
   return (
     <div className="obs-panel-body">
       <p className="hint">
-        This scene keeps a {SLOT_PLACE[kind].toLowerCase()} spot for this tab. Pick an item and Preview swaps that spot. Transition saves it and sends the scene Live.
+        This scene keeps a {SLOT_PLACE[kind].toLowerCase()} spot for this tab. Pick an item and {BROADCAST.preview} swaps that spot. Transition saves it and sends the scene on air.
       </p>
       <div className="obs-toolbar">
         {kind === 'camera' && (
@@ -244,7 +245,7 @@ function SourceLibrary({ studio, kind, mirror }: { studio: VideoStudio; kind: So
               <span className="obs-item-name">{source.name}</span>
               {studio.pendingSlots[kind] === source.id && <span className="dim">Preview</span>}
               {onScene.has(source.id) && <span className="dim">Scene</span>}
-              {onLive.has(source.id) && <span className="dim">Live</span>}
+              {onLive.has(source.id) && <span className="dim">{BROADCAST.onAir}</span>}
             </button>
             <button type="button" className="icon-btn danger" title="Remove" onClick={() => studio.removeSource(source.id)}>✕</button>
           </li>
@@ -318,7 +319,7 @@ function ScenesPanel({ studio }: { studio: VideoStudio }) {
               <button type="button" className="obs-item-main" onClick={() => studio.setActiveSceneId(item.id)}>
                 <span className="obs-item-name">{item.name}</span>
                 {item.id === studio.activeSceneId && <span className="dim">Preview</span>}
-                {item.id === studio.liveSceneId && <span className="dim">Live</span>}
+                {item.id === studio.liveSceneId && <span className="dim">{BROADCAST.onAir}</span>}
               </button>
               {studio.scenes.length > 1 && (
                 <button type="button" className="icon-btn danger" title="Delete scene" onClick={() => studio.removeScene(item.id)}>✕</button>
@@ -383,21 +384,21 @@ export function VideoScreen(props: VideoScreenProps) {
           studio={studio}
           accent={props.accent}
           stationTitle={props.stationTitle}
-          label="Preview"
+          label={BROADCAST.preview}
           live={false}
           sceneName={studio.activeSceneName}
           layers={composedPreview(studio)}
-          empty="Pick an item on a tab. It takes that tab's spot on this scene. Transition saves the scene and sends it Live."
+          empty={`Pick an item on a tab. It takes that tab's spot on this scene. Transition saves the scene and sends it on air.`}
         />
         <div className="obs-transition">
           <button type="button" className="btn btn-go" onClick={studio.transition}>Transition</button>
-          <span className="hint">Preview to Live</span>
+          <span className="hint">{BROADCAST.preview} → {BROADCAST.onAir}</span>
         </div>
         <PictureCanvas
           studio={studio}
           accent={props.accent}
           stationTitle={props.stationTitle}
-          label="Live"
+          label={BROADCAST.onAir}
           live
           sceneName={studio.liveSceneName}
           layers={studio.liveScene?.layers ?? []}
@@ -424,7 +425,7 @@ export function VideoScreen(props: VideoScreenProps) {
           <span>Accent</span>
           <input className="input color" type="color" value={props.accent} onChange={(event) => props.setAccent(event.target.value)} />
         </label>
-        {props.mirror && <span className="dim">Preview and Live stay on the main Video tab. These controls still drive the show.</span>}
+        {props.mirror && <span className="dim">{BROADCAST.preview} and {BROADCAST.onAir} stay on the main Video tab. These controls still drive the show.</span>}
       </div>
       {!props.mirror && (
         <MicRack desk={micDesk} teams={['video']} />

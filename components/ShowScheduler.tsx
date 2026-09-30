@@ -291,7 +291,7 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
                          <div className="p-2 bg-zinc-800 rounded text-purple-400"><Music className="w-4 h-4" /></div>
                          <div>
                             <div className="text-sm font-bold text-white">Auto-Play Playlist</div>
-                            <div className="text-xs text-gray-500">Go live automatically</div>
+                            <div className="text-xs text-gray-500">Go on air automatically</div>
                          </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">

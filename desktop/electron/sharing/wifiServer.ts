@@ -5,7 +5,8 @@ import path from 'path';
 import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
 import { applyLiveAction, ingestCallerPcm, ingestDeskPcm, publicLiveShow } from '../live/session';
-import { hasDesk, joinDesk, leaveDesk, listDesks, readCrewDesk, readMicDesk, readMix, readShowLine, readStationCard, roleOfDesk, touchDesk, writeCrewDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, type DeskRole } from './deskLink';
+import { hasDesk, joinDesk, leaveDesk, listDesks, clearDesks, readCrewDesk, readMicDesk, readMix, readShowLine, readStationCard, readAirState, roleOfDesk, touchDesk, writeCrewDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, writeAirState, type DeskRole } from './deskLink';
+import { joinAllowed } from '../../../shared/broadcastSession';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -99,7 +100,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
     }
     if (req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, port: boundPort, localhost: `http://127.0.0.1:${boundPort}`, desks: listDesks() }));
+      res.end(JSON.stringify({ ok: true, port: boundPort, localhost: `http://127.0.0.1:${boundPort}`, desks: listDesks(), generation: readAirState()?.generation ?? 0, joinOpen: readAirState()?.joinOpen ?? true }));
       return;
     }
     if (req.method === 'POST') {
@@ -107,8 +108,20 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       req.on('data', (chunk: Buffer) => chunks.push(chunk));
       req.on('end', () => {
         try {
-          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { op?: string; id?: string; role?: DeskRole; name?: string; note?: string };
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { op?: string; id?: string; role?: DeskRole; name?: string; note?: string; key?: string };
+          if (body.op === 'clear') {
+            clearDesks();
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+            res.end(JSON.stringify({ ok: true }));
+            return;
+          }
           if (body.op === 'join' && (body.role === 'dj' || body.role === 'video' || body.role === 'production' || body.role === 'broadcast' || body.role === 'digital' || body.role === 'producer' || body.role === 'moderator')) {
+            const denied = joinAllowed(readAirState(), body.key ?? '');
+            if (denied) {
+              res.writeHead(403, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+              res.end(JSON.stringify({ ok: false, error: denied }));
+              return;
+            }
             const desk = joinDesk(body.role, body.name ?? body.role);
             res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
             res.end(JSON.stringify({ ok: true, desk }));
@@ -326,6 +339,36 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
     return;
   }
 
+  if (decoded === '/api/broadcast') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readAirState()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const next = writeAirState(JSON.parse(Buffer.concat(chunks).toString() || '{}') as unknown);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
   if (decoded === '/api/studio') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') {
@@ -344,11 +387,16 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       const clips = readCrewDesk().clips
         .filter((clip) => clip.publish && clip.title.trim())
         .map((clip) => ({ id: clip.id, title: clip.title, note: clip.note }));
+      const air = readAirState();
       res.end(
         JSON.stringify({
           channel: 'local',
           purpose: 'testing',
-          live: isLanAudioLive(),
+          live: air?.phase === 'on-air' ? isLanAudioLive() : air ? false : isLanAudioLive(),
+          phase: air?.phase ?? (isLanAudioLive() ? 'on-air' : 'green-room'),
+          preview: Boolean(air?.preview),
+          joinOpen: air?.joinOpen ?? true,
+          channelName: air?.channelName ?? '',
           port: boundPort,
           title,
           clips,

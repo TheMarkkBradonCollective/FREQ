@@ -1,4 +1,5 @@
 import React from 'react';
+import { BROADCAST } from '../shared/broadcastLanguage';
 import { Station } from '../types';
 import { stationThumb } from '../lib/stationArt';
 import { viewers } from '../lib/format';
@@ -23,11 +24,11 @@ const StationCard: React.FC<StationCardProps> = ({ station, onClick }) => {
           />
           {station.isLive ? (
             <span className="absolute left-2 top-2 rounded bg-tw-live px-1.5 py-0.5 text-[11px] font-bold uppercase leading-none tracking-wide text-white">
-              Live
+              {BROADCAST.onAir}
             </span>
           ) : (
             <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-bold uppercase leading-none tracking-wide text-tw-muted">
-              Offline
+              {BROADCAST.offAirChannel}
             </span>
           )}
           {station.isLive && (

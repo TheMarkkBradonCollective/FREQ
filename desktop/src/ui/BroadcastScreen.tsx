@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BROADCAST } from '../../../shared/broadcastLanguage';
 import { useCrewDesk } from '../crewDesk';
 import { fetchHost, type LinkedDesk } from '../deskLink';
 import { Dock } from './Dock';
@@ -46,12 +47,12 @@ export function BroadcastScreen(props: Props) {
       <div className="prod-main">
         <Dock title="Broadcast path">
           <div className="stack">
-            <p className="hint">Broadcast operations owns the live path: the encoder, the listener links, and the machines joined to the host. The host still presses GO LIVE.</p>
+            <p className="hint">Broadcast operations owns the public feed: encoder, listener links, and desks on the host. The host still presses {BROADCAST.goOnAir}.</p>
             <div className="kv">
               <span>Encoder</span>
-              <b>{onAir ? 'ON AIR' : 'OFFLINE'}</b>
+              <b>{onAir ? BROADCAST.onAir : BROADCAST.greenRoom}</b>
               <span>Status</span>
-              <b>{props.onHost ? (props.error || props.status) : (hostLive === null ? 'Waiting for host' : onAir ? 'Host is live' : 'Host is offline')}</b>
+              <b>{props.onHost ? (props.error || props.status) : (hostLive === null ? 'Waiting for host' : onAir ? `Host is ${BROADCAST.onAir.toLowerCase()}` : `Host is in the ${BROADCAST.greenRoom.toLowerCase()}`)}</b>
               <span>Source</span>
               <b>{props.source === 'device' ? 'Audio device' : 'Studio mix'}</b>
             </div>

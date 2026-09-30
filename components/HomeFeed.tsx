@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
+import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
 import { categoryArt, stationThumb } from '../lib/stationArt';
@@ -159,17 +160,17 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
       <div className="p-4 sm:p-6">
         <h1 className="mb-2 text-2xl font-bold text-tw-text">Following</h1>
         {!signedIn ? (
-          <Empty icon={Heart} title="Follow your favorite channels" body="Log in to follow channels and get an alert the moment they go live. You can keep listening without an account." >
+          <Empty icon={Heart} title="Follow your favorite channels" body={CATALOG.followAlertOnAir} >
             <PrimaryButton onClick={onSignIn}>Log in</PrimaryButton>
             <SecondaryButton onClick={onSignUp}>Sign up</SecondaryButton>
           </Empty>
         ) : (
           <>
-            <Empty icon={Heart} title="You are not following anyone yet" body="Follow a channel from its page and it will show up here when it is live.">
+            <Empty icon={Heart} title="You are not following anyone yet" body={CATALOG.followingWhenOnAir}>
               <PrimaryButton onClick={onBrowse}>Browse channels</PrimaryButton>
             </Empty>
             {live.length > 0 && (
-              <Section title="Live channels we think you'll like">
+              <Section title={CATALOG.channelsOnAirForYou}>
                 <Grid stations={live} onTuneIn={onTuneIn} />
               </Section>
             )}
@@ -185,9 +186,9 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         <h1 className="mb-4 text-3xl font-bold text-tw-text">Browse</h1>
         <CategoryGrid active={category} onPick={onCategory} />
         <div className="mt-8">
-          <Section title={category ? `Live in ${category}` : 'All live channels'}>
+          <Section title={category ? CATALOG.onAirIn(category) : CATALOG.allChannelsOnAir}>
             {filtered.length === 0 ? (
-              <Empty icon={Compass} title={`Nobody is live in ${category}`} body="Try another category or check back later." >
+              <Empty icon={Compass} title={category ? CATALOG.nobodyOnAirIn(category) : 'Nobody is on air'} body="Try another category or check back later." >
                 <SecondaryButton onClick={() => onCategory(null)}>Clear filter</SecondaryButton>
               </Empty>
             ) : (
@@ -206,7 +207,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         <section className="mb-6 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-4 sm:p-5">
           <h2 className="text-base font-bold text-tw-text">Host on your WiFi — no account</h2>
           <p className="mt-1 text-sm leading-relaxed text-tw-muted">
-            People on your local network can listen as soon as you go live from FREQ Host Studio. Sign-in is only needed for internet stations and cloud settings.
+            {CATALOG.hostGoOnAirWifi}
           </p>
           <button
             type="button"
@@ -247,7 +248,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           <button type="button" onClick={() => onTuneIn(featured)} className="group relative block aspect-video w-full overflow-hidden bg-black text-left">
             <img src={stationThumb(featured.name)} alt="" className="h-full w-full object-cover" draggable={false} />
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-            <span className="absolute left-3 top-3 rounded bg-tw-live px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Live</span>
+            <span className="absolute left-3 top-3 rounded bg-tw-live px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">{BROADCAST.onAir}</span>
             <span className="absolute bottom-3 left-3 rounded bg-black/75 px-2 py-0.5 text-sm font-medium text-white">{viewers(featured.listeners)}</span>
             <span className="absolute inset-0 grid place-items-center opacity-0 transition-opacity group-hover:opacity-100">
               <span className="grid h-16 w-16 place-items-center rounded-full bg-tw-purple/90 text-white">
@@ -283,7 +284,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         </Section>
       )}
 
-      <Section title={bundledShell ? 'Live online' : "Live channels we think you'll like"}>
+      <Section title={bundledShell ? CATALOG.onAirOnline : CATALOG.channelsOnAirForYou}>
         <Grid stations={bundledShell ? liveOnline : live} onTuneIn={onTuneIn} />
       </Section>
 
@@ -299,7 +300,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
       </Section>
 
       {offline.length > 0 && (
-        <Section title="Recently live">
+        <Section title={CATALOG.recentlyOnAir}>
           <Grid stations={offline.filter((s) => !bundledShell || !isLocalNetworkStation(s))} onTuneIn={onTuneIn} />
         </Section>
       )}

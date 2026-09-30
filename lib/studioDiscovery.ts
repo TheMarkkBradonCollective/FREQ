@@ -7,6 +7,9 @@ export type StudioInfo = {
   channel: 'local';
   purpose: 'testing';
   live: boolean;
+  phase?: 'green-room' | 'on-air' | 'off-air';
+  preview?: boolean;
+  joinOpen?: boolean;
   port: number;
   title: string;
   host?: string;
@@ -32,15 +35,22 @@ export async function fetchStudioInfo(base?: string): Promise<StudioInfo | null>
 
 export function localStationFromStudio(info: StudioInfo | null): Station {
   if (!info) return createLocalNetworkStation({ isLive: false });
+  const phase = info.phase ?? (info.live ? 'on-air' : 'green-room');
   const written = info.description?.trim();
-  const fallback = info.live
+  const fallback = phase === 'on-air'
     ? 'Your host is on air on this network. Press play to hear the Studio mix.'
-    : 'Connected to FREQ Host Studio on this Wi‑Fi. The host has not pressed GO LIVE yet.';
+    : phase === 'off-air'
+      ? 'This channel is off air.'
+      : info.preview
+        ? 'The show is in the green room. Preview is on — the mix is fuzzy until they go on air.'
+        : 'Connected to FREQ Host Studio on this Wi‑Fi. The show is in the green room — not on air yet.';
   return createLocalNetworkStation({
     name: info.title,
     host: info.host,
     genre: info.genre,
-    isLive: info.live,
+    isLive: phase === 'on-air' && info.live,
+    phase,
+    preview: Boolean(info.preview),
     description: written || fallback,
     currentTrack: info.currentTrack || undefined,
     crew: info.shown?.crew === false ? undefined : formatCrew(info.crew) || undefined,

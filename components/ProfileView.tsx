@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { isBundledListener } from '../lib/clientMode';
 import { staffBadgeClass, useStaff } from '../lib/useStaff';
 import { STAFF_ROLE_LABEL } from '../types/staff';
+import { BROADCAST } from '../shared/broadcastLanguage';
 
 const bundledListener = isBundledListener();
 
@@ -79,7 +80,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
         <div className="rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-5">
           <h2 className="text-sm font-bold text-tw-text">Host on your WiFi</h2>
           <p className="mt-2 text-sm leading-relaxed text-tw-muted">
-            No FREQ account needed. Open FREQ Host Studio on your PC, press <strong className="text-tw-text">GO LIVE</strong>, and share the link in the top bar so
+            No FREQ account needed. Open FREQ Host Studio on your PC, press <strong className="text-tw-text">{BROADCAST.goOnAir}</strong>, and share the link in the top bar so
             phones on the same network can listen.
           </p>
           <button
@@ -87,7 +88,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
             onClick={onHostWifi}
             className="mt-4 h-10 w-full rounded-md bg-freq-neon text-sm font-bold text-black hover:brightness-110"
           >
-            Go live on local network
+            {BROADCAST.goOnAir} on local network
           </button>
         </div>
       )}
@@ -125,7 +126,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
           </div>
           {!hasStation && mode === 'CREATOR' && (
             <p className="mt-3 rounded bg-tw-live/10 p-2.5 text-center text-xs text-[#ff8f8f]">
-              Create your station page on the web. You go live from FREQ Host Studio on Windows.
+              Create your channel page on the web. You go on air from FREQ Host Studio on Windows.
             </p>
           )}
         </div>

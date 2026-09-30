@@ -1,3 +1,5 @@
+import { BROADCAST } from '../shared/broadcastLanguage';
+
 /** Product rules: the public website is listen + account management only. */
 export const PLATFORM = {
   webCanBroadcast: false,
@@ -7,7 +9,7 @@ export const PLATFORM = {
     {
       id: 'freq-stream-win',
       name: 'FREQ Host Studio (Windows)',
-      description: 'Go live on your WiFi instantly — no account. Optional Icecast for internet listeners.',
+      description: `${BROADCAST.goOnAir} on your WiFi instantly — no account. Optional Icecast for internet listeners.`,
       href: 'https://github.com/TheMarkkBradonCollective/FREQ/releases/latest',
     },
     {

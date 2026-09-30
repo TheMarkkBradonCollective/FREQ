@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Mic2, PhoneOff, BarChart2, ListMusic, Music, Radio } from 'lucide-react';
 import type { PublicLiveShow } from '../shared/liveShow';
 import { isLocalStudioSession, studioApiBase } from '../lib/hostBase';
+import { BROADCAST } from '../shared/broadcastLanguage';
 import {
   getEphemeralCallerId,
   getEphemeralCallerName,
@@ -169,7 +170,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
       <div className="max-w-5xl mx-auto space-y-5">
         <div className="flex flex-wrap items-center gap-2 text-tw-purple-l font-mono text-xs font-bold uppercase tracking-[0.2em]">
           <Radio className="w-4 h-4" />
-          Live with the host
+          {BROADCAST.onAir} with the host
           {ephemeral && (
             <span className="rounded border border-tw-purple/40 bg-tw-purple/10 px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-tw-purple-l">
               Local test — nothing saved
@@ -180,7 +181,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
         <div className="grid gap-3 md:grid-cols-2">
           {(show.display === 'both' || show.display === 'channels') && (
             <div className="rounded-xl border border-tw-border bg-tw-card p-4">
-              <div className="text-[11px] font-mono uppercase tracking-widest text-tw-muted mb-2">On the air</div>
+              <div className="text-[11px] font-mono uppercase tracking-widest text-tw-muted mb-2">{BROADCAST.onAir}</div>
               {show.display === 'channels' ? (
                 <div className="grid grid-cols-2 gap-2">
                   {show.channels.map((channel) => (

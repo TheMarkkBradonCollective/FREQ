@@ -9,9 +9,11 @@ import { ModerationScreen } from './ModerationScreen';
 import { MirrorProduction } from './ProductionScreen';
 import { ProducerScreen } from './ProducerScreen';
 import { SettingsScreen } from './SettingsScreen';
+import { StationScreen } from './StationScreen';
 import { MirrorVideo } from './VideoScreen';
 
 const TITLE: Record<StudioSnapshot['screen'], string> = {
+  station: 'Station',
   host: 'Host',
   dj: 'DJ',
   production: 'Production',
@@ -125,6 +127,13 @@ function CurrentTab({ snap }: { snap: StudioSnapshot }) {
           source={snap.source}
           setSource={(value) => publishCommand({ type: 'setSource', value })}
         />
+      </Frame>
+    );
+  }
+  if (snap.screen === 'station') {
+    return (
+      <Frame title="Station">
+        <StationScreen role="host" extended={snap.extended} playlistTitles={snap.playlist.map((item) => item.title)} />
       </Frame>
     );
   }

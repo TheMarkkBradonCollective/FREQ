@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BROADCAST } from '../../../shared/broadcastLanguage';
 import type { StudioSnapshot } from '../studioBus';
 import { publishCommand, subscribeStudio } from '../studioBus';
 import type { StudioEngine } from '../studioEngine';
@@ -235,11 +236,11 @@ export function MirrorProduction() {
         </div>
         <div className={`onair ${live ? 'onair-on' : ''}`}>
           <i />
-          <b>{live ? 'ON AIR' : 'OFFLINE'}</b>
+          <b>{live ? BROADCAST.onAir : BROADCAST.greenRoom}</b>
           <span className="mono">{live && snap.liveSince ? timer(now - snap.liveSince) : '00:00:00'}</span>
         </div>
         <button type="button" className={live ? 'btn btn-stop btn-lg' : 'btn btn-go btn-lg'} onClick={() => publishCommand({ type: 'goLive' })}>
-          {live ? 'STOP STREAM' : snap.status === 'starting' ? 'STARTING…' : 'GO LIVE'}
+          {live ? BROADCAST.goOffAir.toUpperCase() : snap.status === 'starting' ? BROADCAST.goingOnAir.toUpperCase() : BROADCAST.goOnAir.toUpperCase()}
         </button>
       </header>
       <main className="workspace">
@@ -277,7 +278,7 @@ export function MirrorProduction() {
       </main>
       <footer className="statusbar">
         <span className={`sb-dot ${live ? 'sb-live' : ''}`} />
-        <span>{snap.error || (live ? 'Streaming' : 'Production')}</span>
+        <span>{snap.error || (live ? BROADCAST.onAir : 'Production')}</span>
         <div className="spacer" />
         <span>Audio is playing in the main Studio window</span>
       </footer>

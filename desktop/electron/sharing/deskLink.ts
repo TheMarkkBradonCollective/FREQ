@@ -1,4 +1,5 @@
 import { normalizeCrewDesk, type CrewDeskState } from '../../../shared/crewDesk';
+import { normalizeBroadcast, type BroadcastState } from '../../../shared/broadcastSession';
 import { normalizePublished, type PublishedStation } from '../../../shared/stationDetails';
 
 export type DeskRole = 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
@@ -39,6 +40,10 @@ export function touchDesk(id: string, note?: string): boolean {
 
 export function leaveDesk(id: string) {
   desks.delete(id);
+}
+
+export function clearDesks() {
+  desks.clear();
 }
 
 export function listDesks(): LinkedDesk[] {
@@ -123,6 +128,19 @@ export function writeCrewDesk(body: unknown): CrewDeskState {
   if (next.at < crewDesk.at) return crewDesk;
   crewDesk = next.at ? next : { ...next, at: Date.now() };
   return crewDesk;
+}
+
+let airState: BroadcastState | null = null;
+
+export function readAirState(): BroadcastState | null {
+  return airState;
+}
+
+export function writeAirState(body: unknown): BroadcastState {
+  const next = normalizeBroadcast(body);
+  if (airState && next.at < airState.at) return airState;
+  airState = next;
+  return airState;
 }
 
 export function writeMix(patch: Partial<Pick<MixLevels, 'dj' | 'video' | 'master'>>): MixLevels {
