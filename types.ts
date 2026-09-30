@@ -57,4 +57,5 @@ export enum AppView {
   ACCOUNT = 'ACCOUNT',
   BILLING = 'BILLING',
   HOST_APPS = 'HOST_APPS',
+  STAFF = 'STAFF',
 }

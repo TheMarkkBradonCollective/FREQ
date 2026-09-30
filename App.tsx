@@ -19,6 +19,7 @@ import AuthView from './components/AuthView';
 import AccountSettingsView from './components/AccountSettingsView';
 import BillingView from './components/BillingView';
 import HostAppsGate from './components/HostAppsGate';
+import StaffConsoleView from './components/StaffConsoleView';
 import WifiShareBar from './components/WifiShareBar';
 import HomeFeed, { type HomeTab } from './components/HomeFeed';
 import TopNav from './components/TopNav';
@@ -118,6 +119,7 @@ const App: React.FC = () => {
           AppView.NOTIFICATIONS,
           AppView.AUTH,
           AppView.ACCOUNT,
+          AppView.STAFF,
         ];
         return allowed.includes(view);
       }
@@ -170,8 +172,12 @@ const App: React.FC = () => {
       setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
       return;
     }
-    if ((view === AppView.NOTIFICATIONS || view === AppView.BILLING) && !user) {
+    if ((view === AppView.NOTIFICATIONS || view === AppView.BILLING || view === AppView.STAFF) && !user) {
       openAuth('signin');
+      return;
+    }
+    if (view === AppView.STAFF && user && !user.staff) {
+      setCurrentView(AppView.PROFILE);
       return;
     }
     if (!guardCreatorView(view)) return;
@@ -277,6 +283,9 @@ const App: React.FC = () => {
           <AnalyticsDashboard onBack={() => setCurrentView(AppView.DASHBOARD)} />
         )}
         {currentView === AppView.SETTINGS && <SettingsView onBack={() => setCurrentView(AppView.DASHBOARD)} />}
+        {currentView === AppView.STAFF && user?.staff && (
+          <StaffConsoleView onBack={() => setCurrentView(AppView.PROFILE)} />
+        )}
         {currentView === AppView.PROFILE && (
           <ProfileView
             mode={navMode}

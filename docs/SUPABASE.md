@@ -5,7 +5,7 @@ Account, billing, and stream settings are Postgres rows. The Vite site is hosted
 ## 1. Supabase
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** and run `supabase/migrations/20260930000000_freq_accounts.sql`.
+2. Open **SQL Editor** and run `supabase/migrations/20260930000000_freq_accounts.sql`, then `supabase/migrations/20260930100000_staff_roles.sql` if you use platform staff ([STAFF.md](./STAFF.md)).
 3. In **Project Settings → API**, copy the project URL and the **anon** public key.
 4. In **Authentication → URL configuration**, add your Vercel URL (and `http://localhost:3000` for local dev) to **Site URL** and **Redirect URLs**.
 5. If you want sign-up to log in immediately, turn off **Confirm email** under Authentication → Providers → Email. With confirmation on, new users must open the email before they can sign in.
@@ -34,5 +34,6 @@ Locally, copy `.env.example` to `.env.local` with the same values.
 | Display name, handle, station | `profiles` |
 | Mount, bitrate, stream key, Icecast host | `stream_settings` |
 | Plan and status | `billing` |
+| Staff role (support → founder) | `staff_members` |
 
 The Supabase client keeps the auth session in the browser so a refresh stays signed in. Profiles, billing, and stream settings are not stored there.

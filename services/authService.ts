@@ -1,3 +1,4 @@
+import type { StaffRole } from '../types/staff';
 import type { BillingSummary, StreamIngestSettings, UserAccount } from '../types/user';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 
@@ -41,7 +42,18 @@ interface BillingRow {
   payment_method_last4: string | null;
 }
 
-function mapAccount(profile: ProfileRow, stream: StreamRow, billing: BillingRow): UserAccount {
+interface StaffRow {
+  role: StaffRole;
+  title: string | null;
+  assigned_at: string;
+}
+
+function mapAccount(
+  profile: ProfileRow,
+  stream: StreamRow,
+  billing: BillingRow,
+  staff: StaffRow | null,
+): UserAccount {
   return {
     id: profile.id,
     email: profile.email,
@@ -65,23 +77,41 @@ function mapAccount(profile: ProfileRow, stream: StreamRow, billing: BillingRow)
       renewsAt: billing.renews_at ?? undefined,
       paymentMethodLast4: billing.payment_method_last4 ?? undefined,
     },
+    staff: staff
+      ? {
+          role: staff.role,
+          title: staff.title ?? undefined,
+          assignedAt: staff.assigned_at,
+        }
+      : undefined,
   };
 }
 
 async function readAccount(userId: string): Promise<UserAccount | null> {
   const supabase = getSupabase();
-  const [{ data: profile, error: profileError }, { data: stream, error: streamError }, { data: billing, error: billingError }] =
-    await Promise.all([
-      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-      supabase.from('stream_settings').select('*').eq('user_id', userId).maybeSingle(),
-      supabase.from('billing').select('*').eq('user_id', userId).maybeSingle(),
-    ]);
+  const [
+    { data: profile, error: profileError },
+    { data: stream, error: streamError },
+    { data: billing, error: billingError },
+    { data: staff, error: staffError },
+  ] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+    supabase.from('stream_settings').select('*').eq('user_id', userId).maybeSingle(),
+    supabase.from('billing').select('*').eq('user_id', userId).maybeSingle(),
+    supabase.from('staff_members').select('role, title, assigned_at').eq('user_id', userId).maybeSingle(),
+  ]);
 
   if (profileError) throw profileError;
   if (streamError) throw streamError;
   if (billingError) throw billingError;
+  if (staffError) throw staffError;
   if (!profile || !stream || !billing) return null;
-  return mapAccount(profile as ProfileRow, stream as StreamRow, billing as BillingRow);
+  return mapAccount(
+    profile as ProfileRow,
+    stream as StreamRow,
+    billing as BillingRow,
+    staff as StaffRow | null,
+  );
 }
 
 async function waitForAccount(userId: string): Promise<UserAccount> {

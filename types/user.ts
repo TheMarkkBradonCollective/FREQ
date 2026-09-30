@@ -16,6 +16,8 @@ export interface BillingSummary {
   paymentMethodLast4?: string;
 }
 
+import type { StaffMembership } from './staff';
+
 export interface UserAccount {
   id: string;
   email: string;
@@ -26,6 +28,8 @@ export interface UserAccount {
   stationName?: string;
   stream: StreamIngestSettings;
   billing: BillingSummary;
+  /** Present when the user is on the FREQ staff roster. */
+  staff?: StaffMembership;
 }
 
 export interface AuthSession {
