@@ -1,8 +1,17 @@
-# FREQ Stream (Windows desktop)
+# FREQ Studio (Windows)
 
-Desktop broadcaster for FREQ. The Windows app loads the **full FREQ website** (listen, accounts, billing, station settings) and adds **PC broadcast** controls (DJ USB audio → Icecast). The public website build does not expose those controls.
+FREQ Studio is the desktop app for hosts. It is not the public website.
 
-On launch it also serves that site on your WiFi (port **8787**, or the next free port). The **WiFi test** bar shows `http://<your-lan-ip>:8787` so other devices on the same network can open FREQ. Allow FREQ on private networks if Windows Firewall asks.
+Hosts use it to:
+
+- Load music from the computer onto two decks, with pitch and a crossfader
+- Add a microphone
+- Use a DJ controller (DDJ-RB and the other profiles) as the master input
+- Go live so people on the same WiFi can listen
+
+Premium hosts can also turn on a camera and design the station look. That video view is only for premium members on the website. Every listener can still hear the audio.
+
+The public site is served on the WiFi link so phones can listen. The Studio window itself stays the mixing desk.
 
 ## What this is (and is not)
 

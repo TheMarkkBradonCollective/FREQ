@@ -10,7 +10,8 @@ export const MOCK_STATIONS: Station[] = [
     isLive: true,
     avatarUrl: 'https://picsum.photos/200/200?random=1',
     description: 'Late night analog talk and digital dreams.',
-    currentTrack: 'Midnight City - M83'
+    currentTrack: 'Midnight City - M83',
+    premiumStream: true,
   },
   {
     id: '2',

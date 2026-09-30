@@ -23,6 +23,10 @@ declare global {
       startStream: (config: StreamConfig) => Promise<StreamStatus>;
       stopStream: () => Promise<StreamStatus>;
       subscribeStreamStatus: (cb: (status: StreamStatus) => void) => () => void;
+      pushPcm?: (chunk: ArrayBuffer) => void;
+      wifiShareStatus?: () => Promise<{ running: boolean; port: number; urls: string[] }>;
+      startWifiShare?: () => Promise<{ running: boolean; port: number; urls: string[] }>;
+      stopWifiShare?: () => Promise<{ running: boolean; port: number; urls: string[] }>;
     };
   }
 }

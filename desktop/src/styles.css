@@ -148,7 +148,22 @@ select {
   font-size: 0.9rem;
 }
 
-.mono {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.8rem;
+.station-preview {
+  min-height: 180px;
+  border: 2px solid var(--neon);
+  border-radius: 12px;
+  padding: 12px;
+  background: #000;
+}
+
+.station-preview video {
+  width: 100%;
+  max-height: 160px;
+  background: #111;
+  border-radius: 8px;
+}
+
+input[type='range'],
+input[type='file'] {
+  width: 100%;
 }

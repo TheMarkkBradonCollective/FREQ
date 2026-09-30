@@ -3,12 +3,20 @@ import type { StreamConfig, StreamStatus } from '../controllers/types';
 import { pushLanAudio, setLanAudioLive } from '../sharing/lanAudio';
 
 let proc: ChildProcessWithoutNullFields | null = null;
+let studioStdin: NodeJS.WritableStream | null = null;
 let status: StreamStatus = { state: 'idle' };
 let statusListeners: Array<(s: StreamStatus) => void> = [];
 
 function setStatus(next: StreamStatus) {
   status = next;
   statusListeners.forEach((fn) => fn(status));
+}
+
+export function writeStudioPcm(chunk: Buffer) {
+  if (!studioStdin || !chunk.length) return;
+  if (!studioStdin.write(chunk)) {
+    studioStdin.once('drain', () => undefined);
+  }
 }
 
 export function getStreamStatus(): StreamStatus {
@@ -35,10 +43,10 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
     throw new Error('Stream already running');
   }
 
-  if (process.platform !== 'win32') {
+  if (process.platform !== 'win32' && config.source !== 'studio') {
     setStatus({
       state: 'error',
-      error: 'Live capture requires Windows (DirectShow). Build the .exe and run on your PC with the DDJ-RB connected.',
+      error: 'Controller capture requires Windows. Studio mix can still be tested here.',
     });
     return;
   }
@@ -54,30 +62,56 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
     `${config.bitrateKbps}k`,
   ];
 
-  const args = [
-    '-hide_banner',
-    '-loglevel',
-    'warning',
-    '-f',
-    'dshow',
-    '-audio_buffer_size',
-    '50',
-    '-i',
-    `audio=${config.audioDeviceName}`,
-    ...encode,
-    '-f',
-    'mp3',
-    'pipe:1',
-  ];
+  const args =
+    config.source === 'studio'
+      ? [
+          '-hide_banner',
+          '-loglevel',
+          'warning',
+          '-f',
+          's16le',
+          '-ar',
+          String(config.sampleRate),
+          '-ac',
+          '2',
+          '-i',
+          'pipe:0',
+          ...encode,
+          '-f',
+          'mp3',
+          'pipe:1',
+        ]
+      : [
+          '-hide_banner',
+          '-loglevel',
+          'warning',
+          '-f',
+          'dshow',
+          '-audio_buffer_size',
+          '50',
+          '-i',
+          `audio=${config.audioDeviceName}`,
+          ...encode,
+          '-f',
+          'mp3',
+          'pipe:1',
+        ];
 
-  if (config.password) {
+  if (config.password && process.platform === 'win32') {
     args.push(...encode, '-content_type', 'audio/mpeg', '-f', 'mp3', buildIcecastUrl(config));
   }
 
   setStatus({ state: 'starting' });
   setLanAudioLive(true);
 
-  proc = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  proc = spawn(ffmpegPath, args, {
+    windowsHide: true,
+    stdio: [config.source === 'studio' ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+  });
+
+  if (config.source === 'studio' && proc.stdin) {
+    studioStdin = proc.stdin;
+  }
 
   proc.stdout?.on('data', (chunk: Buffer) => {
     pushLanAudio(chunk);
@@ -99,12 +133,14 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
 
   proc.on('error', (err) => {
     setLanAudioLive(false);
+    studioStdin = null;
     setStatus({ state: 'error', error: err.message });
     proc = null;
   });
 
   proc.on('close', (code) => {
     setLanAudioLive(false);
+    studioStdin = null;
     proc = null;
     if (status.state !== 'error') {
       setStatus({
@@ -123,6 +159,7 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
 
 export function stopStream(): void {
   setLanAudioLive(false);
+  studioStdin = null;
   if (!proc) {
     setStatus({ state: 'idle' });
     return;

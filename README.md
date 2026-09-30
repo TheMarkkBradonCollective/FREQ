@@ -8,7 +8,7 @@ This contains everything you need to run your app locally.
 
 View your app in AI Studio: https://ai.studio/apps/drive/1bwmpdW7ty3ZZr5CFpflLT91xwPlBZA6q
 
-**Platform split:** The website is for **public listening**, accounts, billing, monetization settings, and stream configuration. **Live hosting** is only inside the Windows app [FREQ](desktop/README.md). Accounts live in **Supabase**; the site deploys on **Vercel**. See [docs/PLATFORM.md](docs/PLATFORM.md) and [docs/SUPABASE.md](docs/SUPABASE.md).
+**Platform split:** The website is for **public listening**, accounts, billing, monetization settings, and stream configuration. **FREQ Studio** is the Windows app for hosts: music decks, mic, and controllers. It is not a copy of the website. Premium hosts can add a camera and station design. Everyone can listen; only premium members can watch premium video. See [desktop/README.md](desktop/README.md).
 
 ## Run locally (including other devices on your WiFi)
 

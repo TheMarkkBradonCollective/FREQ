@@ -19,9 +19,9 @@ const PLANS = [
   },
   {
     id: 'pro' as const,
-    name: 'Pro',
+    name: 'Premium',
     price: '$29/mo',
-    perks: ['Priority ingest', 'Advanced monetization', 'Custom mounts', 'Support'],
+    perks: ['Watch premium video stations', 'Host cameras and station design in FREQ Studio', 'Audio still free for everyone else'],
   },
 ];
 

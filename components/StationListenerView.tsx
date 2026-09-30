@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Station, ChatMessage } from '../types';
 import { MOCK_CHAT } from '../constants';
 import AudioVisualizer from './AudioVisualizer';
+import { useAuth } from '../context/AuthContext';
 import { 
   Play, Pause, Volume2, Heart, MessageCircle, 
   DollarSign, Share2, Calendar, Clock, Info, Mic2, Send, PlayCircle,
@@ -73,7 +74,8 @@ const MOCK_HIGHLIGHTS = [
 const QUICK_REACTIONS = ["🔥", "❤️", "💯", "👏"];
 
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) => {
-  const [isPlaying, setIsPlaying] = useState(false);
+  const { user } = useAuth();
+  const canWatchPremium = user?.billing.planId === 'pro';
   const [listenError, setListenError] = useState('');
   const audioRef = useRef<HTMLAudioElement>(null);
   const streamUrl =
@@ -418,7 +420,23 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station }) =>
            </div>
 
            <h1 className="text-3xl md:text-5xl font-black text-white mb-2 tracking-tight">{station.name}</h1>
-           <p className="text-freq-electric font-mono text-sm tracking-widest uppercase mb-8">@{station.host}</p>
+           <p className="text-freq-electric font-mono text-sm tracking-widest uppercase mb-4">@{station.host}</p>
+           {station.premiumStream && (
+             <div className="w-full max-w-xl mb-6 rounded-xl border border-freq-electric/40 overflow-hidden bg-zinc-950">
+               {canWatchPremium ? (
+                 <div className="aspect-video flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black p-6">
+                   <span className="text-xs font-mono text-freq-neon mb-2">PREMIUM VIDEO</span>
+                   <p className="text-white font-black text-2xl">{station.name}</p>
+                   <p className="text-gray-400 text-sm mt-2">Camera and station design from the host&apos;s FREQ Studio.</p>
+                 </div>
+               ) : (
+                 <div className="p-6 text-center">
+                   <p className="font-black text-white">Premium stream</p>
+                   <p className="text-sm text-gray-400 mt-2">You can still listen. Only premium members can watch the video and custom station.</p>
+                 </div>
+               )}
+             </div>
+           )}
 
            {/* Main Controls */}
            <div className="flex items-center gap-6 mb-8 w-full justify-center">

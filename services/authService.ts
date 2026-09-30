@@ -11,7 +11,7 @@ export class EmailConfirmationRequired extends Error {
 const PLAN_LABELS: Record<BillingSummary['planId'], string> = {
   free: 'Free Listener',
   creator: 'Creator',
-  pro: 'Pro',
+  pro: 'Premium',
 };
 
 interface ProfileRow {

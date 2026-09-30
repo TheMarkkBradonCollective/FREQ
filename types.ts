@@ -8,6 +8,8 @@ export interface Station {
   avatarUrl: string;
   description: string;
   currentTrack?: string;
+  /** Video and custom station look. Audio stays available to every listener. */
+  premiumStream?: boolean;
 }
 
 export interface ChatMessage {

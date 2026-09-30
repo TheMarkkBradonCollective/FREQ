@@ -14,6 +14,7 @@ import {
   onStreamStatus,
   startStream,
   stopStream,
+  writeStudioPcm,
 } from './streaming/ffmpegStreamer';
 import { startWifiShare, stopWifiShare, wifiShareStatus } from './sharing/wifiServer';
 
@@ -28,7 +29,7 @@ function createWindow() {
     height: 760,
     minWidth: 900,
     minHeight: 640,
-    title: 'FREQ',
+    title: 'FREQ Studio',
     backgroundColor: '#050505',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -40,10 +41,8 @@ function createWindow() {
   if (process.env.VITE_DEV_SERVER_URL) {
     win.loadURL(process.env.VITE_DEV_SERVER_URL);
     win.webContents.openDevTools({ mode: 'detach' });
-  } else if (app.isPackaged) {
-    win.loadFile(path.join(process.resourcesPath, 'web', 'index.html'));
   } else {
-    win.loadFile(path.join(__dirname, '../../dist/index.html'));
+    win.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 }
 
@@ -90,6 +89,10 @@ ipcMain.handle('freq:start-stream', (_evt, config: StreamConfig) => {
 ipcMain.handle('freq:stop-stream', () => {
   stopStream();
   return getStreamStatus();
+});
+
+ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {
+  writeStudioPcm(Buffer.from(chunk));
 });
 
 ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());

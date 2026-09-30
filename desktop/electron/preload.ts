@@ -15,4 +15,5 @@ contextBridge.exposeInMainWorld('freqStream', {
   wifiShareStatus: () => ipcRenderer.invoke('freq:wifi-share-status'),
   startWifiShare: () => ipcRenderer.invoke('freq:start-wifi-share'),
   stopWifiShare: () => ipcRenderer.invoke('freq:stop-wifi-share'),
+  pushPcm: (chunk: ArrayBuffer) => ipcRenderer.send('freq:pcm', chunk),
 });

@@ -34,6 +34,8 @@ export interface MidiPortInfo {
 }
 
 export interface StreamConfig {
+  /** studio = mix from decks and mic; device = DJ controller or sound card */
+  source: 'studio' | 'device';
   audioDeviceName: string;
   icecastHost: string;
   icecastPort: number;
