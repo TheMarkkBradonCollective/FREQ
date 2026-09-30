@@ -140,8 +140,8 @@ const App: React.FC = () => {
         </h1>
         <p className="text-gray-400 text-lg max-w-2xl mx-auto font-light">
           {bundledListener
-            ? 'Listen from the app on your phone. Live audio comes from FREQ Studio on your WiFi when a show is running.'
-            : 'Public radio for listeners on the web and mobile. Creators configure here, broadcast from the desktop app.'}
+            ? 'Listen without signing in. Sign in only to chat, follow, vote, and request songs.'
+            : 'Listen free on web and mobile. Sign in to interact; creators broadcast from FREQ Studio on PC.'}
         </p>
       </div>
 
