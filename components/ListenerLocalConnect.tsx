@@ -16,7 +16,8 @@ const ListenerLocalConnect: React.FC<ListenerLocalConnectProps> = ({ onOpenProfi
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
         <ChannelKindBadge kind="local" />
         <span>
-          <strong className="font-semibold">Local network only.</strong> Stations here come from FREQ Studio on your Wi‑Fi — for testing, practice, and preview. No public internet stations.
+          <strong className="font-semibold">Local preview (optional).</strong> Connect to FREQ Studio on your Wi‑Fi for testing and practice. Scroll down for{' '}
+          <strong className="font-semibold">live online stations</strong> from the public site.
         </span>
       </div>
 

@@ -1,7 +1,7 @@
 import type { Station } from '../types';
 import { stationThumb } from './stationArt';
 
-/** Single station card for EXE → APK / LAN preview sessions (not satellite catalog). */
+/** Station card for EXE → APK / LAN preview (shown alongside satellite catalog in the listener app). */
 export const LOCAL_NETWORK_STATION_ID = 'local-network-host';
 
 export function createLocalNetworkStation(partial?: Partial<Station>): Station {

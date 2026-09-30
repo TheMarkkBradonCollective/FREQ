@@ -60,7 +60,7 @@ export function channelKindHint(): string {
     return 'Local channel — same-room WiFi test. Nothing is saved to the cloud.';
   }
   if (isBundledListener()) {
-    return 'Connect a FREQ Studio WiFi link to hear your host on this network. This app does not browse public internet stations.';
+    return 'Live online stations from the public site, plus optional FREQ Studio on your Wi‑Fi for local preview.';
   }
   return 'Satellite channel — online stations from the FREQ community. Sign in to interact.';
 }
