@@ -12,7 +12,9 @@ export function createLocalNetworkStation(partial?: Partial<Station>): Station {
     host: partial?.host ?? 'local-host',
     listeners: partial?.listeners ?? 0,
     genre: partial?.genre ?? 'Local · WiFi preview',
-    isLive: partial?.isLive ?? true,
+    isLive: partial?.isLive ?? false,
+    phase: partial?.phase,
+    preview: partial?.preview,
     avatarUrl: partial?.avatarUrl ?? stationThumb('Local Network'),
     description:
       partial?.description ??

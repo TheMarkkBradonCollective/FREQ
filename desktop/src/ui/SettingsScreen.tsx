@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ASSIGN_ROLES, ROLE_LABEL, type StationDetails } from '../../../shared/stationDetails';
 import type { AppRole } from '../appRole';
 import { fetchHost, joinHost, leaveHost, readHostBase, touchHost, writeHostBase, type LinkedDesk } from '../deskLink';
+import { readBroadcast } from '../broadcastSession';
 import { writeExtended } from '../license/extended';
-import { LIBRARY_EVENT, listStations, openStation, readActiveId, startStation, type SavedStation } from '../stationLibrary';
 import { Dock, Switch } from './Dock';
 
 type Props = {
@@ -13,18 +12,9 @@ type Props = {
   /** DJ and Production send their mix. Video only shares presence. */
   onLink?: (deskId: string | null) => void;
   note?: string;
-  /** Producer leaves Settings and opens the station that was just chosen. */
-  onStationOpen?: () => void;
 };
 
-function stationTitle(station: SavedStation) {
-  return station.details.name.trim() || station.show.title.trim() || 'Untitled station';
-}
-
-function assignmentLine(details: StationDetails) {
-  const added = ASSIGN_ROLES.filter((role) => details.modes[role] === 'someone').map((role) => ROLE_LABEL[role]);
-  return added.length ? `Someone else on ${added.join(', ')}` : 'Producer covers the crew';
-}
+const KEY_STORE = 'freq.connectKey';
 
 export function SettingsScreen(props: Props) {
   const [base, setBase] = useState(readHostBase);
@@ -32,29 +22,9 @@ export function SettingsScreen(props: Props) {
   const [deskId, setDeskId] = useState<string | null>(null);
   const [status, setStatus] = useState('Not linked');
   const [error, setError] = useState('');
-  const [stations, setStations] = useState(listStations);
-  const [activeId, setActiveId] = useState(readActiveId);
-  const [stationName, setStationName] = useState('');
+  const [connectKey, setConnectKey] = useState(() => localStorage.getItem(KEY_STORE) || readBroadcast().connectKey);
   const isHost = props.role === 'host';
-  const keepsStations = isHost || props.role === 'producer';
   const clientRole = props.role === 'host' ? null : props.role;
-
-  useEffect(() => {
-    if (!keepsStations) return;
-    const refresh = () => {
-      setStations(listStations());
-      setActiveId(readActiveId());
-    };
-    window.addEventListener(LIBRARY_EVENT, refresh);
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === 'freq.stations' || event.key === 'freq.station.active') refresh();
-    };
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener(LIBRARY_EVENT, refresh);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, [keepsStations]);
 
   useEffect(() => {
     if (!isHost && !deskId) return;
@@ -90,14 +60,15 @@ export function SettingsScreen(props: Props) {
     if (!clientRole) return;
     setError('');
     writeHostBase(base);
+    localStorage.setItem(KEY_STORE, connectKey.trim().toUpperCase());
     try {
       const deskName = clientRole === 'dj' ? 'DJ desk' : clientRole === 'video' ? 'Video desk' : clientRole === 'production' ? 'Production desk' : clientRole === 'broadcast' ? 'Broadcast desk' : clientRole === 'digital' ? 'Digital desk' : clientRole === 'moderator' ? 'Moderator desk' : 'Producer desk';
-      const id = await joinHost(clientRole, deskName, base);
+      const id = await joinHost(clientRole, deskName, base, connectKey.trim());
       setDeskId(id);
       setStatus('Linked to host');
       props.onLink?.(id);
-    } catch {
-      setError('No host at that address. Open FREQ Host Studio on this PC, or type its address if the desk is on another computer.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No host at that address. Open FREQ Host Studio on this PC, or type its address if the desk is on another computer.');
       setStatus('Not linked');
     }
   };
@@ -109,64 +80,9 @@ export function SettingsScreen(props: Props) {
     props.onLink?.(null);
   };
 
-  const choose = (station: SavedStation | null) => {
-    if (!station) return;
-    setStationName('');
-    setStations(listStations());
-    setActiveId(station.id);
-    props.onStationOpen?.();
-  };
-
   return (
     <div className="prod host-layout">
       <div className="prod-main">
-        {keepsStations && (
-          <Dock title="Station">
-            <div className="stack">
-              <p className="hint">
-                {props.role === 'producer' && !activeId
-                  ? 'Start a station or open one you saved. The other tabs stay closed until a station is open. Next time, this app comes back to that station.'
-                  : 'Each station keeps its own crew, listener settings, on-air title, rundown, set list, and video scenes. Opening one brings that show back.'}
-              </p>
-              <div className="row">
-                <label className="field grow">
-                  <span>New station</span>
-                  <input
-                    className="input"
-                    value={stationName}
-                    placeholder="Station name"
-                    onChange={(event) => setStationName(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') choose(startStation(stationName));
-                    }}
-                  />
-                </label>
-                <button type="button" className="btn btn-go" disabled={!stationName.trim()} onClick={() => choose(startStation(stationName))}>
-                  Start station
-                </button>
-              </div>
-              <ul className="rows">
-                {stations.length === 0 && <li className="row-empty">No saved stations yet.</li>}
-                {stations.map((station) => {
-                  const current = station.id === activeId;
-                  return (
-                    <li key={station.id} className="row-item">
-                      <span className="grow">
-                        <b>{stationTitle(station)}</b>
-                        <span className="dim"> · {assignmentLine(station.details)}</span>
-                      </span>
-                      {current ? (
-                        <button type="button" className="btn btn-sm" onClick={() => props.onStationOpen?.()}>Open now</button>
-                      ) : (
-                        <button type="button" className="btn btn-sm" onClick={() => choose(openStation(station.id))}>Open</button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </Dock>
-        )}
         <Dock title="Link to host">
           <div className="stack">
             <p className="hint">
@@ -185,6 +101,10 @@ export function SettingsScreen(props: Props) {
                 <label className="field">
                   <span>Host address</span>
                   <input className="input" value={base} onChange={(event) => setBase(event.target.value)} spellCheck={false} />
+                </label>
+                <label className="field">
+                  <span>Connect key</span>
+                  <input className="input mono" value={connectKey} onChange={(event) => setConnectKey(event.target.value.toUpperCase())} spellCheck={false} />
                 </label>
                 <div className="row">
                   {!deskId ? (
@@ -218,7 +138,7 @@ export function SettingsScreen(props: Props) {
                 }}
                 label="Extended"
               />
-              <p className="hint">Producer, Host, DJ, Production, and Moderation are already in this app. Extended adds Video, Broadcast, and Digital, and lets the producer add someone so that person joins from their own app. A key will replace this switch later. Linked apps do not need it.</p>
+              <p className="hint">Extended keeps more than one show and adds Video, Broadcast, and Digital, plus “add someone” so that person joins from their own app. Without Extended this desk keeps a single show. A key will replace this switch later.</p>
             </div>
           </Dock>
         )}

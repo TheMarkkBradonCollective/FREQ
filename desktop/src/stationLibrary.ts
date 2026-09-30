@@ -3,6 +3,7 @@ import { defaultStationDetails, normalizeStationDetails, type StationDetails } f
 import { readCrewDesk, writeCrewDesk } from './crewDesk';
 import { readShowBug, writeShowBug, type ShowBug } from './showBug';
 import { readStationDetails, writeStationDetails } from './stationDetails';
+import { noteShowSwitched } from './broadcastSession';
 import { subscribeStationLive } from './stationLive';
 import { VIDEO_LOAD_EVENT, VIDEO_STORAGE } from './video/types';
 
@@ -142,13 +143,14 @@ function freshStation(name: string): SavedStation {
   };
 }
 
-function install(saved: SavedStation) {
+function install(saved: SavedStation, switched: boolean) {
   snapshotActive();
-  const stations = listStations().filter((item) => item.id !== saved.id);
+  let stations = listStations().filter((item) => item.id !== saved.id);
   stations.unshift(saved);
   writeLibrary(stations);
   applying = true;
   playlistNow = saved.playlist.map((item) => ({ ...item }));
+  const previous = localStorage.getItem(ACTIVE_KEY) || '';
   try {
     localStorage.setItem(ACTIVE_KEY, saved.id);
     writeStationDetails({ ...saved.details, at: Date.now() });
@@ -159,6 +161,7 @@ function install(saved: SavedStation) {
     applying = false;
   }
   snapshotActive();
+  if (switched && previous !== saved.id) noteShowSwitched(saved.id);
   window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
 }
 
@@ -196,18 +199,30 @@ export function prepareStations(): boolean {
   return true;
 }
 
-export function startStation(name: string): SavedStation | null {
+export function startStation(name: string, extended = true): SavedStation | null {
   const trimmed = name.trim();
   if (!trimmed) return null;
+  if (!extended) {
+    const existing = currentStation() ?? listStations()[0] ?? null;
+    if (existing) {
+      const renamed: SavedStation = {
+        ...existing,
+        details: { ...existing.details, name: trimmed.slice(0, 80), at: Date.now() },
+        show: { ...existing.show, title: trimmed.slice(0, 80) },
+      };
+      install(renamed, false);
+      return renamed;
+    }
+  }
   const saved = freshStation(trimmed);
-  install(saved);
+  install(saved, true);
   return saved;
 }
 
 export function openStation(id: string): SavedStation | null {
   const found = listStations().find((item) => item.id === id);
   if (!found || found.id === readActiveId()) return found ?? null;
-  install(found);
+  install(found, true);
   return found;
 }
 

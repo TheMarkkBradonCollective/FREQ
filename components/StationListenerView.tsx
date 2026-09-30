@@ -69,6 +69,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const [hostDraft, setHostDraft] = useState('');
   const [editingHost, setEditingHost] = useState(false);
   const streamUrl = host ? `${host}/live.mp3` : hostAvailable() ? `${window.location.origin}/live.mp3` : '';
+  const greenRoom = station.phase === 'green-room';
+  const offAir = station.phase === 'off-air';
+  const canHear = station.isLive || (greenRoom && station.preview);
   const [isPlaying, setIsPlaying] = useState(false);
   const [listenError, setListenError] = useState('');
   const [volume, setVolume] = useState(80);
@@ -116,8 +119,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   const togglePlayback = () => {
     const audio = audioRef.current;
-    if (!audio || !streamUrl) {
-      setListenError(bundled ? 'Enter your host address above to hear their mix.' : CATALOG.noAudioHostMustGoOnAir);
+    if (!audio || !streamUrl || !canHear) {
+      setListenError(
+        offAir
+          ? 'This channel is off air.'
+          : greenRoom && !station.preview
+            ? 'The show is in the green room. Preview is off, so there is nothing to hear until they go on air.'
+            : bundled
+              ? 'Enter your host address above to hear their mix.'
+              : CATALOG.noAudioHostMustGoOnAir,
+      );
       return;
     }
     if (isPlaying) {
@@ -245,7 +256,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const tabs = allTabs.filter((item) => showTab(item.id));
 
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? 'LIVE');
-  const listenerOnAir = station.isLive || isPlaying;
+  const listenerOnAir = station.isLive;
 
   return (
     <div className="flex h-[calc(100dvh-106px)] flex-col overflow-hidden bg-tw-bg lg:h-[calc(100vh-50px)] lg:flex-row">
@@ -262,7 +273,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
         <div className="shrink-0 bg-black">
           <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">
             {streamUrl && <audio ref={audioRef} src={streamUrl} preload="none" />}
-            <img src={stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+            <img src={stationThumb(station.name)} alt="" className={`absolute inset-0 h-full w-full object-cover ${greenRoom && station.preview ? 'freq-preview-fuzz' : ''}`} draggable={false} />
+            {greenRoom && station.preview && <div className="freq-preview-static" aria-hidden />}
+            {offAir && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">Off air</div>}
             <div className="absolute inset-0 bg-black/35" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-70">
               <AudioVisualizer isActive={isPlaying} barCount={48} color="#bf94ff" />
@@ -271,9 +284,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
             <div className="absolute left-3 top-3 flex items-center gap-2">
               <span
-                className={`rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white ${listenerOnAir ? 'bg-tw-live' : localStudio ? 'bg-tw-purple' : 'bg-black/70 text-tw-muted'}`}
+                className={`rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white ${listenerOnAir ? 'bg-tw-live' : greenRoom ? 'bg-tw-purple' : 'bg-black/70 text-tw-muted'}`}
               >
-                {listenerOnAir ? BROADCAST.onAir : localStudio ? BROADCAST.greenRoom : BROADCAST.offAirChannel}
+                {listenerOnAir ? BROADCAST.onAir : greenRoom ? BROADCAST.greenRoom : BROADCAST.offAirChannel}
               </span>
               <span className="flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 text-xs font-medium text-white">
                 <i className="h-2 w-2 rounded-full bg-tw-live" />

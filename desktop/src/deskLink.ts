@@ -26,14 +26,14 @@ export async function fetchHost(base = readHostBase()): Promise<{ ok: boolean; l
   return response.json() as Promise<{ ok: boolean; localhost?: string; desks: LinkedDesk[] }>;
 }
 
-export async function joinHost(role: DeskRole, name: string, base = readHostBase()): Promise<string> {
+export async function joinHost(role: DeskRole, name: string, base = readHostBase(), key = ''): Promise<string> {
   const response = await fetch(`${base}/api/desk`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'join', role, name }),
+    body: JSON.stringify({ op: 'join', role, name, key }),
   });
-  if (!response.ok) throw new Error('Could not join the host');
-  const body = (await response.json()) as { desk: { id: string } };
+  const body = (await response.json().catch(() => ({}))) as { desk?: { id: string }; error?: string };
+  if (!response.ok || !body.desk) throw new Error(body.error || 'Could not join the host');
   return body.desk.id;
 }
 
