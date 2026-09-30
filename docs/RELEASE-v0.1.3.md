@@ -22,14 +22,30 @@ Major host update: separate **DJ**, **Production**, and **Video** screens, two-d
 
 ### Downloads
 
-| File | App |
-| --- | --- |
-| `FREQ-Studio-0.1.3-Setup.exe` | FREQ Studio installer |
-| `FREQ-Studio-0.1.3-Portable.exe` | FREQ Studio portable |
-| `FREQ-DJ-Studio-0.1.3-Setup.exe` | FREQ DJ Studio installer |
-| `FREQ-DJ-Studio-0.1.3-Portable.exe` | FREQ DJ Studio portable |
-| `FREQ-Listener-0.1.8.apk` | Android listener |
+| File | App | On GitHub Release v0.1.3? |
+| --- | --- | --- |
+| `FREQ-Listener-0.1.8.apk` | Android listener | **Yes** |
+| `FREQ-Studio-0.1.3-Setup.exe` | FREQ Studio installer | **No** — build on Windows (see below) |
+| `FREQ-Studio-0.1.3-Portable.exe` | FREQ Studio portable | **No** |
+| `FREQ-DJ-Studio-0.1.3-Setup.exe` | FREQ DJ Studio installer | **No** |
+| `FREQ-DJ-Studio-0.1.3-Portable.exe` | FREQ DJ Studio portable | **No** |
 
-Build Studio/DJ on Windows with `npm run dist:win` and `npm run dist:dj:win` in `desktop/`. The listener APK is built with `./scripts/sync-android-web-assets.sh` and `./gradlew assembleRelease` in `android/`.
+The release page lists only the **APK** today because Studio/DJ are **Electron Windows** builds. They were not produced on Linux cloud agents, and automatic Windows CI has been failing with **Actions startup_failure** until Actions are enabled and a workflow run succeeds.
+
+**Attach the four `.exe` files to v0.1.3:**
+
+1. Repo **Settings → Actions → General** → allow Actions and **Read and write** workflow permissions.
+2. **Actions → “Release — build Windows installers and attach to GitHub Release” → Run workflow** → tag `v0.1.3`.
+
+Or on a Windows PC:
+
+```bash
+cd desktop && npm ci && npm --prefix .. ci
+npm run dist:win && npm run dist:dj:win
+```
+
+Upload `desktop/release/*.exe` to the v0.1.3 release (or copy into `releases/` on `main`).
+
+Listener APK: `./scripts/sync-android-web-assets.sh` and `./gradlew assembleRelease` in `android/`.
 
 See [CHANNELS.md](./CHANNELS.md) for local WiFi vs public website behavior.
