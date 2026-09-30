@@ -218,8 +218,7 @@ class MainActivity : AppCompatActivity() {
                 !bundledListenerUiPresent() ->
                     "Install a release APK built with ./scripts/sync-android-web-assets.sh before assembleRelease."
                 else ->
-                    "If you are offline, connect to WiFi or mobile data for styling fonts, then reopen FREQ. " +
-                        "The built-in UI should still load without your public website."
+                    "The built-in listener UI does not use your public website. Reinstall the latest APK if this persists."
             }
         val html =
             """
