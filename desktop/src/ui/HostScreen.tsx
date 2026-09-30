@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import HostShowPanel from '../HostShowPanel';
-import { activateExtended, deactivateExtended } from '../license/extended';
 import { Dock, DockTabs, Switch } from './Dock';
 import type { AirChannel } from './ProductionScreen';
 
 type Props = {
   extended: boolean;
-  onExtended: (on: boolean) => void;
   teamDj: boolean;
   teamVideo: boolean;
   teamProduction: boolean;
@@ -22,8 +20,6 @@ type Props = {
 };
 
 export function HostScreen(props: Props) {
-  const [keyDraft, setKeyDraft] = useState('');
-  const [keyError, setKeyError] = useState('');
   const [titleDraft, setTitleDraft] = useState('');
 
   const add = () => {
@@ -59,35 +55,13 @@ export function HostScreen(props: Props) {
       <div className="prod-side">
         <Dock title="Teams">
           {!props.extended ? (
-            <div className="stack">
-              <p className="hint">DJ, Video, and Production desks stay off until an extended key is active. This window stays the host: show, set list, and go-live.</p>
-              <label className="field">
-                <span>Extended key</span>
-                <input className="input" value={keyDraft} onChange={(event) => setKeyDraft(event.target.value)} placeholder="FREQ-EXT-••••" spellCheck={false} />
-              </label>
-              {keyError && <div className="notice">{keyError}</div>}
-              <button
-                type="button"
-                className="btn btn-go"
-                onClick={() => {
-                  if (!activateExtended(keyDraft)) {
-                    setKeyError('Use a key like FREQ-EXT-DEMO.');
-                    return;
-                  }
-                  setKeyError('');
-                  props.onExtended(true);
-                }}
-              >
-                Activate extended
-              </button>
-            </div>
+            <p className="hint">Turn on <strong>Extended</strong> in the top bar to open the DJ, Video, and Production desks. An activation key will replace that switch later.</p>
           ) : (
             <div className="stack">
               <p className="hint">These switches open desks in this host window. Separate teams can also run FREQ DJ Studio, FREQ Video Studio, and FREQ Production.</p>
               <Switch checked={props.teamDj} onChange={props.setTeamDj} label="DJ" />
               <Switch checked={props.teamVideo} onChange={props.setTeamVideo} label="Video team" />
               <Switch checked={props.teamProduction} onChange={props.setTeamProduction} label="Production" />
-              <button type="button" className="btn" onClick={() => { deactivateExtended(); props.onExtended(false); }}>Deactivate extended</button>
             </div>
           )}
         </Dock>

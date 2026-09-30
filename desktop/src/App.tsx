@@ -8,7 +8,7 @@ import { Switch } from './ui/Dock';
 import { Meter } from './ui/Meter';
 import { useVideoStudio } from './video/useVideoStudio';
 import { readAppRole } from './appRole';
-import { readExtended } from './license/extended';
+import { readExtended, writeExtended } from './license/extended';
 import { HostScreen } from './ui/HostScreen';
 import { MirrorProduction, ProductionScreen } from './ui/ProductionScreen';
 import { MirrorVideo, VideoScreen } from './ui/VideoScreen';
@@ -428,6 +428,17 @@ function StudioApp() {
             <small>{screenLabel}</small>
           </div>
         </div>
+        {showHost && (
+          <Switch
+            checked={extended}
+            onChange={(on) => {
+              writeExtended(on);
+              setExtended(on);
+              if (!on) setScreen('host');
+            }}
+            label="Extended"
+          />
+        )}
         <div className="screens" role="tablist">
           {showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
           {showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
@@ -488,10 +499,6 @@ function StudioApp() {
         {screen === 'host' && showHost && (
           <HostScreen
             extended={extended}
-            onExtended={(on) => {
-              setExtended(on);
-              if (!on) setScreen('host');
-            }}
             teamDj={teamDj}
             teamVideo={teamVideo}
             teamProduction={teamProduction}
