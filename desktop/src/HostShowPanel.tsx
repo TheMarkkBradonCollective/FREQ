@@ -129,7 +129,7 @@ export default function HostShowPanel() {
         <div className="sec-head">
           <h3>Song requests</h3>
         </div>
-        <p className="hint">Library, requests, the set list, the voice line, and the poll are shown or hidden on the Station card, before you go live.</p>
+        <p className="hint">Library, requests, the set list, the voice line, and the poll are shown or hidden on the Station card, before you go on air.</p>
         <ul className="rows">
           {show.requests.length === 0 && <li className="row-empty">No song requests yet.</li>}
           {show.requests.map((request) => (

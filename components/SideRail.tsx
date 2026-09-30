@@ -1,4 +1,5 @@
 import React from 'react';
+import { BROADCAST } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import { compact } from '../lib/format';
 
@@ -31,7 +32,7 @@ const SideRail: React.FC<SideRailProps> = ({ stations, activeId, onSelect }) => 
                 {compact(station.listeners)}
               </span>
             ) : (
-              <span className="text-xs text-tw-muted">Offline</span>
+              <span className="text-xs text-tw-muted">{BROADCAST.offAirChannel}</span>
             )}
           </button>
         </li>

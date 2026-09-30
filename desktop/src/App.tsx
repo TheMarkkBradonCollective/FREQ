@@ -6,6 +6,7 @@ import { useDesk, type Track } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
 import { Meter } from './ui/Meter';
 import { useVideoStudio } from './video/useVideoStudio';
+import { BROADCAST } from '../../shared/broadcastLanguage';
 import { readAppRole } from './appRole';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended } from './license/extended';
@@ -741,12 +742,12 @@ function StudioApp() {
         </div>
         <div className={`onair ${live ? 'onair-on' : ''}`}>
           <i />
-          <b>{live ? 'ON AIR' : 'OFFLINE'}</b>
+          <b>{live ? BROADCAST.onAir : BROADCAST.greenRoom}</b>
           <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
         </div>
         {(isHost || role === 'video' || role === 'production') && (
           <button type="button" className={live ? 'btn btn-stop btn-lg' : 'btn btn-go btn-lg'} onClick={() => void goLive()}>
-            {live ? 'STOP STREAM' : status === 'starting' ? 'STARTING…' : 'GO LIVE'}
+            {live ? BROADCAST.goOffAir.toUpperCase() : status === 'starting' ? BROADCAST.goingOnAir.toUpperCase() : BROADCAST.goOnAir.toUpperCase()}
           </button>
         )}
       </header>
@@ -844,7 +845,7 @@ function StudioApp() {
 
       <footer className="statusbar">
         <span className={`sb-dot ${live ? 'sb-live' : errorText ? 'sb-err' : ''}`} />
-        <span>{errorText || (live ? 'Streaming' : screenLabel)}</span>
+        <span>{errorText || (live ? BROADCAST.onAir : screenLabel)}</span>
         <span className="sb-sep" />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         <div className="spacer" />

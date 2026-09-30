@@ -3,6 +3,7 @@ import { ArrowLeft, Download, Mic, Monitor, Shield } from 'lucide-react';
 import { PLATFORM } from '../constants/platform';
 import { useAuth } from '../context/AuthContext';
 import { isDesktopHost } from '../lib/desktopHost';
+import { BROADCAST } from '../shared/broadcastLanguage';
 
 interface HostAppsGateProps {
   onBack: () => void;
@@ -27,7 +28,7 @@ const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
           <p className="text-gray-400 mt-2 leading-relaxed">
             The FREQ website is for <strong className="text-white">listening</strong> and optional account
             tools. <strong className="text-freq-neon">WiFi hosting does not require sign-in</strong> — install{' '}
-            <strong className="text-white">FREQ Host Studio</strong>, press <strong className="text-white">GO LIVE</strong>, and
+            <strong className="text-white">FREQ Host Studio</strong>, press <strong className="text-white">{BROADCAST.goOnAir}</strong>, and
             share the link so anyone on your network can listen.
           </p>
         </div>
@@ -38,8 +39,8 @@ const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
           <p className="font-bold text-freq-neon">Local network (WiFi / LAN)</p>
           <p className="mt-2 leading-relaxed">
             {inStudioApp
-              ? 'You are in FREQ Host Studio. Open the Stream tab and tap GO LIVE — listeners on the same WiFi use the link in the top bar. No FREQ account, station page, or stream key required.'
-              : 'Download FREQ Host Studio for Windows, connect to WiFi, and go live immediately. Icecast credentials below are only for broadcasting to the public internet.'}
+              ? `You are in FREQ Host Studio. Open the Stream tab and tap ${BROADCAST.goOnAir} — listeners on the same WiFi use the link in the top bar. No FREQ account, channel page, or stream key required.`
+              : `Download FREQ Host Studio for Windows, connect to WiFi, and go on air immediately. Icecast credentials below are only for broadcasting to the public internet.`}
           </p>
         </div>
       )}
@@ -98,7 +99,7 @@ const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
       <div className="mt-8 p-4 border border-dashed border-zinc-700 rounded-xl flex items-center gap-3 text-gray-500 text-sm">
         <Mic className="w-5 h-5 shrink-0" />
         <span>
-          For WiFi-only hosting: install FREQ Host Studio, press GO LIVE, and share the LAN link — no ingest setup. Add
+          For WiFi-only hosting: install FREQ Host Studio, press {BROADCAST.goOnAir}, and share the LAN link — no ingest setup. Add
           stream keys only when you want listeners on the public internet.
         </span>
       </div>

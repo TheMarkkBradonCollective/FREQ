@@ -4,6 +4,7 @@ import { fetchHost, type LinkedDesk } from '../deskLink';
 import { publishStation, readStationDetails, STATION_EVENT } from '../stationDetails';
 import { readShowBug, subscribeShowBug } from '../showBug';
 import { Switch } from './Dock';
+import { BROADCAST, SHOW_TERMS } from '../../../shared/broadcastLanguage';
 
 type Props = {
   extended: boolean;
@@ -17,8 +18,8 @@ const SHOWN: { key: keyof StationShown; label: string; hint: string }[] = [
   { key: 'nowPlaying', label: 'Now playing', hint: 'Track line under the name' },
   { key: 'crew', label: 'Crew', hint: 'Who is on the show' },
   { key: 'setList', label: 'Set list', hint: 'Titles the host queued' },
-  { key: 'voice', label: 'Voice line', hint: 'Phone-in on the live show' },
-  { key: 'poll', label: 'Poll', hint: 'The live poll' },
+  { key: 'voice', label: 'Voice line', hint: 'Phone-in on the show' },
+  { key: 'poll', label: 'Poll', hint: 'The on-air poll' },
 ];
 
 export function StationPanel(props: Props) {
@@ -64,9 +65,9 @@ export function StationPanel(props: Props) {
   return (
     <div className="stack">
       <p className="hint">
-        Set the station before you go live. Listeners see this name, description, and who is on the show.
+        Set the {SHOW_TERMS.show.toLowerCase()} before you go on air. Listeners see this name, description, and who is on the show.
         The producer assigns each person. Until someone is added, the producer is listed for that role.
-        The title on the picture stays on the On the air card.
+        The title on the picture stays on the {BROADCAST.onAir} card.
       </p>
       <div className="station-preview">
         <strong>{details.name.trim() || bugTitle}</strong>

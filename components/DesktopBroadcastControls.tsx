@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Radio } from 'lucide-react';
 import type { DesktopStreamStatus } from '../lib/desktopHost';
+import { BROADCAST } from '../shared/broadcastLanguage';
 
 const DesktopBroadcastControls: React.FC = () => {
   const bridge = window.freqStream;
@@ -125,7 +126,7 @@ const DesktopBroadcastControls: React.FC = () => {
             }
             className="px-5 py-2 rounded font-black bg-freq-neon text-black disabled:opacity-40"
           >
-            Go live from this PC
+            {BROADCAST.goOnAir} from this PC
           </button>
         )}
         <span className="text-xs font-mono uppercase text-gray-400">{status.state}</span>

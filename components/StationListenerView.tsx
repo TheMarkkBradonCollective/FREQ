@@ -22,6 +22,7 @@ import {
 } from '../lib/localBetaSession';
 import ChannelKindBadge from './ChannelKindBadge';
 import { channelKind, CHANNEL_SPECS } from '../lib/channelKind';
+import { BROADCAST, CATALOG, SHOW_TERMS } from '../shared/broadcastLanguage';
 
 const bundled = isBundledListener();
 
@@ -116,7 +117,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const togglePlayback = () => {
     const audio = audioRef.current;
     if (!audio || !streamUrl) {
-      setListenError(bundled ? 'Enter your host address above to hear their live mix.' : 'No live audio yet. The host has to go live from FREQ Host Studio.');
+      setListenError(bundled ? 'Enter your host address above to hear their mix.' : CATALOG.noAudioHostMustGoOnAir);
       return;
     }
     if (isPlaying) {
@@ -130,7 +131,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       .then(() => setIsPlaying(true))
       .catch(() => {
         setIsPlaying(false);
-        setListenError('No live audio yet. The host has to go live from FREQ Host Studio on this WiFi.');
+        setListenError(CATALOG.noAudioHostMustGoOnAirWifi);
       });
   };
 
@@ -236,7 +237,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   const allTabs: { id: Tab; label: string; hideOnDesktop?: boolean; dot?: boolean }[] = [
     { id: 'CHAT', label: 'Chat', hideOnDesktop: true },
-    { id: 'LIVE', label: 'Live show', dot: studioShow },
+    { id: 'LIVE', label: SHOW_TERMS.show, dot: studioShow },
     { id: 'ABOUT', label: 'About' },
     { id: 'SCHEDULE', label: 'Schedule' },
     { id: 'VIDEOS', label: 'Videos' },
@@ -244,6 +245,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const tabs = allTabs.filter((item) => showTab(item.id));
 
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? 'LIVE');
+  const listenerOnAir = station.isLive || isPlaying;
 
   return (
     <div className="flex h-[calc(100dvh-106px)] flex-col overflow-hidden bg-tw-bg lg:h-[calc(100vh-50px)] lg:flex-row">
@@ -268,14 +270,18 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40" />
 
             <div className="absolute left-3 top-3 flex items-center gap-2">
-              <span className="rounded bg-tw-live px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Live</span>
+              <span
+                className={`rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white ${listenerOnAir ? 'bg-tw-live' : localStudio ? 'bg-tw-purple' : 'bg-black/70 text-tw-muted'}`}
+              >
+                {listenerOnAir ? BROADCAST.onAir : localStudio ? BROADCAST.greenRoom : BROADCAST.offAirChannel}
+              </span>
               <span className="flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 text-xs font-medium text-white">
                 <i className="h-2 w-2 rounded-full bg-tw-live" />
                 {compact(station.listeners)}
               </span>
             </div>
             {station.premiumStream && (
-              <span className="absolute right-3 top-3 rounded bg-tw-purple px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">Live video</span>
+              <span className="absolute right-3 top-3 rounded bg-tw-purple px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">On-air video</span>
             )}
 
             <button
@@ -307,7 +313,13 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 className="hidden h-1 w-24 cursor-pointer appearance-none rounded-full bg-white/30 accent-white sm:block"
               />
               <span className="ml-auto flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-white">
-                <i className="h-2 w-2 animate-pulse rounded-full bg-tw-live" /> Live
+                {listenerOnAir ? (
+                  <>
+                    <i className="h-2 w-2 animate-pulse rounded-full bg-tw-live" /> {BROADCAST.onAir}
+                  </>
+                ) : (
+                  BROADCAST.greenRoom
+                )}
               </span>
             </div>
           </div>
@@ -347,7 +359,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           )}
           {(listenError || (streamUrl && !isPlaying)) && (
             <p className={`px-3 py-1.5 text-xs ${listenError ? 'bg-tw-live/15 text-[#ff8f8f]' : 'bg-tw-card text-tw-muted'}`}>
-              {listenError || 'On the same WiFi as the host? Press play to hear their live mix.'}
+              {listenError || 'On the same WiFi as the host? Press play to hear the mix (green room or on air).'}
             </p>
           )}
         </div>
@@ -429,10 +441,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-tw-side">
                   <Users className="h-7 w-7 text-tw-purple-l" />
                 </span>
-                <h3 className="text-lg font-bold text-tw-text">No live show right now</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-tw-muted">
-                  When the host runs FREQ Host Studio on your WiFi, the voice line, polls, song requests, and set list show up here.
-                </p>
+                <h3 className="text-lg font-bold text-tw-text">{CATALOG.greenRoomShowNotStarted}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-tw-muted">{CATALOG.greenRoomShowHint}</p>
               </div>
             )}
           </div>
@@ -445,7 +455,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 <p className="mt-3 text-sm leading-relaxed text-tw-text">
                   {station.id === LOCAL_NETWORK_STATION_ID
                     ? (station.description || 'The host has not written a description yet.')
-                    : `${station.description} Broadcasting live from the underground, bringing you unreleased tracks and deep cuts from around the globe.`}
+                    : `${station.description} On air from the underground — unreleased tracks and deep cuts from around the globe.`}
                 </p>
                 {station.crew && <p className="mt-3 text-sm leading-relaxed text-tw-muted">{station.crew}</p>}
               </div>
