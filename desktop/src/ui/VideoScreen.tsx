@@ -438,13 +438,13 @@ export function VideoScreen(props: VideoScreenProps) {
         <DockTabs
           tabs={[
             { id: 'scenes', label: 'Scenes', badge: studio.scenes.length || undefined, content: <ScenesPanel studio={studio} /> },
-            { id: 'cameras', label: 'Cameras', badge: count('camera') || undefined, content: <SourceLibrary studio={studio} kind="camera" mirror={props.mirror} /> },
-            { id: 'displays', label: 'Displays', badge: count('display') || undefined, content: <SourceLibrary studio={studio} kind="display" mirror={props.mirror} /> },
-            { id: 'text', label: 'Text', badge: count('text') || undefined, content: <SourceLibrary studio={studio} kind="text" mirror={props.mirror} /> },
-            { id: 'images', label: 'Images', badge: count('image') || undefined, content: <SourceLibrary studio={studio} kind="image" mirror={props.mirror} /> },
-            { id: 'videos', label: 'Videos', badge: count('video') || undefined, content: <SourceLibrary studio={studio} kind="video" mirror={props.mirror} /> },
-            { id: 'color', label: 'Color', badge: count('color') || undefined, content: <SourceLibrary studio={studio} kind="color" mirror={props.mirror} /> },
-            { id: 'browser', label: 'Browser', badge: count('browser') || undefined, content: <SourceLibrary studio={studio} kind="browser" mirror={props.mirror} /> },
+            { id: 'cameras', label: 'Cameras', badge: count('camera') || undefined, content: <SourceLibrary key="camera" studio={studio} kind="camera" mirror={props.mirror} /> },
+            { id: 'displays', label: 'Displays', badge: count('display') || undefined, content: <SourceLibrary key="display" studio={studio} kind="display" mirror={props.mirror} /> },
+            { id: 'text', label: 'Text', badge: count('text') || undefined, content: <SourceLibrary key="text" studio={studio} kind="text" mirror={props.mirror} /> },
+            { id: 'images', label: 'Images', badge: count('image') || undefined, content: <SourceLibrary key="image" studio={studio} kind="image" mirror={props.mirror} /> },
+            { id: 'videos', label: 'Videos', badge: count('video') || undefined, content: <SourceLibrary key="video" studio={studio} kind="video" mirror={props.mirror} /> },
+            { id: 'color', label: 'Color', badge: count('color') || undefined, content: <SourceLibrary key="color" studio={studio} kind="color" mirror={props.mirror} /> },
+            { id: 'browser', label: 'Browser', badge: count('browser') || undefined, content: <SourceLibrary key="browser" studio={studio} kind="browser" mirror={props.mirror} /> },
           ]}
         />
       </div>
