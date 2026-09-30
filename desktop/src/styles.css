@@ -159,6 +159,62 @@ textarea {
   color: #14081f;
   box-shadow: 0 0 14px rgba(178, 107, 255, 0.35);
 }
+.bug-preview {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #07080a;
+}
+.bug-preview strong {
+  display: block;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+}
+.ticker {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 18px;
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.ticker-measure {
+  position: absolute;
+  visibility: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ticker-track {
+  display: flex;
+  width: max-content;
+  white-space: nowrap;
+}
+.ticker-track span {
+  padding-right: 3rem;
+}
+.ticker-scroll {
+  animation: ticker-move 16s linear infinite;
+}
+@keyframes ticker-move {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.mod-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.obs-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.obs-brand .ticker {
+  max-width: 100%;
+}
+
 .brand-prod {
   background: linear-gradient(145deg, #ffb020, #c47a00);
   color: #1a1200;
@@ -1386,6 +1442,7 @@ textarea.input {
 .obs-brand {
   position: absolute;
   left: 12px;
+  right: 12px;
   bottom: 10px;
   font-size: 15px;
   font-weight: 800;

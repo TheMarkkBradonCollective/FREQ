@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { StudioSnapshot } from '../studioBus';
 import { publishCommand, subscribeStudio } from '../studioBus';
+import { readHostBase } from '../deskLink';
+import { readShowBug, subscribeShowBug, type ShowBug } from '../showBug';
 import type { VideoStudio } from '../video/useVideoStudio';
 import { DockTabs } from './Dock';
+import { ShowTicker } from './ShowTicker';
 
 function SourceVideo({ stream, className, style }: { stream: MediaStream | null; className?: string; style?: React.CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -24,9 +27,26 @@ function ProgramPreview({
   accent: string;
   stationTitle: string;
 }) {
+  const [bug, setBug] = useState(readShowBug);
   const scene = studio.activeScene;
   const layers = scene?.layers.filter((layer) => layer.visible) ?? [];
   const hasPicture = layers.some((layer) => studio.getStream(layer.sourceId));
+
+  useEffect(() => subscribeShowBug(setBug), []);
+
+  useEffect(() => {
+    const pull = () => {
+      void fetch(`${readHostBase()}/api/show`)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data: ShowBug | null) => {
+          if (data && typeof data.title === 'string') setBug({ title: data.title, subtitle: data.subtitle ?? '' });
+        })
+        .catch(() => undefined);
+    };
+    pull();
+    const timer = window.setInterval(pull, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   return (
     <div className="obs-program-wrap">
@@ -55,7 +75,8 @@ function ProgramPreview({
           );
         })}
         <div className="obs-brand" style={{ color: accent }}>
-          {stationTitle.trim() || 'My Station'}
+          <b>{bug.title.trim() || stationTitle.trim() || 'My Station'}</b>
+          <ShowTicker text={bug.subtitle} />
         </div>
       </div>
     </div>
@@ -204,10 +225,7 @@ export function VideoScreen(props: VideoScreenProps) {
         />
       </div>
       <div className="obs-brand-bar">
-        <label className="field grow">
-          <span>Station title</span>
-          <input className="input" value={props.stationTitle} onChange={(event) => props.setStationTitle(event.target.value)} />
-        </label>
+        <p className="hint grow">The host sets the title and the ticker. This desk sets the picture and the accent color.</p>
         <label className="field">
           <span>Accent</span>
           <input className="input color" type="color" value={props.accent} onChange={(event) => props.setAccent(event.target.value)} />

@@ -25,6 +25,8 @@ export type StudioSnapshot = {
   audioDevice: string;
   devices: { id: string; name: string }[];
   djMaster: number;
+  videoMaster: number;
+  streamMaster: number;
   micGain: number;
   micOn: boolean;
   captureId: string;
@@ -48,6 +50,8 @@ export type StudioCommand =
   | { type: 'setSource'; value: 'studio' | 'device' }
   | { type: 'setAudioDevice'; value: string }
   | { type: 'setDjMaster'; value: number }
+  | { type: 'setVideoMaster'; value: number }
+  | { type: 'setStreamMaster'; value: number }
   | { type: 'setMicGain'; value: number }
   | { type: 'armMic' }
   | { type: 'setCapture'; value: string }

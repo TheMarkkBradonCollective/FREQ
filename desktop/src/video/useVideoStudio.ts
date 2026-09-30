@@ -115,7 +115,13 @@ export function useVideoStudio() {
         name = track?.label?.replace(/\s+/g, ' ').trim() || 'Camera';
         savedDeviceId = deviceId ?? track?.getSettings().deviceId;
       } else {
-        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        } catch (err) {
+          const name = err instanceof DOMException ? err.name : '';
+          if (name !== 'NotSupportedError') throw err;
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        }
         const track = stream.getVideoTracks()[0];
         name = track?.label?.replace(/\s+/g, ' ').trim() || 'Display';
         track?.addEventListener('ended', () => {

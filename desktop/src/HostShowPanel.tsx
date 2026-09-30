@@ -117,6 +117,13 @@ export default function HostShowPanel() {
 
       <div className="sec">
         <div className="sec-head">
+          <h3>Games</h3>
+        </div>
+        <p className="hint">No games on this show yet. When games are added, the host starts and closes them here.</p>
+      </div>
+
+      <div className="sec">
+        <div className="sec-head">
           <h3>What listeners see</h3>
         </div>
         <div className="row">

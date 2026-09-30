@@ -127,7 +127,9 @@ export class StudioEngine {
   private readonly shifters: Record<DeckId, DopplerPitch>;
   private readonly micGain: GainNode;
   private readonly callerGain: GainNode;
+  private readonly deckBus: GainNode;
   private readonly djGain: GainNode;
+  private readonly videoGain: GainNode;
   private readonly master: GainNode;
   private readonly fxInput: GainNode;
   private readonly fxReturn: GainNode;
@@ -143,7 +145,8 @@ export class StudioEngine {
   private recDest: MediaStreamAudioDestinationNode;
   private recorder: MediaRecorder | null = null;
   private recChunks: Blob[] = [];
-  private callerPlayhead = 0;
+  private readonly playheads = { caller: 0, dj: 0, video: 0 };
+  private videoNodes: MediaStreamAudioSourceNode[] = [];
   /** Send the master mix to a linked host instead of a capture card. */
   linkTap = false;
   onLinkPcm: ((mono: Int16Array, sampleRate: number) => void) | null = null;
@@ -199,8 +202,12 @@ export class StudioEngine {
     this.micGain.gain.value = 0;
     this.callerGain = this.ctx.createGain();
     this.callerGain.gain.value = 1;
+    this.deckBus = this.ctx.createGain();
+    this.deckBus.gain.value = 1;
     this.djGain = this.ctx.createGain();
     this.djGain.gain.value = 1;
+    this.videoGain = this.ctx.createGain();
+    this.videoGain.gain.value = 1;
     this.master = this.ctx.createGain();
     this.master.gain.value = 1;
     this.fxInput = this.ctx.createGain();
@@ -231,11 +238,13 @@ export class StudioEngine {
       this.dry[id].connect(this.gains[id]);
       this.sends[id].connect(this.fxInput);
       this.cues[id].connect(this.hpCue);
-      this.gains[id].connect(mix);
+      this.gains[id].connect(this.deckBus);
     });
+    this.deckBus.connect(mix);
     this.micGain.connect(mix);
     this.callerGain.connect(mix);
     this.djGain.connect(mix);
+    this.videoGain.connect(mix);
     this.sampleGain.connect(mix);
     this.fxReturn.connect(mix);
     mix.connect(this.master);
@@ -567,7 +576,36 @@ export class StudioEngine {
   }
 
   setDjMaster(value: number) {
-    this.djGain.gain.value = value;
+    const level = Math.max(0, Math.min(1.5, value));
+    this.djGain.gain.value = level;
+    this.deckBus.gain.value = level;
+  }
+
+  /** Level for the video desk's program audio in the stream mix. */
+  setVideoMaster(value: number) {
+    this.videoGain.gain.value = Math.max(0, Math.min(1.5, value));
+  }
+
+  /** Audible tracks from the current program. Replaces the previous set. */
+  setVideoProgram(streams: MediaStream[]) {
+    this.videoNodes.forEach((node) => {
+      try {
+        node.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+    });
+    this.videoNodes = [];
+    for (const stream of streams) {
+      if (!stream.getAudioTracks().some((track) => track.readyState === 'live')) continue;
+      try {
+        const node = this.ctx.createMediaStreamSource(stream);
+        node.connect(this.videoGain);
+        this.videoNodes.push(node);
+      } catch {
+        /* this stream has no usable audio */
+      }
+    }
   }
 
   setTrim(deck: DeckId, value: number) {
@@ -813,6 +851,18 @@ export class StudioEngine {
   }
 
   pushCallerPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number) {
+    this.playPcm(bytes, sampleRate, this.callerGain, 'caller');
+  }
+
+  pushDjPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number) {
+    this.playPcm(bytes, sampleRate, this.djGain, 'dj');
+  }
+
+  pushVideoPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number) {
+    this.playPcm(bytes, sampleRate, this.videoGain, 'video');
+  }
+
+  private playPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number, target: GainNode, bus: 'caller' | 'dj' | 'video') {
     void this.ctx.resume();
     const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const count = Math.floor(view.byteLength / 2);
@@ -825,11 +875,11 @@ export class StudioEngine {
     buffer.copyToChannel(floats, 0);
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.callerGain);
+    source.connect(target);
     const now = this.ctx.currentTime;
-    if (this.callerPlayhead < now || this.callerPlayhead - now > 0.6) this.callerPlayhead = now + 0.04;
-    source.start(this.callerPlayhead);
-    this.callerPlayhead += buffer.duration;
+    if (this.playheads[bus] < now || this.playheads[bus] - now > 0.6) this.playheads[bus] = now + 0.04;
+    source.start(this.playheads[bus]);
+    this.playheads[bus] += buffer.duration;
   }
 
   setStreaming(on: boolean) {

@@ -20,8 +20,8 @@ import {
 import { startWifiShare, stopWifiShare, wifiShareStatus } from './sharing/wifiServer';
 import { applyLiveAction, onCallerAudio, publicLiveShow } from './live/session';
 
-onCallerAudio((pcm, rate) => {
-  const payload = { pcm: new Uint8Array(pcm), rate };
+onCallerAudio((pcm, rate, bus) => {
+  const payload = { pcm: new Uint8Array(pcm), rate, bus };
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send('freq:caller-pcm', payload);
   }

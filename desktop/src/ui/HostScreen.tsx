@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import HostShowPanel from '../HostShowPanel';
+import { readShowBug, writeShowBug } from '../showBug';
 import { Dock, DockTabs } from './Dock';
 import type { AirChannel } from './ProductionScreen';
+import { ShowTicker } from './ShowTicker';
 
 type Props = {
   channels: AirChannel[];
@@ -13,7 +15,18 @@ type Props = {
 };
 
 export function HostScreen(props: Props) {
+  const [bug, setBug] = useState(readShowBug);
   const [titleDraft, setTitleDraft] = useState('');
+
+  useEffect(() => {
+    writeShowBug(readShowBug());
+  }, []);
+
+  const setBugField = (patch: Partial<{ title: string; subtitle: string }>) => {
+    const next = { ...bug, ...patch };
+    setBug(next);
+    writeShowBug(next);
+  };
 
   const add = () => {
     const title = titleDraft.trim();
@@ -63,9 +76,26 @@ export function HostScreen(props: Props) {
         </Dock>
       </div>
       <div className="prod-main">
+        <Dock title="On the air">
+          <div className="stack">
+            <p className="hint">The host sets the title and the line under it. A short line stays put. A long line scrolls like a news ticker. Video shows this on the program.</p>
+            <label className="field">
+              <span>Title</span>
+              <input className="input" value={bug.title} onChange={(event) => setBugField({ title: event.target.value })} />
+            </label>
+            <label className="field">
+              <span>Subtitle</span>
+              <input className="input" value={bug.subtitle} onChange={(event) => setBugField({ subtitle: event.target.value })} placeholder="Now playing, a guest name, or a long news line" />
+            </label>
+            <div className="bug-preview">
+              <strong>{bug.title || 'Untitled'}</strong>
+              <ShowTicker text={bug.subtitle} />
+            </div>
+          </div>
+        </Dock>
         <DockTabs
           tabs={[
-            { id: 'show', label: 'Show', content: <HostShowPanel /> },
+            { id: 'show', label: 'Calls and polls', content: <HostShowPanel /> },
             { id: 'set', label: 'Set list', badge: props.playlist.length, content: setList },
           ]}
         />

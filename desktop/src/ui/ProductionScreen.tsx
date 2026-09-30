@@ -18,6 +18,10 @@ type Props = {
   refreshInputs: () => void;
   djMaster: number;
   setDjMaster: (value: number) => void;
+  videoMaster: number;
+  setVideoMaster: (value: number) => void;
+  streamMaster: number;
+  setStreamMaster: (value: number) => void;
   micGain: number;
   setMicGain: (value: number) => void;
   micOn: boolean;
@@ -44,8 +48,7 @@ export function ProductionScreen(props: Props) {
   const streamTab = (
     <div className="stack">
       <div className="notice">
-        No sign-in or FREQ account is required. <strong>GO LIVE</strong> sends the laptop mix — decks, crossfader, and mic — on this WiFi. A controller is optional. Phones use the link in the top bar
-        or the FREQ Listener app. Internet relay stays off until you add an Icecast password in a future build.
+        Production is the mix people hear. DJ audio, video audio, and the mic meet here. The DJ desk plays the records. The video desk chooses the picture. A capture card is only a fallback.
       </div>
       {props.separateDj ? (
         <div className="notice">Separate DJ is on. The on-air mix is the DJ capture plus your mic.</div>
@@ -98,10 +101,7 @@ export function ProductionScreen(props: Props) {
                 </select>
                 <button type="button" className="btn" onClick={props.refreshInputs}>Find inputs</button>
               </div>
-              <label className="field">
-                <span>DJ master {Math.round(props.djMaster * 100)}%</span>
-                <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.djMaster} onChange={(event) => props.setDjMaster(Number(event.target.value))} />
-              </label>
+              <p className="hint">The DJ level sits on the stream mix, with video and the master.</p>
             </div>
           </Dock>
         ) : (
@@ -136,6 +136,22 @@ export function ProductionScreen(props: Props) {
             </div>
           </Dock>
         )}
+        <Dock title="Stream mix">
+          <div className="stack">
+            <label className="field">
+              <span>DJ {Math.round(props.djMaster * 100)}%</span>
+              <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.djMaster} onChange={(event) => props.setDjMaster(Number(event.target.value))} />
+            </label>
+            <label className="field">
+              <span>Video {Math.round(props.videoMaster * 100)}%</span>
+              <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.videoMaster} onChange={(event) => props.setVideoMaster(Number(event.target.value))} />
+            </label>
+            <label className="field">
+              <span>Master {Math.round(props.streamMaster * 100)}%</span>
+              <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.streamMaster} onChange={(event) => props.setStreamMaster(Number(event.target.value))} />
+            </label>
+          </div>
+        </Dock>
         <Dock title="Mic and master">
           <div className="stack">
             <div className="row">
@@ -241,6 +257,10 @@ export function MirrorProduction() {
           refreshInputs={() => publishCommand({ type: 'refreshInputs' })}
           djMaster={snap.djMaster}
           setDjMaster={(value) => publishCommand({ type: 'setDjMaster', value })}
+          videoMaster={snap.videoMaster}
+          setVideoMaster={(value) => publishCommand({ type: 'setVideoMaster', value })}
+          streamMaster={snap.streamMaster}
+          setStreamMaster={(value) => publishCommand({ type: 'setStreamMaster', value })}
           micGain={snap.micGain}
           setMicGain={(value) => publishCommand({ type: 'setMicGain', value })}
           micOn={snap.micOn}

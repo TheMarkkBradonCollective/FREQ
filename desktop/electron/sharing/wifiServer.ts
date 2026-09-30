@@ -5,7 +5,7 @@ import path from 'path';
 import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
 import { applyLiveAction, ingestCallerPcm, ingestDeskPcm, publicLiveShow } from '../live/session';
-import { hasDesk, joinDesk, leaveDesk, listDesks, touchDesk, type DeskRole } from './deskLink';
+import { hasDesk, joinDesk, leaveDesk, listDesks, readMix, readShowLine, roleOfDesk, touchDesk, writeMix, writeShowLine, type DeskRole } from './deskLink';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -160,10 +160,77 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
         res.writeHead(403, { 'Access-Control-Allow-Origin': '*' }).end();
         return;
       }
+      const role = roleOfDesk(id);
+      if (!role) {
+        res.writeHead(403, { 'Access-Control-Allow-Origin': '*' }).end();
+        return;
+      }
       touchDesk(id);
-      ingestDeskPcm(Buffer.concat(chunks), rate);
+      ingestDeskPcm(Buffer.concat(chunks), rate, role);
       res.writeHead(204, { 'Access-Control-Allow-Origin': '*' }).end();
     });
+    return;
+  }
+
+  if (decoded === '/api/show') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readShowLine()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { title?: string; subtitle?: string };
+          const next = writeShowLine(body);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
+  if (decoded === '/api/mix') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(readMix()));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { dj?: number; video?: number; master?: number };
+          const next = writeMix(body);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(next));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
     return;
   }
 
