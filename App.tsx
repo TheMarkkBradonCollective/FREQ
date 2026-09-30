@@ -56,7 +56,8 @@ const App: React.FC = () => {
   const hasStation = user?.hasStation ?? false;
 
   useEffect(() => {
-    const timer = setTimeout(() => setShowSplash(false), 3000);
+    const listenerApp = /FREQListener/i.test(navigator.userAgent);
+    const timer = setTimeout(() => setShowSplash(false), listenerApp ? 900 : 3000);
     return () => clearTimeout(timer);
   }, []);
 

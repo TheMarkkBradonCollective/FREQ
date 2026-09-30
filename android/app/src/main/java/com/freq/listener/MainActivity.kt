@@ -17,6 +17,7 @@ import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebResourceError
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -26,11 +27,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var carBanner: TextView
+    private lateinit var assetLoader: WebViewAssetLoader
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
 
@@ -98,17 +101,52 @@ class MainActivity : AppCompatActivity() {
             userAgentString = buildUserAgent(userAgentString)
         }
 
+        assetLoader =
+            WebViewAssetLoader.Builder()
+                .addPathHandler("/freq-web/", WebViewAssetLoader.AssetsPathHandler(this))
+                .build()
+
         webView.webViewClient =
             object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): android.webkit.WebResourceResponse? {
+                    assetLoader.shouldInterceptRequest(request.url)?.let { return it }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
                     val url = request.url.toString()
-                    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
+                    if (
+                        url.startsWith("http://") ||
+                        url.startsWith("https://") ||
+                        url.startsWith("file://")
+                    ) {
                         return false
                     }
                     return true
+                }
+
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError,
+                ) {
+                    if (!request.isForMainFrame) return
+                    val html =
+                        """
+                        <!DOCTYPE html>
+                        <html><body style="background:#050505;color:#fff;font-family:sans-serif;padding:24px;">
+                        <h1>FREQ could not load</h1>
+                        <p>${error.description}</p>
+                        <p>Open Settings (gear) and point the app at your FREQ site, or reinstall after updating the APK.</p>
+                        </body></html>
+                        """.trimIndent()
+                    view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                 }
             }
 
@@ -154,7 +192,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val custom = prefs.getString(KEY_LISTENER_URL, null)?.trim().orEmpty()
         if (custom.isNotEmpty()) return custom
-        return "file:///android_asset/freq-web/index.html"
+        return "https://appassets.androidplatform.net/freq-web/index.html"
     }
 
     private fun isCarUi(): Boolean {

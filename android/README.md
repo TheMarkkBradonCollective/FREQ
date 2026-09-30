@@ -48,5 +48,6 @@ adb shell am start -n com.freq.listener/.SettingsActivity
 
 ## Troubleshooting
 
+- **Black screen on open:** The listener UI is bundled inside the APK. If you see a blank screen, install the latest `releases/FREQ-Listener-0.1.0.apk` from the repo (older builds loaded the bundle in a way Android WebView could not run). You need mobile data or WiFi for Tailwind styling from the CDN; the app should still show FREQ without it once the bundle loads.
 - **App missing on car screen:** Confirm Unknown sources in Android Auto developer settings, reconnect USB, try launching a navigation app once then FREQ.
 - **No audio:** Grant microphone permission if a station uses live input; check volume and Bluetooth routing on the head unit.
