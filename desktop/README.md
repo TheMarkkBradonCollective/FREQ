@@ -23,14 +23,16 @@ FREQ Studio has three full screens. Use **DJ**, **Production**, and **Video** in
 
 **Video screen**
 
-- Premium camera, station title, and accent color for listeners on the website
-- Mic and master
+- Program preview (16:9) like OBS or Streamlabs
+- **Sources** tab: add webcams and screen/window capture
+- **Scenes** tab: choose what is live and layer sources
+- Premium toggle for station title, accent, and video out to paying website listeners
 
 Check **Separate DJ** when someone else is mixing. The decks on this computer mute. The production screen takes the DJ master from a capture card. FREQ DJ Studio, Serato, and Rekordbox can all feed that card.
 
 **FREQ DJ Studio** is the separate Windows app for that DJ: the same DJ screen, without the production show. Route its master into the host's capture card.
 
-Use the **Video** screen for camera and station branding. That view is only for premium members on the website. Every listener can still hear the audio on WiFi.
+Use the **Video** screen (Alt+3) like OBS or Streamlabs: a **Program** preview, a **Sources** tab to add cameras and displays, and a **Scenes** tab to stack what goes live. Premium listeners on the website can watch that program; everyone on WiFi still hears the audio.
 
 The public site is served on the WiFi link so phones can listen.
 

@@ -6,6 +6,7 @@ import { useDesk, type Track } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
 import { Dock, Switch } from './ui/Dock';
 import { Meter } from './ui/Meter';
+import { useVideoStudio } from './video/useVideoStudio';
 import { MirrorProduction, ProductionScreen } from './ui/ProductionScreen';
 import { MirrorVideo, VideoScreen } from './ui/VideoScreen';
 
@@ -27,8 +28,7 @@ function timer(ms: number) {
 
 function StudioApp() {
   const engine = useMemo(() => new StudioEngine(), []);
-  const cameraRef = useRef<HTMLVideoElement>(null);
-  const cameraStream = useRef<MediaStream | null>(null);
+  const video = useVideoStudio();
   const [separateDj, setSeparateDj] = useState(false);
   const desk = useDesk(engine, !separateDj);
   const [screen, setScreen] = useState<ScreenId>(() => {
@@ -49,7 +49,6 @@ function StudioApp() {
   const [wifiUrls, setWifiUrls] = useState<string[]>([]);
   const [copied, setCopied] = useState('');
   const [premiumHost, setPremiumHost] = useState(false);
-  const [cameraOn, setCameraOn] = useState(false);
   const [stationTitle, setStationTitle] = useState('My Station');
   const [accent, setAccent] = useState('#00ff41');
   const [error, setError] = useState('');
@@ -93,35 +92,6 @@ function StudioApp() {
       engine.pushCallerPcm(payload.pcm, payload.rate);
     });
   }, [engine]);
-
-  useEffect(() => {
-    if (!premiumHost || !cameraOn) {
-      cameraStream.current?.getTracks().forEach((track) => track.stop());
-      cameraStream.current = null;
-      if (cameraRef.current) cameraRef.current.srcObject = null;
-      return;
-    }
-    let stream: MediaStream | null = null;
-    navigator.mediaDevices.getUserMedia({ video: true, audio: false }).then((next) => {
-      stream = next;
-      cameraStream.current = next;
-      if (cameraRef.current) {
-        cameraRef.current.srcObject = next;
-        void cameraRef.current.play();
-      }
-    });
-    return () => {
-      stream?.getTracks().forEach((track) => track.stop());
-      if (cameraStream.current === stream) cameraStream.current = null;
-    };
-  }, [premiumHost, cameraOn]);
-
-  useEffect(() => {
-    if (screen === 'video' && cameraRef.current && cameraStream.current) {
-      cameraRef.current.srcObject = cameraStream.current;
-      void cameraRef.current.play();
-    }
-  }, [screen, cameraOn, premiumHost]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -235,6 +205,8 @@ function StudioApp() {
   refreshRef.current = refreshInputs;
   const deskRef = useRef(desk);
   deskRef.current = desk;
+  const videoRef = useRef(video);
+  videoRef.current = video;
 
   const airChannels = (): StudioSnapshot['channels'] =>
     desk.activeDecks.map((id, index) => {
@@ -276,6 +248,11 @@ function StudioApp() {
     cameraOn: false,
     stationTitle: '',
     accent: '#00ff41',
+    videoSources: [],
+    videoScenes: [],
+    activeSceneId: '',
+    activeSceneName: 'Scene',
+    videoSourceCount: 0,
   }));
   snapRef.current = () => ({
     channels: airChannels(),
@@ -306,9 +283,14 @@ function StudioApp() {
     channelTitles,
     channelOn,
     premiumHost,
-    cameraOn,
+    cameraOn: video.hasLiveVideo(),
     stationTitle,
     accent,
+    videoSources: video.sources,
+    videoScenes: video.scenes,
+    activeSceneId: video.activeSceneId,
+    activeSceneName: video.activeSceneName,
+    videoSourceCount: video.sources.length,
   });
 
   useEffect(() => {
@@ -368,14 +350,41 @@ function StudioApp() {
       case 'setPremiumHost':
         setPremiumHost(command.value);
         break;
-      case 'setCameraOn':
-        setCameraOn(command.value);
-        break;
       case 'setStationTitle':
         setStationTitle(command.value);
         break;
       case 'setAccent':
         setAccent(command.value);
+        break;
+      case 'setActiveSceneId':
+        videoRef.current.setActiveSceneId(command.value);
+        break;
+      case 'videoAddSource':
+        void videoRef.current.addSource(command.kind, command.deviceId);
+        break;
+      case 'videoRemoveSource':
+        videoRef.current.removeSource(command.id);
+        break;
+      case 'videoRenameSource':
+        videoRef.current.renameSource(command.id, command.name);
+        break;
+      case 'videoAddScene':
+        videoRef.current.addScene();
+        break;
+      case 'videoRemoveScene':
+        videoRef.current.removeScene(command.id);
+        break;
+      case 'videoRenameScene':
+        videoRef.current.renameScene(command.id, command.name);
+        break;
+      case 'videoSetLayerVisible':
+        videoRef.current.setLayerVisible(command.sceneId, command.sourceId, command.visible);
+        break;
+      case 'videoMoveLayer':
+        videoRef.current.moveLayer(command.sceneId, command.sourceId, command.direction);
+        break;
+      case 'videoToggleSourceInScene':
+        videoRef.current.toggleSourceInActiveScene(command.sourceId);
         break;
       default:
         break;
@@ -492,15 +501,13 @@ function StudioApp() {
         )}
         {screen === 'video' && (
           <VideoScreen
+            studio={video}
             premiumHost={premiumHost}
             setPremiumHost={setPremiumHost}
-            cameraOn={cameraOn}
-            setCameraOn={setCameraOn}
             stationTitle={stationTitle}
             setStationTitle={setStationTitle}
             accent={accent}
             setAccent={setAccent}
-            cameraRef={cameraRef}
           />
         )}
       </main>

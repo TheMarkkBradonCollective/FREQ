@@ -1,3 +1,5 @@
+import type { VideoScene, VideoSource } from './video/types';
+
 export type NowChannel = {
   id: 'A' | 'B' | 'C' | 'D';
   index: number;
@@ -30,9 +32,15 @@ export type StudioSnapshot = {
   channelTitles: string[];
   channelOn: boolean[];
   premiumHost: boolean;
+  /** True when any video source is live (program canvas). */
   cameraOn: boolean;
   stationTitle: string;
   accent: string;
+  videoSources: VideoSource[];
+  videoScenes: VideoScene[];
+  activeSceneId: string;
+  activeSceneName: string;
+  videoSourceCount: number;
 };
 
 export type StudioCommand =
@@ -51,9 +59,18 @@ export type StudioCommand =
   | { type: 'moveTrack'; index: number; direction: -1 | 1 }
   | { type: 'removeTrack'; id: string }
   | { type: 'setPremiumHost'; value: boolean }
-  | { type: 'setCameraOn'; value: boolean }
   | { type: 'setStationTitle'; value: string }
-  | { type: 'setAccent'; value: string };
+  | { type: 'setAccent'; value: string }
+  | { type: 'setActiveSceneId'; value: string }
+  | { type: 'videoAddSource'; kind: 'camera' | 'display'; deviceId?: string }
+  | { type: 'videoRemoveSource'; id: string }
+  | { type: 'videoRenameSource'; id: string; name: string }
+  | { type: 'videoAddScene' }
+  | { type: 'videoRemoveScene'; id: string }
+  | { type: 'videoRenameScene'; id: string; name: string }
+  | { type: 'videoSetLayerVisible'; sceneId: string; sourceId: string; visible: boolean }
+  | { type: 'videoMoveLayer'; sceneId: string; sourceId: string; direction: -1 | 1 }
+  | { type: 'videoToggleSourceInScene'; sourceId: string };
 
 type BusMessage = { kind: 'snapshot'; snapshot: StudioSnapshot } | { kind: 'command'; command: StudioCommand };
 
