@@ -78,7 +78,7 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Go Live Button - Primary */}
             <button 
-              onClick={() => onNavigate(AppView.STUDIO)}
+              onClick={() => onNavigate(AppView.HOST_APPS)}
               className="col-span-1 md:col-span-2 p-6 bg-freq-neon text-black rounded-xl border border-transparent hover:bg-white transition-all shadow-[0_0_20px_rgba(0,255,65,0.2)] hover:shadow-[0_0_30px_rgba(0,255,65,0.4)] group flex items-center justify-between"
             >
               <div className="flex items-center gap-4">
@@ -87,7 +87,7 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
                  </div>
                  <div className="text-left">
                     <h3 className="font-black text-xl tracking-tighter">GO LIVE</h3>
-                    <p className="text-sm font-medium opacity-70">Enter the studio and start broadcasting.</p>
+                    <p className="text-sm font-medium opacity-70">Open FREQ Stream on your PC — web cannot host audio.</p>
                  </div>
               </div>
               <ArrowRight className="w-6 h-6 transform group-hover:translate-x-1 transition-transform" />

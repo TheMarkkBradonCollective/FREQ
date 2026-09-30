@@ -88,7 +88,7 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
             />
             
             <CentralButton 
-              onClick={() => onNavigate(AppView.STUDIO)} 
+              onClick={() => onNavigate(AppView.HOST_APPS)} 
               icon={Mic} 
             />
             

@@ -47,7 +47,11 @@ export enum AppView {
   ANALYTICS = 'ANALYTICS',
   SETTINGS = 'SETTINGS',
   PROFILE = 'PROFILE',
-  NOTIFICATIONS = 'NOTIFICATIONS'
+  NOTIFICATIONS = 'NOTIFICATIONS',
+  AUTH = 'AUTH',
+  ACCOUNT = 'ACCOUNT',
+  BILLING = 'BILLING',
+  HOST_APPS = 'HOST_APPS',
 }
 
 export interface CopilotSuggestion {
