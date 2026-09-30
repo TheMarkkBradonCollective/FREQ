@@ -495,15 +495,16 @@ function StudioApp() {
 
   const errorText = error || (status === 'error' ? 'Stream error' : '');
   const isHost = role === 'host';
-  const workspace = role === 'producer' || (isHost && extended);
-  const showHost = isHost || (role === 'producer' && teamHost);
-  const showDj = role === 'dj' || (workspace && teamDj && !separateDj);
-  const showVideo = role === 'video' || (workspace && teamVideo);
-  const showProduction = role === 'production' || (workspace && teamProduction);
-  const showBroadcast = role === 'broadcast' || (workspace && teamBroadcast);
-  const showDigital = role === 'digital' || (workspace && teamDigital);
-  const showModeration = role === 'moderator' || (workspace && teamModeration) || (isHost && !extended);
-  const showProducer = role === 'producer' || (isHost && extended);
+  const here = isHost || role === 'producer';
+  const kept = (mine: boolean) => here && (!extended || mine);
+  const showHost = isHost || (role === 'producer' && (!extended || teamHost));
+  const showDj = role === 'dj' || (kept(teamDj) && (!extended || !separateDj));
+  const showVideo = role === 'video' || (here && extended && teamVideo);
+  const showProduction = role === 'production' || kept(teamProduction);
+  const showBroadcast = role === 'broadcast' || (here && extended && teamBroadcast);
+  const showDigital = role === 'digital' || (here && extended && teamDigital);
+  const showModeration = role === 'moderator' || kept(teamModeration);
+  const showProducer = role === 'producer' || isHost;
   const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ PRODUCTION' : role === 'broadcast' ? 'FREQ BROADCAST' : role === 'digital' ? 'FREQ DIGITAL' : role === 'producer' ? 'FREQ PRODUCER' : role === 'moderator' ? 'FREQ MODERATION' : 'FREQ HOST';
   const screenLabel = screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : screen === 'video' ? 'Video' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
 
@@ -588,10 +589,10 @@ function StudioApp() {
           {showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
-        {isHost && extended && showProduction && (
+        {isHost && showProduction && (
           <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('production')}>Sound monitor</button>
         )}
-        {isHost && extended && showVideo && (
+        {isHost && showVideo && (
           <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('video')}>Video monitor</button>
         )}
         <div className="spacer" />
@@ -639,7 +640,7 @@ function StudioApp() {
             moveTrack={moveTrack}
             removeTrack={(id) => setPlaylist((current) => current.filter((item) => item.id !== id))}
             separateDj={separateDj}
-            extended={extended || role === 'producer'}
+            extended={extended}
           />
         )}
         {screen === 'dj' && showDj && <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />}
@@ -693,7 +694,7 @@ function StudioApp() {
         )}
         {screen === 'digital' && showDigital && <DigitalScreen />}
         {screen === 'producer' && showProducer && (
-          <ProducerScreen extended={extended || role === 'producer'} />
+          <ProducerScreen extended={extended} />
         )}
         {screen === 'settings' && (
           <SettingsScreen

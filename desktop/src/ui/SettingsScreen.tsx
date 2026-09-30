@@ -118,8 +118,8 @@ export function SettingsScreen(props: Props) {
             </ul>
           </div>
         </Dock>
-        {isHost && (
-          <Dock title="Extended desks">
+        {(isHost || props.role === 'producer') && (
+          <Dock title="Extended">
             <div className="stack">
               <Switch
                 checked={props.extended}
@@ -129,7 +129,7 @@ export function SettingsScreen(props: Props) {
                 }}
                 label="Extended"
               />
-              <p className="hint">Extended unlocks every department. The producer assigns each one on Show Production: (me) lists the producer for that role, and (add someone) lists the person who joins from that role’s app. Moderators can be more than one, each with the Moderation app. A key will replace this switch later. Linked apps do not need it.</p>
+              <p className="hint">Producer, Host, DJ, Production, and Moderation are already in this app. Extended adds Video, Broadcast, and Digital, and lets the producer add someone so that person joins from their own app. A key will replace this switch later. Linked apps do not need it.</p>
             </div>
           </Dock>
         )}

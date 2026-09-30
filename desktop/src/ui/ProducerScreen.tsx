@@ -26,9 +26,12 @@ function newSeat() {
   return { id: `mod-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name: '' };
 }
 
-function listing(details: StationDetails, id: string, linked: LinkedDesk[]) {
+const EXTENDED_DESK = new Set(['video', 'broadcast', 'digital']);
+
+function listing(details: StationDetails, id: string, linked: LinkedDesk[], extended: boolean) {
   const producer = details.producerName.trim() || 'Producer';
   if (id === 'producer') return `(me) · ${producer}`;
+  if (!extended) return EXTENDED_DESK.has(id) ? '' : `(me) · ${producer}`;
   const role = id as AssignRole;
   const desk = linked.find((item) => item.role === role);
   if (details.modes[role] !== 'someone') return `(me) · ${producer}`;
@@ -69,8 +72,7 @@ export function ProducerScreen(props: Props) {
   }, []);
 
   useEffect(() => {
-    if (!props.extended) return;
-    publishStation(details, buildCrew(details, true, linked.map((item) => ({ role: item.role, name: item.name, note: item.note }))));
+    publishStation(details, buildCrew(details, props.extended, linked.map((item) => ({ role: item.role, name: item.name, note: item.note }))));
   }, [details, linked, props.extended]);
 
   const commit = (next: StationDetails) => {
@@ -97,9 +99,7 @@ export function ProducerScreen(props: Props) {
     setCue('');
   };
 
-  const preview = props.extended
-    ? formatCrew(buildCrew(details, true, linked.map((item) => ({ role: item.role, name: item.name, note: item.note }))))
-    : '';
+  const preview = formatCrew(buildCrew(details, props.extended, linked.map((item) => ({ role: item.role, name: item.name, note: item.note }))));
 
   return (
     <div className="prod prod-solo host-layout">
@@ -107,9 +107,10 @@ export function ProducerScreen(props: Props) {
         <Dock title="Departments">
           <div className="stack">
             <p className="hint">
-              You have the station. (me) means you cover that role, and listeners see your name for it.
-              (add someone) puts another person on that role’s app, and listeners see their name.
-              Each added person uses their own app. Moderators can be more than one, each on the Moderation app.
+              You cover each open role, and listeners see your name for it.
+              Producer, Host, DJ, Production, and Moderation are in this app.
+              Extended adds Video, Broadcast, and Digital, and it adds (add someone) so that person joins from their own app.
+              Moderators can be more than one, each on the Moderation app.
             </p>
             <label className="field">
               <span>Your name on the station</span>
@@ -125,7 +126,8 @@ export function ProducerScreen(props: Props) {
               {DEPARTMENTS.map((item, index) => {
                 const assignable = ASSIGNABLE.has(item.id);
                 const role = item.id as AssignRole;
-                const someone = assignable && details.modes[role] === 'someone';
+                const someone = props.extended && assignable && details.modes[role] === 'someone';
+                const extendedDesk = EXTENDED_DESK.has(item.id);
                 return (
                   <li key={item.id} className="row-item row-top">
                     <span className="num mono">{index + 1}</span>
@@ -134,15 +136,15 @@ export function ProducerScreen(props: Props) {
                       <span className="dim"> · {item.who}</span>
                       <div className="dim">{item.control}</div>
                       <div className="row">
-                        {item.id === 'producer' ? (
-                          <span className="hint">(me)</span>
+                        {item.id === 'producer' || !props.extended ? (
+                          <span className="hint">{extendedDesk && !props.extended ? 'Extended' : '(me)'}</span>
                         ) : (
                           <div className="seg" role="group" aria-label={`${item.name} assignment`}>
                             <button type="button" className={!someone ? 'seg-on' : ''} onClick={() => setMode(role, 'me')}>(me)</button>
                             <button type="button" className={someone ? 'seg-on' : ''} onClick={() => setMode(role, 'someone')}>(add someone)</button>
                           </div>
                         )}
-                        <span className="hint">{listing(details, item.id, linked)}</span>
+                        <span className="hint">{listing(details, item.id, linked, props.extended)}</span>
                       </div>
                       {someone && role !== 'moderation' && (
                         <label className="field">

@@ -59,9 +59,7 @@ export function StationPanel(props: Props) {
 
   const patchShown = (key: keyof StationShown, on: boolean) => commit({ ...details, shown: { ...details.shown, [key]: on } });
 
-  const previewCrew = props.extended && details.shown.crew
-    ? formatCrew(buildCrew(details, true, linked))
-    : '';
+  const previewCrew = details.shown.crew ? formatCrew(buildCrew(details, props.extended, linked)) : '';
 
   return (
     <div className="stack">
@@ -78,7 +76,7 @@ export function StationPanel(props: Props) {
       </div>
       {!props.extended && (
         <p className="hint">
-          Turn on Extended in Settings when the producer should add departments from their own apps. Show Production is where those people are assigned.
+          Producer, Host, DJ, Production, and Moderation are in this app. Extended adds Video and lets the producer add someone from Show Production.
         </p>
       )}
 

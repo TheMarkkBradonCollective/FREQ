@@ -258,10 +258,12 @@ export function normalizePublished(raw: unknown, fallbackName = 'My Station'): P
   };
 }
 
+const EXTENDED_DESKS = new Set<AssignRole>(['video', 'broadcast', 'digital']);
+
 export function shouldListCrew(details: StationDetails, extended: boolean) {
-  if (extended) return true;
   if (details.producerName.trim()) return true;
-  return ASSIGN_ROLES.some((role) => details.modes[role] === 'someone');
+  if (extended) return true;
+  return false;
 }
 
 export function buildCrew(
@@ -273,7 +275,9 @@ export function buildCrew(
   const producer = details.producerName.trim() || 'Producer';
   const crew: StationCrewMember[] = [{ role: 'producer', name: producer, where: 'here', note: '' }];
   for (const role of ASSIGN_ROLES) {
-    if (details.modes[role] !== 'someone') {
+    if (!extended && EXTENDED_DESKS.has(role)) continue;
+    const handedOff = extended && details.modes[role] === 'someone';
+    if (!handedOff) {
       crew.push({ role, name: producer, where: 'here', note: '' });
       continue;
     }
