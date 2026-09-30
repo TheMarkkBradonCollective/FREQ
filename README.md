@@ -27,7 +27,7 @@ The Windows app also serves FREQ on the WiFi as soon as it opens. The address is
 
 ## Test builds
 
-**Download from [GitHub Releases](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** (Listener APK **0.1.5** — use this if the app shows “could not load / network error”. Studio/DJ **0.1.2** on the v0.1.2 release).
+**Download from [GitHub Releases](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** (Listener APK **0.1.6**. Studio/DJ **0.1.2** on the v0.1.2 release).
 
 The same files are also in the `releases/` folder on `main`:
 
@@ -37,7 +37,7 @@ The same files are also in the `releases/` folder on `main`:
 | `releases/FREQ-Studio-0.1.2-Portable.exe` | FREQ Studio, no install |
 | `releases/FREQ-DJ-Studio-0.1.2-Setup.exe` | FREQ DJ Studio installer |
 | `releases/FREQ-DJ-Studio-0.1.2-Portable.exe` | FREQ DJ Studio, no install |
-| `releases/FREQ-Listener-0.1.5.apk` | Android listener (signed; bundled UI load fix; green FREQ branding) |
+| `releases/FREQ-Listener-0.1.6.apk` | Android listener (signed; empty live home until channels are actually live) |
 
 These files are in the repository, not gitignored, so they can be downloaded from GitHub.
 
