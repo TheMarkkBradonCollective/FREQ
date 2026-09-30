@@ -27,7 +27,9 @@ The Windows app also serves FREQ on the WiFi as soon as it opens. The address is
 
 ## Test builds
 
-Download these from the `releases/` folder in this repo:
+**Download from [GitHub Releases](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** (current: **v0.1.2** — Studio/DJ 0.1.2, Listener APK 0.1.3).
+
+The same files are also in the `releases/` folder on `main`:
 
 | File | What to run |
 | --- | --- |
