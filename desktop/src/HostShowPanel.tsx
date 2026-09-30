@@ -41,104 +41,111 @@ export default function HostShowPanel() {
     setNote(result?.error ?? '');
   };
 
+  const votes = show.poll?.options.reduce((sum, option) => sum + option.votes, 0) ?? 0;
+
   return (
-    <section className="panel" style={{ marginTop: 16 }}>
-      <h2>Show controls</h2>
-      <p>Listeners on your WiFi link share this show: lines, polls, requests, the library, and the set list.</p>
-      {note && <p className="status-error">{note}</p>}
+    <div className="show">
+      {note && <div className="notice notice-error">{note}</div>}
 
-      <h2>Voice lines</h2>
-      <p>Open the lines, answer someone to put their mic on the air, decline, or hang up. Joining, a decline, a hang up, or sitting in the queue too long starts their cooldown.</p>
-      <div className="row">
-        <button type="button" className="btn btn-primary" onClick={() => act({ type: 'setLinesOpen', open: !show.linesOpen })}>
-          {show.linesOpen ? 'Close lines' : 'Open lines'}
-        </button>
-        <label>Cooldown sec</label>
-        <input type="number" value={cooldownSec} onChange={(event) => setCooldownSec(Number(event.target.value))} />
-        <label>Queue limit sec</label>
-        <input type="number" value={queueMaxSec} onChange={(event) => setQueueMaxSec(Number(event.target.value))} />
-        <button type="button" className="btn btn-ghost" onClick={() => act({ type: 'setTimings', cooldownSec, queueMaxSec })}>
-          Save timings
-        </button>
+      <div className="sec">
+        <div className="sec-head">
+          <h3>Voice lines</h3>
+          <button type="button" className={show.linesOpen ? 'btn btn-stop' : 'btn btn-go'} onClick={() => act({ type: 'setLinesOpen', open: !show.linesOpen })}>
+            {show.linesOpen ? 'Close lines' : 'Open lines'}
+          </button>
+        </div>
+        <div className="row">
+          <label className="inline">
+            Cooldown
+            <input className="input num" type="number" value={cooldownSec} onChange={(event) => setCooldownSec(Number(event.target.value))} />
+            <em>sec</em>
+          </label>
+          <label className="inline">
+            Queue limit
+            <input className="input num" type="number" value={queueMaxSec} onChange={(event) => setQueueMaxSec(Number(event.target.value))} />
+            <em>sec</em>
+          </label>
+          <button type="button" className="btn" onClick={() => act({ type: 'setTimings', cooldownSec, queueMaxSec })}>Apply</button>
+        </div>
+        <ul className="rows">
+          {show.callers.length === 0 && <li className="row-empty">No one is waiting.</li>}
+          {show.callers.map((caller) => (
+            <li key={caller.id} className="row-item">
+              <span className={`dot ${caller.status === 'live' ? 'dot-live' : 'dot-wait'}`} />
+              <span className="grow">{caller.name}</span>
+              <span className="dim mono">{caller.status === 'live' ? 'ON AIR' : `${caller.waitingSec}s`}</span>
+              {caller.status === 'queued' && (
+                <>
+                  <button type="button" className="btn btn-go btn-sm" onClick={() => act({ type: 'answer', id: caller.id })}>Answer</button>
+                  <button type="button" className="btn btn-stop btn-sm" onClick={() => act({ type: 'decline', id: caller.id })}>Decline</button>
+                </>
+              )}
+              {caller.status === 'live' && (
+                <button type="button" className="btn btn-stop btn-sm" onClick={() => act({ type: 'hangup', id: caller.id })}>Hang up</button>
+              )}
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="list">
-        {show.callers.length === 0 && <li>No one is waiting.</li>}
-        {show.callers.map((caller) => (
-          <li key={caller.id}>
-            {caller.name} · {caller.status} · {caller.waitingSec}s{' '}
-            {caller.status === 'queued' && (
-              <>
-                <button type="button" className="btn btn-primary" onClick={() => act({ type: 'answer', id: caller.id })}>Answer</button>{' '}
-                <button type="button" className="btn btn-danger" onClick={() => act({ type: 'decline', id: caller.id })}>Decline</button>
-              </>
-            )}
-            {caller.status === 'live' && (
-              <button type="button" className="btn btn-danger" onClick={() => act({ type: 'hangup', id: caller.id })}>Hang up</button>
-            )}
-          </li>
-        ))}
-      </ul>
 
-      <h2>Poll</h2>
-      <label>Question</label>
-      <input value={question} onChange={(event) => setQuestion(event.target.value)} />
-      <label>Choices, one per line</label>
-      <textarea value={choices} onChange={(event) => setChoices(event.target.value)} rows={3} />
-      <div className="row">
-        <button type="button" className="btn btn-primary" onClick={() => act({ type: 'startPoll', question, options: choices.split('\n') })}>Start</button>
-        <button type="button" className="btn btn-ghost" onClick={() => act({ type: 'pausePoll' })}>Pause</button>
-        <button type="button" className="btn btn-ghost" onClick={() => act({ type: 'stopPoll' })}>Stop</button>
-        <button type="button" className="btn btn-ghost" onClick={() => act({ type: 'bringBackPoll', allowChange: true })}>Bring back, let them change</button>
-        <button type="button" className="btn btn-ghost" onClick={() => act({ type: 'bringBackPoll', allowChange: false })}>Bring back, keep answers</button>
+      <div className="sec">
+        <div className="sec-head">
+          <h3>Poll</h3>
+          {show.poll && <span className="pill">{show.poll.phase.toUpperCase()} · {votes} votes</span>}
+        </div>
+        <input className="input" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Question" />
+        <textarea className="input" value={choices} onChange={(event) => setChoices(event.target.value)} rows={3} placeholder="One choice per line" />
+        <div className="row">
+          <button type="button" className="btn btn-go" onClick={() => act({ type: 'startPoll', question, options: choices.split('\n') })}>Start</button>
+          <button type="button" className="btn" onClick={() => act({ type: 'pausePoll' })}>Pause</button>
+          <button type="button" className="btn" onClick={() => act({ type: 'stopPoll' })}>Stop</button>
+          <button type="button" className="btn" onClick={() => act({ type: 'bringBackPoll', allowChange: true })}>Reopen (can change)</button>
+          <button type="button" className="btn" onClick={() => act({ type: 'bringBackPoll', allowChange: false })}>Reopen (locked)</button>
+        </div>
+        {show.poll && (
+          <div className="poll-bars">
+            {show.poll.options.map((option) => (
+              <div key={option.id} className="poll-bar">
+                <div className="poll-fill" style={{ width: `${votes ? (option.votes / votes) * 100 : 0}%` }} />
+                <span>{option.label}</span>
+                <b className="mono">{option.votes}</b>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-      {show.poll && (
-        <p className="mono">
-          {show.poll.phase}: {show.poll.question}
-          {show.poll.options.map((option) => ` · ${option.label} ${option.votes}`).join('')}
-        </p>
-      )}
 
-      <h2>What listeners see</h2>
-      <div className="row">
-        <button type="button" className="btn btn-ghost" onClick={() => act({ type: 'setVisibility', showLibrary: !show.showLibrary, requestsOpen: show.requestsOpen, display: show.display })}>
-          {show.showLibrary ? 'Library visible' : 'Show library'}
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={() => act({ type: 'setVisibility', showLibrary: show.showLibrary, requestsOpen: !show.requestsOpen, display: show.display })}>
-          {show.requestsOpen ? 'Requests open' : 'Open requests'}
-        </button>
-        <select
-          value={show.display}
-          onChange={(event) => act({ type: 'setVisibility', showLibrary: show.showLibrary, requestsOpen: show.requestsOpen, display: event.target.value })}
-        >
-          <option value="next">Next song only</option>
-          <option value="both">Now playing and next</option>
-          <option value="channels">All 4 channels</option>
-        </select>
+      <div className="sec">
+        <div className="sec-head">
+          <h3>What listeners see</h3>
+        </div>
+        <div className="row">
+          <button type="button" className={`btn ${show.showLibrary ? 'btn-on' : ''}`} onClick={() => act({ type: 'setVisibility', showLibrary: !show.showLibrary, requestsOpen: show.requestsOpen, display: show.display })}>
+            {show.showLibrary ? 'Library visible' : 'Show library'}
+          </button>
+          <button type="button" className={`btn ${show.requestsOpen ? 'btn-on' : ''}`} onClick={() => act({ type: 'setVisibility', showLibrary: show.showLibrary, requestsOpen: !show.requestsOpen, display: show.display })}>
+            {show.requestsOpen ? 'Requests open' : 'Open requests'}
+          </button>
+          <select
+            className="input select"
+            value={show.display}
+            onChange={(event) => act({ type: 'setVisibility', showLibrary: show.showLibrary, requestsOpen: show.requestsOpen, display: event.target.value })}
+          >
+            <option value="next">Next song only</option>
+            <option value="both">Now playing and next</option>
+            <option value="channels">All 4 channels</option>
+          </select>
+        </div>
+        <ul className="rows">
+          {show.requests.length === 0 && <li className="row-empty">No song requests yet.</li>}
+          {show.requests.map((request) => (
+            <li key={request.id} className="row-item">
+              <span className="grow"><b>{request.name}</b> <span className="dim">wants</span> {request.title}</span>
+              <button type="button" className="btn btn-sm" onClick={() => act({ type: 'dismissRequest', id: request.id })}>Clear</button>
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="list">
-        {show.requests.length === 0 && <li>No requests yet.</li>}
-        {show.requests.map((request) => (
-          <li key={request.id}>
-            {request.name} wants {request.title}{' '}
-            <button type="button" className="btn btn-ghost" onClick={() => act({ type: 'dismissRequest', id: request.id })}>Clear</button>
-          </li>
-        ))}
-      </ul>
-      <h2>On the air</h2>
-      <ul className="list">
-        {show.channels.map((channel) => (
-          <li key={channel.index}>
-            Channel {channel.index}: {channel.title}{channel.playing ? ' · playing' : ''}
-          </li>
-        ))}
-      </ul>
-      <h2>Set list</h2>
-      <ol className="list">
-        {show.playlist.length === 0 && <li>Queue is empty. Add tracks from the library.</li>}
-        {show.playlist.map((track) => (
-          <li key={track.id}>{track.title}</li>
-        ))}
-      </ol>
-    </section>
+    </div>
   );
 }

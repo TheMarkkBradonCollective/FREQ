@@ -12,7 +12,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
-import android.widget.ImageButton
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -64,28 +64,6 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
             ).apply { gravity = Gravity.TOP },
         )
-        if (!isCarUi()) {
-            val settings =
-                ImageButton(this).apply {
-                    contentDescription = getString(R.string.settings_title)
-                    setImageResource(android.R.drawable.ic_menu_preferences)
-                    setBackgroundColor(0x00000000)
-                    setOnClickListener {
-                        startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-                    }
-                }
-            root.addView(
-                settings,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    gravity = Gravity.TOP or Gravity.END
-                    topMargin = 24
-                    marginEnd = 24
-                },
-            )
-        }
         setContentView(root)
 
         requestRuntimePermissions()
@@ -100,6 +78,8 @@ class MainActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             userAgentString = buildUserAgent(userAgentString)
         }
+        webView.setBackgroundColor(0xFF0E0E10.toInt())
+        webView.addJavascriptInterface(NativeBridge(), "FreqNative")
 
         assetLoader =
             WebViewAssetLoader.Builder()
@@ -171,6 +151,13 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    inner class NativeBridge {
+        @JavascriptInterface
+        fun openSettings() {
+            runOnUiThread { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        }
+    }
+
     private fun buildUserAgent(defaultUa: String): String {
         return if (isCarUi()) {
             "$defaultUa FREQListener/Car"
@@ -223,12 +210,13 @@ class MainActivity : AppCompatActivity() {
         val html =
             """
             <!DOCTYPE html>
-            <html><body style="background:#050505;color:#fff;font-family:sans-serif;padding:24px;line-height:1.5;">
+            <html><body style="background:#0e0e10;color:#efeff1;font-family:sans-serif;padding:24px;line-height:1.5;">
             <h1>FREQ could not load</h1>
             <p>$detail</p>
-            <p style="color:#888;font-size:14px;">Tried: $failedUrl</p>
+            <p style="color:#adadb8;font-size:14px;">Tried: $failedUrl</p>
             <p>$hint</p>
-            <p>Open the gear icon → clear the URL field → Save, then reopen the app.</p>
+            <button style="background:#9147ff;color:#fff;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.openSettings()">Open app settings</button>
+            <p style="color:#adadb8;font-size:14px;">Clear the URL field, tap Save, then reopen the app.</p>
             </body></html>
             """.trimIndent()
         view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)

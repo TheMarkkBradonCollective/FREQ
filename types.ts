@@ -18,6 +18,9 @@ export interface ChatMessage {
   text: string;
   timestamp: Date;
   isHost?: boolean;
+  color?: string;
+  badges?: ('mod' | 'sub' | 'vip')[];
+  isRequest?: boolean;
 }
 
 export interface Song {

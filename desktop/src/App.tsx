@@ -1,42 +1,41 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StudioEngine } from './studioEngine';
 import HostShowPanel from './HostShowPanel';
+import { DeckBoard, LibraryView, useDesk, type Track } from './ui/Desk';
+import { Dock, DockTabs, Switch } from './ui/Dock';
+import { Meter } from './ui/Meter';
 
-type Track = { id: string; name: string; url: string };
 type LiveSource = 'studio' | 'device';
+
+function timer(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = String(Math.floor(total / 3600)).padStart(2, '0');
+  const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+  const s = String(total % 60).padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
 
 export default function App() {
   const engine = useMemo(() => new StudioEngine(), []);
   const cameraRef = useRef<HTMLVideoElement>(null);
-  const [library, setLibrary] = useState<Track[]>([]);
-  const [deckAName, setDeckAName] = useState('Empty');
-  const [deckBName, setDeckBName] = useState('Empty');
-  const [deckCName, setDeckCName] = useState('Empty');
-  const [deckDName, setDeckDName] = useState('Empty');
+  const [separateDj, setSeparateDj] = useState(false);
+  const desk = useDesk(engine, !separateDj);
   const [playlist, setPlaylist] = useState<{ id: string; title: string }[]>([]);
-  const [cross, setCross] = useState(0.5);
-  const [pitchA, setPitchA] = useState(1);
-  const [pitchB, setPitchB] = useState(1);
-  const [pitchC, setPitchC] = useState(1);
-  const [pitchD, setPitchD] = useState(1);
-  const [gainC, setGainC] = useState(0);
-  const [gainD, setGainD] = useState(0);
-  const [playing, setPlaying] = useState({ A: false, B: false, C: false, D: false });
-  const [micOn, setMicOn] = useState(false);
-  const [micGain, setMicGain] = useState(0.8);
   const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
   const [controllers, setControllers] = useState<string[]>([]);
   const [audioDevice, setAudioDevice] = useState('');
   const [source, setSource] = useState<LiveSource>('studio');
   const [live, setLive] = useState(false);
+  const [liveSince, setLiveSince] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
   const [status, setStatus] = useState('idle');
   const [wifiUrls, setWifiUrls] = useState<string[]>([]);
+  const [copied, setCopied] = useState('');
   const [premiumHost, setPremiumHost] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [stationTitle, setStationTitle] = useState('My Station');
   const [accent, setAccent] = useState('#00ff41');
   const [error, setError] = useState('');
-  const [separateDj, setSeparateDj] = useState(false);
   const [captureId, setCaptureId] = useState('');
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [djMaster, setDjMaster] = useState(1);
@@ -54,27 +53,18 @@ export default function App() {
     window.freqStream.startWifiShare?.().then((share) => setWifiUrls(share.urls));
     return window.freqStream.subscribeStreamStatus?.((next) => {
       setStatus(next.state);
-      setLive(next.state === 'live' || next.state === 'starting');
+      const on = next.state === 'live' || next.state === 'starting';
+      setLive(on);
+      setLiveSince((since) => (on ? since ?? Date.now() : null));
       if (next.error) setError(next.error);
     });
   }, []);
 
   useEffect(() => {
-    if (separateDj) engine.muteDecks();
-    else {
-      engine.enableDecks();
-      engine.setCrossfader(cross);
-      engine.setChannelGain('C', gainC);
-      engine.setChannelGain('D', gainD);
-    }
-  }, [separateDj, cross, gainC, gainD, engine]);
-
-  useEffect(() => {
-    engine.setPitch('A', pitchA);
-    engine.setPitch('B', pitchB);
-    engine.setPitch('C', pitchC);
-    engine.setPitch('D', pitchD);
-  }, [engine, pitchA, pitchB, pitchC, pitchD]);
+    if (!live) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [live]);
 
   useEffect(() => {
     return window.freqStream?.onCallerPcm?.((payload) => {
@@ -100,30 +90,8 @@ export default function App() {
     return () => stream?.getTracks().forEach((track) => track.stop());
   }, [premiumHost, cameraOn]);
 
-  const addFiles = (files: FileList | null) => {
-    if (!files) return;
-    const next = Array.from(files)
-      .filter((file) => file.type.startsWith('audio/'))
-      .map((file) => ({ id: `${file.name}-${file.size}`, name: file.name, url: URL.createObjectURL(file) }));
-    setLibrary((current) => [...current, ...next]);
-  };
-
-  const loadDeck = (deck: 'A' | 'B' | 'C' | 'D', track: Track) => {
-    engine.load(deck, track.url);
-    if (deck === 'C') {
-      setGainC(0.85);
-      engine.setChannelGain('C', 0.85);
-    }
-    if (deck === 'D') {
-      setGainD(0.85);
-      engine.setChannelGain('D', 0.85);
-    }
-    const names = { A: setDeckAName, B: setDeckBName, C: setDeckCName, D: setDeckDName };
-    names[deck](track.name);
-  };
-
   const queueTrack = (track: Track) => {
-    setPlaylist((current) => [...current, { id: `${track.id}-${Date.now()}`, title: track.name }]);
+    setPlaylist((current) => [...current, { id: `${track.id}-${Date.now()}`, title: track.name.replace(/\.[a-z0-9]{2,5}$/i, '') }]);
   };
 
   const moveTrack = (index: number, direction: -1 | 1) => {
@@ -137,11 +105,7 @@ export default function App() {
     });
   };
 
-  const toggleDeck = async (deck: 'A' | 'B' | 'C' | 'D') => {
-    await engine.toggle(deck);
-    setPlaying((current) => ({ ...current, [deck]: !engine.decks[deck].paused }));
-  };
-
+  const { library, channels } = desk;
   useEffect(() => {
     const push = () => {
       void window.freqStream?.liveAction?.({
@@ -153,25 +117,14 @@ export default function App() {
               title: channelTitles[index - 1].trim() || 'Empty',
               playing: channelOn[index - 1],
             }))
-          : [
-              { index: 1, title: deckAName, playing: !engine.decks.A.paused && Boolean(engine.decks.A.src) },
-              { index: 2, title: deckBName, playing: !engine.decks.B.paused && Boolean(engine.decks.B.src) },
-              { index: 3, title: deckCName, playing: !engine.decks.C.paused && Boolean(engine.decks.C.src) },
-              { index: 4, title: deckDName, playing: !engine.decks.D.paused && Boolean(engine.decks.D.src) },
-            ],
+          : channels(),
         playlist,
       });
     };
     push();
-    const timer = setInterval(push, 1000);
-    return () => clearInterval(timer);
-  }, [channelOn, channelTitles, deckAName, deckBName, deckCName, deckDName, engine, library, playlist, separateDj]);
-
-  const armMic = async () => {
-    await engine.enableMic();
-    engine.setMicGain(micGain);
-    setMicOn(true);
-  };
+    const tick = setInterval(push, 1000);
+    return () => clearInterval(tick);
+  }, [channelOn, channelTitles, channels, library, playlist, separateDj]);
 
   const goLive = async () => {
     setError('');
@@ -179,11 +132,12 @@ export default function App() {
       engine.setStreaming(false);
       await window.freqStream.stopStream();
       setLive(false);
+      setLiveSince(null);
       return;
     }
     const liveSource = separateDj ? 'studio' : source;
     if (liveSource === 'device' && !audioDevice) {
-      setError('Pick the controller audio device first.');
+      setError('Pick the controller audio device first (Stream tab).');
       return;
     }
     await engine.resume();
@@ -237,257 +191,219 @@ export default function App() {
     setTitleDraft('');
   };
 
-  const playlistEditor = (
-    <>
-      <h2>Show playlist</h2>
-      <p>This is the set list listeners see, in order, for the show.</p>
-      {separateDj && (
-        <div className="row">
-          <input value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} placeholder="Song title" />
-          <button type="button" className="btn btn-ghost" onClick={addTitle}>Add</button>
-        </div>
+  const streamTab = (
+    <div className="stack">
+      {separateDj ? (
+        <div className="notice">Separate DJ is on. The on-air mix is the DJ capture plus your mic.</div>
+      ) : (
+        <>
+          <label className="field">
+            <span>Program source</span>
+            <select className="input select" value={source} onChange={(event) => setSource(event.target.value as LiveSource)}>
+              <option value="studio">Studio mix (decks, crossfader, mic)</option>
+              <option value="device">Controller / sound card master</option>
+            </select>
+          </label>
+          {source === 'device' && (
+            <label className="field">
+              <span>Audio input device</span>
+              <select className="input select" value={audioDevice} onChange={(event) => setAudioDevice(event.target.value)}>
+                <option value="">Select audio input…</option>
+                {devices.map((device) => (
+                  <option key={device.id} value={device.name}>{device.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </>
       )}
-      <ol className="list">
-        {playlist.length === 0 && <li>Queue tracks when the show has a planned set.</li>}
+      <div className="kv">
+        <span>Controller</span>
+        <b>{controllers.length ? controllers.join(', ') : 'None detected'}</b>
+        <span>Encoder</span>
+        <b>MP3 192 kbps · 44.1 kHz</b>
+        <span>Listeners</span>
+        <b>{wifiUrls.length ? `${wifiUrls.length} WiFi link${wifiUrls.length > 1 ? 's' : ''} open` : 'WiFi share starting'}</b>
+      </div>
+    </div>
+  );
+
+  const setListTab = (
+    <div className="stack">
+      <div className="row">
+        <input className="input grow" value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && addTitle()} placeholder="Add a song title to the set list" />
+        <button type="button" className="btn" onClick={addTitle}>Add</button>
+      </div>
+      <ol className="rows numbered">
+        {playlist.length === 0 && <li className="row-empty">Use + SET in the collection, or type titles above. Listeners see this order.</li>}
         {playlist.map((track, index) => (
-          <li key={track.id}>
-            {track.title}{' '}
-            <button type="button" className="btn btn-ghost" onClick={() => moveTrack(index, -1)}>Up</button>{' '}
-            <button type="button" className="btn btn-ghost" onClick={() => moveTrack(index, 1)}>Down</button>{' '}
-            <button type="button" className="btn btn-ghost" onClick={() => setPlaylist((current) => current.filter((item) => item.id !== track.id))}>Remove</button>
+          <li key={track.id} className="row-item">
+            <span className="num mono">{index + 1}</span>
+            <span className="grow">{track.title}</span>
+            <button type="button" className="icon-btn" onClick={() => moveTrack(index, -1)} title="Move up">↑</button>
+            <button type="button" className="icon-btn" onClick={() => moveTrack(index, 1)} title="Move down">↓</button>
+            <button type="button" className="icon-btn danger" onClick={() => setPlaylist((current) => current.filter((item) => item.id !== track.id))} title="Remove">✕</button>
           </li>
         ))}
       </ol>
-    </>
+    </div>
   );
 
+  const premiumTab = (
+    <div className="stack">
+      <div className="notice">Camera and station design are for premium hosts. Every listener still hears the audio; only premium members see the video.</div>
+      <Switch checked={premiumHost} onChange={setPremiumHost} label="Premium host tools" />
+      {premiumHost && (
+        <div className="premium">
+          <div className="stack">
+            <label className="field">
+              <span>Station title</span>
+              <input className="input" value={stationTitle} onChange={(event) => setStationTitle(event.target.value)} />
+            </label>
+            <label className="field">
+              <span>Accent color</span>
+              <input className="input color" type="color" value={accent} onChange={(event) => setAccent(event.target.value)} />
+            </label>
+            <button type="button" className="btn" onClick={() => setCameraOn((on) => !on)}>{cameraOn ? 'Camera on' : 'Add camera'}</button>
+          </div>
+          <div className="station-preview" style={{ borderColor: accent }}>
+            <video ref={cameraRef} muted playsInline />
+            <strong style={{ color: accent }}>{stationTitle}</strong>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const errorText = error || (status === 'error' ? 'Stream error' : '');
+
   return (
-    <div className="app">
-      <header>
-        <h1>FREQ Studio</h1>
-        <p>
-          {separateDj
-            ? 'Station desk. The DJ mixes in FREQ DJ Studio, Serato, or Rekordbox. You run the show and ride their master.'
-            : 'Play music, talk on the mic, and mix with your controller. This app is the studio, not the public website.'}
-        </p>
-        <label className="check">
-          <input type="checkbox" checked={separateDj} onChange={(event) => setSeparateDj(event.target.checked)} />
-          Separate DJ
-        </label>
+    <div className="shell">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark">F</span>
+          <div>
+            <b>FREQ STUDIO</b>
+            <small>Broadcast desk</small>
+          </div>
+        </div>
+        <Switch checked={separateDj} onChange={setSeparateDj} label="Separate DJ" />
+        <div className="spacer" />
+        <div className="wifi">
+          {wifiUrls.length === 0 && <span className="dim">WiFi share starting…</span>}
+          {wifiUrls.slice(0, 2).map((url) => (
+            <button
+              key={url}
+              type="button"
+              className="chip"
+              title="Copy the listener link"
+              onClick={() => {
+                void navigator.clipboard?.writeText(url);
+                setCopied(url);
+                setTimeout(() => setCopied(''), 1500);
+              }}
+            >
+              <i className="chip-dot" />
+              {copied === url ? 'Copied' : url.replace('http://', '')}
+            </button>
+          ))}
+        </div>
+        <div className="master-h">
+          <span>OUT</span>
+          <Meter horizontal read={() => engine.level('MASTER')} />
+        </div>
+        <div className={`onair ${live ? 'onair-on' : ''}`}>
+          <i />
+          <b>{live ? 'ON AIR' : 'OFFLINE'}</b>
+          <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
+        </div>
+        <button type="button" className={live ? 'btn btn-stop btn-lg' : 'btn btn-go btn-lg'} onClick={goLive}>
+          {live ? 'STOP STREAM' : status === 'starting' ? 'STARTING…' : 'GO LIVE'}
+        </button>
       </header>
 
-      {wifiUrls.length > 0 && (
-        <section className="panel">
-          <h2>Listeners on this WiFi</h2>
-          <p>Everyone on the WiFi can hear you. They open this link, tune in, and press play.</p>
-          {wifiUrls.map((url) => (
-            <div key={url} className="mono">{url}</div>
-          ))}
-        </section>
-      )}
-
-      {!separateDj && <div className="grid two" style={{ marginTop: 16 }}>
-        <section className="panel">
-          <h2>Music library</h2>
-          <input type="file" accept="audio/*" multiple onChange={(event) => addFiles(event.target.files)} />
-          <ul className="list">
-            {library.length === 0 && <li>Add tracks from this computer.</li>}
-            {library.map((track) => (
-              <li key={track.id}>
-                {track.name}{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('A', track)}>A</button>{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('B', track)}>B</button>{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('C', track)}>C</button>{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => loadDeck('D', track)}>D</button>{' '}
-                <button type="button" className="btn btn-ghost" onClick={() => queueTrack(track)}>Queue</button>
-              </li>
-            ))}
-          </ul>
-          {playlistEditor}
-        </section>
-
-        <section className="panel">
-          <h2>Decks</h2>
-          <p>A and B ride the crossfader. C and D are the extra channels on a 4-channel controller.</p>
-          <div className="grid four">
-            <div>
-              <strong>Deck A {playing.A ? '· playing' : ''}</strong>
-              <div className="mono">{deckAName}</div>
-              <button type="button" className="btn btn-primary" onClick={() => toggleDeck('A')}>Play / Pause</button>
-              <label>Pitch {pitchA.toFixed(2)}</label>
-              <input type="range" min={0.92} max={1.08} step={0.001} value={pitchA} onChange={(event) => setPitchA(Number(event.target.value))} />
-            </div>
-            <div>
-              <strong>Deck B {playing.B ? '· playing' : ''}</strong>
-              <div className="mono">{deckBName}</div>
-              <button type="button" className="btn btn-primary" onClick={() => toggleDeck('B')}>Play / Pause</button>
-              <label>Pitch {pitchB.toFixed(2)}</label>
-              <input type="range" min={0.92} max={1.08} step={0.001} value={pitchB} onChange={(event) => setPitchB(Number(event.target.value))} />
-            </div>
-            <div>
-              <strong>Deck C {playing.C ? '· playing' : ''}</strong>
-              <div className="mono">{deckCName}</div>
-              <button type="button" className="btn btn-primary" onClick={() => toggleDeck('C')}>Play / Pause</button>
-              <label>Pitch {pitchC.toFixed(2)}</label>
-              <input type="range" min={0.92} max={1.08} step={0.001} value={pitchC} onChange={(event) => setPitchC(Number(event.target.value))} />
-              <label>Level {gainC.toFixed(2)}</label>
-              <input type="range" min={0} max={1} step={0.01} value={gainC} onChange={(event) => { const value = Number(event.target.value); setGainC(value); engine.setChannelGain('C', value); }} />
-            </div>
-            <div>
-              <strong>Deck D {playing.D ? '· playing' : ''}</strong>
-              <div className="mono">{deckDName}</div>
-              <button type="button" className="btn btn-primary" onClick={() => toggleDeck('D')}>Play / Pause</button>
-              <label>Pitch {pitchD.toFixed(2)}</label>
-              <input type="range" min={0.92} max={1.08} step={0.001} value={pitchD} onChange={(event) => setPitchD(Number(event.target.value))} />
-              <label>Level {gainD.toFixed(2)}</label>
-              <input type="range" min={0} max={1} step={0.01} value={gainD} onChange={(event) => { const value = Number(event.target.value); setGainD(value); engine.setChannelGain('D', value); }} />
-            </div>
-          </div>
-          <label>Crossfader A — B</label>
-          <input type="range" min={0} max={1} step={0.01} value={cross} onChange={(event) => setCross(Number(event.target.value))} />
-          <div className="row" style={{ marginTop: 12 }}>
-            <button type="button" className="btn btn-ghost" onClick={armMic}>{micOn ? 'Mic armed' : 'Add mic'}</button>
-            <label>Mic level</label>
-            <input
-              type="range"
-              min={0}
-              max={1.5}
-              step={0.01}
-              value={micGain}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                setMicGain(value);
-                engine.setMicGain(value);
-              }}
-            />
-          </div>
-        </section>
-      </div>}
-
-      {!separateDj && <section className="panel" style={{ marginTop: 16 }}>
-        <h2>Controller</h2>
-        <p>{controllers.length ? `Connected: ${controllers.join(', ')}` : 'Plug in a controller such as the DDJ-RB, then reopen Studio if it is not listed.'}</p>
-        <label>What goes on the air</label>
-        <select value={source} onChange={(event) => setSource(event.target.value as LiveSource)}>
-          <option value="studio">Studio mix (decks, crossfader, mic)</option>
-          <option value="device">Controller / sound card master</option>
-        </select>
-        {source === 'device' && (
-          <select value={audioDevice} onChange={(event) => setAudioDevice(event.target.value)} style={{ marginTop: 8 }}>
-            <option value="">Select audio input…</option>
-            {devices.map((device) => (
-              <option key={device.id} value={device.name}>{device.name}</option>
-            ))}
-          </select>
-        )}
-        <div className="row" style={{ marginTop: 12 }}>
-          <button type="button" className={live ? 'btn btn-danger' : 'btn btn-primary'} onClick={goLive}>
-            {live ? 'Stop stream' : 'Go live'}
-          </button>
-          <span className="mono">{status}</span>
-        </div>
-        {error && <p className="status-error">{error}</p>}
-      </section>}
-
-      {separateDj && (
-        <section className="panel" style={{ marginTop: 16 }}>
-          <h2>DJ capture</h2>
-          <p>Plug the DJ master into a capture card. Pick that input here. FREQ DJ Studio, Serato, and Rekordbox all work the same way: their master plays, this desk takes it in.</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void refreshInputs()}>Find capture cards</button>
-          <label>Capture card</label>
-          <select value={captureId} onChange={(event) => { setError(''); setCaptureId(event.target.value); }}>
-            <option value="">Select the capture card…</option>
-            {inputs.map((device) => (
-              <option key={device.deviceId} value={device.deviceId}>{device.label || 'Audio input'}</option>
-            ))}
-          </select>
-          {devices.length > 0 && <p className="mono">Also on this PC: {devices.map((device) => device.name).join(', ')}</p>}
-          <label>DJ master {Math.round(djMaster * 100)}%</label>
-          <input
-            type="range"
-            min={0}
-            max={1.5}
-            step={0.01}
-            value={djMaster}
-            onChange={(event) => setDjMaster(Number(event.target.value))}
-          />
-          <div className="row" style={{ marginTop: 12 }}>
-            <button type="button" className="btn btn-ghost" onClick={armMic}>{micOn ? 'Mic armed' : 'Add mic'}</button>
-            <label>Mic level</label>
-            <input
-              type="range"
-              min={0}
-              max={1.5}
-              step={0.01}
-              value={micGain}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                setMicGain(value);
-                engine.setMicGain(value);
-              }}
-            />
-          </div>
-          <div className="row">
-            <button type="button" className={live ? 'btn btn-danger' : 'btn btn-primary'} onClick={goLive}>
-              {live ? 'Stop stream' : 'Go live'}
-            </button>
-            <span className="mono">{status}</span>
-          </div>
-          {error && <p className="status-error">{error}</p>}
-          <h2>On the air</h2>
-          <p>Type what the DJ is playing so listeners can see each channel.</p>
-          <div className="grid four">
-            {channelTitles.map((title, index) => (
-              <div key={index}>
-                <label>Channel {index + 1}</label>
-                <input
-                  value={title}
-                  onChange={(event) => setChannelTitles((current) => current.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))}
-                />
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={channelOn[index]}
-                    onChange={(event) => setChannelOn((current) => current.map((item, itemIndex) => (itemIndex === index ? event.target.checked : item)))}
-                  />
-                  Playing
+      <main className="workspace">
+        {!separateDj ? (
+          <DeckBoard engine={engine} desk={desk} />
+        ) : (
+          <div className="sepdesk">
+            <Dock title="DJ capture">
+              <div className="stack">
+                <div className="notice">Plug the DJ master into a capture card. FREQ DJ Studio, Serato, and Rekordbox all work the same way: their master plays, this desk takes it in.</div>
+                <div className="row">
+                  <select className="input select grow" value={captureId} onChange={(event) => { setError(''); setCaptureId(event.target.value); }}>
+                    <option value="">Select the capture card…</option>
+                    {inputs.map((device) => (
+                      <option key={device.deviceId} value={device.deviceId}>{device.label || 'Audio input'}</option>
+                    ))}
+                  </select>
+                  <button type="button" className="btn" onClick={() => void refreshInputs()}>Find inputs</button>
+                </div>
+                <label className="field">
+                  <span>DJ master {Math.round(djMaster * 100)}%</span>
+                  <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={djMaster} onChange={(event) => setDjMaster(Number(event.target.value))} />
                 </label>
+                <label className="field">
+                  <span>Mic level {Math.round(desk.micGain * 100)}%</span>
+                  <div className="row">
+                    <button type="button" className={`btn ${desk.micOn ? 'btn-on' : ''}`} onClick={() => void desk.armMic()}>{desk.micOn ? 'Mic armed' : 'Arm mic'}</button>
+                    <input className="hslider grow" type="range" min={0} max={1.5} step={0.01} value={desk.micGain} onChange={(event) => { const value = Number(event.target.value); desk.setMicGain(value); engine.setMicGain(value); }} />
+                  </div>
+                </label>
+                <div className="meter-row">
+                  <span>MASTER</span>
+                  <Meter horizontal read={() => engine.level('MASTER')} />
+                </div>
               </div>
-            ))}
-          </div>
-          {playlistEditor}
-        </section>
-      )}
-
-      <HostShowPanel />
-
-      <section className="panel" style={{ marginTop: 16 }}>
-        <h2>Premium host</h2>
-        <p>Cameras and station design are for premium hosts (podcasts, live video DJs). Every listener can still hear the audio. Only premium members can watch the video and the custom station.</p>
-        <button type="button" className="btn btn-ghost" onClick={() => setPremiumHost((on) => !on)}>
-          {premiumHost ? 'Premium host tools on' : 'Unlock premium host tools'}
-        </button>
-        {premiumHost && (
-          <div className="grid two" style={{ marginTop: 12 }}>
-            <div>
-              <label>Station title</label>
-              <input value={stationTitle} onChange={(event) => setStationTitle(event.target.value)} />
-              <label>Accent</label>
-              <input type="color" value={accent} onChange={(event) => setAccent(event.target.value)} />
-              <div className="row">
-                <button type="button" className="btn btn-ghost" onClick={() => setCameraOn((on) => !on)}>
-                  {cameraOn ? 'Camera on' : 'Add camera'}
-                </button>
+            </Dock>
+            <Dock title="On the air · what listeners see">
+              <div className="chan-grid">
+                {channelTitles.map((title, index) => (
+                  <div key={index} className="chan">
+                    <div className="chan-head">
+                      <b>CH {index + 1}</b>
+                      <Switch checked={channelOn[index]} onChange={(on) => setChannelOn((current) => current.map((item, i) => (i === index ? on : item)))} label="Playing" />
+                    </div>
+                    <input
+                      className="input"
+                      value={title}
+                      placeholder="Track title"
+                      onChange={(event) => setChannelTitles((current) => current.map((item, i) => (i === index ? event.target.value : item)))}
+                    />
+                  </div>
+                ))}
               </div>
-            </div>
-            <div className="station-preview" style={{ borderColor: accent }}>
-              <video ref={cameraRef} muted playsInline />
-              <strong style={{ color: accent }}>{stationTitle}</strong>
-              <div className="mono">Premium viewers see this. Everyone else only hears the mix.</div>
-            </div>
+            </Dock>
           </div>
         )}
-      </section>
+
+        <div className={`lower ${separateDj ? 'lower-single' : ''}`}>
+          {!separateDj && (
+            <Dock title="Collection" className="lower-lib">
+              <LibraryView desk={desk} onQueue={queueTrack} />
+            </Dock>
+          )}
+          <DockTabs
+            tabs={[
+              { id: 'show', label: 'Show controls', content: <HostShowPanel /> },
+              { id: 'set', label: 'Set list', badge: playlist.length, content: setListTab },
+              { id: 'stream', label: 'Stream & input', content: streamTab },
+              { id: 'premium', label: 'Premium host', content: premiumTab },
+            ]}
+          />
+        </div>
+      </main>
+
+      <footer className="statusbar">
+        <span className={`sb-dot ${live ? 'sb-live' : errorText ? 'sb-err' : ''}`} />
+        <span>{errorText || (live ? 'Streaming' : 'Ready')}</span>
+        <span className="sb-sep" />
+        <span>Controller: {controllers.length ? controllers.join(', ') : 'none'}</span>
+        <div className="spacer" />
+        <span>Listeners connect over WiFi to this PC</span>
+        <span className="sb-sep" />
+        <span>v{__APP_VERSION__}</span>
+      </footer>
     </div>
   );
 }

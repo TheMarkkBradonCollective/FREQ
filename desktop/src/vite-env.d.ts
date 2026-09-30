@@ -1,3 +1,5 @@
+declare const __APP_VERSION__: string;
+
 import type { StreamConfig, StreamStatus } from '../electron/controllers/types';
 import type { PublicLiveShow } from '../../shared/liveShow';
 
