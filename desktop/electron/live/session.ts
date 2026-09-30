@@ -73,6 +73,9 @@ export function publicLiveShow(clientId?: string): PublicLiveShow {
     showLibrary: liveShow.showLibrary,
     requestsOpen: liveShow.requestsOpen,
     display: liveShow.display,
+    showSetList: liveShow.showSetList,
+    showVoice: liveShow.showVoice,
+    showPoll: liveShow.showPoll,
     library: liveShow.showLibrary ? liveShow.library : [],
     channels: liveShow.channels,
     playlist: liveShow.playlist,
@@ -202,6 +205,9 @@ export function applyLiveAction(action: Action, fromHost: boolean): { ok: boolea
       if (action.display === 'next' || action.display === 'both' || action.display === 'channels') {
         liveShow.display = action.display;
       }
+      if (typeof action.showSetList === 'boolean') liveShow.showSetList = action.showSetList;
+      if (typeof action.showVoice === 'boolean') liveShow.showVoice = action.showVoice;
+      if (typeof action.showPoll === 'boolean') liveShow.showPoll = action.showPoll;
       return { ok: true };
     case 'syncShow':
       if (Array.isArray(action.library)) liveShow.library = action.library as LiveShow['library'];
@@ -245,9 +251,6 @@ export function resetLiveShow() {
   liveShow.callers = fresh.callers;
   liveShow.cooldowns = fresh.cooldowns;
   liveShow.poll = fresh.poll;
-  liveShow.showLibrary = fresh.showLibrary;
-  liveShow.requestsOpen = fresh.requestsOpen;
-  liveShow.display = fresh.display;
   liveShow.library = fresh.library;
   liveShow.channels = fresh.channels;
   liveShow.playlist = fresh.playlist;

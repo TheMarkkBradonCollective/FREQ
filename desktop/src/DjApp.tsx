@@ -52,12 +52,6 @@ export default function DjApp() {
             role="dj"
             extended={false}
             setExtended={() => undefined}
-            teamDj={false}
-            teamVideo={false}
-            teamProduction={false}
-            setTeamDj={() => undefined}
-            setTeamVideo={() => undefined}
-            setTeamProduction={() => undefined}
             onLink={(id) => {
               linkStop.current?.();
               linkStop.current = null;

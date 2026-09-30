@@ -7,6 +7,7 @@ import ChatPanel from './ChatPanel';
 import LiveShow from './LiveShow';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
+import { LOCAL_NETWORK_STATION_ID } from '../lib/localStation';
 import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
 import { getStoredHost, hostAvailable, isLocalStudioSession, saveHost, servedByStudioWifi } from '../lib/hostBase';
@@ -223,15 +224,26 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     setTimeout(() => setShared(false), 1500);
   };
 
-  const tabs: { id: Tab; label: string; hideOnDesktop?: boolean; dot?: boolean }[] = [
+  const showTab = (id: Tab) => {
+    const shown = station.shown;
+    if (!shown) return true;
+    if (id === 'CHAT') return shown.chat;
+    if (id === 'ABOUT') return shown.about;
+    if (id === 'SCHEDULE') return shown.schedule;
+    if (id === 'VIDEOS') return shown.videos;
+    return true;
+  };
+
+  const allTabs: { id: Tab; label: string; hideOnDesktop?: boolean; dot?: boolean }[] = [
     { id: 'CHAT', label: 'Chat', hideOnDesktop: true },
     { id: 'LIVE', label: 'Live show', dot: studioShow },
     { id: 'ABOUT', label: 'About' },
     { id: 'SCHEDULE', label: 'Schedule' },
     { id: 'VIDEOS', label: 'Videos' },
   ];
+  const tabs = allTabs.filter((item) => showTab(item.id));
 
-  const activeTab = tab;
+  const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? 'LIVE');
 
   return (
     <div className="flex h-[calc(100dvh-106px)] flex-col overflow-hidden bg-tw-bg lg:h-[calc(100vh-50px)] lg:flex-row">
@@ -347,6 +359,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               <h1 className="truncate text-lg font-bold leading-6 text-tw-text">{station.name}</h1>
               <p className="truncate text-sm font-semibold leading-5 text-tw-text">{station.currentTrack ? `Now playing: ${station.currentTrack}` : station.description}</p>
               <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">@{station.host}</p>
+              {station.crew && <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">{station.crew}</p>}
               <div className="mt-1.5 hidden flex-wrap gap-1.5 sm:flex">
                 {station.genre.split('/').map((tag) => (
                   <span key={tag} className="rounded-full bg-tw-border px-2.5 py-0.5 text-xs font-semibold text-tw-muted">{tag.trim()}</span>
@@ -430,8 +443,11 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 <h2 className="text-base font-bold text-tw-text">About {station.name}</h2>
                 <p className="mt-1 text-sm text-tw-muted">{compact(station.listeners)} listeners tuned in</p>
                 <p className="mt-3 text-sm leading-relaxed text-tw-text">
-                  {station.description} Broadcasting live from the underground, bringing you unreleased tracks and deep cuts from around the globe.
+                  {station.id === LOCAL_NETWORK_STATION_ID
+                    ? (station.description || 'The host has not written a description yet.')
+                    : `${station.description} Broadcasting live from the underground, bringing you unreleased tracks and deep cuts from around the globe.`}
                 </p>
+                {station.crew && <p className="mt-3 text-sm leading-relaxed text-tw-muted">{station.crew}</p>}
               </div>
             </div>
           )}
@@ -470,9 +486,11 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
         </div>
       </div>
 
+      {station.shown?.chat !== false && (
       <aside className="hidden h-full w-[340px] shrink-0 border-l border-black lg:flex">
         <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" guestChat={localStudio} />
       </aside>
+      )}
     </div>
   );
 };

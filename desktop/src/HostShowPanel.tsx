@@ -11,6 +11,9 @@ const blankShow: PublicLiveShow = {
   showLibrary: false,
   requestsOpen: false,
   display: 'both',
+  showSetList: true,
+  showVoice: true,
+  showPoll: true,
   library: [],
   channels: [1, 2, 3, 4].map((index) => ({ index, title: 'Empty', playing: false })),
   playlist: [],
@@ -124,25 +127,9 @@ export default function HostShowPanel() {
 
       <div className="sec">
         <div className="sec-head">
-          <h3>What listeners see</h3>
+          <h3>Song requests</h3>
         </div>
-        <div className="row">
-          <button type="button" className={`btn ${show.showLibrary ? 'btn-on' : ''}`} onClick={() => act({ type: 'setVisibility', showLibrary: !show.showLibrary, requestsOpen: show.requestsOpen, display: show.display })}>
-            {show.showLibrary ? 'Library visible' : 'Show library'}
-          </button>
-          <button type="button" className={`btn ${show.requestsOpen ? 'btn-on' : ''}`} onClick={() => act({ type: 'setVisibility', showLibrary: show.showLibrary, requestsOpen: !show.requestsOpen, display: show.display })}>
-            {show.requestsOpen ? 'Requests open' : 'Open requests'}
-          </button>
-          <select
-            className="input select"
-            value={show.display}
-            onChange={(event) => act({ type: 'setVisibility', showLibrary: show.showLibrary, requestsOpen: show.requestsOpen, display: event.target.value })}
-          >
-            <option value="next">Next song only</option>
-            <option value="both">Now playing and next</option>
-            <option value="channels">All 4 channels</option>
-          </select>
-        </div>
+        <p className="hint">Library, requests, the set list, the voice line, and the poll are shown or hidden on the Station card, before you go live.</p>
         <ul className="rows">
           {show.requests.length === 0 && <li className="row-empty">No song requests yet.</li>}
           {show.requests.map((request) => (

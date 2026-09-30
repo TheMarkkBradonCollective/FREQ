@@ -580,6 +580,13 @@ function StudioApp() {
             moveTrack={moveTrack}
             removeTrack={(id) => setPlaylist((current) => current.filter((item) => item.id !== id))}
             separateDj={separateDj}
+            extended={extended}
+            teamDj={teamDj}
+            teamVideo={teamVideo}
+            teamProduction={teamProduction}
+            setTeamDj={setTeamDj}
+            setTeamVideo={setTeamVideo}
+            setTeamProduction={setTeamProduction}
           />
         )}
         {screen === 'dj' && showDj && <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />}
@@ -621,12 +628,6 @@ function StudioApp() {
             role={role}
             extended={extended}
             setExtended={setExtended}
-            teamDj={teamDj}
-            teamVideo={teamVideo}
-            teamProduction={teamProduction}
-            setTeamDj={setTeamDj}
-            setTeamVideo={setTeamVideo}
-            setTeamProduction={setTeamProduction}
             note={role === 'video' ? video.activeSceneName : ''}
             onLink={(id) => {
               linkStop.current?.();

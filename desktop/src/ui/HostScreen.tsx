@@ -5,6 +5,7 @@ import { Dock, DockTabs } from './Dock';
 import { MicRack } from './MicRack';
 import type { AirChannel } from './ProductionScreen';
 import { ShowTicker } from './ShowTicker';
+import { StationPanel } from './StationPanel';
 
 type Props = {
   channels: AirChannel[];
@@ -13,6 +14,13 @@ type Props = {
   moveTrack: (index: number, direction: -1 | 1) => void;
   removeTrack: (id: string) => void;
   separateDj: boolean;
+  extended: boolean;
+  teamDj: boolean;
+  teamVideo: boolean;
+  teamProduction: boolean;
+  setTeamDj: (on: boolean) => void;
+  setTeamVideo: (on: boolean) => void;
+  setTeamProduction: (on: boolean) => void;
 };
 
 export function HostScreen(props: Props) {
@@ -80,6 +88,17 @@ export function HostScreen(props: Props) {
         </Dock>
       </div>
       <div className="prod-main">
+        <Dock title="Station">
+          <StationPanel
+            extended={props.extended}
+            teamDj={props.teamDj}
+            teamVideo={props.teamVideo}
+            teamProduction={props.teamProduction}
+            setTeamDj={props.setTeamDj}
+            setTeamVideo={props.setTeamVideo}
+            setTeamProduction={props.setTeamProduction}
+          />
+        </Dock>
         <Dock title="On the air">
           <div className="stack">
             <p className="hint">The host sets the title and the line under it. A short line stays put. A long line scrolls like a news ticker. Video shows this on the program.</p>

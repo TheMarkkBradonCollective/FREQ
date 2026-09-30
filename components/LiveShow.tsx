@@ -210,7 +210,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
           )}
         </div>
 
-        {show.playlist.length > 0 && (
+        {show.showSetList !== false && show.playlist.length > 0 && (
           <div>
             <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-tw-muted mb-2">
               <ListMusic className="w-4 h-4" />
@@ -227,6 +227,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
           </div>
         )}
 
+        {show.showVoice !== false && (
         <div className="rounded-xl border border-tw-border bg-tw-card p-4">
           <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-tw-purple-l mb-3">
             <Mic2 className="w-4 h-4" />
@@ -291,8 +292,9 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
           )}
           {!show.linesOpen && <div className="text-sm text-tw-muted">The host has the lines closed.</div>}
         </div>
+        )}
 
-        {show.poll && (
+        {show.showPoll !== false && show.poll && (
           <div className="rounded-xl border border-tw-border bg-tw-card p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2 text-tw-purple-l font-mono text-xs font-bold uppercase tracking-wider">

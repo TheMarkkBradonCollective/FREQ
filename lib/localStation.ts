@@ -10,12 +10,14 @@ export function createLocalNetworkStation(partial?: Partial<Station>): Station {
     name: partial?.name ?? 'Studio on your network',
     host: partial?.host ?? 'local-host',
     listeners: partial?.listeners ?? 0,
-    genre: 'Local · WiFi preview',
+    genre: partial?.genre ?? 'Local · WiFi preview',
     isLive: partial?.isLive ?? true,
     avatarUrl: partial?.avatarUrl ?? stationThumb('Local Network'),
     description:
       partial?.description ??
       'Live mix from FREQ Studio on this Wi‑Fi. For testing, practice, and preview — not listed on the public internet.',
     currentTrack: partial?.currentTrack,
+    crew: partial?.crew,
+    shown: partial?.shown,
   };
 }

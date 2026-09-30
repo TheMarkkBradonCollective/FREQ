@@ -1,4 +1,5 @@
 import type { Station } from '../types';
+import { formatCrew, type StationCrewMember, type StationShown } from '../shared/stationDetails';
 import { studioApiBase } from './hostBase';
 import { createLocalNetworkStation } from './localStation';
 
@@ -8,6 +9,12 @@ export type StudioInfo = {
   live: boolean;
   port: number;
   title: string;
+  host?: string;
+  genre?: string;
+  description?: string;
+  currentTrack?: string;
+  crew?: StationCrewMember[];
+  shown?: StationShown;
 };
 
 export async function fetchStudioInfo(base?: string): Promise<StudioInfo | null> {
@@ -24,11 +31,25 @@ export async function fetchStudioInfo(base?: string): Promise<StudioInfo | null>
 
 export function localStationFromStudio(info: StudioInfo | null): Station {
   if (!info) return createLocalNetworkStation({ isLive: false });
+  const written = info.description?.trim();
+  const fallback = info.live
+    ? 'Your host is on air on this network. Press play to hear the Studio mix.'
+    : 'Connected to FREQ Studio on this Wi‑Fi. The host has not pressed GO LIVE yet.';
   return createLocalNetworkStation({
     name: info.title,
+    host: info.host,
+    genre: info.genre,
     isLive: info.live,
-    description: info.live
-      ? 'Your host is on air on this network. Press play to hear the Studio mix.'
-      : 'Connected to FREQ Studio on this Wi‑Fi. The host has not pressed GO LIVE yet.',
+    description: written || fallback,
+    currentTrack: info.currentTrack || undefined,
+    crew: info.shown?.crew === false ? undefined : formatCrew(info.crew) || undefined,
+    shown: info.shown
+      ? {
+          about: info.shown.about,
+          chat: info.shown.chat,
+          schedule: info.shown.schedule,
+          videos: info.shown.videos,
+        }
+      : undefined,
   });
 }

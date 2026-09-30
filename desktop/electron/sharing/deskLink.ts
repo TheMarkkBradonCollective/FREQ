@@ -1,3 +1,5 @@
+import { normalizePublished, type PublishedStation } from '../../../shared/stationDetails';
+
 export type DeskRole = 'dj' | 'video' | 'production';
 
 export type LinkedDesk = {
@@ -94,6 +96,17 @@ export function writeMicDesk(body: unknown) {
   if (Number.isFinite(nextAt) && Number.isFinite(currentAt) && nextAt < currentAt) return micDesk;
   micDesk = body;
   return micDesk;
+}
+
+let stationCard: PublishedStation | null = null;
+
+export function readStationCard(): PublishedStation | null {
+  return stationCard;
+}
+
+export function writeStationCard(body: unknown, fallbackName = 'My Station'): PublishedStation {
+  stationCard = normalizePublished(body, fallbackName);
+  return stationCard;
 }
 
 export function writeMix(patch: Partial<Pick<MixLevels, 'dj' | 'video' | 'master'>>): MixLevels {

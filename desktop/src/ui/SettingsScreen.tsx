@@ -8,12 +8,6 @@ type Props = {
   role: AppRole;
   extended: boolean;
   setExtended: (on: boolean) => void;
-  teamDj: boolean;
-  teamVideo: boolean;
-  teamProduction: boolean;
-  setTeamDj: (on: boolean) => void;
-  setTeamVideo: (on: boolean) => void;
-  setTeamProduction: (on: boolean) => void;
   /** DJ and Production send their mix. Video only shares presence. */
   onLink?: (deskId: string | null) => void;
   note?: string;
@@ -134,14 +128,7 @@ export function SettingsScreen(props: Props) {
                 }}
                 label="Extended"
               />
-              <p className="hint">Extended opens DJ, Video, and Production in this window. A key will replace this switch later. Linked apps do not need it.</p>
-              {props.extended && (
-                <>
-                  <Switch checked={props.teamDj} onChange={props.setTeamDj} label="DJ desk in this window" />
-                  <Switch checked={props.teamVideo} onChange={props.setTeamVideo} label="Video desk in this window" />
-                  <Switch checked={props.teamProduction} onChange={props.setTeamProduction} label="Production desk in this window" />
-                </>
-              )}
+              <p className="hint">Extended unlocks DJ, Video, and Production. On the Host page, before you go live, choose each one: run it in this app, or let that team join from their own app. Their name goes on the station either way. A key will replace this switch later. Linked apps do not need it.</p>
             </div>
           </Dock>
         )}
