@@ -11,7 +11,9 @@ export default function DjApp() {
 
   useEffect(() => {
     void window.freqStream?.getDevices().then((snap) => {
-      setControllers(snap.detected.map((item) => item.profile.name));
+      const plugged = snap.detected.filter((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices].some((name) => !/\(dev\)/i.test(name)));
+      setControllers(plugged.map((item) => item.profile.name));
+      desk.noteHardware('devices', plugged.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]));
     });
   }, []);
 
@@ -22,7 +24,7 @@ export default function DjApp() {
           <span className="brand-mark brand-dj">DJ</span>
           <div>
             <b>FREQ DJ STUDIO</b>
-            <small>Four-deck mixer</small>
+            <small>Laptop mixer</small>
           </div>
         </div>
         <div className="spacer" />
@@ -39,7 +41,7 @@ export default function DjApp() {
 
       <footer className="statusbar">
         <span className={`sb-dot ${controllers.length ? 'sb-live' : ''}`} />
-        <span>Controller: {controllers.length ? controllers.join(', ') : 'none detected. Plug in a DDJ-RB or similar.'}</span>
+        <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks. A controller is optional.`}</span>
         <div className="spacer" />
         <span>Master output goes to your speakers or capture card</span>
         <span className="sb-sep" />

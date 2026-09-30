@@ -605,8 +605,31 @@ textarea.input {
 }
 .desk-aux {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 8px;
+}
+.deck-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 28px;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--bg0);
+  padding: 4px 0;
+}
+.deck-bar > span:first-child {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text, #e8eaed);
+}
+.deck-bar .dim {
+  font-size: 11px;
+  margin-right: auto;
 }
 
 .deck {
@@ -1341,6 +1364,24 @@ textarea.input {
   flex: 0 0 280px;
   height: 280px;
   min-height: 280px;
+}
+.dj-screen.decks-extra {
+  flex: none;
+}
+.dj-screen.decks-extra .desk {
+  flex: none;
+  overflow: visible;
+}
+.dj-screen.decks-extra .dj-lib {
+  flex-basis: 200px;
+  height: 200px;
+  min-height: 200px;
+}
+.dj-screen.decks-extra .wave-scroll {
+  height: 52px;
+}
+.dj-screen.decks-extra .deck-compact .pads {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 
 .deck-bpm {

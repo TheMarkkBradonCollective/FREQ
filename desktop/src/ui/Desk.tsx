@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { decksForCount, describeHardware, readSavedDeckCount, writeSavedDeckCount } from '../dj/decks';
 import type { MidiEdge } from '../dj/midi';
 import { compatibleKeys, formatDuration, jumpBeats, quantizeTime, splitName } from '../dj/theory';
 import type { CrossCurve, DeckId, FxType, StudioEngine, XfAssign } from '../studioEngine';
@@ -78,6 +79,14 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const [pitch, setPitch] = useState<Record<DeckId, number>>({ A: 0, B: 0, C: 0, D: 0 });
   const [pitchRange, setPitchRangeState] = useState<6 | 8 | 10 | 16 | 50>(8);
   const [fader, setFader] = useState<Record<DeckId, number>>({ A: 1, B: 1, C: 0, D: 0 });
+  const [deckCount, setDeckCountState] = useState(readSavedDeckCount);
+  const [hardwareLabel, setHardwareLabel] = useState('');
+  const deckCountRef = useRef(deckCount);
+  deckCountRef.current = deckCount;
+  const laptopCountRef = useRef(deckCount);
+  const hardwareKey = useRef('');
+  const hardwareNames = useRef<{ midi: string[]; devices: string[] }>({ midi: [], devices: [] });
+  const activeDecks = decksForCount(deckCount);
   const [trim, setTrim] = useState<Record<DeckId, number>>({ A: 1, B: 1, C: 1, D: 1 });
   const [eq, setEq] = useState<Record<DeckId, Eq>>({
     A: { hi: 0.5, mid: 0.5, low: 0.5 },
@@ -152,8 +161,12 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     engine.enableDecks();
     engine.setCrossCurve(curve);
     engine.setCrossfader(cross);
-    DECKS.forEach((id) => engine.setChannelGain(id, fader[id]));
-  }, [engine, decksLive, cross, curve, fader]);
+    const open = new Set(decksForCount(deckCount));
+    DECKS.forEach((id) => {
+      engine.setChannelGain(id, open.has(id) ? fader[id] : 0);
+      if (!open.has(id)) engine.pause(id);
+    });
+  }, [engine, decksLive, cross, curve, fader, deckCount]);
 
   useEffect(() => {
     engine.setMaster(master);
@@ -615,13 +628,43 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
 
   const channels = useCallback(
     () =>
-      DECKS.map((deck, index) => ({
+      activeDecks.map((deck, index) => ({
         index: index + 1,
         title: decks[deck].title,
         playing: !engine.decks[deck].paused && Boolean(engine.decks[deck].src),
       })),
-    [decks, engine],
+    [activeDecks, decks, engine],
   );
+
+  const applyDeckCount = (next: number, persist: boolean) => {
+    const clamped = decksForCount(next).length;
+    setDeckCountState(clamped);
+    if (persist) {
+      laptopCountRef.current = clamped;
+      writeSavedDeckCount(clamped);
+    }
+    if (masterRef.current && DECKS.indexOf(masterRef.current) >= clamped) setMasterDeck('A');
+  };
+
+  const addDeck = () => applyDeckCount(deckCountRef.current + 1, true);
+  const removeDeck = () => applyDeckCount(deckCountRef.current - 1, true);
+
+  const noteHardware = useCallback((source: 'midi' | 'devices', names: string[]) => {
+    hardwareNames.current[source] = names;
+    const combined = [...hardwareNames.current.midi, ...hardwareNames.current.devices];
+    const hardware = describeHardware(combined);
+    const key = `${hardware.decks ?? ''}|${hardware.label}`;
+    if (key === hardwareKey.current) return;
+    const hadCount = /^[234]\|/.test(hardwareKey.current);
+    hardwareKey.current = key;
+    setHardwareLabel(hardware.label);
+    if (hardware.decks != null) {
+      if (!hadCount) laptopCountRef.current = deckCountRef.current;
+      applyDeckCount(hardware.decks, false);
+      return;
+    }
+    if (!hardware.label && hadCount) applyDeckCount(laptopCountRef.current, false);
+  }, []);
 
   return {
     library,
@@ -630,6 +673,12 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     decks,
     loadDeck,
     loadTrackById,
+    deckCount,
+    activeDecks,
+    hardwareLabel,
+    addDeck,
+    removeDeck,
+    noteHardware,
     eject,
     pitch,
     setPitch,
@@ -810,7 +859,7 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
                   <span className="c-title">{entry.title}</span>
                   <span className="c-dim">{new Date(entry.at).toLocaleTimeString()}</span>
                   <span className="c-load">
-                    {DECKS.map((deck) => (
+                    {desk.activeDecks.map((deck) => (
                       <button key={deck} type="button" className="load-btn" style={{ ['--deck' as string]: DECK_COLOR[deck] }} onClick={() => desk.loadTrackById(deck, entry.trackId)}>{deck}</button>
                     ))}
                   </span>
@@ -852,7 +901,7 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
                     <span className="c-key" title={track.keyName || ''}>{track.key || '—'}</span>
                     <span className="c-time mono">{formatDuration(track.duration ?? 0)}</span>
                     <span className="c-load">
-                      {DECKS.map((deck) => (
+                      {desk.activeDecks.map((deck) => (
                         <button key={deck} type="button" className="load-btn" style={{ ['--deck' as string]: DECK_COLOR[deck] }} onClick={() => desk.loadDeck(deck, track)} title={`Load on deck ${deck}`}>{deck}</button>
                       ))}
                       <button

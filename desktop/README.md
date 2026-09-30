@@ -6,7 +6,7 @@ FREQ Studio has two full screens. Use **DJ** and **Production** in the top bar (
 
 **DJ screen**
 
-- Four decks with scrolling and overview waveforms, colored by low / mid / high
+- Two decks by default, with Add deck up to four. A plugged-in controller sets the count from its model. The laptop mix runs with no controller.
 - BPM, Camelot key, beat grid, tap tempo, and grid nudge
 - Pitch with ±6/8/10/16/50% range, key lock, key shift, and pitch bend
 - Sync and a tempo master, with quantize
@@ -32,7 +32,7 @@ The public site is served on the WiFi link so phones can listen.
 
 ## Hardware
 
-Controller profiles still describe the USB audio device. MIDI learn on the DJ screen binds faders, pads, and buttons on this computer. Official Serato and Rekordbox mappings are not included.
+The laptop is enough to mix and go live. Controller profiles still describe the USB audio device, and a recognized controller opens with its own deck count (two or four). MIDI learn on the DJ screen binds faders, pads, and buttons on this computer. Official Serato and Rekordbox mappings are not included.
 
 **Separate DJ with a DDJ-RB:** Install the Pioneer driver → mix in FREQ DJ Studio, Serato, or Rekordbox → select the controller **rec/master** on the production screen → Go live.
 

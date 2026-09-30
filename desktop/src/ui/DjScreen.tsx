@@ -309,7 +309,7 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
         <button type="button" className={`btn btn-sm ${recOn ? 'btn-stop' : ''}`} onClick={() => void toggleRec()}>{recOn ? 'STOP REC' : 'REC'}</button>
       </div>
       <div className="strips">
-        {DECKS.map((id, index) => (
+        {desk.activeDecks.map((id, index) => (
           <div key={id} className="strip strip-pro" style={{ ['--deck' as string]: DECK_COLOR[id] }}>
             <button type="button" className={`mic-btn ${desk.pfl[id] ? 'mic-on' : ''}`} onClick={() => desk.setPfl((current) => ({ ...current, [id]: !current[id] }))}>CUE</button>
             <div className="strip-label">CH {index + 1}</div>
@@ -447,6 +447,11 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   const midi = useMidi((action, value, edge) => desk.midi(action, value, edge));
   const deskRef = useRef(desk);
   deskRef.current = desk;
+  const noteHardware = desk.noteHardware;
+
+  useEffect(() => {
+    noteHardware('midi', midi.inputs);
+  }, [midi.inputs, noteHardware]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -457,8 +462,8 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
         KeyX: () => void deskRef.current.cueDown('A'),
         KeyN: () => void deskRef.current.play('B'),
         KeyM: () => void deskRef.current.cueDown('B'),
-        Comma: () => void deskRef.current.play('C'),
-        Period: () => void deskRef.current.play('D'),
+        Comma: () => { if (deskRef.current.activeDecks.includes('C')) void deskRef.current.play('C'); },
+        Period: () => { if (deskRef.current.activeDecks.includes('D')) void deskRef.current.play('D'); },
       };
       const run = map[event.code];
       if (!run) return;
@@ -489,18 +494,42 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
     });
   };
 
+  const midiRows = MIDI_ROWS.filter((row) => {
+    const deck = row.id.split(':')[1] as DeckId | undefined;
+    return !deck || !DECKS.includes(deck) || desk.activeDecks.includes(deck);
+  });
+  const extraDecks = desk.activeDecks.filter((id) => id === 'C' || id === 'D');
+  const auxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (extraDecks.length) auxRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [extraDecks.length]);
+
   return (
-    <div className="dj-screen">
+    <div className={`dj-screen ${desk.deckCount > 2 ? 'decks-extra' : ''}`}>
+      <div className="deck-bar">
+        <span>
+          {desk.hardwareLabel
+            ? `${desk.hardwareLabel} · ${desk.deckCount} decks`
+            : `Laptop · ${desk.deckCount} decks`}
+        </span>
+        <span className="dim">{desk.hardwareLabel ? 'Controller sets the deck count. Add more any time.' : 'No controller needed. Mix here, then go live.'}</span>
+        <button type="button" className="btn btn-sm" onClick={desk.removeDeck} disabled={desk.deckCount <= 2}>Remove deck</button>
+        <button type="button" className="btn btn-sm" onClick={desk.addDeck} disabled={desk.deckCount >= 4}>Add deck</button>
+      </div>
       <div className="desk">
         <div className="desk-main">
-          <DeckPanel id="A" engine={engine} desk={desk} mode={modes.A} setMode={(mode) => setModes((current) => ({ ...current, A: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
+          <DeckPanel id="A" engine={engine} desk={desk} compact={desk.deckCount > 2} mode={modes.A} setMode={(mode) => setModes((current) => ({ ...current, A: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
           <Mixer engine={engine} desk={desk} showMaster={showMaster} />
-          <DeckPanel id="B" engine={engine} desk={desk} mode={modes.B} setMode={(mode) => setModes((current) => ({ ...current, B: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
+          <DeckPanel id="B" engine={engine} desk={desk} compact={desk.deckCount > 2} mode={modes.B} setMode={(mode) => setModes((current) => ({ ...current, B: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
         </div>
-        <div className="desk-aux">
-          <DeckPanel id="C" engine={engine} desk={desk} compact mode={modes.C} setMode={(mode) => setModes((current) => ({ ...current, C: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
-          <DeckPanel id="D" engine={engine} desk={desk} compact mode={modes.D} setMode={(mode) => setModes((current) => ({ ...current, D: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
-        </div>
+        {extraDecks.length > 0 && (
+          <div className="desk-aux" ref={auxRef}>
+            {extraDecks.map((id) => (
+              <DeckPanel key={id} id={id} engine={engine} desk={desk} compact mode={modes[id]} setMode={(mode) => setModes((current) => ({ ...current, [id]: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
+            ))}
+          </div>
+        )}
       </div>
       <div className="lower lower-single dj-lib">
         <Dock
@@ -522,7 +551,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
                   <button type="button" className="btn btn-sm" onClick={() => midi.clearAll()}>Clear map</button>
                 </div>
                 <div className="midi-grid">
-                  {MIDI_ROWS.map((row) => (
+                  {midiRows.map((row) => (
                     <button key={row.id} type="button" className={`midi-bind ${midi.armed === row.id ? 'midi-arm' : ''}`} onClick={() => midi.setArmed(midi.armed === row.id ? null : row.id)} onContextMenu={(event) => { event.preventDefault(); midi.clear(row.id); }}>
                       <b>{row.label}</b>
                       <span>{midi.label(row.id) || 'Learn'}</span>

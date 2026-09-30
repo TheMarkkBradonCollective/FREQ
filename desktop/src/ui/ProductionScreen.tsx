@@ -66,7 +66,7 @@ export function ProductionScreen(props: Props) {
   const streamTab = (
     <div className="stack">
       <div className="notice">
-        No sign-in or FREQ account is required. <strong>GO LIVE</strong> puts your mix on this WiFi only — phones use the link in the top bar
+        No sign-in or FREQ account is required. <strong>GO LIVE</strong> sends the laptop mix — decks, crossfader, and mic — on this WiFi. A controller is optional. Phones use the link in the top bar
         or the FREQ Listener app. Internet relay stays off until you add an Icecast password in a future build.
       </div>
       {props.separateDj ? (

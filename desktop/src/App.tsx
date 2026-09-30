@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatClock } from './dj/theory';
 import { publishSnapshot, subscribeStudio, type StudioSnapshot } from './studioBus';
 import { StudioEngine } from './studioEngine';
-import { DECKS, useDesk, type Track } from './ui/Desk';
+import { useDesk, type Track } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
 import { Dock, Switch } from './ui/Dock';
 import { Meter } from './ui/Meter';
@@ -60,7 +60,9 @@ function StudioApp() {
     if (!window.freqStream) return;
     window.freqStream.getDevices().then((snap) => {
       setDevices(snap.audioDevices);
-      setControllers(snap.detected.map((item) => item.profile.name));
+      const plugged = snap.detected.filter((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices].some((name) => !/\(dev\)/i.test(name)));
+      setControllers(plugged.map((item) => item.profile.name));
+      desk.noteHardware('devices', plugged.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]));
       if (snap.suggestedAudioDevice) setAudioDevice(snap.suggestedAudioDevice);
     });
     window.freqStream.startWifiShare?.().then((share) => setWifiUrls(share.urls));
@@ -227,7 +229,7 @@ function StudioApp() {
   deskRef.current = desk;
 
   const airChannels = (): StudioSnapshot['channels'] =>
-    DECKS.map((id, index) => {
+    desk.activeDecks.map((id, index) => {
       const pos = engine.position(id);
       const deck = desk.decks[id];
       return {
@@ -461,9 +463,9 @@ function StudioApp() {
             setMicGain={(value) => { desk.setMicGain(value); engine.setMicGain(value); }}
             micOn={desk.micOn}
             armMic={() => void desk.armMic()}
-            channelTitles={channelTitles}
+            channelTitles={channelTitles.slice(0, desk.deckCount)}
             setChannelTitle={(index, value) => setChannelTitles((current) => current.map((item, i) => (i === index ? value : item)))}
-            channelOn={channelOn}
+            channelOn={channelOn.slice(0, desk.deckCount)}
             setChannelOn={(index, value) => setChannelOn((current) => current.map((item, i) => (i === index ? value : item)))}
             playlist={playlist}
             addTitle={(title) => setPlaylist((current) => [...current, { id: `title-${Date.now()}`, title }])}
@@ -493,7 +495,7 @@ function StudioApp() {
         <span className={`sb-dot ${live ? 'sb-live' : errorText ? 'sb-err' : ''}`} />
         <span>{errorText || (live ? 'Streaming' : screen === 'dj' ? 'DJ screen' : 'Production screen')}</span>
         <span className="sb-sep" />
-        <span>Controller: {controllers.length ? controllers.join(', ') : 'none'}</span>
+        <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         <div className="spacer" />
         <span>{screen === 'dj' ? 'Z/X deck A · N/M deck B · Alt+2 production' : 'Alt+1 DJ screen'}</span>
         <span className="sb-sep" />

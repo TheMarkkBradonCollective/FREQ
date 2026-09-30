@@ -3,6 +3,7 @@
   "name": "Pioneer DDJ-RB",
   "manufacturer": "Pioneer DJ",
   "rekordboxCertified": true,
+  "decks": 2,
   "match": {
     "midiPortSubstrings": ["DDJ-RB", "DDJ_RB"],
     "audioDeviceSubstrings": ["DDJ-RB", "DDJ RB", "Pioneer DJ DDJ"]
