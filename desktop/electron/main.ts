@@ -15,6 +15,7 @@ import {
   startStream,
   stopStream,
 } from './streaming/ffmpegStreamer';
+import { startWifiShare, stopWifiShare, wifiShareStatus } from './sharing/wifiServer';
 
 function ffmpegPath(): string {
   if (ffmpegStatic) return ffmpegStatic;
@@ -48,6 +49,9 @@ function createWindow() {
 
 app.whenReady().then(() => {
   createWindow();
+  void startWifiShare().catch((err) => {
+    console.error('WiFi share server failed:', err);
+  });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -55,6 +59,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   stopStream();
+  stopWifiShare();
   if (process.platform !== 'darwin') app.quit();
 });
 
@@ -85,6 +90,13 @@ ipcMain.handle('freq:start-stream', (_evt, config: StreamConfig) => {
 ipcMain.handle('freq:stop-stream', () => {
   stopStream();
   return getStreamStatus();
+});
+
+ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());
+ipcMain.handle('freq:start-wifi-share', () => startWifiShare());
+ipcMain.handle('freq:stop-wifi-share', () => {
+  stopWifiShare();
+  return wifiShareStatus();
 });
 
 ipcMain.on('freq:subscribe-stream-status', (evt) => {

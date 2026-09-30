@@ -29,12 +29,22 @@ export interface DesktopDeviceSnapshot {
   platform: string;
 }
 
+export interface WifiShareStatus {
+  running: boolean;
+  port: number;
+  urls: string[];
+  error?: string;
+}
+
 export interface FreqStreamBridge {
   getDevices: () => Promise<DesktopDeviceSnapshot>;
   getStreamStatus: () => Promise<DesktopStreamStatus>;
   startStream: (config: DesktopStreamConfig) => Promise<DesktopStreamStatus>;
   stopStream: () => Promise<DesktopStreamStatus>;
   subscribeStreamStatus: (cb: (status: DesktopStreamStatus) => void) => () => void;
+  wifiShareStatus?: () => Promise<WifiShareStatus>;
+  startWifiShare?: () => Promise<WifiShareStatus>;
+  stopWifiShare?: () => Promise<WifiShareStatus>;
 }
 
 declare global {

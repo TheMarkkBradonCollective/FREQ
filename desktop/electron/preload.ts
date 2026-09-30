@@ -12,4 +12,7 @@ contextBridge.exposeInMainWorld('freqStream', {
     ipcRenderer.on('freq:stream-status', handler);
     return () => ipcRenderer.removeListener('freq:stream-status', handler);
   },
+  wifiShareStatus: () => ipcRenderer.invoke('freq:wifi-share-status'),
+  startWifiShare: () => ipcRenderer.invoke('freq:start-wifi-share'),
+  stopWifiShare: () => ipcRenderer.invoke('freq:stop-wifi-share'),
 });

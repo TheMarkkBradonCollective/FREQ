@@ -2,6 +2,8 @@
 
 Desktop broadcaster for FREQ. The Windows app loads the **full FREQ website** (listen, accounts, billing, station settings) and adds **PC broadcast** controls (DJ USB audio → Icecast). The public website build does not expose those controls.
 
+On launch it also serves that site on your WiFi (port **8787**, or the next free port). The **WiFi test** bar shows `http://<your-lan-ip>:8787` so other devices on the same network can open FREQ. Allow FREQ on private networks if Windows Firewall asks.
+
 ## What this is (and is not)
 
 | FREQ Stream | Serato / Rekordbox |

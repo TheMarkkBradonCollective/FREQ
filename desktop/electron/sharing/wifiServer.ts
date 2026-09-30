@@ -1,0 +1,123 @@
+import fs from 'fs';
+import http from 'http';
+import os from 'os';
+import path from 'path';
+import { app } from 'electron';
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+export interface WifiShareStatus {
+  running: boolean;
+  port: number;
+  urls: string[];
+  error?: string;
+}
+
+let server: http.Server | null = null;
+let boundPort = 0;
+
+export function listLanIPv4(): string[] {
+  const ips: string[] = [];
+  for (const entries of Object.values(os.networkInterfaces())) {
+    for (const entry of entries ?? []) {
+      const family = entry.family as string | number;
+      const isV4 = family === 'IPv4' || family === 4;
+      if (isV4 && !entry.internal) ips.push(entry.address);
+    }
+  }
+  return ips;
+}
+
+function webRoot(): string {
+  if (app.isPackaged) return path.join(process.resourcesPath, 'web');
+  return path.join(__dirname, '../../dist');
+}
+
+function sendFile(res: http.ServerResponse, filePath: string) {
+  const ext = path.extname(filePath).toLowerCase();
+  res.writeHead(200, { 'Content-Type': MIME[ext] ?? 'application/octet-stream' });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse) {
+  const raw = (req.url ?? '/').split('?')[0];
+  let decoded = '/';
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    res.writeHead(400).end('Bad request');
+    return;
+  }
+  const relative = decoded.replace(/^\/+/, '');
+  const resolved = path.normalize(path.join(root, relative));
+  const rootWithSep = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+  if (resolved !== root && !resolved.startsWith(rootWithSep)) {
+    res.writeHead(403).end('Forbidden');
+    return;
+  }
+
+  let filePath = resolved;
+  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+    filePath = path.join(filePath, 'index.html');
+  }
+
+  if (!fs.existsSync(filePath)) {
+    if (path.extname(relative)) {
+      res.writeHead(404).end('Not found');
+      return;
+    }
+    filePath = path.join(root, 'index.html');
+  }
+
+  if (!fs.existsSync(filePath)) {
+    res.writeHead(404).end('FREQ web build is missing. Run npm run build in the project root.');
+    return;
+  }
+
+  sendFile(res, filePath);
+}
+
+export function wifiShareStatus(): WifiShareStatus {
+  const urls = server ? listLanIPv4().map((ip) => `http://${ip}:${boundPort}`) : [];
+  return { running: Boolean(server), port: boundPort, urls };
+}
+
+function listen(port: number, root: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const next = http.createServer((req, res) => serve(root, req, res));
+    next.once('error', reject);
+    next.listen(port, '0.0.0.0', () => {
+      const address = next.address();
+      boundPort = typeof address === 'object' && address ? address.port : port;
+      server = next;
+      resolve();
+    });
+  });
+}
+
+export async function startWifiShare(): Promise<WifiShareStatus> {
+  if (server) return wifiShareStatus();
+  const root = webRoot();
+  try {
+    await listen(8787, root);
+  } catch {
+    await listen(0, root);
+  }
+  return wifiShareStatus();
+}
+
+export function stopWifiShare(): WifiShareStatus {
+  server?.close();
+  server = null;
+  boundPort = 0;
+  return wifiShareStatus();
+}

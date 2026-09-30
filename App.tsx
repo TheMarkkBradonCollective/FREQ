@@ -20,6 +20,7 @@ import AuthView from './components/AuthView';
 import AccountSettingsView from './components/AccountSettingsView';
 import BillingView from './components/BillingView';
 import HostAppsGate from './components/HostAppsGate';
+import WifiShareBar from './components/WifiShareBar';
 import { Radio, MapPin, Search, User } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
@@ -238,6 +239,7 @@ const App: React.FC = () => {
           Accounts, billing, and stream settings need Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY on Vercel, then redeploy.
         </div>
       )}
+      <WifiShareBar />
       <header className="h-16 border-b border-zinc-900 flex items-center justify-between px-6 bg-freq-black/80 backdrop-blur z-40 sticky top-0">
         <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView(AppView.HOME)}>
           <Radio className="w-6 h-6 text-freq-neon" />
