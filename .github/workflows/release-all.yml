@@ -1,0 +1,210 @@
+name: Release all (APK + Studio + DJ + GitHub Release)
+
+# One manual run: bump versions (optional), build everything, update releases/ on main,
+# and attach all artifacts to a GitHub Release.
+#
+# Requires: Settings → Actions → General → Workflow permissions → Read and write.
+# Secrets: uses GITHUB_TOKEN (default). Android signing uses android/app/freq-listener-beta.jks in repo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Git tag and GitHub Release name (e.g. v0.1.4)'
+        required: true
+      studio_version:
+        description: 'FREQ Studio / DJ semver (desktop/package.json)'
+        required: true
+      listener_version:
+        description: 'FREQ Listener semver (Android versionName)'
+        required: true
+      android_version_code:
+        description: 'Android versionCode (must increase every APK upload)'
+        required: true
+      bump_versions_on_main:
+        description: 'Commit version bumps to main before building'
+        type: boolean
+        default: true
+      release_title:
+        description: 'GitHub Release title (optional)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-all
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: inputs.bump_versions_on_main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Bump version files
+        run: |
+          chmod +x scripts/bump-versions.sh
+          ./scripts/bump-versions.sh \
+            "${{ inputs.studio_version }}" \
+            "${{ inputs.listener_version }}" \
+            "${{ inputs.android_version_code }}"
+      - name: Commit version bumps
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add desktop/package.json desktop/package-lock.json android/app/build.gradle.kts
+          if git diff --staged --quiet; then
+            echo "Version files already match inputs."
+          else
+            git commit -m "chore(release): bump Studio ${{ inputs.studio_version }} Listener ${{ inputs.listener_version }}"
+            git push origin main
+          fi
+
+  build-android:
+    needs: [bump]
+    if: always() && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: chmod +x scripts/bump-versions.sh scripts/sync-android-web-assets.sh
+      - name: Ensure versions (when bump job skipped)
+        if: inputs.bump_versions_on_main == false
+        run: |
+          ./scripts/bump-versions.sh \
+            "${{ inputs.studio_version }}" \
+            "${{ inputs.listener_version }}" \
+            "${{ inputs.android_version_code }}"
+      - run: ./scripts/sync-android-web-assets.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: assembleRelease
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Stage APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk \
+            "FREQ-Listener-${{ inputs.listener_version }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: listener-apk
+          path: FREQ-Listener-*.apk
+          retention-days: 5
+
+  build-windows:
+    needs: [bump]
+    if: always() && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+        working-directory: ${{ github.workspace }}
+      - run: npm ci
+        working-directory: desktop
+      - name: Ensure desktop version (when bump skipped)
+        if: inputs.bump_versions_on_main == false
+        shell: bash
+        run: |
+          chmod +x scripts/bump-versions.sh
+          ./scripts/bump-versions.sh \
+            "${{ inputs.studio_version }}" \
+            "${{ inputs.listener_version }}" \
+            "${{ inputs.android_version_code }}"
+      - name: Build Studio + DJ
+        run: |
+          npm run dist:win
+          npm run dist:dj:win
+        working-directory: desktop
+      - name: Collect installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-bundle | Out-Null
+          Get-ChildItem desktop/release -Filter *.exe -Recurse | ForEach-Object {
+            Copy-Item $_.FullName -Destination release-bundle/
+          }
+          if (-not (Get-ChildItem release-bundle/*.exe)) { throw "No .exe outputs" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-windows
+          path: release-bundle/*.exe
+          retention-days: 5
+
+  publish:
+    needs: [build-android, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Copy into releases/
+        run: |
+          mkdir -p releases
+          find artifacts -type f \( -name '*.apk' -o -name '*.exe' \) -exec cp {} releases/ \;
+          ls -la releases/
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.release_tag }}"
+          STUDIO="${{ inputs.studio_version }}"
+          LISTENER="${{ inputs.listener_version }}"
+          TITLE="${{ inputs.release_title }}"
+          if [[ -z "$TITLE" ]]; then
+            TITLE="FREQ ${STUDIO} · Listener ${LISTENER}"
+          fi
+          NOTES="Unified release from **Release all** workflow.
+
+          | File | App |
+          | --- | --- |
+          | FREQ-Listener-${LISTENER}.apk | Android listener |
+          | FREQ-Studio-${STUDIO}-Setup.exe | FREQ Studio installer |
+          | FREQ-Studio-${STUDIO}-Portable.exe | FREQ Studio portable |
+          | FREQ-DJ-Studio-${STUDIO}-Setup.exe | FREQ DJ Studio installer |
+          | FREQ-DJ-Studio-${STUDIO}-Portable.exe | FREQ DJ Studio portable |
+
+          See docs/RELEASE-PROCESS.md on \`main\`."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create "$TAG" --title "$TITLE" --notes "$NOTES" --target main
+          fi
+          find releases -maxdepth 1 -type f \( -name '*.apk' -o -name '*.exe' \) -print0 | \
+            xargs -0 -I{} gh release upload "$TAG" {} --clobber
+      - name: Commit releases/ on main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add releases/
+          if git diff --staged --quiet; then
+            echo "No changes under releases/."
+          else
+            git commit -m "chore(release): ${{ inputs.release_tag }} artifacts"
+            git push origin main
+          fi

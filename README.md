@@ -29,6 +29,8 @@ FREQ Studio on Windows also serves listeners on the LAN (see the WiFi bar in the
 
 **[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — Listener **0.1.8**, Studio/DJ **0.1.3** ([v0.1.3 notes](docs/RELEASE-v0.1.3.md)).
 
+**Next release:** use one workflow to ship **APK + all four `.exe` files + `releases/` on `main` + GitHub Release** — [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md) · Actions → **Release all**.
+
 | Artifact | Description |
 | --- | --- |
 | `releases/FREQ-Listener-0.1.8.apk` | Android listener (bundled UI) |

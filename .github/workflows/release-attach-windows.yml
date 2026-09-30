@@ -1,8 +1,7 @@
 name: Release Windows installers to GitHub Release
 
-# Builds FREQ Studio + DJ 0.1.3 on Windows and uploads .exe files to the matching tag.
-# Requires: repo Settings → Actions → General → Workflow permissions → Read and write.
-# Run manually: Actions → this workflow → Run workflow → enter tag (e.g. v0.1.3).
+# Deprecated: use **Release all (APK + Studio + DJ + GitHub Release)** instead (release-all.yml).
+# Kept for emergency Windows-only re-uploads.
 
 on:
   workflow_dispatch:
