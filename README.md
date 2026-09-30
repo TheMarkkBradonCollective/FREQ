@@ -36,8 +36,12 @@ FREQ Studio on Windows also serves listeners on the LAN (see the WiFi bar in the
 | `FREQ-DJ-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ DJ Studio |
 | `FREQ-Video-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Video Studio |
 | `FREQ-Production-{version}-Setup.exe` / `-Portable.exe` | FREQ Production |
+| `FREQ-Broadcast-{version}-Setup.exe` / `-Portable.exe` | FREQ Broadcast |
+| `FREQ-Digital-{version}-Setup.exe` / `-Portable.exe` | FREQ Digital |
+| `FREQ-Show-Production-{version}-Setup.exe` / `-Portable.exe` | FREQ Show Production |
+| `FREQ-Moderator-{version}-Setup.exe` / `-Portable.exe` | FREQ Moderation |
 
-Example for **0.1.4**: `FREQ-0.1.4.apk` plus the eight Windows `.exe` files on [v0.1.4](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.4) and in `releases/`.
+Example for **0.1.4**: `FREQ-0.1.4.apk` plus Host, DJ, Video, and Production installers on [v0.1.4](https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v0.1.4). Broadcast, Digital, Show Production, and Moderation build with the same release script.
 
 ### Build Studio (Windows)
 

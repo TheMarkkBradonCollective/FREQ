@@ -32,10 +32,10 @@ function ffmpegPath(): string {
   return 'ffmpeg';
 }
 
-type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer';
+type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
 function isDeskRole(value: string | undefined): value is DeskRole {
-  return value === 'host' || value === 'dj' || value === 'video' || value === 'production' || value === 'broadcast' || value === 'digital' || value === 'producer';
+  return value === 'host' || value === 'dj' || value === 'video' || value === 'production' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'moderator';
 }
 
 function appRole(): DeskRole {
@@ -99,7 +99,7 @@ function openStudioView(view: StudioView) {
 
 function createWindow() {
   const role = appRole();
-  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Production' : role === 'broadcast' ? 'FREQ Broadcast' : role === 'digital' ? 'FREQ Digital' : role === 'producer' ? 'FREQ Show Production' : 'FREQ Host';
+  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Production' : role === 'broadcast' ? 'FREQ Broadcast' : role === 'digital' ? 'FREQ Digital' : role === 'producer' ? 'FREQ Show Production' : role === 'moderator' ? 'FREQ Moderation' : 'FREQ Host';
   const page = role === 'host' ? 'index.html' : `${role}.html`;
   const win = new BrowserWindow({
     width: 1440,

@@ -44,6 +44,7 @@ export default defineConfig({
         broadcast: path.resolve(__dirname, 'broadcast.html'),
         digital: path.resolve(__dirname, 'digital.html'),
         producer: path.resolve(__dirname, 'producer.html'),
+        moderator: path.resolve(__dirname, 'moderator.html'),
       },
     },
   },

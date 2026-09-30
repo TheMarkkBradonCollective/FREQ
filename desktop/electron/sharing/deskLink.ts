@@ -1,7 +1,7 @@
 import { normalizeCrewDesk, type CrewDeskState } from '../../../shared/crewDesk';
 import { normalizePublished, type PublishedStation } from '../../../shared/stationDetails';
 
-export type DeskRole = 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer';
+export type DeskRole = 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
 export type LinkedDesk = {
   id: string;
@@ -106,7 +106,9 @@ export function readStationCard(): PublishedStation | null {
 }
 
 export function writeStationCard(body: unknown, fallbackName = 'My Station'): PublishedStation {
-  stationCard = normalizePublished(body, fallbackName);
+  const next = normalizePublished(body, fallbackName);
+  if (stationCard && (next.at === 0 || next.at < stationCard.at)) return stationCard;
+  stationCard = next.at ? next : { ...next, at: Date.now() };
   return stationCard;
 }
 

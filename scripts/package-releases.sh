@@ -17,6 +17,7 @@ npm run dist:production:win
 npm run dist:broadcast:win
 npm run dist:digital:win
 npm run dist:producer:win
+npm run dist:moderator:win
 
 VER="$(node -p "require('./package.json').version")"
 APK_NAME="$("$ROOT/scripts/release-apk-filename.sh" "$VER")"
@@ -42,7 +43,9 @@ for name in \
   "FREQ-Digital-${VER}-Setup.exe" \
   "FREQ-Digital-${VER}-Portable.exe" \
   "FREQ-Show-Production-${VER}-Setup.exe" \
-  "FREQ-Show-Production-${VER}-Portable.exe"
+  "FREQ-Show-Production-${VER}-Portable.exe" \
+  "FREQ-Moderator-${VER}-Setup.exe" \
+  "FREQ-Moderator-${VER}-Portable.exe"
 do
   cp "$DESKTOP/release/$name" "$RELEASES/"
 done

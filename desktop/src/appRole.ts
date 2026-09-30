@@ -1,6 +1,6 @@
-export type AppRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer';
+export type AppRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
-const ROLES: AppRole[] = ['host', 'dj', 'video', 'production', 'broadcast', 'digital', 'producer'];
+const ROLES: AppRole[] = ['host', 'dj', 'video', 'production', 'broadcast', 'digital', 'producer', 'moderator'];
 
 export function readAppRole(): AppRole {
   const fromDom = document.documentElement.dataset.freqRole;

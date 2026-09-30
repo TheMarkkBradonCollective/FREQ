@@ -14,6 +14,7 @@
     "dev:broadcast": "FREQ_ROLE=broadcast vite",
     "dev:digital": "FREQ_ROLE=digital vite",
     "dev:producer": "FREQ_ROLE=producer vite",
+    "dev:moderator": "FREQ_ROLE=moderator vite",
     "build": "vite build",
     "dist:win": "npm --prefix .. run build:listener && npm run build && electron-builder --win --x64",
     "dist:dj:win": "npm run build && electron-builder --win --x64 --config electron-builder.dj.cjs",
@@ -22,6 +23,7 @@
     "dist:broadcast:win": "npm run build && electron-builder --win --x64 --config electron-builder.broadcast.cjs",
     "dist:digital:win": "npm run build && electron-builder --win --x64 --config electron-builder.digital.cjs",
     "dist:producer:win": "npm run build && electron-builder --win --x64 --config electron-builder.producer.cjs",
+    "dist:moderator:win": "npm run build && electron-builder --win --x64 --config electron-builder.moderator.cjs",
     "dist:dir": "npm --prefix .. run build:listener && npm run build && electron-builder --win --x64 --dir"
   },
   "dependencies": {

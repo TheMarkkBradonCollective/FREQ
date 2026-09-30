@@ -15,18 +15,6 @@ type Props = {
   removeTrack: (id: string) => void;
   separateDj: boolean;
   extended: boolean;
-  teamDj: boolean;
-  teamVideo: boolean;
-  teamProduction: boolean;
-  teamBroadcast: boolean;
-  teamDigital: boolean;
-  teamProducer: boolean;
-  setTeamDj: (on: boolean) => void;
-  setTeamVideo: (on: boolean) => void;
-  setTeamProduction: (on: boolean) => void;
-  setTeamBroadcast: (on: boolean) => void;
-  setTeamDigital: (on: boolean) => void;
-  setTeamProducer: (on: boolean) => void;
 };
 
 export function HostScreen(props: Props) {
@@ -95,21 +83,7 @@ export function HostScreen(props: Props) {
       </div>
       <div className="prod-main">
         <Dock title="Station">
-          <StationPanel
-            extended={props.extended}
-            teamDj={props.teamDj}
-            teamVideo={props.teamVideo}
-            teamProduction={props.teamProduction}
-            teamBroadcast={props.teamBroadcast}
-            teamDigital={props.teamDigital}
-            teamProducer={props.teamProducer}
-            setTeamDj={props.setTeamDj}
-            setTeamVideo={props.setTeamVideo}
-            setTeamProduction={props.setTeamProduction}
-            setTeamBroadcast={props.setTeamBroadcast}
-            setTeamDigital={props.setTeamDigital}
-            setTeamProducer={props.setTeamProducer}
-          />
+          <StationPanel extended={props.extended} />
         </Dock>
         <Dock title="On the air">
           <div className="stack">

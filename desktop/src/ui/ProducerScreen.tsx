@@ -1,29 +1,52 @@
 import React, { useEffect, useState } from 'react';
 import { DEPARTMENTS } from '../../../shared/departments';
-import type { CrewRole } from '../../../shared/stationDetails';
+import {
+  ASSIGN_ROLES,
+  buildCrew,
+  formatCrew,
+  ROLE_APP,
+  ROLE_LABEL,
+  type AssignMode,
+  type AssignRole,
+  type StationDetails,
+} from '../../../shared/stationDetails';
 import { useCrewDesk } from '../crewDesk';
 import { fetchHost, type LinkedDesk } from '../deskLink';
+import { publishStation, readStationDetails, STATION_EVENT } from '../stationDetails';
 import { Dock } from './Dock';
 
 type Props = {
   extended: boolean;
-  teams: Record<CrewRole, boolean>;
 };
 
 const CUE_DEPARTMENTS = DEPARTMENTS.map((item) => item.name);
+const ASSIGNABLE = new Set<string>(ASSIGN_ROLES);
 
-function whereFor(id: string, props: Props, linked: LinkedDesk[]) {
-  if (id === 'host' || id === 'moderation') return 'With the host';
-  const role = id as CrewRole;
-  if (!props.extended) return 'Host is running this show';
+function newSeat() {
+  return { id: `mod-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name: '' };
+}
+
+function listing(details: StationDetails, id: string, linked: LinkedDesk[]) {
+  const producer = details.producerName.trim() || 'Producer';
+  if (id === 'producer') return `(me) · ${producer}`;
+  const role = id as AssignRole;
   const desk = linked.find((item) => item.role === role);
-  if (desk) return `Linked · ${desk.name}`;
-  return props.teams[role] ? 'In the host app' : 'Joining from their app';
+  if (details.modes[role] !== 'someone') return `(me) · ${producer}`;
+  if (role === 'moderation') {
+    const names = details.moderators.map((seat) => seat.name.trim()).filter(Boolean);
+    const linkedNames = linked.filter((item) => item.role === 'moderator').map((item) => item.name);
+    const who = [...names, ...linkedNames.filter((name) => !names.includes(name))];
+    return who.length ? `(add someone) · ${who.join(', ')}` : '(add someone) · name each moderator';
+  }
+  const credit = details.credits[role].trim();
+  const who = credit || desk?.name?.trim() || 'name on the station';
+  return desk ? `(add someone) · ${who} · linked` : `(add someone) · ${who}`;
 }
 
 export function ProducerScreen(props: Props) {
   const [desk, update] = useCrewDesk();
   const [linked, setLinked] = useState<LinkedDesk[]>([]);
+  const [details, setDetails] = useState(readStationDetails);
   const [clock, setClock] = useState('');
   const [department, setDepartment] = useState<string>(CUE_DEPARTMENTS[0]);
   const [cue, setCue] = useState('');
@@ -39,6 +62,31 @@ export function ProducerScreen(props: Props) {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const onStation = () => setDetails(readStationDetails());
+    window.addEventListener(STATION_EVENT, onStation);
+    return () => window.removeEventListener(STATION_EVENT, onStation);
+  }, []);
+
+  useEffect(() => {
+    if (!props.extended) return;
+    publishStation(details, buildCrew(details, true, linked.map((item) => ({ role: item.role, name: item.name, note: item.note }))));
+  }, [details, linked, props.extended]);
+
+  const commit = (next: StationDetails) => {
+    const stamped = { ...next, at: Date.now() };
+    setDetails(stamped);
+    const crew = buildCrew(stamped, props.extended, linked.map((item) => ({ role: item.role, name: item.name, note: item.note })));
+    publishStation(stamped, crew);
+  };
+
+  const setMode = (role: AssignRole, mode: AssignMode) => {
+    const moderators = role === 'moderation' && mode === 'someone' && details.moderators.length === 0
+      ? [newSeat()]
+      : details.moderators;
+    commit({ ...details, modes: { ...details.modes, [role]: mode }, moderators });
+  };
+
   const addCue = () => {
     const text = cue.trim();
     if (!text) return;
@@ -49,24 +97,102 @@ export function ProducerScreen(props: Props) {
     setCue('');
   };
 
+  const preview = props.extended
+    ? formatCrew(buildCrew(details, true, linked.map((item) => ({ role: item.role, name: item.name, note: item.note }))))
+    : '';
+
   return (
-    <div className="prod host-layout">
+    <div className="prod prod-solo host-layout">
       <div className="prod-main">
         <Dock title="Departments">
           <div className="stack">
-            <p className="hint">The producer coordinates the show. Each department still owns its own desk. This board is who is on it and where they are working.</p>
+            <p className="hint">
+              You have the station. (me) means you cover that role, and listeners see your name for it.
+              (add someone) puts another person on that role’s app, and listeners see their name.
+              Each added person uses their own app. Moderators can be more than one, each on the Moderation app.
+            </p>
+            <label className="field">
+              <span>Your name on the station</span>
+              <input
+                className="input"
+                value={details.producerName}
+                placeholder="Producer"
+                onChange={(event) => commit({ ...details, producerName: event.target.value })}
+              />
+            </label>
+            {preview && <p className="dim">{preview}</p>}
             <ul className="rows">
-              {DEPARTMENTS.map((item, index) => (
-                <li key={item.id} className="row-item">
-                  <span className="num mono">{index + 1}</span>
-                  <span className="grow">
-                    <b>{item.name}</b>
-                    <span className="dim"> · {item.who}</span>
-                    <div className="dim">{item.control}</div>
-                  </span>
-                  <span className="hint">{whereFor(item.id, props, linked)}</span>
-                </li>
-              ))}
+              {DEPARTMENTS.map((item, index) => {
+                const assignable = ASSIGNABLE.has(item.id);
+                const role = item.id as AssignRole;
+                const someone = assignable && details.modes[role] === 'someone';
+                return (
+                  <li key={item.id} className="row-item row-top">
+                    <span className="num mono">{index + 1}</span>
+                    <span className="grow">
+                      <b>{item.name}</b>
+                      <span className="dim"> · {item.who}</span>
+                      <div className="dim">{item.control}</div>
+                      <div className="row">
+                        {item.id === 'producer' ? (
+                          <span className="hint">(me)</span>
+                        ) : (
+                          <div className="seg" role="group" aria-label={`${item.name} assignment`}>
+                            <button type="button" className={!someone ? 'seg-on' : ''} onClick={() => setMode(role, 'me')}>(me)</button>
+                            <button type="button" className={someone ? 'seg-on' : ''} onClick={() => setMode(role, 'someone')}>(add someone)</button>
+                          </div>
+                        )}
+                        <span className="hint">{listing(details, item.id, linked)}</span>
+                      </div>
+                      {someone && role !== 'moderation' && (
+                        <label className="field">
+                          <span>Name on the station</span>
+                          <input
+                            className="input"
+                            value={details.credits[role]}
+                            placeholder={ROLE_LABEL[role]}
+                            onChange={(event) => commit({ ...details, credits: { ...details.credits, [role]: event.target.value } })}
+                          />
+                          <span className="hint">They join from {ROLE_APP[role]}.</span>
+                        </label>
+                      )}
+                      {someone && role === 'moderation' && (
+                        <div className="stack">
+                          {details.moderators.map((seat) => (
+                            <div key={seat.id} className="row">
+                              <input
+                                className="input grow"
+                                value={seat.name}
+                                placeholder="Moderator name"
+                                onChange={(event) => commit({
+                                  ...details,
+                                  moderators: details.moderators.map((item) => item.id === seat.id ? { ...item, name: event.target.value } : item),
+                                })}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => commit({
+                                  ...details,
+                                  moderators: details.moderators.filter((item) => item.id !== seat.id).length
+                                    ? details.moderators.filter((item) => item.id !== seat.id)
+                                    : [newSeat()],
+                                })}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          ))}
+                          <button type="button" className="btn btn-sm" onClick={() => commit({ ...details, moderators: [...details.moderators, newSeat()] })}>
+                            Add moderator
+                          </button>
+                          <span className="hint">Each moderator joins from their own Moderation app.</span>
+                        </div>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </Dock>

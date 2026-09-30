@@ -57,7 +57,7 @@ export function SettingsScreen(props: Props) {
     setError('');
     writeHostBase(base);
     try {
-      const deskName = clientRole === 'dj' ? 'DJ desk' : clientRole === 'video' ? 'Video desk' : clientRole === 'production' ? 'Production desk' : clientRole === 'broadcast' ? 'Broadcast desk' : clientRole === 'digital' ? 'Digital desk' : 'Producer desk';
+      const deskName = clientRole === 'dj' ? 'DJ desk' : clientRole === 'video' ? 'Video desk' : clientRole === 'production' ? 'Production desk' : clientRole === 'broadcast' ? 'Broadcast desk' : clientRole === 'digital' ? 'Digital desk' : clientRole === 'moderator' ? 'Moderator desk' : 'Producer desk';
       const id = await joinHost(clientRole, deskName, base);
       setDeskId(id);
       setStatus('Linked to host');
@@ -129,7 +129,7 @@ export function SettingsScreen(props: Props) {
                 }}
                 label="Extended"
               />
-              <p className="hint">Extended unlocks every department desk: DJ, Video, Audio, Broadcast, Digital, and the Producer. On the Host page, before you go live, choose each one: run it in this app, or let that team join from their own app. Their name goes on the station either way. A key will replace this switch later. Linked apps do not need it.</p>
+              <p className="hint">Extended unlocks every department. The producer assigns each one on Show Production: (me) lists the producer for that role, and (add someone) lists the person who joins from that role’s app. Moderators can be more than one, each with the Moderation app. A key will replace this switch later. Linked apps do not need it.</p>
             </div>
           </Dock>
         )}

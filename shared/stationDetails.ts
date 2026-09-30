@@ -1,8 +1,20 @@
 import type { NowDisplay } from './liveShow';
 
-export const CREW_ROLES = ['dj', 'video', 'production', 'broadcast', 'digital', 'producer'] as const;
+/** Departments the producer can cover or hand to someone else. */
+export const ASSIGN_ROLES = ['host', 'dj', 'video', 'production', 'moderation', 'broadcast', 'digital'] as const;
+
+export type AssignRole = (typeof ASSIGN_ROLES)[number];
+
+export type AssignMode = 'me' | 'someone';
+
+/** Roles that can appear on the station card. The producer is always listed. */
+export const CREW_ROLES = ['producer', ...ASSIGN_ROLES] as const;
 
 export type CrewRole = (typeof CREW_ROLES)[number];
+
+export type NamedRole = Exclude<AssignRole, 'moderation'>;
+
+export type ModeratorSeat = { id: string; name: string };
 
 export type StationShown = {
   about: boolean;
@@ -23,7 +35,7 @@ export type StationCrewMember = {
   note: string;
 };
 
-/** What the host edits, saved on this computer. */
+/** What the producer and host edit, saved on this computer. */
 export type StationDetails = {
   name: string;
   host: string;
@@ -33,7 +45,12 @@ export type StationDetails = {
   requestsOpen: boolean;
   display: NowDisplay;
   shown: StationShown;
-  credits: Record<CrewRole, string>;
+  /** Last edit. Older cards do not replace a newer one. */
+  at: number;
+  producerName: string;
+  modes: Record<AssignRole, AssignMode>;
+  credits: Record<NamedRole, string>;
+  moderators: ModeratorSeat[];
 };
 
 /** What listeners receive from the host. */
@@ -46,26 +63,47 @@ export type PublishedStation = {
   requestsOpen: boolean;
   display: NowDisplay;
   shown: StationShown;
+  at: number;
+  producerName: string;
+  modes: Record<AssignRole, AssignMode>;
+  credits: Record<NamedRole, string>;
+  moderators: ModeratorSeat[];
   crew: StationCrewMember[];
 };
 
 export const ROLE_LABEL: Record<CrewRole, string> = {
+  producer: 'Producer',
+  host: 'Host',
   dj: 'DJ',
   video: 'Video',
   production: 'Production',
+  moderation: 'Moderation',
   broadcast: 'Broadcast',
   digital: 'Digital',
-  producer: 'Producer',
 };
 
 export const ROLE_APP: Record<CrewRole, string> = {
+  producer: 'Show Production',
+  host: 'Show Control',
   dj: 'DJ Studio',
   video: 'Video Studio',
   production: 'Production',
+  moderation: 'Moderation',
   broadcast: 'Broadcast',
   digital: 'Digital',
-  producer: 'Show Production',
 };
+
+export function defaultModes(): Record<AssignRole, AssignMode> {
+  return {
+    host: 'me',
+    dj: 'me',
+    video: 'me',
+    production: 'me',
+    moderation: 'me',
+    broadcast: 'me',
+    digital: 'me',
+  };
+}
 
 export function defaultShown(): StationShown {
   return {
@@ -91,7 +129,11 @@ export function defaultStationDetails(): StationDetails {
     requestsOpen: false,
     display: 'both',
     shown: defaultShown(),
-    credits: { dj: '', video: '', production: '', broadcast: '', digital: '', producer: '' },
+    at: 0,
+    producerName: '',
+    modes: defaultModes(),
+    credits: { host: '', dj: '', video: '', production: '', broadcast: '', digital: '' },
+    moderators: [],
   };
 }
 
@@ -103,12 +145,34 @@ function flag(value: unknown, fallback: boolean) {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+function stamp(value: unknown) {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function modeOf(value: unknown, fallback: AssignMode): AssignMode {
+  return value === 'someone' || value === 'me' ? value : fallback;
+}
+
+export function normalizeModerators(raw: unknown): ModeratorSeat[] {
+  if (!Array.isArray(raw)) return [];
+  const seats: ModeratorSeat[] = [];
+  for (let index = 0; index < raw.length && seats.length < 12; index += 1) {
+    const item = raw[index];
+    if (!item || typeof item !== 'object') continue;
+    const id = text((item as { id?: string }).id, 40) || `mod-${index + 1}`;
+    seats.push({ id, name: text((item as { name?: string }).name, 60) });
+  }
+  return seats;
+}
+
 export function normalizeStationDetails(raw: unknown): StationDetails {
   const base = defaultStationDetails();
   if (!raw || typeof raw !== 'object') return base;
   const body = raw as Partial<StationDetails>;
   const shown: Partial<StationShown> = body.shown && typeof body.shown === 'object' ? body.shown : {};
-  const credits: Partial<Record<CrewRole, string>> = body.credits && typeof body.credits === 'object' ? body.credits : {};
+  const credits: Record<string, unknown> = body.credits && typeof body.credits === 'object' ? body.credits : {};
+  const modes: Partial<Record<AssignRole, unknown>> = body.modes && typeof body.modes === 'object' ? body.modes : {};
   const display = body.display === 'next' || body.display === 'both' || body.display === 'channels' ? body.display : base.display;
   return {
     name: text(body.name, 80),
@@ -129,28 +193,43 @@ export function normalizeStationDetails(raw: unknown): StationDetails {
       nowPlaying: flag(shown.nowPlaying, base.shown.nowPlaying),
       crew: flag(shown.crew, base.shown.crew),
     },
+    at: stamp(body.at),
+    producerName: text(body.producerName, 60) || text(credits.producer, 60),
+    modes: {
+      host: modeOf(modes.host, base.modes.host),
+      dj: modeOf(modes.dj, base.modes.dj),
+      video: modeOf(modes.video, base.modes.video),
+      production: modeOf(modes.production, base.modes.production),
+      moderation: modeOf(modes.moderation, base.modes.moderation),
+      broadcast: modeOf(modes.broadcast, base.modes.broadcast),
+      digital: modeOf(modes.digital, base.modes.digital),
+    },
     credits: {
+      host: text(credits.host, 60),
       dj: text(credits.dj, 60),
       video: text(credits.video, 60),
       production: text(credits.production, 60),
       broadcast: text(credits.broadcast, 60),
       digital: text(credits.digital, 60),
-      producer: text(credits.producer, 60),
     },
+    moderators: normalizeModerators(body.moderators),
   };
 }
+
+const CREW_ROLE_SET = new Set<string>(CREW_ROLES);
 
 export function normalizeCrew(raw: unknown): StationCrewMember[] {
   if (!Array.isArray(raw)) return [];
   const crew: StationCrewMember[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
-    const role = (item as { role?: string }).role;
-    if (role !== 'dj' && role !== 'video' && role !== 'production' && role !== 'broadcast' && role !== 'digital' && role !== 'producer') continue;
+    const role = (item as { role?: string }).role ?? '';
+    if (!CREW_ROLE_SET.has(role)) continue;
     const where = (item as { where?: string }).where === 'app' ? 'app' : 'here';
+    const crewRole = role as CrewRole;
     crew.push({
-      role,
-      name: text((item as { name?: string }).name, 60) || ROLE_LABEL[role],
+      role: crewRole,
+      name: text((item as { name?: string }).name, 60) || ROLE_LABEL[crewRole],
       where,
       note: text((item as { note?: string }).note, 160),
     });
@@ -170,39 +249,69 @@ export function normalizePublished(raw: unknown, fallbackName = 'My Station'): P
     requestsOpen: details.requestsOpen,
     display: details.display,
     shown: details.shown,
+    at: details.at,
+    producerName: details.producerName,
+    modes: details.modes,
+    credits: details.credits,
+    moderators: details.moderators,
     crew,
   };
 }
 
+export function shouldListCrew(details: StationDetails, extended: boolean) {
+  if (extended) return true;
+  if (details.producerName.trim()) return true;
+  return ASSIGN_ROLES.some((role) => details.modes[role] === 'someone');
+}
+
 export function buildCrew(
-  credits: Record<CrewRole, string>,
-  here: Record<CrewRole, boolean>,
+  details: StationDetails,
   extended: boolean,
   linked: { role: string; name: string; note?: string }[],
 ): StationCrewMember[] {
-  if (!extended) return [];
-  return CREW_ROLES.map((role) => {
+  if (!shouldListCrew(details, extended)) return [];
+  const producer = details.producerName.trim() || 'Producer';
+  const crew: StationCrewMember[] = [{ role: 'producer', name: producer, where: 'here', note: '' }];
+  for (const role of ASSIGN_ROLES) {
+    if (details.modes[role] !== 'someone') {
+      crew.push({ role, name: producer, where: 'here', note: '' });
+      continue;
+    }
+    if (role === 'moderation') {
+      const named = details.moderators.map((seat) => seat.name.trim()).filter(Boolean);
+      const seen = new Set(named.map((name) => name.toLowerCase()));
+      const people = named.length ? [...named] : ['Moderator'];
+      for (const desk of linked.filter((item) => item.role === 'moderator')) {
+        const name = desk.name.trim();
+        if (name && !seen.has(name.toLowerCase())) {
+          seen.add(name.toLowerCase());
+          people.push(name);
+        }
+      }
+      for (const name of people) crew.push({ role, name: name.slice(0, 60), where: 'app', note: '' });
+      continue;
+    }
     const desk = linked.find((item) => item.role === role);
-    const joined = Boolean(desk) || !here[role];
-    const credit = credits[role].trim();
-    const name = credit || desk?.name?.trim() || (joined ? ROLE_LABEL[role] : 'Host');
-    return {
+    const credit = details.credits[role].trim();
+    crew.push({
       role,
-      name: name.slice(0, 60),
-      where: joined ? 'app' : 'here',
+      name: (credit || desk?.name?.trim() || ROLE_LABEL[role]).slice(0, 60),
+      where: 'app',
       note: (desk?.note ?? '').slice(0, 160),
-    };
-  });
+    });
+  }
+  return crew;
 }
 
 export function formatCrew(crew: StationCrewMember[] | undefined): string {
   if (!crew?.length) return '';
   return crew
     .map((member) => {
-      const role = ROLE_LABEL[member.role];
-      const place = member.where === 'app' ? ROLE_APP[member.role] : 'with the host';
+      const role = member.role === 'producer' ? 'Show Production' : ROLE_LABEL[member.role];
+      const app = ROLE_APP[member.role];
+      const place = member.where === 'app' && app !== role ? `${role}, ${app}` : role;
       const note = member.note.trim();
-      return note ? `${member.name} (${role}, ${place}, ${note})` : `${member.name} (${role}, ${place})`;
+      return note ? `${member.name} (${place}, ${note})` : `${member.name} (${place})`;
     })
     .join(' · ');
 }

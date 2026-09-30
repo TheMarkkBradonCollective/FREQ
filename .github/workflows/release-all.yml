@@ -125,6 +125,7 @@ jobs:
           npm run dist:broadcast:win
           npm run dist:digital:win
           npm run dist:producer:win
+          npm run dist:moderator:win
         working-directory: desktop
       - name: Collect installers
         shell: pwsh
@@ -191,6 +192,7 @@ jobs:
           | FREQ-Broadcast-${VER}-Setup.exe / -Portable.exe | Broadcast |
           | FREQ-Digital-${VER}-Setup.exe / -Portable.exe | Digital |
           | FREQ-Show-Production-${VER}-Setup.exe / -Portable.exe | Show Production |
+          | FREQ-Moderator-${VER}-Setup.exe / -Portable.exe | Moderation |
 
           See docs/RELEASE-PROCESS.md."
           if gh release view "$TAG" >/dev/null 2>&1; then

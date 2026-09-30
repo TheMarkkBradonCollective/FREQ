@@ -108,7 +108,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       req.on('end', () => {
         try {
           const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { op?: string; id?: string; role?: DeskRole; name?: string; note?: string };
-          if (body.op === 'join' && (body.role === 'dj' || body.role === 'video' || body.role === 'production' || body.role === 'broadcast' || body.role === 'digital' || body.role === 'producer')) {
+          if (body.op === 'join' && (body.role === 'dj' || body.role === 'video' || body.role === 'production' || body.role === 'broadcast' || body.role === 'digital' || body.role === 'producer' || body.role === 'moderator')) {
             const desk = joinDesk(body.role, body.name ?? body.role);
             res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
             res.end(JSON.stringify({ ok: true, desk }));
