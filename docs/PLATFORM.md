@@ -22,3 +22,15 @@ Accounts, billing, and stream settings are stored in **Supabase** (`profiles`, `
 ## Listener apps
 
 Same account can sign in on web and mobile; listening works without an account, following and creator tools require sign-in.
+
+### What talks to the public website?
+
+| Client | Default load | Depends on Vercel? |
+|--------|----------------|-------------------|
+| **FREQ Studio `.exe`** | Local Studio UI (`file://` inside the app) | **No** — WiFi share serves a **listener-only** web build from `resources/web` inside the installer. |
+| **FREQ Listener APK** | Bundled `freq-web` assets via Android `WebViewAssetLoader` | **No** — not your deployed site unless you type a custom URL in Settings (e.g. a Studio WiFi link on LAN). |
+| **Public website** | Vercel | Yes (that is the product). |
+
+APK and Studio WiFi bundles are built with `npm run build:listener` (listener UI only). Demo station data ships in the JS bundle (`constants.ts`); live show audio on WiFi comes from the Studio process on your network (`/live.mp3`), not from the website.
+
+**Note:** `index.html` still loads Tailwind and fonts from public CDNs, so the bundled listener expects internet for full styling until those assets are compiled into the build.
