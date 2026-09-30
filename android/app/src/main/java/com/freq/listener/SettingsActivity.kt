@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 class SettingsActivity : AppCompatActivity() {
@@ -18,6 +19,13 @@ class SettingsActivity : AppCompatActivity() {
                 setPadding(32, 32, 32, 32)
             }
 
+        val summary =
+            TextView(this).apply {
+                text = getString(R.string.pref_listener_url_summary)
+                setPadding(32, 24, 32, 8)
+                textSize = 14f
+            }
+
         val save =
             Button(this).apply {
                 text = "Save"
@@ -29,11 +37,23 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
 
+        val useBundled =
+            Button(this).apply {
+                text = "Use built-in listener UI"
+                setOnClickListener {
+                    input.setText("")
+                    prefs.edit().remove(MainActivity.KEY_LISTENER_URL).apply()
+                    finish()
+                }
+            }
+
         val layout =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+                addView(summary)
                 addView(input)
                 addView(save)
+                addView(useBundled)
             }
         setContentView(layout)
     }
