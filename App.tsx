@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppView, Station, AppNotification } from './types';
 import { MOCK_STATIONS, MOCK_NOTIFICATIONS } from './constants';
 import BroadcasterStudio from './components/BroadcasterStudio';
@@ -30,6 +30,9 @@ import { isDesktopHost } from './lib/desktopHost';
 import { isBundledListener } from './lib/clientMode';
 import { isSupabaseConfigured } from './services/supabaseClient';
 import { localHostEntryView } from './lib/hostEntry';
+import { isLocalStudioSession } from './lib/hostBase';
+import { syncNativeListenerUrl } from './lib/nativeHostSync';
+import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
 
 const bundledListener = isBundledListener();
 const desktopHostShell = isDesktopHost();
@@ -76,6 +79,22 @@ const App: React.FC = () => {
   const [notifications, setNotifications] = useState<AppNotification[]>(bundledListener ? [] : MOCK_NOTIFICATIONS);
 
   const hasStation = user?.hasStation ?? false;
+  const localNetworkStation = useLocalNetworkStation(bundledListener);
+  const listenerStations =
+    bundledListener && localNetworkStation && isLocalStudioSession() ? [localNetworkStation] : bundledListener ? [] : MOCK_STATIONS;
+  const autoOpenedLocalListen = useRef(false);
+
+  useEffect(() => {
+    if (bundledListener) syncNativeListenerUrl();
+  }, []);
+
+  useEffect(() => {
+    if (!bundledListener || !localNetworkStation || !isLocalStudioSession()) return;
+    setActiveStation(localNetworkStation);
+    if (autoOpenedLocalListen.current) return;
+    autoOpenedLocalListen.current = true;
+    setCurrentView(AppView.LISTEN);
+  }, [localNetworkStation, bundledListener]);
 
   useEffect(() => {
     const listenerApp = /FREQListener/i.test(navigator.userAgent);
@@ -205,12 +224,12 @@ const App: React.FC = () => {
 
       <div className="flex flex-1 min-h-0">
       {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
-        <SideRail stations={bundledListener ? [] : MOCK_STATIONS} activeId={activeStation?.id} onSelect={handleTuneIn} />
+        <SideRail stations={listenerStations} activeId={activeStation?.id} onSelect={handleTuneIn} />
       )}
       <main className="flex-1 min-w-0 flex flex-col relative pb-14 lg:pb-0">
         {currentView === AppView.HOME && (
           <HomeFeed
-            stations={bundledListener ? [] : MOCK_STATIONS}
+            stations={listenerStations}
             tab={activeHomeTab}
             query={query}
             category={category}

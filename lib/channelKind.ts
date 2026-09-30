@@ -36,10 +36,10 @@ export const CHANNEL_SPECS: Record<
   local: {
     label: 'Local channel',
     shortLabel: 'Local · WiFi',
-    audience: 'Phones and laptops on the same WiFi as the host PC',
-    host: 'FREQ Studio on Windows — GO LIVE, no FREQ account required',
+    audience: 'Phones and laptops on the same WiFi as the host PC (EXE hosts, APK/listener reaches it on the LAN)',
+    host: 'FREQ Studio on Windows — GO LIVE on the host PC; session is served from that machine only',
     audio: 'Host mix from the Studio PC (`/live.mp3` on the WiFi link, e.g. port 8787)',
-    interactions: 'Full listener UI for beta testing; guest display name on the LAN',
+    interactions: 'Full listener UI for testing and preview; guest display name on the LAN',
     persistence: 'Nothing saved — chat, polls, follow, and tips reset when you leave or the host stops',
   },
   satellite: {
@@ -60,7 +60,7 @@ export function channelKindHint(): string {
     return 'Local channel — same-room WiFi test. Nothing is saved to the cloud.';
   }
   if (isBundledListener()) {
-    return 'Satellite channel — connect a Studio WiFi link in settings for a local test, or browse stations on the public site.';
+    return 'Connect a FREQ Studio WiFi link to hear your host on this network. This app does not browse public internet stations.';
   }
   return 'Satellite channel — online stations from the FREQ community. Sign in to interact.';
 }

@@ -1,5 +1,3 @@
-import { isBundledListener } from './clientMode';
-
 const KEY = 'freq_host';
 
 function normalize(raw: string): string {
@@ -30,6 +28,9 @@ export function saveHost(raw: string): string {
   } catch {
     /* storage can be unavailable in private modes */
   }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('freq:host-changed'));
+  }
   return host;
 }
 
@@ -41,14 +42,14 @@ export function isPrivateNetworkHost(hostname: string): boolean {
 
 /**
  * Listener UI is being served from FREQ Studio on the LAN (WiFi share link).
- * Not the public website and not the APK asset origin.
+ * APK loads `http://<host-pc>:8787` or phones open the same link in a browser.
  */
 export function servedByStudioWifi(): boolean {
   if (typeof window === 'undefined') return false;
   const { protocol, hostname } = window.location;
   if (protocol !== 'http:' && protocol !== 'https:') return false;
   if (hostname === 'appassets.androidplatform.net') return false;
-  return isBundledListener() && isPrivateNetworkHost(hostname);
+  return isPrivateNetworkHost(hostname);
 }
 
 /** Connected to a host PC (saved address or this page is Studio WiFi). */

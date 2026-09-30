@@ -166,6 +166,10 @@ class MainActivity : AppCompatActivity() {
         fun openSettings() {
             runOnUiThread { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
+
+        /** Studio WiFi URL from Listener app settings (empty when using built-in UI only). */
+        @JavascriptInterface
+        fun getListenerUrl(): String = customListenerUrl().orEmpty()
     }
 
     private fun buildUserAgent(defaultUa: String): String {

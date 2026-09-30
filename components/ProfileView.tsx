@@ -9,7 +9,7 @@ const bundledListener = isBundledListener();
 declare global {
   interface Window {
     /** Injected by the Android listener app. */
-    FreqNative?: { openSettings: () => void };
+    FreqNative?: { openSettings: () => void; getListenerUrl?: () => string };
   }
 }
 
