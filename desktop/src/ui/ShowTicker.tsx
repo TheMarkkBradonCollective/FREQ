@@ -10,11 +10,13 @@ export function ShowTicker({ text }: { text: string }) {
     const measure = () => {
       const width = frame.current?.clientWidth ?? 0;
       const need = line.current?.scrollWidth ?? 0;
-      setScroll(need > width + 8);
+      setScroll(width > 0 && need > width + 8);
     };
     measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    const observer = new ResizeObserver(measure);
+    if (frame.current) observer.observe(frame.current);
+    document.fonts?.ready.then(measure).catch(() => undefined);
+    return () => observer.disconnect();
   }, [text]);
 
   if (!text.trim()) return null;
