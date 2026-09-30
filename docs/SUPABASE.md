@@ -10,7 +10,7 @@ Account, billing, and stream settings are Postgres rows. The Vite site is hosted
 4. In **Authentication → URL configuration**, add your Vercel URL (and `http://localhost:3000` for local dev) to **Site URL** and **Redirect URLs**.
 5. If you want sign-up to log in immediately, turn off **Confirm email** under Authentication → Providers → Email. With confirmation on, new users must open the email before they can sign in.
 
-The migration creates `profiles`, `stream_settings`, and `billing`, turns on row level security, and inserts those rows from a trigger when someone signs up. The anon key cannot read another user’s rows.
+`complete-schema.sql` creates `profiles`, `stream_settings`, `billing`, and `staff_members`, turns on row level security, and provisions account rows from a trigger when someone signs up. The anon key cannot read another user’s private rows.
 
 ## 2. Vercel
 

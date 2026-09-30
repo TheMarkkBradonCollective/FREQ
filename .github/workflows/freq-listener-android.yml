@@ -10,6 +10,8 @@ on:
       - 'constants/**'
       - 'context/**'
       - 'lib/**'
+      - 'types/**'
+      - 'services/**'
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/sync-android-web-assets.sh'

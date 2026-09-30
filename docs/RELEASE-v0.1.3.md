@@ -15,6 +15,11 @@ Major host update: separate **DJ**, **Production**, and **Video** screens, two-d
 - Bundled listener UI rebuilt from the same web app (no premium paywall on video badges)
 - Same APK loader fixes as 0.1.7 (`freq-web` assets served from the package)
 
+### Website (main, after v0.1.3 tag)
+
+- **Staff console** and roles (support → founder) when `supabase/complete-schema.sql` is applied — [STAFF.md](./STAFF.md)
+- Single database bootstrap: [supabase/complete-schema.sql](../supabase/complete-schema.sql)
+
 ### Downloads
 
 | File | App |

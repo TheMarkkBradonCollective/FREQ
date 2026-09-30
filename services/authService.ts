@@ -120,7 +120,7 @@ async function waitForAccount(userId: string): Promise<UserAccount> {
     if (account) return account;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  throw new Error('Signed in, but the profile row is missing. Run the Supabase migration.');
+  throw new Error('Signed in, but the profile row is missing. Run supabase/complete-schema.sql on your Supabase project.');
 }
 
 export async function loadCurrentUser(): Promise<UserAccount | null> {

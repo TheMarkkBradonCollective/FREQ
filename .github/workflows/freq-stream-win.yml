@@ -8,6 +8,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'components/**'
+      - 'lib/**'
+      - 'types/**'
+      - 'services/**'
       - 'App.tsx'
       - '.github/workflows/freq-stream-win.yml'
   workflow_dispatch:
