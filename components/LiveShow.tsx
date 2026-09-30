@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mic2, PhoneOff, BarChart2, ListMusic, Music, Radio } from 'lucide-react';
 import type { PublicLiveShow } from '../shared/liveShow';
+import { hostBase } from '../lib/hostBase';
 
 function callerId() {
   const key = 'freq_caller_id';
@@ -37,7 +38,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
 
   const refresh = async () => {
     try {
-      const response = await fetch(`/api/live?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+      const response = await fetch(`${hostBase()}/api/live?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
       if (!response.ok) throw new Error('offline');
       const next = (await response.json()) as PublicLiveShow;
       setShow(next);
@@ -60,7 +61,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
       return;
     }
     setNote('');
-    const response = await fetch('/api/live', {
+    const response = await fetch(`${hostBase()}/api/live`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...action, clientId }),
@@ -103,7 +104,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
             pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
           }
           const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
-          void fetch(`/api/caller-pcm?clientId=${encodeURIComponent(clientId)}&rate=${rate}`, {
+          void fetch(`${hostBase()}/api/caller-pcm?clientId=${encodeURIComponent(clientId)}&rate=${rate}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/octet-stream' },
             body: bytes,
@@ -142,21 +143,21 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
   };
 
   return (
-    <section className="border-y border-zinc-800 bg-zinc-950 px-4 py-5 md:px-8">
+    <section className="p-4">
       <div className="max-w-5xl mx-auto space-y-5">
-        <div className="flex items-center gap-2 text-freq-neon font-mono text-xs font-bold uppercase tracking-[0.2em]">
+        <div className="flex items-center gap-2 text-tw-purple-l font-mono text-xs font-bold uppercase tracking-[0.2em]">
           <Radio className="w-4 h-4" />
           Live with the host
         </div>
 
         <div className="grid gap-3 md:grid-cols-2">
           {(show.display === 'both' || show.display === 'channels') && (
-            <div className="rounded-xl border border-zinc-800 bg-black p-4">
-              <div className="text-[11px] font-mono uppercase tracking-widest text-gray-500 mb-2">On the air</div>
+            <div className="rounded-xl border border-tw-border bg-tw-card p-4">
+              <div className="text-[11px] font-mono uppercase tracking-widest text-tw-muted mb-2">On the air</div>
               {show.display === 'channels' ? (
                 <div className="grid grid-cols-2 gap-2">
                   {show.channels.map((channel) => (
-                    <div key={channel.index} className={`rounded-lg border px-3 py-2 ${channel.playing ? 'border-freq-neon text-white' : 'border-zinc-800 text-gray-500'}`}>
+                    <div key={channel.index} className={`rounded-lg border px-3 py-2 ${channel.playing ? 'border-tw-purple text-white' : 'border-tw-border text-tw-muted'}`}>
                       <div className="text-[10px] font-mono uppercase">Channel {channel.index}</div>
                       <div className="font-bold truncate">{channel.title}</div>
                     </div>
@@ -169,14 +170,14 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
                   </div>
                 ))
               ) : (
-                <div className="text-gray-500">Waiting for the mix.</div>
+                <div className="text-tw-muted">Waiting for the mix.</div>
               )}
             </div>
           )}
 
           {(show.display === 'next' || show.display === 'both') && (
-            <div className="rounded-xl border border-zinc-800 bg-black p-4">
-              <div className="text-[11px] font-mono uppercase tracking-widest text-gray-500 mb-2">Next</div>
+            <div className="rounded-xl border border-tw-border bg-tw-card p-4">
+              <div className="text-[11px] font-mono uppercase tracking-widest text-tw-muted mb-2">Next</div>
               <div className="font-black text-xl text-white">{nextTrack ? nextTrack.title : 'Nothing queued yet'}</div>
             </div>
           )}
@@ -184,54 +185,54 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
 
         {show.playlist.length > 0 && (
           <div>
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-gray-500 mb-2">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-tw-muted mb-2">
               <ListMusic className="w-4 h-4" />
               Set list
             </div>
             <ol className="space-y-1">
               {show.playlist.map((track, index) => (
                 <li key={track.id} className="flex gap-3 text-sm">
-                  <span className="font-mono text-freq-electric w-6">{index + 1}</span>
-                  <span className={index === 0 ? 'text-white font-bold' : 'text-gray-400'}>{track.title}</span>
+                  <span className="font-mono text-tw-purple-l w-6">{index + 1}</span>
+                  <span className={index === 0 ? 'text-white font-bold' : 'text-tw-muted'}>{track.title}</span>
                 </li>
               ))}
             </ol>
           </div>
         )}
 
-        <div className="rounded-xl border border-zinc-800 bg-black p-4">
-          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-freq-electric mb-3">
+        <div className="rounded-xl border border-tw-border bg-tw-card p-4">
+          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-tw-purple-l mb-3">
             <Mic2 className="w-4 h-4" />
             Voice line {show.linesOpen ? '· open' : '· closed'}
           </div>
           <div className="space-y-1 mb-3">
-            {show.callers.length === 0 && <div className="text-sm text-gray-500">Nobody is waiting.</div>}
+            {show.callers.length === 0 && <div className="text-sm text-tw-muted">Nobody is waiting.</div>}
             {show.callers.map((caller) => (
-              <div key={caller.id} className="text-sm text-gray-300">
+              <div key={caller.id} className="text-sm text-tw-text">
                 <span className="font-bold text-white">{caller.name}</span>
-                <span className="text-gray-500"> · {caller.status === 'live' ? 'on the air' : `waiting ${caller.waitingSec}s`}</span>
+                <span className="text-tw-muted"> · {caller.status === 'live' ? 'on the air' : `waiting ${caller.waitingSec}s`}</span>
               </div>
             ))}
           </div>
-          {onAir && <div className="text-freq-neon font-bold mb-2">You are live. Your mic is in the mix.</div>}
+          {onAir && <div className="text-tw-purple-l font-bold mb-2">You are live. Your mic is in the mix.</div>}
           {micError && <div className="text-freq-alert text-sm mb-2">{micError}</div>}
           {you?.caller?.status === 'queued' && (
             <div className="flex items-center gap-3">
               <span className="text-sm text-white">You are in line.</span>
-              <button type="button" onClick={() => act({ type: 'cancelLine' })} className="text-xs font-bold uppercase tracking-wider text-gray-400 hover:text-white">
+              <button type="button" onClick={() => act({ type: 'cancelLine' })} className="text-xs font-bold uppercase tracking-wider text-tw-muted hover:text-white">
                 Leave
               </button>
             </div>
           )}
           {you?.caller?.status === 'denied' && <div className="text-sm text-freq-alert">The host declined the line.</div>}
-          {you?.caller?.status === 'timeout' && <div className="text-sm text-gray-300">You waited too long, so the line dropped you.</div>}
+          {you?.caller?.status === 'timeout' && <div className="text-sm text-tw-text">You waited too long, so the line dropped you.</div>}
           {you?.caller?.status === 'hungup' && (
-            <div className="flex items-center gap-2 text-sm text-gray-300">
+            <div className="flex items-center gap-2 text-sm text-tw-text">
               <PhoneOff className="w-4 h-4" />
               The host hung up.
             </div>
           )}
-          {cooling && <div className="text-sm text-gray-400">You can get back in line in {you?.cooldownSecLeft}s.</div>}
+          {cooling && <div className="text-sm text-tw-muted">You can get back in line in {you?.cooldownSecLeft}s.</div>}
           {show.linesOpen && !inLine && !cooling && (
             <div className="flex gap-2">
               {signedIn ? (
@@ -240,12 +241,12 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
                     value={name}
                     onChange={(event) => saveName(event.target.value)}
                     placeholder="Your name"
-                    className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+                    className="flex-1 bg-tw-bg border border-tw-border rounded-lg px-3 py-2 text-sm text-white"
                   />
                   <button
                     type="button"
                     onClick={() => act({ type: 'joinLine', name: name.trim() || 'Listener' })}
-                    className="px-4 py-2 rounded-lg bg-freq-neon text-black font-bold text-sm"
+                    className="px-4 py-2 rounded-lg bg-tw-purple text-white hover:bg-tw-purple-hover font-bold text-sm"
                   >
                     Get in line
                   </button>
@@ -254,30 +255,30 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
                 <button
                   type="button"
                   onClick={onNeedSignIn}
-                  className="w-full px-4 py-2 rounded-lg border border-zinc-700 text-sm font-bold text-gray-300 hover:border-freq-neon"
+                  className="w-full px-4 py-2 rounded-lg border border-tw-border text-sm font-bold text-tw-text hover:border-tw-purple"
                 >
                   Sign in to join the voice line, vote, or request songs
                 </button>
               )}
             </div>
           )}
-          {!show.linesOpen && <div className="text-sm text-gray-500">The host has the lines closed.</div>}
+          {!show.linesOpen && <div className="text-sm text-tw-muted">The host has the lines closed.</div>}
         </div>
 
         {show.poll && (
-          <div className="rounded-xl border border-zinc-800 bg-black p-4">
+          <div className="rounded-xl border border-tw-border bg-tw-card p-4">
             <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2 text-freq-neon font-mono text-xs font-bold uppercase tracking-wider">
+              <div className="flex items-center gap-2 text-tw-purple-l font-mono text-xs font-bold uppercase tracking-wider">
                 <BarChart2 className="w-4 h-4" />
                 Poll · {show.poll.phase}
               </div>
-              <span className="text-xs text-gray-500 font-mono">{voteTotal} votes</span>
+              <span className="text-xs text-tw-muted font-mono">{voteTotal} votes</span>
             </div>
             <h4 className="text-white font-bold mb-3">{show.poll.question}</h4>
             {show.poll.phase === 'running' && show.poll.allowChange && you?.vote && (
-              <p className="text-xs text-gray-400 mb-2">You can change your answer.</p>
+              <p className="text-xs text-tw-muted mb-2">You can change your answer.</p>
             )}
-            {locked && <p className="text-xs text-gray-400 mb-2">Your answer stays where you left it.</p>}
+            {locked && <p className="text-xs text-tw-muted mb-2">Your answer stays where you left it.</p>}
             <div className="space-y-2">
               {show.poll.options.map((option) => {
                 const percent = voteTotal ? Math.round((option.votes / voteTotal) * 100) : 0;
@@ -295,12 +296,12 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
                       }
                       void act({ type: 'vote', optionId: option.id });
                     }}
-                    className={`relative h-9 w-full bg-zinc-950 rounded overflow-hidden text-left border ${selected ? 'border-freq-neon' : 'border-transparent'} disabled:cursor-default`}
+                    className={`relative h-9 w-full bg-tw-bg rounded overflow-hidden text-left border ${selected ? 'border-tw-purple' : 'border-transparent'} disabled:cursor-default`}
                   >
-                    <div className="absolute inset-y-0 left-0 bg-zinc-800" style={{ width: `${percent}%` }} />
+                    <div className="absolute inset-y-0 left-0 bg-tw-purple/30" style={{ width: `${percent}%` }} />
                     <span className="relative z-10 flex items-center justify-between px-3 text-xs font-bold">
                       <span>{option.label}</span>
-                      <span className="font-mono text-gray-400">{percent}%</span>
+                      <span className="font-mono text-tw-muted">{percent}%</span>
                     </span>
                   </button>
                 );
@@ -311,12 +312,12 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
 
         {show.showLibrary && (
           <div>
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-gray-500 mb-2">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-tw-muted mb-2">
               <Music className="w-4 h-4" />
               Host library
             </div>
             <div className="flex flex-wrap gap-2">
-              {show.library.length === 0 && <span className="text-sm text-gray-500">The library is empty.</span>}
+              {show.library.length === 0 && <span className="text-sm text-tw-muted">The library is empty.</span>}
               {show.library.map((track) => (
                 <button
                   key={track.id}
@@ -329,7 +330,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
                     }
                     void act({ type: 'requestSong', name: name.trim() || 'Listener', title: track.title });
                   }}
-                  className="px-3 py-1 rounded-full border border-zinc-700 text-sm text-gray-200 disabled:text-gray-500"
+                  className="px-3 py-1 rounded-full border border-tw-border text-sm text-tw-text disabled:text-tw-muted"
                 >
                   {track.title}
                 </button>
@@ -353,24 +354,24 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
                 value={requestTitle}
                 onChange={(event) => setRequestTitle(event.target.value)}
                 placeholder="Request a song"
-                className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+                className="flex-1 bg-tw-bg border border-tw-border rounded-lg px-3 py-2 text-sm text-white"
               />
-              <button type="submit" className="px-4 py-2 rounded-lg bg-freq-electric text-black font-bold text-sm">
+              <button type="submit" className="px-4 py-2 rounded-lg bg-tw-purple text-white hover:bg-tw-purple-hover font-bold text-sm">
                 Request
               </button>
             </form>
           ) : (
-            <p className="text-xs text-gray-500 font-mono">Sign in to send song requests. You can still listen and watch the set list.</p>
+            <p className="text-xs text-tw-muted font-mono">Sign in to send song requests. You can still listen and watch the set list.</p>
           ))}
 
         {!show.requestsOpen && (show.display === 'next' || show.display === 'both' || show.display === 'channels') && (
-          <p className="text-xs font-mono text-gray-500">Requests are closed. You can still see what the host is playing.</p>
+          <p className="text-xs font-mono text-tw-muted">Requests are closed. You can still see what the host is playing.</p>
         )}
 
         {show.requests.length > 0 && (
           <ul className="space-y-1">
             {show.requests.slice(0, 6).map((request) => (
-              <li key={request.id} className="text-sm text-gray-400">
+              <li key={request.id} className="text-sm text-tw-muted">
                 <span className="text-white">{request.name}</span> requested {request.title}
               </li>
             ))}

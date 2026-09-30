@@ -1,114 +1,63 @@
 import React from 'react';
-import { 
-  Radio, Search, Bell, User, LayoutDashboard, 
-  Mic, Calendar, BarChart2, Home 
-} from 'lucide-react';
+import { Bell, Calendar, Compass, Heart, Home, LayoutDashboard, Mic, BarChart2, User } from 'lucide-react';
 import { AppView } from '../types';
+
+type HomeTab = 'HOME' | 'BROWSE' | 'FOLLOWING' | 'SEARCH';
 
 interface BottomNavigationProps {
   currentView: AppView;
   onNavigate: (view: AppView) => void;
   mode: 'LISTENER' | 'CREATOR';
+  homeTab: HomeTab;
+  onHomeTab: (tab: HomeTab) => void;
+  unread: number;
+  alwaysVisible: boolean;
 }
 
-const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavigate, mode }) => {
-  
-  const NavItem = ({ view, icon: Icon, label, isActive, onClick }: any) => (
-    <button 
-      onClick={onClick || (() => onNavigate(view))}
-      className={`flex flex-col items-center justify-center w-full h-full gap-1 transition-colors ${isActive ? 'text-freq-neon' : 'text-gray-500 hover:text-white'}`}
+const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavigate, mode, homeTab, onHomeTab, unread, alwaysVisible }) => {
+  const Item = ({ icon: Icon, label, active, onClick, badge }: { icon: React.ElementType; label: string; active: boolean; onClick: () => void; badge?: number }) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 ${active ? 'text-white' : 'text-tw-muted'}`}
     >
-      <Icon className={`w-6 h-6 ${isActive ? 'fill-current/20' : ''}`} />
-      <span className="text-[10px] font-bold font-mono uppercase tracking-wider">{label}</span>
+      <span className={`relative grid h-7 w-12 place-items-center rounded-full transition-colors ${active ? 'bg-tw-purple/30' : ''}`}>
+        <Icon className={`h-[22px] w-[22px] ${active ? 'text-tw-purple-l' : ''}`} />
+        {badge ? (
+          <span className="absolute right-2 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-tw-live px-1 text-[10px] font-bold text-white">{badge}</span>
+        ) : null}
+      </span>
+      <span className={`text-[11px] leading-none ${active ? 'font-bold' : 'font-medium'}`}>{label}</span>
     </button>
   );
 
-  const CentralButton = ({ onClick, icon: Icon }: any) => (
-    <div className="relative -top-6">
-      <button 
-        onClick={onClick}
-        className="w-16 h-16 rounded-full bg-freq-black border-4 border-zinc-900 flex items-center justify-center text-freq-neon shadow-[0_0_20px_rgba(0,255,65,0.3)] hover:scale-105 transition-transform"
-      >
-        <Icon className="w-8 h-8" />
-      </button>
-    </div>
-  );
+  const shell = `safe-bottom fixed inset-x-0 bottom-0 z-50 border-t border-black bg-tw-card ${alwaysVisible ? '' : 'lg:hidden'}`;
+  const inHome = currentView === AppView.HOME;
+
+  if (mode === 'LISTENER') {
+    return (
+      <nav className={shell} aria-label="Primary">
+        <div className="mx-auto flex h-14 max-w-xl items-stretch">
+          <Item icon={Home} label="Home" active={inHome && (homeTab === 'HOME' || homeTab === 'SEARCH')} onClick={() => onHomeTab('HOME')} />
+          <Item icon={Compass} label="Browse" active={inHome && homeTab === 'BROWSE'} onClick={() => onHomeTab('BROWSE')} />
+          <Item icon={Heart} label="Following" active={inHome && homeTab === 'FOLLOWING'} onClick={() => onHomeTab('FOLLOWING')} />
+          <Item icon={Bell} label="Alerts" badge={unread} active={currentView === AppView.NOTIFICATIONS} onClick={() => onNavigate(AppView.NOTIFICATIONS)} />
+          <Item icon={User} label="You" active={currentView === AppView.PROFILE} onClick={() => onNavigate(AppView.PROFILE)} />
+        </div>
+      </nav>
+    );
+  }
 
   return (
-    <div className="h-20 bg-black border-t border-zinc-900 fixed bottom-0 left-0 right-0 z-50 px-2 pb-2">
-      <div className="max-w-7xl mx-auto h-full flex items-center justify-between">
-        
-        {mode === 'LISTENER' ? (
-          <>
-            <NavItem 
-              view={AppView.HOME} 
-              icon={Radio} 
-              label="Live" 
-              isActive={currentView === AppView.HOME || currentView === AppView.LISTEN} 
-            />
-            <NavItem 
-              view={AppView.HOME} 
-              icon={Search} 
-              label="Search" 
-              onClick={() => onNavigate(AppView.HOME)} // In real app, this might pass a param to focus search
-              isActive={false} // Search is usually a modal or state on Home
-            />
-            
-            <CentralButton 
-              onClick={() => onNavigate(AppView.HOME)} 
-              icon={() => <span className="font-black text-xs tracking-tighter">FREQ</span>} 
-            />
-            
-            <NavItem 
-              view={AppView.NOTIFICATIONS} 
-              icon={Bell} 
-              label="Alerts" 
-              isActive={currentView === AppView.NOTIFICATIONS} 
-            />
-            <NavItem 
-              view={AppView.PROFILE} 
-              icon={User} 
-              label="Profile" 
-              isActive={currentView === AppView.PROFILE} 
-            />
-          </>
-        ) : (
-          <>
-            <NavItem 
-              view={AppView.DASHBOARD} 
-              icon={LayoutDashboard} 
-              label="Dash" 
-              isActive={currentView === AppView.DASHBOARD} 
-            />
-            <NavItem 
-              view={AppView.SCHEDULE} 
-              icon={Calendar} 
-              label="Plan" 
-              isActive={currentView === AppView.SCHEDULE} 
-            />
-            
-            <CentralButton 
-              onClick={() => onNavigate(AppView.STUDIO)} 
-              icon={Mic} 
-            />
-            
-            <NavItem 
-              view={AppView.ANALYTICS} 
-              icon={BarChart2} 
-              label="Stats" 
-              isActive={currentView === AppView.ANALYTICS} 
-            />
-            <NavItem 
-              view={AppView.PROFILE} 
-              icon={User} 
-              label="Profile" 
-              isActive={currentView === AppView.PROFILE} 
-            />
-          </>
-        )}
-
+    <nav className={shell} aria-label="Creator">
+      <div className="mx-auto flex h-14 max-w-xl items-stretch">
+        <Item icon={LayoutDashboard} label="Dash" active={currentView === AppView.DASHBOARD} onClick={() => onNavigate(AppView.DASHBOARD)} />
+        <Item icon={Calendar} label="Plan" active={currentView === AppView.SCHEDULE} onClick={() => onNavigate(AppView.SCHEDULE)} />
+        <Item icon={Mic} label="Studio" active={currentView === AppView.STUDIO || currentView === AppView.HOST_APPS} onClick={() => onNavigate(AppView.STUDIO)} />
+        <Item icon={BarChart2} label="Stats" active={currentView === AppView.ANALYTICS} onClick={() => onNavigate(AppView.ANALYTICS)} />
+        <Item icon={User} label="You" active={currentView === AppView.PROFILE} onClick={() => onNavigate(AppView.PROFILE)} />
       </div>
-    </div>
+    </nav>
   );
 };
 

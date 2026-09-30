@@ -1,6 +1,11 @@
-type DeckId = 'A' | 'B' | 'C' | 'D';
+export type DeckId = 'A' | 'B' | 'C' | 'D';
+export type MeterId = DeckId | 'MIC' | 'MASTER';
 
 export class StudioEngine {
+  private readonly analysers = {} as Record<MeterId, AnalyserNode>;
+  private readonly meterBuffers = {} as Record<MeterId, Float32Array<ArrayBuffer>>;
+  private readonly peakCache = new Map<string, Float32Array>();
+
   readonly ctx = new AudioContext();
   readonly decks: Record<DeckId, HTMLAudioElement> = {
     A: new Audio(),
@@ -48,6 +53,18 @@ export class StudioEngine {
     this.djGain.connect(mix);
     mix.connect(this.master);
     this.master.connect(this.ctx.destination);
+
+    const tap = (id: MeterId, node: AudioNode) => {
+      const analyser = this.ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.6;
+      node.connect(analyser);
+      this.analysers[id] = analyser;
+      this.meterBuffers[id] = new Float32Array(analyser.fftSize);
+    };
+    (Object.keys(this.decks) as DeckId[]).forEach((id) => tap(id, this.gains[id]));
+    tap('MIC', this.micGain);
+    tap('MASTER', this.master);
 
     const processor = this.ctx.createScriptProcessor(4096, 2, 2);
     const silent = this.ctx.createGain();
@@ -189,5 +206,60 @@ export class StudioEngine {
 
   setStreaming(on: boolean) {
     this.streaming = on;
+  }
+
+  /** 0..1 meter position for a channel (RMS mapped from -60 dB to 0 dB). */
+  level(id: MeterId): number {
+    const analyser = this.analysers[id];
+    const buffer = this.meterBuffers[id];
+    if (!analyser || !buffer) return 0;
+    analyser.getFloatTimeDomainData(buffer);
+    let sum = 0;
+    for (let i = 0; i < buffer.length; i += 1) sum += buffer[i] * buffer[i];
+    const rms = Math.sqrt(sum / buffer.length);
+    if (rms < 0.00001) return 0;
+    const db = 20 * Math.log10(rms);
+    return Math.min(1, Math.max(0, (db + 60) / 60));
+  }
+
+  position(deck: DeckId) {
+    const audio = this.decks[deck];
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    return { time: audio.currentTime, duration, playing: !audio.paused && Boolean(audio.src) };
+  }
+
+  seek(deck: DeckId, fraction: number) {
+    const audio = this.decks[deck];
+    if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(1, Math.max(0, fraction)) * audio.duration;
+  }
+
+  cue(deck: DeckId) {
+    this.decks[deck].pause();
+    this.decks[deck].currentTime = 0;
+  }
+
+  unload(deck: DeckId) {
+    this.decks[deck].pause();
+    this.decks[deck].removeAttribute('src');
+    this.decks[deck].load();
+  }
+
+  async peaks(url: string, buckets = 4000): Promise<Float32Array> {
+    const cached = this.peakCache.get(url);
+    if (cached) return cached;
+    const response = await fetch(url);
+    const decoded = await this.ctx.decodeAudioData(await response.arrayBuffer());
+    const data = decoded.getChannelData(0);
+    const size = Math.max(1, Math.floor(data.length / buckets));
+    const out = new Float32Array(buckets);
+    for (let i = 0; i < buckets; i += 1) {
+      let peak = 0;
+      const start = i * size;
+      const end = Math.min(data.length, start + size);
+      for (let j = start; j < end; j += 8) peak = Math.max(peak, Math.abs(data[j]));
+      out[i] = peak;
+    }
+    this.peakCache.set(url, out);
+    return out;
   }
 }
