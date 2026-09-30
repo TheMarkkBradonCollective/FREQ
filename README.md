@@ -31,11 +31,11 @@ Download these from the `releases/` folder in this repo:
 
 | File | What to run |
 | --- | --- |
-| `releases/FREQ-Studio-0.1.1-Setup.exe` | FREQ Studio installer |
-| `releases/FREQ-Studio-0.1.1-Portable.exe` | FREQ Studio, no install |
-| `releases/FREQ-DJ-Studio-0.1.1-Setup.exe` | FREQ DJ Studio installer |
-| `releases/FREQ-DJ-Studio-0.1.1-Portable.exe` | FREQ DJ Studio, no install |
-| `releases/FREQ-Listener-0.1.2.apk` | Android listener (installable debug build) |
+| `releases/FREQ-Studio-0.1.2-Setup.exe` | FREQ Studio installer (WiFi share includes latest listener UI) |
+| `releases/FREQ-Studio-0.1.2-Portable.exe` | FREQ Studio, no install |
+| `releases/FREQ-DJ-Studio-0.1.2-Setup.exe` | FREQ DJ Studio installer |
+| `releases/FREQ-DJ-Studio-0.1.2-Portable.exe` | FREQ DJ Studio, no install |
+| `releases/FREQ-Listener-0.1.3.apk` | Android listener (local + satellite channel UI, ephemeral WiFi beta) |
 
 These files are in the repository, not gitignored, so they can be downloaded from GitHub.
 
