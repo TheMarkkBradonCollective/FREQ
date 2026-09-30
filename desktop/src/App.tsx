@@ -7,9 +7,15 @@ import { DjWorkspace } from './ui/DjScreen';
 import { Dock, Switch } from './ui/Dock';
 import { Meter } from './ui/Meter';
 import { MirrorProduction, ProductionScreen } from './ui/ProductionScreen';
+import { MirrorVideo, VideoScreen } from './ui/VideoScreen';
 
 type LiveSource = 'studio' | 'device';
-type ScreenId = 'dj' | 'production';
+type ScreenId = 'dj' | 'production' | 'video';
+
+function parseScreenId(value: string | null): ScreenId | null {
+  if (value === 'dj' || value === 'production' || value === 'video') return value;
+  return null;
+}
 
 function timer(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -26,9 +32,10 @@ function StudioApp() {
   const [separateDj, setSeparateDj] = useState(false);
   const desk = useDesk(engine, !separateDj);
   const [screen, setScreen] = useState<ScreenId>(() => {
-    const requested = new URLSearchParams(window.location.search).get('screen');
-    if (requested === 'dj' || requested === 'production') return requested;
-    return localStorage.getItem('freq.screen') === 'production' ? 'production' : 'dj';
+    const requested = parseScreenId(new URLSearchParams(window.location.search).get('screen'));
+    if (requested) return requested;
+    const saved = parseScreenId(localStorage.getItem('freq.screen'));
+    return saved ?? 'dj';
   });
   const [playlist, setPlaylist] = useState<{ id: string; title: string }[]>([]);
   const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
@@ -110,7 +117,7 @@ function StudioApp() {
   }, [premiumHost, cameraOn]);
 
   useEffect(() => {
-    if (screen === 'production' && cameraRef.current && cameraStream.current) {
+    if (screen === 'video' && cameraRef.current && cameraStream.current) {
       cameraRef.current.srcObject = cameraStream.current;
       void cameraRef.current.play();
     }
@@ -121,6 +128,7 @@ function StudioApp() {
       if (!event.altKey) return;
       if (event.code === 'Digit1') setScreen('dj');
       if (event.code === 'Digit2') setScreen('production');
+      if (event.code === 'Digit3') setScreen('video');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -383,14 +391,16 @@ function StudioApp() {
           <span className="brand-mark">F</span>
           <div>
             <b>FREQ STUDIO</b>
-            <small>{screen === 'dj' ? 'DJ screen' : 'Production screen'}</small>
+            <small>{screen === 'dj' ? 'DJ screen' : screen === 'production' ? 'Production screen' : 'Video screen'}</small>
           </div>
         </div>
         <div className="screens" role="tablist">
           <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>
           <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Production</button>
+          <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('production')}>Other screen</button>
+        <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('production')}>Prod monitor</button>
+        <button type="button" className="btn btn-sm" onClick={() => void window.freqStream?.openView?.('video')}>Video monitor</button>
         <Switch
           checked={separateDj}
           onChange={(on) => {
@@ -478,6 +488,10 @@ function StudioApp() {
             devices={devices}
             controllers={controllers}
             wifiUrls={wifiUrls}
+          />
+        )}
+        {screen === 'video' && (
+          <VideoScreen
             premiumHost={premiumHost}
             setPremiumHost={setPremiumHost}
             cameraOn={cameraOn}
@@ -493,11 +507,11 @@ function StudioApp() {
 
       <footer className="statusbar">
         <span className={`sb-dot ${live ? 'sb-live' : errorText ? 'sb-err' : ''}`} />
-        <span>{errorText || (live ? 'Streaming' : screen === 'dj' ? 'DJ screen' : 'Production screen')}</span>
+        <span>{errorText || (live ? 'Streaming' : screen === 'dj' ? 'DJ screen' : screen === 'production' ? 'Production screen' : 'Video screen')}</span>
         <span className="sb-sep" />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         <div className="spacer" />
-        <span>{screen === 'dj' ? 'Z/X deck A · N/M deck B · Alt+2 production' : 'Alt+1 DJ screen'}</span>
+        <span>{screen === 'dj' ? 'Z/X deck A · N/M deck B · Alt+2 production · Alt+3 video' : screen === 'production' ? 'Alt+1 DJ · Alt+3 video' : 'Alt+1 DJ · Alt+2 production'}</span>
         <span className="sb-sep" />
         <span>v{__APP_VERSION__}</span>
       </footer>
@@ -506,7 +520,10 @@ function StudioApp() {
 }
 
 export default function App() {
-  const mirror = new URLSearchParams(window.location.search).get('mirror') === '1';
-  if (mirror) return <MirrorProduction />;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('mirror') === '1') {
+    if (params.get('view') === 'video') return <MirrorVideo />;
+    return <MirrorProduction />;
+  }
   return <StudioApp />;
 }

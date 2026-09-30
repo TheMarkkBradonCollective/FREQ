@@ -38,15 +38,6 @@ type Props = {
   devices: { id: string; name: string }[];
   controllers: string[];
   wifiUrls: string[];
-  premiumHost: boolean;
-  setPremiumHost: (value: boolean) => void;
-  cameraOn: boolean;
-  setCameraOn: (value: boolean) => void;
-  stationTitle: string;
-  setStationTitle: (value: string) => void;
-  accent: string;
-  setAccent: (value: string) => void;
-  cameraRef?: React.RefObject<HTMLVideoElement | null>;
   mirror?: boolean;
 };
 
@@ -122,33 +113,6 @@ export function ProductionScreen(props: Props) {
           </li>
         ))}
       </ol>
-    </div>
-  );
-
-  const premiumTab = (
-    <div className="stack">
-      <div className="notice">Camera and station design are for premium hosts. Every listener still hears the audio; only premium members see the video.</div>
-      {props.mirror && <div className="notice">The camera preview stays on the main Studio window. These switches still control it.</div>}
-      <Switch checked={props.premiumHost} onChange={props.setPremiumHost} label="Premium host tools" />
-      {props.premiumHost && (
-        <div className="premium">
-          <div className="stack">
-            <label className="field">
-              <span>Station title</span>
-              <input className="input" value={props.stationTitle} onChange={(event) => props.setStationTitle(event.target.value)} />
-            </label>
-            <label className="field">
-              <span>Accent color</span>
-              <input className="input color" type="color" value={props.accent} onChange={(event) => props.setAccent(event.target.value)} />
-            </label>
-            <button type="button" className="btn" onClick={() => props.setCameraOn(!props.cameraOn)}>{props.cameraOn ? 'Camera on' : 'Add camera'}</button>
-          </div>
-          <div className="station-preview" style={{ borderColor: props.accent }}>
-            {props.cameraRef ? <video ref={props.cameraRef} muted playsInline /> : <div className="dim">Preview is on the main window</div>}
-            <strong style={{ color: props.accent }}>{props.stationTitle}</strong>
-          </div>
-        </div>
-      )}
     </div>
   );
 
@@ -232,7 +196,6 @@ export function ProductionScreen(props: Props) {
             { id: 'show', label: 'Show controls', content: <HostShowPanel /> },
             { id: 'set', label: 'Set list', badge: props.playlist.length, content: setListTab },
             { id: 'stream', label: 'Stream & input', content: streamTab },
-            { id: 'premium', label: 'Premium host', content: premiumTab },
           ]}
         />
       </div>
@@ -335,14 +298,6 @@ export function MirrorProduction() {
           devices={snap.devices}
           controllers={snap.controllers}
           wifiUrls={snap.wifiUrls}
-          premiumHost={snap.premiumHost}
-          setPremiumHost={(value) => publishCommand({ type: 'setPremiumHost', value })}
-          cameraOn={snap.cameraOn}
-          setCameraOn={(value) => publishCommand({ type: 'setCameraOn', value })}
-          stationTitle={snap.stationTitle}
-          setStationTitle={(value) => publishCommand({ type: 'setStationTitle', value })}
-          accent={snap.accent}
-          setAccent={(value) => publishCommand({ type: 'setAccent', value })}
         />
       </main>
       <footer className="statusbar">

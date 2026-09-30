@@ -2,7 +2,7 @@
 
 FREQ Studio is the desktop app for hosts. It is not the public website.
 
-FREQ Studio has two full screens. Use **DJ** and **Production** in the top bar (Alt+1 / Alt+2). **Other screen** opens production on a second monitor. Audio stays in the main window.
+FREQ Studio has three full screens. Use **DJ**, **Production**, and **Video** in the top bar (Alt+1 / Alt+2 / Alt+3). **Prod monitor** and **Video monitor** open those screens on a second display. Audio stays in the main window.
 
 **DJ screen**
 
@@ -19,14 +19,18 @@ FREQ Studio has two full screens. Use **DJ** and **Production** in the top bar (
 **Production screen**
 
 - What is on the air, large enough to read from the booth
-- Voice lines, polls, requests, the set list, stream input, and premium camera tools
+- Voice lines, polls, requests, the set list, and stream input
+
+**Video screen**
+
+- Premium camera, station title, and accent color for listeners on the website
 - Mic and master
 
 Check **Separate DJ** when someone else is mixing. The decks on this computer mute. The production screen takes the DJ master from a capture card. FREQ DJ Studio, Serato, and Rekordbox can all feed that card.
 
 **FREQ DJ Studio** is the separate Windows app for that DJ: the same DJ screen, without the production show. Route its master into the host's capture card.
 
-Premium hosts can also turn on a camera and design the station look. That video view is only for premium members on the website. Every listener can still hear the audio.
+Use the **Video** screen for camera and station branding. That view is only for premium members on the website. Every listener can still hear the audio on WiFi.
 
 The public site is served on the WiFi link so phones can listen.
 
