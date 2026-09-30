@@ -1,5 +1,5 @@
 -- =============================================================================
--- FREQ website — initial database schema (run once on a new Supabase project)
+-- FREQ website — complete schema (run once on a new Supabase project)
 -- =============================================================================
 --
 -- Creates everything the public Vite site expects:

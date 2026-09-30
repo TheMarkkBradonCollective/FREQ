@@ -5,7 +5,7 @@ Account, billing, and stream settings are Postgres rows. The Vite site is hosted
 ## 1. Supabase
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** and run the full schema once: [`supabase/migrations/20260930000000_initial_website.sql`](../supabase/migrations/20260930000000_initial_website.sql) (accounts, billing, stream settings, and staff — see [STAFF.md](./STAFF.md)).
+2. Open **SQL Editor** and run the full schema once: [`supabase/complete-schema.sql`](../supabase/complete-schema.sql) (accounts, billing, stream settings, and staff — see [STAFF.md](./STAFF.md)).
 3. In **Project Settings → API**, copy the project URL and the **anon** public key.
 4. In **Authentication → URL configuration**, add your Vercel URL (and `http://localhost:3000` for local dev) to **Site URL** and **Redirect URLs**.
 5. If you want sign-up to log in immediately, turn off **Confirm email** under Authentication → Providers → Email. With confirmation on, new users must open the email before they can sign in.

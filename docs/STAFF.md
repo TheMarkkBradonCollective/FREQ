@@ -17,7 +17,7 @@ Higher ranks inherit the permissions of lower tiers in the app (`types/staff.ts`
 
 ## Database setup
 
-1. Run [`supabase/migrations/20260930000000_initial_website.sql`](../supabase/migrations/20260930000000_initial_website.sql) on a new Supabase project (includes staff tables).
+1. Run [`supabase/complete-schema.sql`](../supabase/complete-schema.sql) on a new Supabase project (includes staff tables).
 2. Promote your first founder in the SQL editor (replace with your auth user id from **Authentication → Users**):
 
 ```sql
