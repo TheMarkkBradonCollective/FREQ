@@ -117,6 +117,7 @@ export function ProducerScreen(props: Props) {
               You cover each open role, and listeners see your name for it.
               Producer, Host, DJ, Production, and Moderation are in this app.
               Extended adds Video, Broadcast, and Digital, and it adds (add someone) so that person joins from their own app.
+              That tab stays here until their app is linked, then it leaves this screen.
               Moderators can be more than one, each on the Moderation app.
             </p>
             <label className="field">

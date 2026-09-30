@@ -12,6 +12,7 @@ import {
   type StationDetails,
 } from '../../shared/stationDetails';
 import { readShowBug } from './showBug';
+import { notifyStationLive } from './stationLive';
 
 const KEY = 'freq.station';
 export const STATION_EVENT = 'freq-station';
@@ -49,6 +50,7 @@ export function writeStationDetails(next: StationDetails) {
   if (localStorage.getItem(KEY) !== text) {
     localStorage.setItem(KEY, text);
     window.dispatchEvent(new CustomEvent(STATION_EVENT));
+    notifyStationLive();
   }
   return saved;
 }

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { removeShowMic } from '../mics';
 import { composeSlots, defaultFrame } from './layers';
 import { deleteMedia, loadMedia, saveMedia } from './mediaStore';
-import { isSourceKind, type SceneLayer, type SourceKind, type VideoScene, type VideoSource, type VideoStudioPersist } from './types';
+import { isSourceKind, VIDEO_LOAD_EVENT, VIDEO_STORAGE, type SceneLayer, type SourceKind, type VideoScene, type VideoSource, type VideoStudioPersist } from './types';
 
-const STORAGE = 'freq.video.studio';
+const STORAGE = VIDEO_STORAGE;
 
 function uid(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -40,7 +40,9 @@ function loadPersist(): VideoStudioPersist {
 
 function savePersist(data: VideoStudioPersist) {
   try {
-    localStorage.setItem(STORAGE, JSON.stringify(data));
+    const text = JSON.stringify(data);
+    if (localStorage.getItem(STORAGE) === text) return;
+    localStorage.setItem(STORAGE, text);
   } catch {
     /* private mode */
   }
@@ -96,24 +98,52 @@ export function useVideoStudio() {
   }, []);
 
   useEffect(() => {
-    let cancel = false;
-    const ids = initial.current.sources.filter((source) => source.kind === 'image' || source.kind === 'video').map((source) => source.id);
-    void Promise.all(ids.map(async (id) => {
-      const blob = await loadMedia(id).catch(() => null);
-      return blob ? ([id, URL.createObjectURL(blob)] as const) : null;
-    })).then((pairs) => {
-      if (cancel) {
-        pairs.forEach((pair) => pair && URL.revokeObjectURL(pair[1]));
-        return;
-      }
-      const next: Record<string, string> = {};
-      pairs.forEach((pair) => {
-        if (pair) next[pair[0]] = pair[1];
+    const generation = { current: 0 };
+    const hydrate = (list: VideoSource[]) => {
+      const token = ++generation.current;
+      const ids = list.filter((source) => source.kind === 'image' || source.kind === 'video').map((source) => source.id);
+      void Promise.all(ids.map(async (id) => {
+        const blob = await loadMedia(id).catch(() => null);
+        return blob ? ([id, URL.createObjectURL(blob)] as const) : null;
+      })).then((pairs) => {
+        if (token !== generation.current) {
+          pairs.forEach((pair) => pair && URL.revokeObjectURL(pair[1]));
+          return;
+        }
+        const next: Record<string, string> = {};
+        pairs.forEach((pair) => {
+          if (pair) next[pair[0]] = pair[1];
+        });
+        setMediaUrls(next);
       });
-      setMediaUrls(next);
-    });
+    };
+    const reload = () => {
+      streamsRef.current.forEach((stream) => stream.getTracks().forEach((track) => track.stop()));
+      streamsRef.current.clear();
+      const data = loadPersist();
+      setSources(data.sources);
+      setScenes(data.scenes);
+      setActiveSceneIdState(data.activeSceneId);
+      setLiveSceneId(data.liveSceneId);
+      setPendingSlots({});
+      setSelectedId(null);
+      setMediaUrls((current) => {
+        Object.values(current).forEach((url) => URL.revokeObjectURL(url));
+        return {};
+      });
+      hydrate(data.sources);
+      bump((n) => n + 1);
+    };
+    hydrate(initial.current.sources);
+    window.addEventListener(VIDEO_LOAD_EVENT, reload);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === VIDEO_STORAGE) reload();
+    };
+    window.addEventListener('storage', onStorage);
     return () => {
-      cancel = true;
+      generation.current += 1;
+      window.removeEventListener(VIDEO_LOAD_EVENT, reload);
+      window.removeEventListener('storage', onStorage);
     };
   }, []);
 

@@ -1,3 +1,5 @@
+import { notifyStationLive } from './stationLive';
+
 export type ShowBug = {
   title: string;
   subtitle: string;
@@ -18,9 +20,16 @@ export function readShowBug(): ShowBug {
   return { title: 'My Station', subtitle: '' };
 }
 
+export const SHOW_EVENT = 'freq-show-bug-local';
+
 export function writeShowBug(bug: ShowBug) {
   const next = { title: bug.title, subtitle: bug.subtitle };
-  localStorage.setItem(KEY, JSON.stringify(next));
+  const text = JSON.stringify(next);
+  if (localStorage.getItem(KEY) !== text) {
+    localStorage.setItem(KEY, text);
+    window.dispatchEvent(new CustomEvent(SHOW_EVENT));
+    notifyStationLive();
+  }
   bus?.postMessage(next);
   void fetch('http://127.0.0.1:8787/api/show', {
     method: 'POST',
@@ -38,9 +47,12 @@ export function subscribeShowBug(onChange: (bug: ShowBug) => void) {
   const fromStorage = (event: StorageEvent) => {
     if (event.key === KEY) onChange(readShowBug());
   };
+  const fromWindow = () => onChange(readShowBug());
   window.addEventListener('storage', fromStorage);
+  window.addEventListener(SHOW_EVENT, fromWindow);
   return () => {
     bus?.removeEventListener('message', fromBus);
     window.removeEventListener('storage', fromStorage);
+    window.removeEventListener(SHOW_EVENT, fromWindow);
   };
 }

@@ -10,6 +10,7 @@ import { readAppRole } from './appRole';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended } from './license/extended';
 import { readStationDetails, STATION_EVENT, useRemoteStation } from './stationDetails';
+import { currentStation, LIBRARY_EVENT, notePlaylist, prepareStations, readActiveId, readActivePlaylist } from './stationLibrary';
 import { useEngineMics } from './mics';
 import { BroadcastScreen } from './ui/BroadcastScreen';
 import { DigitalScreen } from './ui/DigitalScreen';
@@ -54,6 +55,7 @@ function StudioApp() {
   useEngineMics(engine, role === 'video' ? 'video' : role === 'production' ? 'production' : 'host');
   const video = useVideoStudio();
   const [separateDj, setSeparateDj] = useState(false);
+  const [linkedRoles, setLinkedRoles] = useState<ReadonlySet<string>>(() => new Set());
   const desk = useDesk(engine, !separateDj);
   const [extended, setExtended] = useState(readExtended);
   const [teamHost, setTeamHost] = useState(() => localStorage.getItem('freq.team.host') !== '0');
@@ -63,8 +65,14 @@ function StudioApp() {
   const [teamModeration, setTeamModeration] = useState(() => localStorage.getItem('freq.team.moderation') !== '0');
   const [teamBroadcast, setTeamBroadcast] = useState(() => localStorage.getItem('freq.team.broadcast') !== '0');
   const [teamDigital, setTeamDigital] = useState(() => localStorage.getItem('freq.team.digital') !== '0');
-  useRemoteStation(role === 'host' || role === 'producer');
+  const [stationOpen, setStationOpen] = useState(() => {
+    const open = prepareStations();
+    return role !== 'producer' || open;
+  });
+  const [stationName, setStationName] = useState(() => currentStation()?.details.name.trim() || readStationDetails().name.trim());
+  useRemoteStation((role === 'host' || role === 'producer') && stationOpen);
   const [screen, setScreen] = useState<ScreenId>(() => {
+    if (role === 'producer') return readActiveId() ? 'producer' : 'settings';
     const home = homeScreen(role);
     if (home !== 'host') return home;
     const requested = parseScreenId(new URLSearchParams(window.location.search).get('screen'));
@@ -72,7 +80,7 @@ function StudioApp() {
     const saved = parseScreenId(localStorage.getItem('freq.screen'));
     return saved ?? 'host';
   });
-  const [playlist, setPlaylist] = useState<{ id: string; title: string }[]>([]);
+  const [playlist, setPlaylist] = useState<{ id: string; title: string }[]>(readActivePlaylist);
   const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
   const [controllers, setControllers] = useState<string[]>([]);
   const [audioDevice, setAudioDevice] = useState('');
@@ -98,6 +106,36 @@ function StudioApp() {
   useEffect(() => {
     localStorage.setItem('freq.screen', screen);
   }, [screen]);
+
+  useEffect(() => {
+    notePlaylist(playlist);
+  }, [playlist]);
+
+  useEffect(() => {
+    const syncName = () => {
+      setStationOpen(role !== 'producer' || Boolean(readActiveId()));
+      const station = currentStation();
+      setStationName(station?.details.name.trim() || readStationDetails().name.trim());
+    };
+    const syncOpen = () => {
+      syncName();
+      const station = currentStation();
+      if (!station) return;
+      setPlaylist((current) => (JSON.stringify(current) === JSON.stringify(station.playlist) ? current : station.playlist));
+    };
+    window.addEventListener(LIBRARY_EVENT, syncOpen);
+    window.addEventListener(STATION_EVENT, syncName);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'freq.station.active' || event.key === 'freq.stations') syncOpen();
+      else if (event.key === 'freq.station') syncName();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(LIBRARY_EVENT, syncOpen);
+      window.removeEventListener(STATION_EVENT, syncName);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [role]);
 
   useEffect(() => {
     const apply = () => {
@@ -156,17 +194,32 @@ function StudioApp() {
     });
   }, [engine]);
 
+  const tabsRef = useRef({
+    role,
+    stationOpen,
+    showHost: false,
+    showDj: false,
+    showProduction: false,
+    showVideo: false,
+    showModeration: false,
+    showBroadcast: false,
+    showDigital: false,
+    showProducer: false,
+  });
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey) return;
-      if (event.code === 'Digit1') setScreen('host');
-      if (event.code === 'Digit2') setScreen('dj');
-      if (event.code === 'Digit3') setScreen('production');
-      if (event.code === 'Digit4') setScreen('video');
-      if (event.code === 'Digit5') setScreen('moderation');
-      if (event.code === 'Digit6') setScreen('broadcast');
-      if (event.code === 'Digit7') setScreen('digital');
-      if (event.code === 'Digit8') setScreen('producer');
+      const tabs = tabsRef.current;
+      if (tabs.role === 'producer' && !tabs.stationOpen) return;
+      if (event.code === 'Digit1' && tabs.showHost) setScreen('host');
+      if (event.code === 'Digit2' && tabs.showDj) setScreen('dj');
+      if (event.code === 'Digit3' && tabs.showProduction) setScreen('production');
+      if (event.code === 'Digit4' && tabs.showVideo) setScreen('video');
+      if (event.code === 'Digit5' && tabs.showModeration) setScreen('moderation');
+      if (event.code === 'Digit6' && tabs.showBroadcast) setScreen('broadcast');
+      if (event.code === 'Digit7' && tabs.showDigital) setScreen('digital');
+      if (event.code === 'Digit8' && tabs.showProducer) setScreen('producer');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -537,20 +590,49 @@ function StudioApp() {
 
   const errorText = error || (status === 'error' ? 'Stream error' : '');
   const isHost = role === 'host';
-  const here = isHost || role === 'producer';
-  const kept = (mine: boolean) => here && (!extended || mine);
-  const showHost = isHost || (role === 'producer' && (!extended || teamHost));
-  const showDj = role === 'dj' || (kept(teamDj) && (!extended || !separateDj));
-  const showVideo = role === 'video' || (here && extended && teamVideo);
-  const showProduction = role === 'production' || kept(teamProduction);
-  const showBroadcast = role === 'broadcast' || (here && extended && teamBroadcast);
-  const showDigital = role === 'digital' || (here && extended && teamDigital);
-  const showModeration = role === 'moderator' || kept(teamModeration);
-  const showProducer = role === 'producer' || isHost;
+  const kept = (mine: boolean) => isHost && (!extended || mine);
+  const producerHere = role === 'producer' && stationOpen;
+  const producerKeeps = (mine: boolean, deskRole: string) => producerHere && (!extended || mine || !linkedRoles.has(deskRole));
+  const showHost = isHost || producerKeeps(teamHost, 'host');
+  const showDj = role === 'dj' || (kept(teamDj) && (!extended || !separateDj)) || producerKeeps(teamDj, 'dj');
+  const showVideo = role === 'video' || (kept(teamVideo) && extended) || (producerKeeps(teamVideo, 'video') && extended);
+  const showProduction = role === 'production' || kept(teamProduction) || producerKeeps(teamProduction, 'production');
+  const showBroadcast = role === 'broadcast' || (kept(teamBroadcast) && extended) || (producerKeeps(teamBroadcast, 'broadcast') && extended);
+  const showDigital = role === 'digital' || (kept(teamDigital) && extended) || (producerKeeps(teamDigital, 'digital') && extended);
+  const showModeration = role === 'moderator' || kept(teamModeration) || producerKeeps(teamModeration, 'moderator');
+  const showProducer = isHost || producerHere;
+  tabsRef.current = {
+    role,
+    stationOpen,
+    showHost,
+    showDj,
+    showProduction,
+    showVideo,
+    showModeration,
+    showBroadcast,
+    showDigital,
+    showProducer,
+  };
   const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ PRODUCTION' : role === 'broadcast' ? 'FREQ BROADCAST' : role === 'digital' ? 'FREQ DIGITAL' : role === 'producer' ? 'FREQ PRODUCER' : role === 'moderator' ? 'FREQ MODERATION' : 'FREQ HOST';
   const screenLabel = screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : screen === 'video' ? 'Video' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
 
   const linkStop = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (role !== 'producer' || !stationOpen) return;
+    const tick = () => {
+      void fetchHost('http://127.0.0.1:8787')
+        .then((snap) => {
+          const next = new Set(snap.desks.map((desk) => desk.role));
+          setLinkedRoles((current) => (current.size === next.size && [...next].every((item) => current.has(item)) ? current : next));
+          setSeparateDj(extended && !teamDj && next.has('dj'));
+        })
+        .catch(() => undefined);
+    };
+    tick();
+    const timer = window.setInterval(tick, 700);
+    return () => window.clearInterval(timer);
+  }, [extended, role, stationOpen, teamDj]);
 
   useEffect(() => {
     if (role !== 'host') return;
@@ -599,8 +681,9 @@ function StudioApp() {
 
   useEffect(() => {
     const home = homeScreen(role);
-    const fallback = showHost ? 'host' : home;
-    if (screen === 'host' && !showHost) setScreen(fallback);
+    const fallback = role === 'producer' ? (stationOpen ? 'producer' : 'settings') : showHost ? 'host' : home;
+    if (role === 'producer' && !stationOpen && screen !== 'settings') setScreen('settings');
+    else if (screen === 'host' && !showHost) setScreen(fallback);
     else if (screen === 'dj' && !showDj) setScreen(fallback);
     else if (screen === 'video' && !showVideo) setScreen(fallback);
     else if (screen === 'production' && !showProduction) setScreen(fallback);
@@ -608,16 +691,16 @@ function StudioApp() {
     else if (screen === 'digital' && !showDigital) setScreen(fallback);
     else if (screen === 'producer' && !showProducer) setScreen(fallback);
     else if (screen === 'moderation' && !showModeration) setScreen(fallback);
-  }, [role, screen, showBroadcast, showDigital, showDj, showHost, showModeration, showProducer, showProduction, showVideo]);
+  }, [role, screen, showBroadcast, showDigital, showDj, showHost, showModeration, showProducer, showProduction, showVideo, stationOpen]);
 
   return (
-    <div className="shell">
+    <div className="shell" data-station={role === 'producer' && !stationOpen ? 'closed' : 'open'}>
       <header className="topbar">
         <div className="brand">
           <span className={`brand-mark ${role === 'video' ? 'brand-video' : role === 'production' ? 'brand-prod' : ''}`}>F</span>
           <div>
             <b>{brand}</b>
-            <small>{screenLabel}</small>
+            <small>{stationName ? `${stationName} · ${screenLabel}` : screenLabel}</small>
           </div>
         </div>
         <div className="screens" role="tablist">
@@ -739,6 +822,7 @@ function StudioApp() {
             extended={extended}
             setExtended={setExtended}
             note={role === 'video' ? video.activeSceneName : ''}
+            onStationOpen={role === 'producer' ? () => { setStationOpen(true); setScreen('producer'); } : undefined}
             onLink={(id) => {
               linkStop.current?.();
               linkStop.current = null;

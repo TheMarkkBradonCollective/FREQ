@@ -44,6 +44,9 @@ export type VideoStudioPersist = {
   liveSceneId: string;
 };
 
+export const VIDEO_STORAGE = 'freq.video.studio';
+export const VIDEO_LOAD_EVENT = 'freq-video-studio';
+
 export type VideoStudioSnapshot = {
   sources: VideoSource[];
   scenes: VideoScene[];

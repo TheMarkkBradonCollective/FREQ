@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { emptyCrewDesk, normalizeCrewDesk, type CrewDeskState } from '../../shared/crewDesk';
+import { notifyStationLive } from './stationLive';
 
 const KEY = 'freq.crewDesk';
+export const CREW_EVENT = 'freq-crew-desk-local';
 const bus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('freq-crew-desk') : null;
 
 export function readCrewDesk(): CrewDeskState {
@@ -15,6 +17,8 @@ export function readCrewDesk(): CrewDeskState {
 export function writeCrewDesk(next: CrewDeskState) {
   const saved = normalizeCrewDesk({ ...next, at: Date.now() });
   localStorage.setItem(KEY, JSON.stringify(saved));
+  window.dispatchEvent(new CustomEvent(CREW_EVENT));
+  notifyStationLive();
   bus?.postMessage(saved);
   void fetch('http://127.0.0.1:8787/api/crew-desk', {
     method: 'POST',
@@ -30,10 +34,13 @@ export function subscribeCrewDesk(onChange: (state: CrewDeskState) => void) {
   const fromStorage = (event: StorageEvent) => {
     if (event.key === KEY) onChange(readCrewDesk());
   };
+  const fromWindow = () => onChange(readCrewDesk());
   window.addEventListener('storage', fromStorage);
+  window.addEventListener(CREW_EVENT, fromWindow);
   return () => {
     bus?.removeEventListener('message', fromBus);
     window.removeEventListener('storage', fromStorage);
+    window.removeEventListener(CREW_EVENT, fromWindow);
   };
 }
 
@@ -45,6 +52,8 @@ export async function pullCrewDesk(): Promise<CrewDeskState | null> {
     const local = readCrewDesk();
     if (next.at > local.at) {
       localStorage.setItem(KEY, JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent(CREW_EVENT));
+      notifyStationLive();
       return next;
     }
     return local;

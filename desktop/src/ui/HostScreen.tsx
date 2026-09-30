@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import HostShowPanel from '../HostShowPanel';
-import { readShowBug, writeShowBug } from '../showBug';
+import { readShowBug, subscribeShowBug, writeShowBug } from '../showBug';
 import { Dock, DockTabs } from './Dock';
 import { MicRack } from './MicRack';
 import type { AirChannel } from './ProductionScreen';
@@ -20,6 +20,8 @@ type Props = {
 export function HostScreen(props: Props) {
   const [bug, setBug] = useState(readShowBug);
   const [titleDraft, setTitleDraft] = useState('');
+
+  useEffect(() => subscribeShowBug(setBug), []);
 
   useEffect(() => {
     writeShowBug(readShowBug());
