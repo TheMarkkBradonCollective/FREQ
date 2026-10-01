@@ -178,7 +178,7 @@ jobs:
           if [[ -z "$TITLE" ]]; then
             TITLE="FREQ ${VER}"
           fi
-          NOTES="Full platform release **${VER}** — Android app, Host, DJ, Video, and Production ship together.
+          NOTES="Full platform release **${VER}** — FREQ Listener and every studio installer ship together.
 
           Highlights and full notes: [docs/RELEASE-v${VER}.md](https://github.com/${{ github.repository }}/blob/main/docs/RELEASE-v${VER}.md)
 
