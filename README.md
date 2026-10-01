@@ -27,7 +27,7 @@ FREQ Host Studio also serves listeners on the LAN (see the WiFi bar in the app, 
 
 ## Downloads
 
-**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.1.0** is the current release. One version ships **everything** ([v1.1.0 notes](docs/RELEASE-v1.1.0.md)). Cut it with **Actions → Release all (full platform)** ([docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md)).
+**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.2.0** is the current release. One version ships **everything** ([v1.2.0 notes](docs/RELEASE-v1.2.0.md)). Cut it with **Actions → Release all (full platform)** ([docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md)).
 
 | Artifact | Description |
 | --- | --- |
@@ -41,7 +41,7 @@ FREQ Host Studio also serves listeners on the LAN (see the WiFi bar in the app, 
 | `FREQ-Producer-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Producer Studio |
 | `FREQ-Moderation-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Moderation Studio |
 
-**1.1.0** ships `FREQ-1.1.0.apk` and the Host Studio, DJ Studio, Video Studio, Sound Studio, Broadcast Studio, Digital Studio, Producer Studio, and Moderation Studio installers together.
+**1.2.0** ships `FREQ-1.2.0.apk` and the Host Studio, DJ Studio, Video Studio, Sound Studio, Broadcast Studio, Digital Studio, Producer Studio, and Moderation Studio installers together.
 
 ### Build Studio (Windows)
 
