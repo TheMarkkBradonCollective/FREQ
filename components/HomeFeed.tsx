@@ -131,8 +131,8 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         {onOpenProfile ? <ListenerLocalConnect onOpenProfile={onOpenProfile} /> : null}
         <Empty
           icon={Radio}
-          title="No host on your network yet"
-          body="When FREQ Host Studio is running on this Wi‑Fi and you connect the app to its link, the host appears here automatically."
+          title="No station on your network yet"
+          body="When FREQ Producer Studio is open and you use its station link, the station appears here. Pre-stream is static until the producer goes on air."
         />
       </div>
     );
@@ -147,7 +147,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           Results for <span className="text-tw-purple-l">“{query.trim()}”</span>
         </h1>
         {results.length === 0 ? (
-          <Empty icon={SearchX} title="No channels found" body="Check the spelling or try a genre like house, lofi, or talk." />
+          <Empty icon={SearchX} title="No stations found" body="Check the spelling or try a genre like house, lofi, or talk." />
         ) : (
           <Grid stations={results} onTuneIn={onTuneIn} />
         )}
@@ -160,7 +160,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
       <div className="p-4 sm:p-6">
         <h1 className="mb-2 text-2xl font-bold text-tw-text">Following</h1>
         {!signedIn ? (
-          <Empty icon={Heart} title="Follow your favorite channels" body={CATALOG.followAlertOnAir} >
+          <Empty icon={Heart} title="Follow your favorite stations" body={CATALOG.followAlertOnAir} >
             <PrimaryButton onClick={onSignIn}>Log in</PrimaryButton>
             <SecondaryButton onClick={onSignUp}>Sign up</SecondaryButton>
           </Empty>
@@ -170,7 +170,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
               <PrimaryButton onClick={onBrowse}>Browse channels</PrimaryButton>
             </Empty>
             {live.length > 0 && (
-              <Section title={CATALOG.channelsOnAirForYou}>
+              <Section title={CATALOG.stationsOnAirForYou}>
                 <Grid stations={live} onTuneIn={onTuneIn} />
               </Section>
             )}
@@ -186,7 +186,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         <h1 className="mb-4 text-3xl font-bold text-tw-text">Browse</h1>
         <CategoryGrid active={category} onPick={onCategory} />
         <div className="mt-8">
-          <Section title={category ? CATALOG.onAirIn(category) : CATALOG.allChannelsOnAir}>
+          <Section title={category ? CATALOG.onAirIn(category) : CATALOG.allStationsOnAir}>
             {filtered.length === 0 ? (
               <Empty icon={Compass} title={category ? CATALOG.nobodyOnAirIn(category) : 'Nobody is on air'} body="Try another category or check back later." >
                 <SecondaryButton onClick={() => onCategory(null)}>Clear filter</SecondaryButton>
@@ -207,7 +207,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         <section className="mb-6 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-4 sm:p-5">
           <h2 className="text-base font-bold text-tw-text">Host on your WiFi — no account</h2>
           <p className="mt-1 text-sm leading-relaxed text-tw-muted">
-            {CATALOG.hostGoOnAirWifi}
+            {CATALOG.producerGoOnAirWifi}
           </p>
           <button
             type="button"
@@ -228,7 +228,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
       {bundledShell && isLocalChannel() && (
         <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/30 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
           <ChannelKindBadge kind="local" />
-          <span>Local Studio connected — Wi‑Fi preview only; nothing saved to the cloud.</span>
+          <span>Station link connected. Pre-stream is static until the producer goes on air.</span>
         </p>
       )}
       {!bundledShell && isLocalChannel() && (
@@ -284,7 +284,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         </Section>
       )}
 
-      <Section title={bundledShell ? CATALOG.onAirOnline : CATALOG.channelsOnAirForYou}>
+      <Section title={bundledShell ? CATALOG.onAirOnline : CATALOG.stationsOnAirForYou}>
         <Grid stations={bundledShell ? liveOnline : live} onTuneIn={onTuneIn} />
       </Section>
 

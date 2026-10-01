@@ -9,6 +9,7 @@ import { ModerationScreen } from './ModerationScreen';
 import { MirrorProduction } from './ProductionScreen';
 import { ProducerScreen } from './ProducerScreen';
 import { SettingsScreen } from './SettingsScreen';
+import { readAppRole } from '../appRole';
 import { StationScreen } from './StationScreen';
 import { MirrorVideo } from './VideoScreen';
 
@@ -16,7 +17,7 @@ const TITLE: Record<StudioSnapshot['screen'], string> = {
   station: 'Station',
   host: 'Host',
   dj: 'DJ',
-  production: 'Production',
+  production: 'Sound',
   video: 'Video',
   moderation: 'Moderation',
   broadcast: 'Broadcast',
@@ -133,7 +134,17 @@ function CurrentTab({ snap }: { snap: StudioSnapshot }) {
   if (snap.screen === 'station') {
     return (
       <Frame title="Station">
-        <StationScreen role="host" extended={snap.extended} playlistTitles={snap.playlist.map((item) => item.title)} />
+        <StationScreen
+          role={readAppRole()}
+          extended={snap.extended}
+          setExtended={(on) => writeExtended(on)}
+          playlistTitles={snap.playlist.map((item) => item.title)}
+          sceneNames={snap.videoScenes.map((scene) => scene.name)}
+          live={snap.live}
+          stopping={false}
+          onGoOnAir={() => publishCommand({ type: 'goLive' })}
+          onGoOffAir={() => publishCommand({ type: 'goLive' })}
+        />
       </Frame>
     );
   }

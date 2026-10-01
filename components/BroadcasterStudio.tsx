@@ -135,7 +135,7 @@ const BroadcasterStudio: React.FC = () => {
            {/* DECK A: Now Playing */}
            <div className="bg-zinc-900 rounded-2xl border border-zinc-800 p-6 flex flex-col relative overflow-hidden">
               <div className="flex justify-between items-center mb-6">
-                 <span className="text-xs font-black text-freq-electric tracking-widest border border-freq-electric px-2 py-1 rounded">DECK A - LIVE</span>
+                 <span className="text-xs font-black text-freq-electric tracking-widest border border-freq-electric px-2 py-1 rounded">DECK A</span>
                  <Settings className="w-4 h-4 text-gray-600 hover:text-white cursor-pointer" />
               </div>
 
@@ -259,7 +259,7 @@ const BroadcasterStudio: React.FC = () => {
             <div className="h-16 flex items-center justify-between px-4 border-b border-zinc-900">
                <div className="flex items-center gap-2">
                   <MessageSquare className="w-4 h-4 text-freq-neon" />
-                  <span className="font-black text-sm tracking-wider">LIVE CHAT</span>
+                  <span className="font-black text-sm tracking-wider">STATION CHAT</span>
                </div>
             </div>
             

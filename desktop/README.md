@@ -40,7 +40,7 @@ The public site is served on the WiFi link so phones can listen.
 
 The laptop is enough to mix and go live. Controller profiles still describe the USB audio device, and a recognized controller opens with its own deck count (two or four). MIDI learn on the DJ screen binds faders, pads, and buttons on this computer. Official Serato and Rekordbox mappings are not included.
 
-**Separate DJ with a DDJ-RB:** Install the Pioneer driver → mix in FREQ DJ Studio, Serato, or Rekordbox → select the controller **rec/master** on the production screen → Go live.
+**Separate DJ with a DDJ-RB:** Install the Pioneer driver → mix in FREQ DJ Studio, Serato, or Rekordbox → select the controller **rec/master** on the Sound desk. The producer goes on air from FREQ Producer Studio.
 
 ## Build the `.exe` (on Windows)
 

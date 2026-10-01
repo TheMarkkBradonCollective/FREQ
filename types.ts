@@ -19,9 +19,9 @@ export interface Station {
   };
   /** Clips the digital desk marked to publish. Missing means the catalog placeholders. */
   clips?: { id: string; title: string; note: string }[];
-  phase?: 'green-room' | 'on-air' | 'off-air';
-  /** Fuzzy green-room mix is available to listeners. */
-  preview?: boolean;
+  phase?: 'pre-stream' | 'on-air' | 'day-closed';
+  /** Fuzzy picture while the station is in pre-stream and video is enabled. */
+  videoEnabled?: boolean;
   /** Video and custom station look. Audio stays available to every listener. */
   premiumStream?: boolean;
 }

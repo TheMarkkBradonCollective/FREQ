@@ -322,7 +322,7 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
                          <div className="p-2 bg-zinc-800 rounded text-freq-neon"><Smartphone className="w-4 h-4" /></div>
                          <div>
                             <div className="text-sm font-bold text-white">Notify Followers</div>
-                            <div className="text-xs text-gray-500">Send push alert when live</div>
+                            <div className="text-xs text-gray-500">Send an alert when the station goes on air</div>
                          </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">

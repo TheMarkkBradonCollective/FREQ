@@ -1,12 +1,12 @@
 import { isLocalStudioSession } from './hostBase';
 import { isBundledListener } from './clientMode';
-import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
+import { CATALOG } from '../shared/broadcastLanguage';
 
 /**
  * How this listener session receives audio and show data.
  *
- * - **local** — FREQ Host Studio on your WiFi (LAN). One host PC, `/live.mp3` + `/api/live` on a private address.
- * - **satellite** — Public FREQ site (or app browsing the site). Stations belong to signed-in hosts; audio and social data use the cloud.
+ * - **local** — FREQ Producer Studio on your WiFi (LAN). One station, `/live.mp3` when on air.
+ * - **satellite** — Public FREQ site (or app browsing the site). Stations belong to signed-in producers.
  */
 export type FreqChannelKind = 'local' | 'satellite';
 
@@ -37,20 +37,20 @@ export const CHANNEL_SPECS: Record<
   local: {
     label: 'Local channel',
     shortLabel: 'Local · WiFi',
-    audience: 'Phones and laptops on the same WiFi as the host PC (EXE hosts, APK/listener reaches it on the LAN)',
-    host: `FREQ Host Studio on Windows — ${BROADCAST.goOnAir} on the host PC; session is served from that machine only`,
-    audio: 'Host mix from the Studio PC (`/live.mp3` on the WiFi link, e.g. port 8787)',
-    interactions: 'Full listener UI for testing and preview; guest display name on the LAN',
-    persistence: 'Nothing saved — chat, polls, follow, and tips reset when you leave or the host stops',
+    audience: 'Anyone with the station link, on the web or in FREQ Listener',
+    host: `FREQ Producer Studio — the producer goes on air; the station link is served from that computer`,
+    audio: 'Static in pre-stream. The real stream (`/live.mp3`) after the producer goes on air.',
+    interactions: 'Anyone can watch. Registered listeners can comment. Pre-stream comments are not pushed.',
+    persistence: 'The show is saved on the producer’s station. Pre-stream comments stay on the station page.',
   },
   satellite: {
     label: 'Satellite channel',
     shortLabel: 'Satellite · Online',
-    audience: 'Anyone on the public FREQ website or app pointed at the site',
-    host: `Creators with a channel page; they go on air from FREQ Host Studio (or future encoders) into cloud stream settings`,
-    audio: 'Internet stream from the host’s configured mount (Icecast / CDN), not the Studio WiFi link',
-    interactions: 'Same features as local, but sign-in required for chat, follow, tips, voice line, and requests',
-    persistence: 'Follows, chat history, billing, and station metadata stored in Supabase for real broadcasts',
+    audience: 'Anyone on the public FREQ website or FREQ Listener',
+    host: `Producers with a station page. They go on air from FREQ Producer Studio.`,
+    audio: 'Internet stream from the producer’s mount after they go on air. Pre-stream is static.',
+    interactions: 'Anyone can watch. Registered listeners can comment.',
+    persistence: 'Follows, billing, and station metadata stored for the station.',
   },
 };
 
@@ -61,7 +61,7 @@ export function channelKindHint(): string {
     return 'Local channel — same-room WiFi test. Nothing is saved to the cloud.';
   }
   if (isBundledListener()) {
-    return `${CATALOG.onAirOnline} stations from the public site, plus optional FREQ Host Studio on your Wi‑Fi for local ${BROADCAST.preview.toLowerCase()}.`;
+    return `${CATALOG.onAirOnline} stations from the public site, plus a station link from FREQ Producer Studio.`;
   }
   return 'Satellite channel — online stations from the FREQ community. Sign in to interact.';
 }

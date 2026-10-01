@@ -76,21 +76,21 @@ export const ROLE_LABEL: Record<CrewRole, string> = {
   host: 'Host',
   dj: 'DJ',
   video: 'Video',
-  production: 'Production',
+  production: 'Sound',
   moderation: 'Moderation',
   broadcast: 'Broadcast',
   digital: 'Digital',
 };
 
 export const ROLE_APP: Record<CrewRole, string> = {
-  producer: 'Show Production',
-  host: 'Show Control',
-  dj: 'DJ Studio',
-  video: 'Video Studio',
-  production: 'Production',
-  moderation: 'Moderation',
-  broadcast: 'Broadcast',
-  digital: 'Digital',
+  producer: 'FREQ Producer Studio',
+  host: 'FREQ Host Studio',
+  dj: 'FREQ DJ Studio',
+  video: 'FREQ Video Studio',
+  production: 'FREQ Sound Studio',
+  moderation: 'FREQ Moderation Studio',
+  broadcast: 'FREQ Broadcast Studio',
+  digital: 'FREQ Digital Studio',
 };
 
 export function defaultModes(): Record<AssignRole, AssignMode> {
@@ -243,7 +243,7 @@ export function normalizePublished(raw: unknown, fallbackName = 'My Station'): P
   return {
     name: details.name.trim() || fallbackName,
     host: details.host.trim() || 'host',
-    genre: details.genre.trim() || 'Local · WiFi preview',
+    genre: details.genre.trim() || 'Local station',
     description: details.description.trim(),
     showLibrary: details.showLibrary,
     requestsOpen: details.requestsOpen,

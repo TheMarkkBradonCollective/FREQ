@@ -203,6 +203,14 @@ jobs:
           for f in releases/*; do
             gh release upload "$TAG" "$f" --clobber
           done
+          # One current public release. Drop older published releases.
+          gh release list --limit 100 --json tagName,isDraft,isPrerelease \
+            --jq '.[] | select(.isDraft == false and .isPrerelease == false) | .tagName' \
+            | while read -r old; do
+                if [[ -n "$old" && "$old" != "$TAG" ]]; then
+                  gh release delete "$old" --yes --cleanup-tag || true
+                fi
+              done
       - name: Commit releases/ on main
         run: |
           git config user.name "github-actions[bot]"

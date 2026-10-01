@@ -7,14 +7,14 @@ import { DjWorkspace } from './ui/DjScreen';
 import { Meter } from './ui/Meter';
 import { useVideoStudio } from './video/useVideoStudio';
 import { BROADCAST } from '../../shared/broadcastLanguage';
-import { readyBlock, requiredReadyRoles } from '../../shared/broadcastSession';
+import { readyBlock } from '../../shared/broadcastSession';
 import { ROLE_LABEL } from '../../shared/stationDetails';
 import { readAppRole } from './appRole';
-import { markOffAir, markOnAir, readBroadcast, writeBroadcast } from './broadcastSession';
+import { markOffAir, markOnAir, openProducerLobby, readBroadcast, writeBroadcast } from './broadcastSession';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended } from './license/extended';
 import { readStationDetails, STATION_EVENT, useRemoteStation } from './stationDetails';
-import { currentStation, LIBRARY_EVENT, notePlaylist, prepareStations, readActiveId, readActivePlaylist } from './stationLibrary';
+import { currentStation, LIBRARY_EVENT, notePlaylist, prepareStations, readActiveId, readActivePlaylist, saveLastSession } from './stationLibrary';
 import { useEngineMics } from './mics';
 import { BroadcastScreen } from './ui/BroadcastScreen';
 import { DigitalScreen } from './ui/DigitalScreen';
@@ -22,6 +22,7 @@ import { HostScreen } from './ui/HostScreen';
 import { ProducerScreen } from './ui/ProducerScreen';
 import { ModerationScreen } from './ui/ModerationScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
+import { JoinDesk } from './ui/JoinDesk';
 import { StationScreen, useBroadcastState } from './ui/StationScreen';
 import { Popout } from './ui/Popout';
 import { ProductionScreen } from './ui/ProductionScreen';
@@ -165,6 +166,7 @@ function StudioApp() {
   }, []);
 
   useEffect(() => {
+    if (role === 'producer') openProducerLobby();
     if (!window.freqStream) return;
     window.freqStream.getDevices().then((snap) => {
       setDevices(snap.audioDevices);
@@ -173,20 +175,27 @@ function StudioApp() {
       desk.noteHardware('devices', plugged.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]));
       if (snap.suggestedAudioDevice) setAudioDevice(snap.suggestedAudioDevice);
     });
-    window.freqStream.startWifiShare?.().then((share) => setWifiUrls(share.urls));
+    if (role === 'producer') {
+      window.freqStream.startWifiShare?.().then((share) => setWifiUrls(share.urls));
+    }
     return window.freqStream.subscribeStreamStatus?.((next) => {
       setStatus(next.state);
       const on = next.state === 'live' || next.state === 'starting';
       setLive(on);
       setLiveSince((since) => (on ? since ?? Date.now() : null));
       if (next.state === 'live' && readBroadcast().phase !== 'on-air') {
-        markOnAir({
+        const air = readBroadcast();
+        const snapshot = {
           showId: readActiveId(),
           title: readStationDetails().name.trim(),
-          crew: [],
+          crew: air.crew.map((seat) => `${seat.username} · ${ROLE_LABEL[seat.role as keyof typeof ROLE_LABEL] || seat.role}`),
+          extended: air.extended,
+          scenes: videoRef.current.scenes.map((scene) => scene.name),
           playlist: playlistRef.current.map((item) => item.title),
           at: Date.now(),
-        });
+        };
+        markOnAir(snapshot);
+        saveLastSession(snapshot);
       }
       if (next.state === 'idle' && readBroadcast().phase === 'on-air') markOffAir();
       if (next.error) setError(next.error);
@@ -279,8 +288,8 @@ function StudioApp() {
 
   const goLive = async () => {
     setError('');
-    if (role !== 'host') {
-      setError('Go on air from FREQ Host Studio.');
+    if (role !== 'producer') {
+      setError('Go on air from FREQ Producer Studio.');
       return;
     }
     if (live) {
@@ -300,7 +309,10 @@ function StudioApp() {
       return;
     }
     const session = readBroadcast();
-    const reason = readyBlock(session, requiredReadyRoles(readStationDetails(), extended), ROLE_LABEL);
+    const linked = await fetchHost('http://127.0.0.1:8787').catch(() => ({ desks: [] as { id: string; name: string; role: string }[] }));
+    const deskLabels: Record<string, string> = {};
+    for (const desk of linked.desks) deskLabels[desk.id] = desk.name || desk.role;
+    const reason = readyBlock(session, linked.desks.map((desk) => desk.id), deskLabels);
     if (reason) {
       setError(reason);
       setScreen('station');
@@ -308,7 +320,7 @@ function StudioApp() {
     }
     const liveSource = separateDj ? 'studio' : source;
     if (liveSource === 'device' && !audioDevice) {
-      setError('Pick the controller audio device on the Production desk.');
+      setError('Pick the controller audio device on the Sound desk.');
       setScreen('production');
       return;
     }
@@ -626,17 +638,15 @@ function StudioApp() {
 
   const errorText = error || (status === 'error' ? 'Stream error' : '');
   const isHost = role === 'host';
-  const kept = (mine: boolean) => isHost && (!extended || mine);
   const producerHere = role === 'producer';
-  const producerKeeps = (mine: boolean, deskRole: string) => producerHere && (!extended || mine || !linkedRoles.has(deskRole));
-  const showHost = isHost || producerKeeps(teamHost, 'host');
-  const showDj = role === 'dj' || (kept(teamDj) && (!extended || !separateDj)) || producerKeeps(teamDj, 'dj');
-  const showVideo = role === 'video' || (kept(teamVideo) && extended) || (producerKeeps(teamVideo, 'video') && extended);
-  const showProduction = role === 'production' || kept(teamProduction) || producerKeeps(teamProduction, 'production');
-  const showBroadcast = role === 'broadcast' || (kept(teamBroadcast) && extended) || (producerKeeps(teamBroadcast, 'broadcast') && extended);
-  const showDigital = role === 'digital' || (kept(teamDigital) && extended) || (producerKeeps(teamDigital, 'digital') && extended);
-  const showModeration = role === 'moderator' || kept(teamModeration) || producerKeeps(teamModeration, 'moderator');
-  const showProducer = isHost || producerHere;
+  const showHost = producerHere || role === 'host';
+  const showDj = producerHere || role === 'dj';
+  const showVideo = producerHere || role === 'video';
+  const showProduction = producerHere || role === 'production';
+  const showBroadcast = producerHere || role === 'broadcast';
+  const showDigital = producerHere || role === 'digital';
+  const showModeration = producerHere || role === 'moderator';
+  const showProducer = producerHere;
   tabsRef.current = {
     role,
     stationOpen,
@@ -650,7 +660,7 @@ function StudioApp() {
     showProducer,
   };
   const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ SOUND STUDIO' : role === 'broadcast' ? 'FREQ BROADCAST STUDIO' : role === 'digital' ? 'FREQ DIGITAL STUDIO' : role === 'producer' ? 'FREQ PRODUCER STUDIO' : role === 'moderator' ? 'FREQ MODERATION STUDIO' : 'FREQ HOST STUDIO';
-  const screenLabel = screen === 'station' ? 'Station' : screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Production' : screen === 'video' ? 'Video' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
+  const screenLabel = screen === 'station' ? 'Station' : screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Sound' : screen === 'video' ? 'Video' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
 
   const linkStop = useRef<(() => void) | null>(null);
 
@@ -735,26 +745,26 @@ function StudioApp() {
           <span className={`brand-mark ${role === 'video' ? 'brand-video' : role === 'production' ? 'brand-prod' : ''}`}>F</span>
           <div>
             <b>{brand}</b>
-            <small>{[air.channelName, stationName, screenLabel].filter(Boolean).join(' · ')}</small>
+            <small>{[air.handle ? `@${air.handle}` : '', stationName, screenLabel].filter(Boolean).join(' · ')}</small>
           </div>
         </div>
         <div className="screens" role="tablist">
-          <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>Station</button>
-          {showProducer && <button type="button" className={`screen-tab ${screen === 'producer' ? 'screen-on' : ''}`} onClick={() => setScreen('producer')}>Producer</button>}
+          {producerHere && <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>Station</button>}
           {showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
           {showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
+          {showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Sound</button>}
           {showVideo && <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>}
-          {showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Production</button>}
           {showModeration && <button type="button" className={`screen-tab ${screen === 'moderation' ? 'screen-on' : ''}`} onClick={() => setScreen('moderation')}>Moderation</button>}
           {showBroadcast && <button type="button" className={`screen-tab ${screen === 'broadcast' ? 'screen-on' : ''}`} onClick={() => setScreen('broadcast')}>Broadcast</button>}
           {showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
+          {showProducer && <button type="button" className={`screen-tab ${screen === 'producer' ? 'screen-on' : ''}`} onClick={() => setScreen('producer')}>Producer</button>}
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
         <button type="button" className="btn btn-sm" onClick={() => openPopout()}>Pop out</button>
         <div className="spacer" />
         <div className="wifi">
-          {wifiUrls.length === 0 && <span className="dim">WiFi share starting…</span>}
-          {wifiUrls.slice(0, 2).map((url) => (
+          {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
+          {producerHere && wifiUrls.slice(0, 2).map((url) => (
             <button
               key={url}
               type="button"
@@ -777,19 +787,39 @@ function StudioApp() {
         </div>
         <div className={`onair ${live ? 'onair-on' : ''}`}>
           <i />
-          <b>{live ? BROADCAST.onAir : air.phase === 'off-air' ? BROADCAST.offAir : BROADCAST.greenRoom}</b>
+          <b>{live || air.phase === 'on-air' ? BROADCAST.onAir : air.phase === 'day-closed' ? BROADCAST.closedForDay : BROADCAST.preStream}</b>
           <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
         </div>
-        {isHost && (
-          <button type="button" className={live ? 'btn btn-stop btn-lg' : 'btn btn-go btn-lg'} onClick={() => void goLive()}>
-            {live ? (stopping ? 'GOING OFF AIR…' : BROADCAST.goOffAir.toUpperCase()) : status === 'starting' ? BROADCAST.goingOnAir.toUpperCase() : BROADCAST.goOnAir.toUpperCase()}
-          </button>
-        )}
       </header>
 
       <main className="workspace">
-        {screen === 'station' && (
-          <StationScreen role={role} extended={extended} playlistTitles={playlist.map((item) => item.title)} />
+        {role !== 'producer' && (
+          <div className="prod host-layout">
+            <div className="prod-main">
+              <JoinDesk
+                role={role}
+                onLink={(id) => {
+                  linkStop.current?.();
+                  linkStop.current = null;
+                  if (id && (role === 'dj' || role === 'video' || role === 'production' || role === 'host')) linkStop.current = attachMixToHost(engine, id, readHostBase());
+                  if (id && role === 'production') void postMix(levelsRef.current).catch(() => undefined);
+                }}
+              />
+            </div>
+          </div>
+        )}
+        {screen === 'station' && producerHere && (
+          <StationScreen
+            role={role}
+            extended={extended}
+            setExtended={setExtended}
+            playlistTitles={playlist.map((item) => item.title)}
+            sceneNames={video.scenes.map((scene) => scene.name)}
+            live={live}
+            stopping={stopping}
+            onGoOnAir={() => void goLive()}
+            onGoOffAir={() => void goLive()}
+          />
         )}
         {screen === 'host' && showHost && (
           <HostScreen
@@ -886,7 +916,7 @@ function StudioApp() {
         <span className="sb-sep" />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         <div className="spacer" />
-        <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 production' : ''}{showVideo ? ' · Alt+4 video' : ''}{showModeration ? ' · Alt+5 moderation' : ''}{showBroadcast ? ' · Alt+6 broadcast' : ''}{showDigital ? ' · Alt+7 digital' : ''}{showProducer ? ' · Alt+8 producer' : ''}</span>
+        <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 sound' : ''}{showVideo ? ' · Alt+4 video' : ''}{showModeration ? ' · Alt+5 moderation' : ''}{showBroadcast ? ' · Alt+6 broadcast' : ''}{showDigital ? ' · Alt+7 digital' : ''}{showProducer ? ' · Alt+8 producer' : ''}</span>
         <span className="sb-sep" />
         <span>v{__APP_VERSION__}</span>
       </footer>

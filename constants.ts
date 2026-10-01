@@ -68,7 +68,7 @@ export const MOCK_NOTIFICATIONS: AppNotification[] = [
   {
     id: '1',
     type: 'LIVE',
-    title: 'Neon Nights FM is LIVE',
+    title: 'Neon Nights FM is on air',
     message: 'DJ Cypher is on air now. Tune in!',
     timestamp: '2m ago',
     read: false,

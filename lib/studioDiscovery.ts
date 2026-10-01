@@ -1,4 +1,5 @@
 import type { Station } from '../types';
+import { CATALOG } from '../shared/broadcastLanguage';
 import { formatCrew, type StationCrewMember, type StationShown } from '../shared/stationDetails';
 import { studioApiBase } from './hostBase';
 import { createLocalNetworkStation } from './localStation';
@@ -7,9 +8,11 @@ export type StudioInfo = {
   channel: 'local';
   purpose: 'testing';
   live: boolean;
-  phase?: 'green-room' | 'on-air' | 'off-air';
-  preview?: boolean;
+  phase?: 'pre-stream' | 'on-air' | 'day-closed';
+  videoEnabled?: boolean;
   joinOpen?: boolean;
+  handle?: string;
+  hidden?: boolean;
   port: number;
   title: string;
   host?: string;
@@ -33,24 +36,20 @@ export async function fetchStudioInfo(base?: string): Promise<StudioInfo | null>
   }
 }
 
-export function localStationFromStudio(info: StudioInfo | null): Station {
-  if (!info) return createLocalNetworkStation({ isLive: false });
-  const phase = info.phase ?? (info.live ? 'on-air' : 'green-room');
+export function localStationFromStudio(info: StudioInfo | null): Station | null {
+  if (!info || info.hidden || info.phase === 'day-closed') return null;
+  const phase = info.phase ?? (info.live ? 'on-air' : 'pre-stream');
   const written = info.description?.trim();
   const fallback = phase === 'on-air'
-    ? 'Your host is on air on this network. Press play to hear the Studio mix.'
-    : phase === 'off-air'
-      ? 'This channel is off air.'
-      : info.preview
-        ? 'The show is in the green room. Preview is on — the mix is fuzzy until they go on air.'
-        : 'Connected to FREQ Host Studio on this Wi‑Fi. The show is in the green room — not on air yet.';
+    ? 'This station is on air. Press play to hear the stream.'
+    : CATALOG.preStreamStandby;
   return createLocalNetworkStation({
     name: info.title,
-    host: info.host,
+    host: info.handle || info.host,
     genre: info.genre,
     isLive: phase === 'on-air' && info.live,
     phase,
-    preview: Boolean(info.preview),
+    videoEnabled: Boolean(info.videoEnabled),
     description: written || fallback,
     currentTrack: info.currentTrack || undefined,
     crew: info.shown?.crew === false ? undefined : formatCrew(info.crew) || undefined,

@@ -47,12 +47,12 @@ export function BroadcastScreen(props: Props) {
       <div className="prod-main">
         <Dock title="Broadcast path">
           <div className="stack">
-            <p className="hint">Broadcast operations owns the public feed: encoder, listener links, and desks on the host. The host still presses {BROADCAST.goOnAir}.</p>
+            <p className="hint">The producer goes on air from FREQ Producer Studio. This desk does not start the station and does not own Go on air.</p>
             <div className="kv">
               <span>Encoder</span>
-              <b>{onAir ? BROADCAST.onAir : BROADCAST.greenRoom}</b>
+              <b>{onAir ? BROADCAST.onAir : BROADCAST.preStream}</b>
               <span>Status</span>
-              <b>{props.onHost ? (props.error || props.status) : (hostLive === null ? 'Waiting for host' : onAir ? `Host is ${BROADCAST.onAir.toLowerCase()}` : `Host is in the ${BROADCAST.greenRoom.toLowerCase()}`)}</b>
+              <b>{props.onHost ? (props.error || props.status) : (hostLive === null ? 'Waiting for FREQ Producer Studio' : onAir ? `Station is ${BROADCAST.onAir.toLowerCase()}` : `Station is in ${BROADCAST.preStream.toLowerCase()}`)}</b>
               <span>Source</span>
               <b>{props.source === 'device' ? 'Audio device' : 'Studio mix'}</b>
             </div>

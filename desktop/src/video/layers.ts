@@ -1,7 +1,7 @@
 import type { SceneLayer, SourceKind, VideoSource } from './types';
 
 /** Back to front. Each kind has one spot on a scene. */
-export const SLOT_ORDER: SourceKind[] = ['color', 'browser', 'video', 'display', 'camera', 'image', 'text'];
+export const SLOT_ORDER: SourceKind[] = ['color', 'browser', 'video', 'image', 'text'];
 
 export const SLOT_PLACE: Record<SourceKind, string> = {
   color: 'Background',

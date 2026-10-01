@@ -6,7 +6,7 @@
 
 | Allowed | Not allowed |
 |---------|----------------|
-| Public browsing & listening | Live audio ingest / “Go live” |
+| Public browsing & listening | Encoder control (that stays in FREQ Producer Studio) |
 | Sign up, sign in, account settings | Browser-based DJ studio |
 | Billing & plan selection (UI → payment provider) | Encoder / microphone broadcast |
 | Monetization configuration | |
@@ -17,8 +17,8 @@ Accounts, billing, and stream settings are stored in **Supabase** (`profiles`, `
 
 ## Broadcast clients
 
-- **FREQ Host Studio (Windows `.exe`)** — required to send audio. **No FREQ sign-in** — open the app, press **GO LIVE**, and share the WiFi link. Hosts mix on four channels and run the shared show from here: voice lines, polls, song requests, library visibility, and the set list. That show lives in the Studio process and is served on the WiFi link with the listener site. **Separate DJ** hides the decks and takes the DJ master from a capture card, with a master volume on this desk.
-- **FREQ DJ Studio (Windows `.exe`)** — the DJ's mix app: library, four decks, and master output. The host captures that output. It does not go live by itself.
+- **FREQ Producer Studio (Windows `.exe`)** — opens this producer’s station in pre-stream and is the only app that goes on air. The Station tab picks the show, assigns the team, and drives the encoder.
+- **FREQ Host Studio, FREQ DJ Studio, FREQ Sound Studio, FREQ Video Studio, FREQ Broadcast Studio, FREQ Digital Studio, FREQ Moderation Studio** — join a station that Producer Studio already has open. They do not create a second station. Host Studio does not own Go on air.
 - **FREQ Listener (Android APK)** — listen on phone / in-dash; not a broadcaster.
 
 ## Listener apps
@@ -27,7 +27,7 @@ Listening and browsing stations work **without** an account on web and in the li
 
 On the **public website**, sign-in is required to follow, chat, react, vote, request songs, join voice lines, and other interactions.
 
-On **FREQ Host Studio WiFi** (Studio `.exe` GO LIVE, or the APK pointed at a Studio link), the same interactions work **without** a cloud account — listeners use a display name on the LAN. That path is for offline WiFi beta testing of Studio + Listener together.
+On a **FREQ Producer Studio** station link, anyone can watch pre-stream (static and fuzzy video). Registered listeners can comment. Those comments are not pushed. The real stream starts when the producer goes on air.
 
 ### What talks to the public website?
 

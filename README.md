@@ -2,7 +2,7 @@
 
 Live radio for DJs and listeners: **website** (listen, accounts, billing), **FREQ Host Studio**, **FREQ DJ Studio**, **FREQ Sound Studio**, **FREQ Video Studio**, **FREQ Producer Studio**, and **FREQ Listener** (Android).
 
-**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Host Studio** is the Windows app for the show. **DJ Studio**, **Sound Studio**, and **Video Studio** are separate apps: two decks by default (up to four, or follow a plugged-in controller); Sound Studio is the live mix; Video Studio is Preview and Live, with a scene spot for each source tab. **Pop out** opens the current tab on a second display. WiFi **GO LIVE** needs no FREQ account. See [desktop/README.md](desktop/README.md).
+**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Producer Studio** opens the station. **Host**, **DJ**, **Sound**, **Video**, **Broadcast**, **Digital**, and **Moderation** join that station with the station ID and connect key. Sound is the mix desk. Video is Preview, then Transition. **Pop out** follows the open tab. See [desktop/README.md](desktop/README.md).
 
 ## Run locally (WiFi)
 

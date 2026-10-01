@@ -236,12 +236,9 @@ export function MirrorProduction() {
         </div>
         <div className={`onair ${live ? 'onair-on' : ''}`}>
           <i />
-          <b>{live ? BROADCAST.onAir : BROADCAST.greenRoom}</b>
+          <b>{live ? BROADCAST.onAir : BROADCAST.preStream}</b>
           <span className="mono">{live && snap.liveSince ? timer(now - snap.liveSince) : '00:00:00'}</span>
         </div>
-        <button type="button" className={live ? 'btn btn-stop btn-lg' : 'btn btn-go btn-lg'} onClick={() => publishCommand({ type: 'goLive' })}>
-          {live ? BROADCAST.goOffAir.toUpperCase() : snap.status === 'starting' ? BROADCAST.goingOnAir.toUpperCase() : BROADCAST.goOnAir.toUpperCase()}
-        </button>
       </header>
       <main className="workspace">
         <ProductionScreen

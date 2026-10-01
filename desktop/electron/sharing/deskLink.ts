@@ -1,8 +1,29 @@
 import { normalizeCrewDesk, type CrewDeskState } from '../../../shared/crewDesk';
 import { normalizeBroadcast, type BroadcastState } from '../../../shared/broadcastSession';
+
+export type ChatLine = { id: string; user: string; text: string; at: number; from: 'listener' | 'producer' };
+
+const chatLines: ChatLine[] = [];
+
+export function listChat(): ChatLine[] {
+  return chatLines.slice(-200);
+}
+
+export function postChat(user: string, text: string, from: 'listener' | 'producer'): ChatLine {
+  const line: ChatLine = {
+    id: `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    user: user.trim().slice(0, 40) || 'Listener',
+    text: text.trim().slice(0, 400),
+    at: Date.now(),
+    from,
+  };
+  if (line.text) chatLines.push(line);
+  if (chatLines.length > 200) chatLines.splice(0, chatLines.length - 200);
+  return line;
+}
 import { normalizePublished, type PublishedStation } from '../../../shared/stationDetails';
 
-export type DeskRole = 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
+export type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
 export type LinkedDesk = {
   id: string;

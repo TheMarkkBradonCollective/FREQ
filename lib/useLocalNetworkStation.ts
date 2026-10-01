@@ -26,7 +26,7 @@ export function useLocalNetworkStation(enabled: boolean): Station | null {
       }
       const info = await fetchStudioInfo();
       if (!active) return;
-      setStation(localStationFromStudio(info));
+      setStation(localStationFromStudio(info) ?? null);
     };
 
     void tick();

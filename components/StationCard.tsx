@@ -26,6 +26,10 @@ const StationCard: React.FC<StationCardProps> = ({ station, onClick }) => {
             <span className="absolute left-2 top-2 rounded bg-tw-live px-1.5 py-0.5 text-[11px] font-bold uppercase leading-none tracking-wide text-white">
               {BROADCAST.onAir}
             </span>
+          ) : station.phase === 'pre-stream' ? (
+            <span className="absolute left-2 top-2 rounded bg-tw-purple px-1.5 py-0.5 text-[11px] font-bold uppercase leading-none tracking-wide text-white">
+              {BROADCAST.preStream}
+            </span>
           ) : (
             <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-bold uppercase leading-none tracking-wide text-tw-muted">
               {BROADCAST.offAirChannel}

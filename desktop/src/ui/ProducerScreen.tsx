@@ -1,13 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { DEPARTMENTS } from '../../../shared/departments';
 import {
-  ASSIGN_ROLES,
   buildCrew,
   formatCrew,
   ROLE_APP,
-  ROLE_LABEL,
-  type AssignMode,
-  type AssignRole,
   type StationDetails,
 } from '../../../shared/stationDetails';
 import { useCrewDesk } from '../crewDesk';
@@ -20,31 +16,7 @@ type Props = {
 };
 
 const CUE_DEPARTMENTS = DEPARTMENTS.map((item) => item.name);
-const ASSIGNABLE = new Set<string>(ASSIGN_ROLES);
-
-function newSeat() {
-  return { id: `mod-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name: '' };
-}
-
 const EXTENDED_DESK = new Set(['video', 'broadcast', 'digital']);
-
-function listing(details: StationDetails, id: string, linked: LinkedDesk[], extended: boolean) {
-  const producer = details.producerName.trim() || 'Producer';
-  if (id === 'producer') return `(me) · ${producer}`;
-  if (!extended) return EXTENDED_DESK.has(id) ? '' : `(me) · ${producer}`;
-  const role = id as AssignRole;
-  const desk = linked.find((item) => item.role === role);
-  if (details.modes[role] !== 'someone') return `(me) · ${producer}`;
-  if (role === 'moderation') {
-    const names = details.moderators.map((seat) => seat.name.trim()).filter(Boolean);
-    const linkedNames = linked.filter((item) => item.role === 'moderator').map((item) => item.name);
-    const who = [...names, ...linkedNames.filter((name) => !names.includes(name))];
-    return who.length ? `(add someone) · ${who.join(', ')}` : '(add someone) · name each moderator';
-  }
-  const credit = details.credits[role].trim();
-  const who = credit || desk?.name?.trim() || 'name on the station';
-  return desk ? `(add someone) · ${who} · linked` : `(add someone) · ${who}`;
-}
 
 export function ProducerScreen(props: Props) {
   const [desk, update] = useCrewDesk();
@@ -89,13 +61,6 @@ export function ProducerScreen(props: Props) {
     publishStation(stamped, crew);
   };
 
-  const setMode = (role: AssignRole, mode: AssignMode) => {
-    const moderators = role === 'moderation' && mode === 'someone' && details.moderators.length === 0
-      ? [newSeat()]
-      : details.moderators;
-    commit({ ...details, modes: { ...details.modes, [role]: mode }, moderators });
-  };
-
   const addCue = () => {
     const text = cue.trim();
     if (!text) return;
@@ -114,10 +79,10 @@ export function ProducerScreen(props: Props) {
         <Dock title="Departments">
           <div className="stack">
             <p className="hint">
-              You cover each open role, and listeners see your name for it.
-              Producer, Host, DJ, Production, and Moderation are in this app.
-              Extended adds Video, Broadcast, and Digital, and it adds (add someone) so that person joins from their own app.
-              That tab stays here until their app is linked, then it leaves this screen.
+              Assign each person on the Station tab with their FREQ username and role. This desk is the rundown.
+              Host, DJ, Sound, and Moderation can be assigned without Extended.
+              Extended adds Video, Broadcast, and Digital, and add someone on those desks.
+              The desks stay on this screen. Their apps join the station. They do not replace these tabs.
               Moderators can be more than one, each on the Moderation app.
             </p>
             <label className="field">
@@ -132,9 +97,6 @@ export function ProducerScreen(props: Props) {
             {preview && <p className="dim">{preview}</p>}
             <ul className="rows">
               {DEPARTMENTS.map((item, index) => {
-                const assignable = ASSIGNABLE.has(item.id);
-                const role = item.id as AssignRole;
-                const someone = props.extended && assignable && details.modes[role] === 'someone';
                 const extendedDesk = EXTENDED_DESK.has(item.id);
                 return (
                   <li key={item.id} className="row-item row-top">
@@ -143,62 +105,13 @@ export function ProducerScreen(props: Props) {
                       <b>{item.name}</b>
                       <span className="dim"> · {item.who}</span>
                       <div className="dim">{item.control}</div>
-                      <div className="row">
-                        {item.id === 'producer' || !props.extended ? (
-                          <span className="hint">{extendedDesk && !props.extended ? 'Extended' : '(me)'}</span>
-                        ) : (
-                          <div className="seg" role="group" aria-label={`${item.name} assignment`}>
-                            <button type="button" className={!someone ? 'seg-on' : ''} onClick={() => setMode(role, 'me')}>(me)</button>
-                            <button type="button" className={someone ? 'seg-on' : ''} onClick={() => setMode(role, 'someone')}>(add someone)</button>
-                          </div>
-                        )}
-                        <span className="hint">{listing(details, item.id, linked, props.extended)}</span>
+                      <div className="hint">
+                        {item.id === 'producer'
+                          ? 'This producer owns the station.'
+                          : extendedDesk && !props.extended
+                            ? 'Turn Extended on from the Station tab before this desk can connect.'
+                            : `Add this person on the Station tab. They join from ${ROLE_APP[item.id as keyof typeof ROLE_APP]}.`}
                       </div>
-                      {someone && role !== 'moderation' && (
-                        <label className="field">
-                          <span>Name on the station</span>
-                          <input
-                            className="input"
-                            value={details.credits[role]}
-                            placeholder={ROLE_LABEL[role]}
-                            onChange={(event) => commit({ ...details, credits: { ...details.credits, [role]: event.target.value } })}
-                          />
-                          <span className="hint">They join from {ROLE_APP[role]}.</span>
-                        </label>
-                      )}
-                      {someone && role === 'moderation' && (
-                        <div className="stack">
-                          {details.moderators.map((seat) => (
-                            <div key={seat.id} className="row">
-                              <input
-                                className="input grow"
-                                value={seat.name}
-                                placeholder="Moderator name"
-                                onChange={(event) => commit({
-                                  ...details,
-                                  moderators: details.moderators.map((item) => item.id === seat.id ? { ...item, name: event.target.value } : item),
-                                })}
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                onClick={() => commit({
-                                  ...details,
-                                  moderators: details.moderators.filter((item) => item.id !== seat.id).length
-                                    ? details.moderators.filter((item) => item.id !== seat.id)
-                                    : [newSeat()],
-                                })}
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          ))}
-                          <button type="button" className="btn btn-sm" onClick={() => commit({ ...details, moderators: [...details.moderators, newSeat()] })}>
-                            Add moderator
-                          </button>
-                          <span className="hint">Each moderator joins from their own Moderation app.</span>
-                        </div>
-                      )}
                     </span>
                   </li>
                 );

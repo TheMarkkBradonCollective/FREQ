@@ -12,7 +12,7 @@ interface SideRailProps {
 const SideRail: React.FC<SideRailProps> = ({ stations, activeId, onSelect }) => (
   stations.length === 0 ? null : (
   <aside className="tw-scroll sticky top-[50px] hidden h-[calc(100vh-50px)] w-60 shrink-0 overflow-y-auto border-r border-black bg-tw-side lg:block">
-    <h2 className="px-4 pb-2 pt-4 text-[13px] font-bold uppercase tracking-wide text-tw-text">Recommended channels</h2>
+    <h2 className="px-4 pb-2 pt-4 text-[13px] font-bold uppercase tracking-wide text-tw-text">Recommended stations</h2>
     <ul>
       {stations.map((station) => (
         <li key={station.id}>
@@ -31,6 +31,8 @@ const SideRail: React.FC<SideRailProps> = ({ stations, activeId, onSelect }) => 
                 <i className="h-2 w-2 rounded-full bg-tw-live" />
                 {compact(station.listeners)}
               </span>
+            ) : station.phase === 'pre-stream' ? (
+              <span className="text-xs text-tw-muted">{BROADCAST.preStream}</span>
             ) : (
               <span className="text-xs text-tw-muted">{BROADCAST.offAirChannel}</span>
             )}

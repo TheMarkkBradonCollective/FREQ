@@ -6,7 +6,7 @@ FREQ uses two ways to listen. They share the same **listener UI** (Twitch-style 
 
 | | |
 |---|---|
-| **What it is** | A **room-scale broadcast**: one host mixes on **FREQ Host Studio** and shares a link on the **local network**. |
+| **What it is** | One producer’s station. **FREQ Producer Studio** is open in **pre-stream** or **on air**, and shares the station link. |
 | **Who hears it** | Devices on the **same WiFi** (or LAN) as the host PC — not the open internet. |
 | **How you connect** | Open the link from Studio’s top bar, or paste that address in **FREQ Listener → You → Listener app settings**, or **Host on your WiFi** on the watch page. |
 | **Audio** | `http://<host-pc>:8787/live.mp3` (typical) served by Studio on the LAN. |

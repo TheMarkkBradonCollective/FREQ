@@ -14,11 +14,9 @@ import { getStoredHost, hostAvailable, isLocalStudioSession, saveHost, servedByS
 import { isBundledListener } from '../lib/clientMode';
 import {
   freshLocalBetaPoll,
-  getEphemeralCallerName,
   isLocalBetaTestMode,
   localBetaWelcomeChat,
   resetEphemeralGuest,
-  setEphemeralCallerName,
 } from '../lib/localBetaSession';
 import ChannelKindBadge from './ChannelKindBadge';
 import { channelKind, CHANNEL_SPECS } from '../lib/channelKind';
@@ -69,9 +67,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const [hostDraft, setHostDraft] = useState('');
   const [editingHost, setEditingHost] = useState(false);
   const streamUrl = host ? `${host}/live.mp3` : hostAvailable() ? `${window.location.origin}/live.mp3` : '';
-  const greenRoom = station.phase === 'green-room';
-  const offAir = station.phase === 'off-air';
-  const canHear = station.isLive || (greenRoom && station.preview);
+  const preStream = station.phase === 'pre-stream';
+  const closed = station.phase === 'day-closed';
+  const listenerOnAir = station.isLive || station.phase === 'on-air';
+  const canHear = listenerOnAir || preStream;
   const [isPlaying, setIsPlaying] = useState(false);
   const [listenError, setListenError] = useState('');
   const [volume, setVolume] = useState(80);
@@ -117,18 +116,46 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     }
   }, [volume, muted]);
 
+  useEffect(() => {
+    if (!preStream || !isPlaying || muted) return;
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const length = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 900;
+    const gain = ctx.createGain();
+    gain.gain.value = (volume / 100) * 0.18;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    source.start();
+    return () => {
+      source.stop();
+      void ctx.close();
+    };
+  }, [isPlaying, muted, preStream, volume]);
+
   const togglePlayback = () => {
+    if (closed) {
+      setListenError(CATALOG.closedForDay);
+      return;
+    }
+    if (preStream) {
+      setListenError('');
+      setIsPlaying((playing) => !playing);
+      return;
+    }
     const audio = audioRef.current;
-    if (!audio || !streamUrl || !canHear) {
-      setListenError(
-        offAir
-          ? 'This channel is off air.'
-          : greenRoom && !station.preview
-            ? 'The show is in the green room. Preview is off, so there is nothing to hear until they go on air.'
-            : bundled
-              ? 'Enter your host address above to hear their mix.'
-              : CATALOG.noAudioHostMustGoOnAir,
-      );
+    if (!audio || !streamUrl || !listenerOnAir) {
+      setListenError(bundled ? 'Enter the station link above to hear the stream.' : CATALOG.noAudioProducerMustGoOnAir);
       return;
     }
     if (isPlaying) {
@@ -142,20 +169,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       .then(() => setIsPlaying(true))
       .catch(() => {
         setIsPlaying(false);
-        setListenError(CATALOG.noAudioHostMustGoOnAirWifi);
+        setListenError(CATALOG.noAudioProducerMustGoOnAir);
       });
-  };
-
-  const guestLabel = () => {
-    if (localBeta) {
-      const ephemeral = getEphemeralCallerName().trim();
-      return ephemeral || 'Guest';
-    }
-    try {
-      return sessionStorage.getItem('freq_caller_name')?.trim() || 'Guest';
-    } catch {
-      return 'Guest';
-    }
   };
 
   const flashBetaToast = (text: string) => {
@@ -164,23 +179,51 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   };
 
   const send = (text: string, isRequest: boolean) => {
-    if (!user && !localStudio) return;
-    const label = user?.displayName ?? guestLabel();
-    if (localBeta && label !== 'Guest') setEphemeralCallerName(label);
+    if (!user) return;
+    const label = user.displayName || user.email || 'Listener';
     const color = USER_COLORS[label.length % USER_COLORS.length];
-    setMessages((current) => [
-      ...current,
-      {
-        id: `u-${Date.now()}`,
-        user: label,
-        text,
-        timestamp: new Date(),
-        color,
-        isRequest,
-        badges: user?.billing.planId === 'pro' ? ['sub'] : undefined,
-      },
-    ]);
+    const message: ChatMessage = {
+      id: `u-${Date.now()}`,
+      user: label,
+      text,
+      timestamp: new Date(),
+      color,
+      isRequest,
+      badges: user.billing.planId === 'pro' ? ['sub'] : undefined,
+    };
+    setMessages((current) => [...current, message]);
+    const root = host || (servedByStudioWifi() ? window.location.origin : '');
+    if (!root) return;
+    void fetch(`${root}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user: label, text, from: 'listener' }),
+    }).catch(() => undefined);
   };
+
+  useEffect(() => {
+    const root = host || (servedByStudioWifi() ? window.location.origin : '');
+    if (!root) return;
+    const tick = () => {
+      void fetch(`${root}/api/chat`)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((body: { messages?: { id: string; user: string; text: string; from?: string }[] } | null) => {
+          if (!body?.messages) return;
+          setMessages(body.messages.map((line) => ({
+            id: line.id,
+            user: line.user,
+            text: line.text,
+            timestamp: new Date(),
+            isHost: line.from === 'producer',
+            color: line.from === 'producer' ? '#ff4ecd' : '#adadb8',
+          })));
+        })
+        .catch(() => undefined);
+    };
+    tick();
+    const timer = window.setInterval(tick, 2000);
+    return () => window.clearInterval(timer);
+  }, [host]);
 
   const vote = (index: number) => {
     if (!interact() || voted !== null) return;
@@ -256,7 +299,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const tabs = allTabs.filter((item) => showTab(item.id));
 
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? 'LIVE');
-  const listenerOnAir = station.isLive;
 
   return (
     <div className="flex h-[calc(100dvh-106px)] flex-col overflow-hidden bg-tw-bg lg:h-[calc(100vh-50px)] lg:flex-row">
@@ -272,10 +314,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       <div className="tw-scroll flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
         <div className="shrink-0 bg-black">
           <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">
-            {streamUrl && <audio ref={audioRef} src={streamUrl} preload="none" />}
-            <img src={stationThumb(station.name)} alt="" className={`absolute inset-0 h-full w-full object-cover ${greenRoom && station.preview ? 'freq-preview-fuzz' : ''}`} draggable={false} />
-            {greenRoom && station.preview && <div className="freq-preview-static" aria-hidden />}
-            {offAir && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">Off air</div>}
+            {streamUrl && listenerOnAir && <audio ref={audioRef} src={streamUrl} preload="none" />}
+            <img src={stationThumb(station.name)} alt="" className={`absolute inset-0 h-full w-full object-cover ${preStream && station.videoEnabled ? 'freq-preview-fuzz' : ''}`} draggable={false} />
+            {preStream && station.videoEnabled && <div className="freq-preview-static" aria-hidden />}
+            {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
             <div className="absolute inset-0 bg-black/35" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-70">
               <AudioVisualizer isActive={isPlaying} barCount={48} color="#bf94ff" />
@@ -284,9 +326,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
             <div className="absolute left-3 top-3 flex items-center gap-2">
               <span
-                className={`rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white ${listenerOnAir ? 'bg-tw-live' : greenRoom ? 'bg-tw-purple' : 'bg-black/70 text-tw-muted'}`}
+                className={`rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white ${listenerOnAir ? 'bg-tw-live' : preStream ? 'bg-tw-purple' : 'bg-black/70 text-tw-muted'}`}
               >
-                {listenerOnAir ? BROADCAST.onAir : greenRoom ? BROADCAST.greenRoom : BROADCAST.offAirChannel}
+                {listenerOnAir ? BROADCAST.onAir : preStream ? BROADCAST.preStream : BROADCAST.offAirChannel}
               </span>
               <span className="flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 text-xs font-medium text-white">
                 <i className="h-2 w-2 rounded-full bg-tw-live" />
@@ -331,7 +373,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                     <i className="h-2 w-2 animate-pulse rounded-full bg-tw-live" /> {BROADCAST.onAir}
                   </>
                 ) : (
-                  BROADCAST.greenRoom
+                  preStream ? BROADCAST.preStream : BROADCAST.offAirChannel
                 )}
               </span>
             </div>
@@ -341,7 +383,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               {host && !editingHost ? (
                 <>
                   <i className="h-2 w-2 rounded-full bg-[#19d36b]" />
-                  <span>Connected to host <b className="text-tw-text">{host.replace(/^https?:\/\//, '')}</b></span>
+                  <span>Connected to station <b className="text-tw-text">{host.replace(/^https?:\/\//, '')}</b></span>
                   <button type="button" onClick={() => { setEditingHost(true); setHostDraft(host.replace(/^https?:\/\//, '')); }} className="font-semibold text-tw-purple-l hover:underline">
                     Change
                   </button>
@@ -356,7 +398,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                     setListenError('');
                   }}
                 >
-                  <span className="shrink-0">Host on your WiFi</span>
+                  <span className="shrink-0">Station link</span>
                   <input
                     value={hostDraft}
                     onChange={(event) => setHostDraft(event.target.value)}
@@ -372,7 +414,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           )}
           {(listenError || (streamUrl && !isPlaying)) && (
             <p className={`px-3 py-1.5 text-xs ${listenError ? 'bg-tw-live/15 text-[#ff8f8f]' : 'bg-tw-card text-tw-muted'}`}>
-              {listenError || 'On the same WiFi as the host? Press play to hear the mix (green room or on air).'}
+              {listenError || (preStream ? CATALOG.noAudioUntilOnAir : 'Press play to hear this station.')}
             </p>
           )}
         </div>
@@ -454,8 +496,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-tw-side">
                   <Users className="h-7 w-7 text-tw-purple-l" />
                 </span>
-                <h3 className="text-lg font-bold text-tw-text">{CATALOG.greenRoomShowNotStarted}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-tw-muted">{CATALOG.greenRoomShowHint}</p>
+                <h3 className="text-lg font-bold text-tw-text">{CATALOG.preStreamStandby}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-tw-muted">{CATALOG.preStreamHint}</p>
               </div>
             )}
           </div>
@@ -523,7 +565,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
       {station.shown?.chat !== false && (
       <aside className="hidden h-full w-[340px] shrink-0 border-l border-black lg:flex">
-        <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" guestChat={localStudio} />
+        <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" />
       </aside>
       )}
     </div>

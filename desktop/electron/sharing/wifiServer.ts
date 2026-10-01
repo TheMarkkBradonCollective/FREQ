@@ -5,7 +5,7 @@ import path from 'path';
 import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
 import { applyLiveAction, ingestCallerPcm, ingestDeskPcm, publicLiveShow } from '../live/session';
-import { hasDesk, joinDesk, leaveDesk, listDesks, clearDesks, readCrewDesk, readMicDesk, readMix, readShowLine, readStationCard, readAirState, roleOfDesk, touchDesk, writeCrewDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, writeAirState, type DeskRole } from './deskLink';
+import { hasDesk, joinDesk, leaveDesk, listDesks, clearDesks, listChat, postChat, readCrewDesk, readMicDesk, readMix, readShowLine, readStationCard, readAirState, roleOfDesk, touchDesk, writeCrewDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, writeAirState, type DeskRole } from './deskLink';
 import { joinAllowed } from '../../../shared/broadcastSession';
 
 const MIME: Record<string, string> = {
@@ -108,27 +108,65 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       req.on('data', (chunk: Buffer) => chunks.push(chunk));
       req.on('end', () => {
         try {
-          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { op?: string; id?: string; role?: DeskRole; name?: string; note?: string; key?: string };
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as {
+            op?: string;
+            id?: string;
+            role?: DeskRole;
+            name?: string;
+            note?: string;
+            key?: string;
+            handle?: string;
+            username?: string;
+            extended?: boolean;
+            on?: boolean;
+          };
           if (body.op === 'clear') {
             clearDesks();
+            const air = readAirState();
+            if (air) writeAirState({ ...air, ready: [], at: Date.now() });
             res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
             res.end(JSON.stringify({ ok: true }));
             return;
           }
-          if (body.op === 'join' && (body.role === 'dj' || body.role === 'video' || body.role === 'production' || body.role === 'broadcast' || body.role === 'digital' || body.role === 'producer' || body.role === 'moderator')) {
-            const denied = joinAllowed(readAirState(), body.key ?? '');
+          if (body.op === 'ready' && body.id) {
+            const role = roleOfDesk(body.id);
+            const air = readAirState();
+            if (!role || !air || air.phase !== 'pre-stream') {
+              res.writeHead(403, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+              res.end(JSON.stringify({ ok: false, error: 'Ready is only available in pre-stream.' }));
+              return;
+            }
+            const ready = new Set(air.ready);
+            if (body.on) ready.add(body.id);
+            else ready.delete(body.id);
+            writeAirState({ ...air, ready: [...ready], at: Date.now() });
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+            res.end(JSON.stringify({ ok: true, ready: [...ready] }));
+            return;
+          }
+          const joinRole = body.role === 'host' || body.role === 'dj' || body.role === 'video' || body.role === 'production' || body.role === 'broadcast' || body.role === 'digital' || body.role === 'moderator';
+          if (body.op === 'join' && joinRole && body.role) {
+            const denied = joinAllowed(readAirState(), {
+              key: body.key ?? '',
+              handle: body.handle ?? '',
+              username: body.username ?? body.name ?? '',
+              role: body.role === 'moderator' ? 'moderation' : body.role,
+              deskExtended: Boolean(body.extended),
+            });
             if (denied) {
               res.writeHead(403, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
               res.end(JSON.stringify({ ok: false, error: denied }));
               return;
             }
-            const desk = joinDesk(body.role, body.name ?? body.role);
+            const desk = joinDesk(body.role, body.username || body.name || body.role);
             res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-            res.end(JSON.stringify({ ok: true, desk }));
+            res.end(JSON.stringify({ ok: true, desk, generation: readAirState()?.generation ?? 0 }));
             return;
           }
           if (body.op === 'leave' && body.id) {
             leaveDesk(body.id);
+            const air = readAirState();
+            if (air) writeAirState({ ...air, ready: air.ready.filter((id) => id !== body.id), at: Date.now() });
             res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
             res.end(JSON.stringify({ ok: true }));
             return;
@@ -339,6 +377,38 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
     return;
   }
 
+  if (decoded === '/api/chat') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ messages: listChat() }));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { user?: string; text?: string; from?: string };
+          const from = body.from === 'producer' ? 'producer' : 'listener';
+          const line = postChat(body.user ?? '', body.text ?? '', from);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ ok: true, message: line }));
+        } catch {
+          res.writeHead(400).end('{}');
+        }
+      });
+      return;
+    }
+    res.writeHead(405).end();
+    return;
+  }
+
   if (decoded === '/api/broadcast') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -393,10 +463,11 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
           channel: 'local',
           purpose: 'testing',
           live: air?.phase === 'on-air' ? isLanAudioLive() : air ? false : isLanAudioLive(),
-          phase: air?.phase ?? (isLanAudioLive() ? 'on-air' : 'green-room'),
-          preview: Boolean(air?.preview),
-          joinOpen: air?.joinOpen ?? true,
-          channelName: air?.channelName ?? '',
+          phase: air?.phase === 'on-air' ? 'on-air' : air?.phase === 'day-closed' ? 'day-closed' : 'pre-stream',
+          videoEnabled: Boolean(air?.videoEnabled),
+          joinOpen: air?.joinOpen ?? false,
+          handle: air?.handle ?? '',
+          hidden: air?.phase === 'day-closed',
           port: boundPort,
           title,
           clips,
@@ -449,9 +520,10 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
   }
 
   if (decoded === '/live.mp3') {
-    if (!isLanAudioLive()) {
+    const air = readAirState();
+    if ((air && air.phase !== 'on-air') || !isLanAudioLive()) {
       res.writeHead(503, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
-      res.end('Host is not live');
+      res.end('Station is not on air');
       return;
     }
     addLanListener(res);

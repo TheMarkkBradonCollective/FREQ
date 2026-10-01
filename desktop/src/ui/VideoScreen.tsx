@@ -402,15 +402,13 @@ export function VideoScreen(props: VideoScreenProps) {
           live
           sceneName={studio.liveSceneName}
           layers={studio.liveScene?.layers ?? []}
-          empty="Nothing is live yet. Set the spots on Preview, then Transition."
+          empty="Nothing is on the program yet. Set the spots on Preview, then Transition."
         />
       </div>
       <div className="obs-dock">
         <DockTabs
           tabs={[
             { id: 'scenes', label: 'Scenes', badge: studio.scenes.length || undefined, content: <ScenesPanel studio={studio} /> },
-            { id: 'cameras', label: 'Cameras', badge: count('camera') || undefined, content: <SourceLibrary key="camera" studio={studio} kind="camera" mirror={props.mirror} /> },
-            { id: 'displays', label: 'Displays', badge: count('display') || undefined, content: <SourceLibrary key="display" studio={studio} kind="display" mirror={props.mirror} /> },
             { id: 'text', label: 'Text', badge: count('text') || undefined, content: <SourceLibrary key="text" studio={studio} kind="text" mirror={props.mirror} /> },
             { id: 'images', label: 'Images', badge: count('image') || undefined, content: <SourceLibrary key="image" studio={studio} kind="image" mirror={props.mirror} /> },
             { id: 'videos', label: 'Videos', badge: count('video') || undefined, content: <SourceLibrary key="video" studio={studio} kind="video" mirror={props.mirror} /> },
@@ -420,7 +418,7 @@ export function VideoScreen(props: VideoScreenProps) {
         />
       </div>
       <div className="obs-brand-bar">
-        <p className="hint grow">The host sets the title and the ticker. This desk sets the picture. Production has the master level for the sound, including the video microphone.</p>
+        <p className="hint grow">The producer sets the title. This desk sets the picture: Preview, then Transition onto the program. Sound has the master level.</p>
         <label className="field">
           <span>Accent</span>
           <input className="input color" type="color" value={props.accent} onChange={(event) => props.setAccent(event.target.value)} />

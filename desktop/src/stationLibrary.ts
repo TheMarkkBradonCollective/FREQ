@@ -1,9 +1,10 @@
 import { emptyCrewDesk, normalizeCrewDesk, type CrewDeskState } from '../../shared/crewDesk';
+import { canSwitchShow, nextShowList, normalizeCrew, type AirSnapshot, type CrewSeat } from '../../shared/broadcastSession';
 import { defaultStationDetails, normalizeStationDetails, type StationDetails } from '../../shared/stationDetails';
+import { readBroadcast, rotateSetup } from './broadcastSession';
 import { readCrewDesk, writeCrewDesk } from './crewDesk';
 import { readShowBug, writeShowBug, type ShowBug } from './showBug';
 import { readStationDetails, writeStationDetails } from './stationDetails';
-import { noteShowSwitched } from './broadcastSession';
 import { subscribeStationLive } from './stationLive';
 import { VIDEO_LOAD_EVENT, VIDEO_STORAGE } from './video/types';
 
@@ -13,15 +14,18 @@ export const LIBRARY_EVENT = 'freq-stations';
 
 export type StationPlaylistItem = { id: string; title: string };
 
-/** One saved station: crew, listener settings, on-air title, rundown, set list, and video scenes. */
+/** One saved show under this producer's station. */
 export type SavedStation = {
   id: string;
   details: StationDetails;
   show: ShowBug;
   crew: CrewDeskState;
+  seats: CrewSeat[];
   playlist: StationPlaylistItem[];
   /** JSON from freq.video.studio, or null for a fresh video desk. */
   video: string | null;
+  /** Last time this show was on air. Used for the diff the next time it is opened. */
+  lastSession: AirSnapshot | null;
 };
 
 let applying = false;
@@ -70,8 +74,18 @@ function normalizeSaved(raw: unknown): SavedStation | null {
       subtitle: typeof show.subtitle === 'string' ? show.subtitle.slice(0, 160) : '',
     },
     crew: normalizeCrewDesk(body.crew),
+    seats: normalizeCrew(body.seats),
     playlist: normalizePlaylist(body.playlist),
     video: typeof body.video === 'string' && body.video.length ? body.video : null,
+    lastSession: body.lastSession && typeof body.lastSession === 'object' ? {
+      showId: typeof body.lastSession.showId === 'string' ? body.lastSession.showId : id,
+      title: typeof body.lastSession.title === 'string' ? body.lastSession.title : '',
+      crew: Array.isArray(body.lastSession.crew) ? body.lastSession.crew.filter((item) => typeof item === 'string') : [],
+      extended: Boolean(body.lastSession.extended),
+      scenes: Array.isArray(body.lastSession.scenes) ? body.lastSession.scenes.filter((item) => typeof item === 'string') : [],
+      playlist: Array.isArray(body.lastSession.playlist) ? body.lastSession.playlist.filter((item) => typeof item === 'string') : [],
+      at: typeof body.lastSession.at === 'number' ? body.lastSession.at : 0,
+    } : null,
   };
 }
 
@@ -106,13 +120,16 @@ export function readActivePlaylist(): StationPlaylistItem[] {
 function capture(id: string): SavedStation {
   const details = readStationDetails();
   const show = readShowBug();
+  const existing = listStations().find((item) => item.id === id);
   return {
     id,
     details,
     show,
     crew: readCrewDesk(),
+    seats: existing?.seats ?? [],
     playlist: playlistNow.map((item) => ({ id: item.id, title: item.title })),
     video: readVideo(),
+    lastSession: existing?.lastSession ?? null,
   };
 }
 
@@ -138,19 +155,18 @@ function freshStation(name: string): SavedStation {
     details,
     show: { title: details.name || 'My Station', subtitle: '' },
     crew: emptyCrewDesk(),
+    seats: [],
     playlist: [],
     video: null,
+    lastSession: null,
   };
 }
 
-function install(saved: SavedStation, switched: boolean) {
+function install(saved: SavedStation, kick: boolean) {
   snapshotActive();
-  let stations = listStations().filter((item) => item.id !== saved.id);
-  stations.unshift(saved);
-  writeLibrary(stations);
+  writeLibrary(nextShowList(listStations(), saved, readBroadcast().extended));
   applying = true;
   playlistNow = saved.playlist.map((item) => ({ ...item }));
-  const previous = localStorage.getItem(ACTIVE_KEY) || '';
   try {
     localStorage.setItem(ACTIVE_KEY, saved.id);
     writeStationDetails({ ...saved.details, at: Date.now() });
@@ -161,7 +177,7 @@ function install(saved: SavedStation, switched: boolean) {
     applying = false;
   }
   snapshotActive();
-  if (switched && previous !== saved.id) noteShowSwitched(saved.id);
+  if (kick) rotateSetup(saved.id, saved.seats);
   window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
 }
 
@@ -202,16 +218,21 @@ export function prepareStations(): boolean {
 export function startStation(name: string, extended = true): SavedStation | null {
   const trimmed = name.trim();
   if (!trimmed) return null;
+  if (canSwitchShow(readBroadcast())) return null;
   if (!extended) {
     const existing = currentStation() ?? listStations()[0] ?? null;
     if (existing) {
-      const renamed: SavedStation = {
+      const replaced: SavedStation = {
         ...existing,
         details: { ...existing.details, name: trimmed.slice(0, 80), at: Date.now() },
-        show: { ...existing.show, title: trimmed.slice(0, 80) },
+        show: { title: trimmed.slice(0, 80), subtitle: '' },
+        seats: [],
+        playlist: [],
+        video: null,
+        lastSession: existing.lastSession,
       };
-      install(renamed, false);
-      return renamed;
+      install(replaced, true);
+      return replaced;
     }
   }
   const saved = freshStation(trimmed);
@@ -220,10 +241,40 @@ export function startStation(name: string, extended = true): SavedStation | null
 }
 
 export function openStation(id: string): SavedStation | null {
+  if (canSwitchShow(readBroadcast())) return null;
   const found = listStations().find((item) => item.id === id);
   if (!found || found.id === readActiveId()) return found ?? null;
   install(found, true);
   return found;
+}
+
+export function saveShowSeats(seats: CrewSeat[]) {
+  const id = readActiveId();
+  if (!id) return;
+  const stations = listStations();
+  const index = stations.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  stations[index] = { ...stations[index], seats };
+  writeLibrary(nextShowList(stations.filter((item) => item.id !== id), stations[index], readBroadcast().extended));
+  window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
+}
+
+export function saveLastSession(snapshot: AirSnapshot) {
+  const id = snapshot.showId || readActiveId();
+  if (!id) return;
+  const stations = listStations();
+  const index = stations.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  const next = { ...stations[index], lastSession: { ...snapshot, showId: id } };
+  writeLibrary(nextShowList(stations.filter((item) => item.id !== id), next, readBroadcast().extended));
+  window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
+}
+
+/** Drop the open show from the desk so the producer can pick another. The show stays saved. */
+export function parkShow() {
+  snapshotActive();
+  localStorage.removeItem(ACTIVE_KEY);
+  window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
 }
 
 subscribeStationLive(snapshotActive);

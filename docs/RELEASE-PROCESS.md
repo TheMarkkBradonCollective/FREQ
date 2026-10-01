@@ -1,6 +1,6 @@
 # Ship a full platform release
 
-Every release uses **one version number** for everything. **1.0.0** is the first release. When you cut it, rebuild and publish **all** artifacts — the Android APK and every desk installer — together.
+Every release uses **one version number** for everything. **1.0.0** is the first release. When you cut it, rebuild and publish **all** artifacts — the FREQ Listener APK and every studio installer — together. The workflow keeps a single current public release and deletes older published releases.
 
 ## Before the first run
 
