@@ -54,29 +54,77 @@ test('video desk cannot connect unless the show and the desk have Extended', () 
   assert.equal(joinAllowed(state({ extended: true }), { ...request, deskExtended: true }), '');
 });
 
-test('diff flags crew, missing people, extended, title, scenes, and set list', () => {
-  const last: AirSnapshot = {
+function snap(patch: Partial<AirSnapshot>): AirSnapshot {
+  return {
     showId: 'show-1',
     title: 'Tonight',
-    crew: ['ada · Host', 'cy · DJ'],
+    crew: [],
     extended: false,
-    scenes: ['Open'],
-    playlist: ['Track A'],
+    scenes: [],
+    playlist: [],
     at: 1,
+    sound: null,
+    video: null,
+    gear: [],
+    desks: [],
+    ...patch,
   };
-  const current: AirSnapshot = {
-    showId: 'show-1',
-    title: 'Late',
-    crew: ['ada · Sound'],
+}
+
+test('red shows sound, video, gear, desks, and extended before the next go on air', () => {
+  const last = snap({
+    extended: false,
+    gear: ['DDJ-RB'],
+    desks: ['Video'],
+    sound: {
+      strips: [{ id: 'mic:guest', name: 'Guest mic', fader: 0.8, mute: false, solo: false, pan: 0, device: 'Guest' }],
+      master: 1,
+      sampleRate: 44100,
+      bitrate: 192,
+      format: 'mp3',
+      controllers: ['X32'],
+    },
+    video: {
+      scenes: ['Open', 'Host'],
+      program: 'Open',
+      width: 1920,
+      height: 1080,
+      sources: [{
+        id: 'cam-1', scene: 'Host', sceneIndex: 1, order: 0, name: 'Host', kind: 'camera',
+        x: 2, y: 4, w: 46, h: 58, crop: '0,0,0,0', opacity: 100, visible: true, locked: false, missing: false,
+      }],
+    },
+  });
+  const current = snap({
     extended: true,
-    scenes: ['Close'],
-    playlist: ['Track B'],
-    at: 2,
-  };
+    gear: [],
+    desks: [],
+    sound: {
+      strips: [{ id: 'mic:guest', name: 'Guest mic', fader: 0.2, mute: false, solo: false, pan: 0, device: 'Guest' }],
+      master: 1,
+      sampleRate: 44100,
+      bitrate: 192,
+      format: 'mp3',
+      controllers: [],
+    },
+    video: {
+      scenes: ['Open', 'Host'],
+      program: 'Host',
+      width: 1920,
+      height: 1080,
+      sources: [{
+        id: 'cam-1', scene: 'Host', sceneIndex: 1, order: 0, name: 'Host', kind: 'camera',
+        x: 2, y: 4, w: 46, h: 58, crop: '10,0,0,0', opacity: 100, visible: true, locked: false, missing: false,
+      }],
+    },
+  });
   const lines = sessionChanges(last, current).join(' ');
-  assert.match(lines, /Show title/);
   assert.match(lines, /Extended is on/);
-  assert.match(lines, /Missing people: ada · Host, cy · DJ/);
-  assert.match(lines, /Video scenes/);
-  assert.match(lines, /Set list/);
+  assert.match(lines, /Guest mic fader is not where it was on air/);
+  assert.match(lines, /Digital board “X32” is not connected/);
+  assert.match(lines, /Program scene changed/);
+  assert.match(lines, /Camera crop on “Host” moved/);
+  assert.match(lines, /DDJ-RB is not connected/);
+  assert.match(lines, /Video desk is not connected/);
+  assert.deepEqual(sessionChanges(null, current), []);
 });

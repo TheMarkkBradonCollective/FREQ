@@ -6,9 +6,10 @@ import {
   normalizeHandle,
   readyBlock,
   sessionChanges,
-  type AirSnapshot,
   type CrewSeat,
 } from '../../../shared/broadcastSession';
+import { captureAirSnapshot } from '../airSnapshot';
+import type { VideoStudioPersist } from '../video/types';
 import { BROADCAST, SHOW_TERMS } from '../../../shared/broadcastLanguage';
 import type { AppRole } from '../appRole';
 import {
@@ -43,6 +44,8 @@ type Props = {
   setExtended: (on: boolean) => void;
   playlistTitles: string[];
   sceneNames: string[];
+  videoPersist?: VideoStudioPersist | null;
+  missingVideoIds?: string[];
   live: boolean;
   stopping: boolean;
   onGoOnAir: () => void;
@@ -64,11 +67,6 @@ function showTitle(station: SavedStation) {
   return station.show.title.trim() || station.details.name.trim() || 'Untitled show';
 }
 
-function crewLine(seat: CrewSeat) {
-  const label = ROLE_LABEL[seat.role as keyof typeof ROLE_LABEL] || seat.role;
-  return `${seat.username} · ${label}`;
-}
-
 export function StationScreen(props: Props) {
   const producer = props.role === 'producer';
   const [session, setSession] = useState(readBroadcast);
@@ -83,6 +81,7 @@ export function StationScreen(props: Props) {
   const [chat, setChat] = useState<{ id: string; user: string; text: string; from: string }[]>([]);
   const [reply, setReply] = useState('');
   const [notice, setNotice] = useState('');
+  const [midiPorts, setMidiPorts] = useState<string[]>([]);
 
   useEffect(() => {
     const refresh = () => {
@@ -127,6 +126,25 @@ export function StationScreen(props: Props) {
     return () => window.clearInterval(timer);
   }, [producer]);
 
+  useEffect(() => {
+    if (!producer || !navigator.requestMIDIAccess) return;
+    let dead = false;
+    const tick = () => {
+      navigator.requestMIDIAccess().then((access) => {
+        if (dead) return;
+        const names: string[] = [];
+        access.inputs.forEach((input) => names.push(input.name || 'MIDI input'));
+        setMidiPorts(names);
+      }).catch(() => undefined);
+    };
+    tick();
+    const timer = window.setInterval(tick, 2000);
+    return () => {
+      dead = true;
+      window.clearInterval(timer);
+    };
+  }, [producer]);
+
   const open = shows.find((item) => item.id === activeId) ?? currentStation();
   const seats = open?.seats ?? session.crew;
   const labels = useMemo(() => {
@@ -139,16 +157,17 @@ export function StationScreen(props: Props) {
   }, [desks]);
   const block = readyBlock(session, desks.map((desk) => desk.id), labels);
   const switchBlock = canSwitchShow(session);
-  const snapshot: AirSnapshot = {
-    showId: open?.id || session.showId,
-    title: open ? showTitle(open) : '',
-    crew: seats.map(crewLine),
-    extended: props.extended,
-    scenes: props.sceneNames,
-    playlist: props.playlistTitles,
-    at: Date.now(),
-  };
-  const changes = sessionChanges(open?.lastSession ?? session.lastOnAir, snapshot);
+  const snapshot = captureAirSnapshot({
+    video: props.videoPersist,
+    playlistTitles: props.playlistTitles,
+    deskRoles: desks.map((desk) => desk.role),
+    midiPorts,
+    missingVideoIds: props.missingVideoIds,
+  });
+  if (open) snapshot.showId = open.id;
+  snapshot.extended = props.extended;
+  const changes = session.phase === 'pre-stream' ? sessionChanges(open?.lastSession ?? session.lastOnAir, snapshot) : [];
+  const hadOnAir = Boolean((open?.lastSession ?? session.lastOnAir)?.showId);
   const phaseLabel = session.phase === 'on-air' ? BROADCAST.onAir : session.phase === 'day-closed' ? BROADCAST.closedForDay : BROADCAST.preStream;
   const visibleShows = props.extended ? shows : shows.filter((item) => item.id === (activeId || shows[0]?.id)).slice(0, 1);
 
@@ -214,7 +233,6 @@ export function StationScreen(props: Props) {
   };
 
   const goOff = () => {
-    if (open) saveLastSession({ ...snapshot, at: Date.now() });
     props.onGoOffAir();
   };
 
@@ -352,6 +370,19 @@ export function StationScreen(props: Props) {
           </Dock>
         )}
 
+        {session.phase === 'pre-stream' && (
+          <Dock title="Before go on air">
+            <div className="stack">
+              <p className="hint">Red is a sound or video setting that does not match the last time this show went on air. It clears when you go on air, because that setup is saved for next time. Red does not block go on air.</p>
+              {!hadOnAir && <p className="hint">Go on air once. After that, differences show here in red.</p>}
+              {hadOnAir && changes.length === 0 && <p className="hint">Sound and video match the last time this show was on air.</p>}
+              <ul className="rows">
+                {changes.map((line) => <li key={line} className="row-item diff-red">{line}</li>)}
+              </ul>
+            </div>
+          </Dock>
+        )}
+
         <Dock title={BROADCAST.ready}>
           <div className="stack">
             <p className="hint">
@@ -432,11 +463,6 @@ export function StationScreen(props: Props) {
           </Dock>
         )}
 
-        <Dock title="Since last on air">
-          <ul className="rows">
-            {changes.map((line) => <li key={line} className="row-item"><span>{line}</span></li>)}
-          </ul>
-        </Dock>
       </div>
     </div>
   );

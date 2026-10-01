@@ -6,9 +6,10 @@ import { useDesk, type Track } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
 import { Meter } from './ui/Meter';
 import { useVideoStudio } from './video/useVideoStudio';
+import { captureAirSnapshot, missingCaptureIds } from './airSnapshot';
+import { currentCatalog, readBoard, reconcileBoard, writeBoard, writeGearNames } from './sound/board';
 import { BROADCAST } from '../../shared/broadcastLanguage';
 import { readyBlock } from '../../shared/broadcastSession';
-import { ROLE_LABEL } from '../../shared/stationDetails';
 import { readAppRole } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, readBroadcast, writeBroadcast } from './broadcastSession';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
@@ -159,7 +160,9 @@ function StudioApp() {
     window.freqStream.getDevices().then((snap) => {
       setDevices(snap.audioDevices);
       const plugged = snap.detected.filter((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices].some((name) => !/\(dev\)/i.test(name)));
-      setControllers(plugged.map((item) => item.profile.name));
+      const names = plugged.map((item) => item.profile.name);
+      setControllers(names);
+      writeGearNames(names);
       desk.noteHardware('devices', plugged.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]));
       if (snap.suggestedAudioDevice) setAudioDevice(snap.suggestedAudioDevice);
     });
@@ -172,16 +175,11 @@ function StudioApp() {
       setLive(on);
       setLiveSince((since) => (on ? since ?? Date.now() : null));
       if (next.state === 'live' && readBroadcast().phase !== 'on-air') {
-        const air = readBroadcast();
-        const snapshot = {
-          showId: readActiveId(),
-          title: readStationDetails().name.trim(),
-          crew: air.crew.map((seat) => `${seat.username} · ${ROLE_LABEL[seat.role as keyof typeof ROLE_LABEL] || seat.role}`),
-          extended: air.extended,
-          scenes: videoRef.current.scenes.map((scene) => scene.name),
-          playlist: playlistRef.current.map((item) => item.title),
-          at: Date.now(),
-        };
+        const snapshot = captureAirSnapshot({
+          video: videoRef.current.snapshot(),
+          playlistTitles: playlistRef.current.map((item) => item.title),
+          missingVideoIds: missingCaptureIds(videoRef.current),
+        });
         markOnAir(snapshot);
         saveLastSession(snapshot);
       }
@@ -313,6 +311,7 @@ function StudioApp() {
       return;
     }
     await engine.resume();
+    const board = readBoard();
     await window.freqStream.startStream({
       source: liveSource,
       audioDeviceName: audioDevice,
@@ -321,8 +320,8 @@ function StudioApp() {
       mount: '/live.mp3',
       username: 'source',
       password: '',
-      bitrateKbps: 192,
-      sampleRate: 44100,
+      bitrateKbps: board.bitrate,
+      sampleRate: board.sampleRate,
     });
     engine.setStreaming(liveSource === 'studio');
   };
@@ -345,6 +344,11 @@ function StudioApp() {
   useEffect(() => {
     engine.setVideoMaster(videoMaster);
   }, [engine, videoMaster]);
+
+  useEffect(() => {
+    const next = reconcileBoard(readBoard(), currentCatalog());
+    if (JSON.stringify(next) !== JSON.stringify(readBoard())) writeBoard(next);
+  }, [video.sources, video.scenes]);
 
   useEffect(() => {
     engine.setMaster(streamMaster);
@@ -438,6 +442,7 @@ function StudioApp() {
     activeSceneName: 'Scene',
     liveSceneId: '',
     liveSceneName: 'Scene',
+    programLayers: [],
     selectedSourceId: null,
     pendingSlots: {},
     videoSourceCount: 0,
@@ -483,6 +488,7 @@ function StudioApp() {
     activeSceneName: video.activeSceneName,
     liveSceneId: video.liveSceneId,
     liveSceneName: video.liveSceneName,
+    programLayers: video.liveScene?.layers ?? [],
     selectedSourceId: video.selectedSourceId,
     pendingSlots: video.pendingSlots,
     videoSourceCount: video.sources.length,
@@ -618,6 +624,18 @@ function StudioApp() {
         break;
       case 'videoTransition':
         videoRef.current.transition();
+        break;
+      case 'videoDuplicateScene':
+        videoRef.current.duplicateScene(command.id);
+        break;
+      case 'videoReorderScene':
+        videoRef.current.reorderScene(command.id, command.direction);
+        break;
+      case 'videoTransitionMode':
+        videoRef.current.setTransitionMode(command.mode);
+        break;
+      case 'videoOutput':
+        videoRef.current.setOutputWidth(command.width);
         break;
       default:
         break;
@@ -787,6 +805,8 @@ function StudioApp() {
             setExtended={setExtended}
             playlistTitles={playlist.map((item) => item.title)}
             sceneNames={video.scenes.map((scene) => scene.name)}
+            videoPersist={video.snapshot()}
+            missingVideoIds={missingCaptureIds(video)}
             live={live}
             stopping={stopping}
             onGoOnAir={() => void goLive()}

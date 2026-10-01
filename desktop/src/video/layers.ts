@@ -8,6 +8,7 @@ export const SLOT_PLACE: Record<SourceKind, string> = {
   browser: 'Lower right',
   video: 'Top right',
   display: 'Upper right',
+  window: 'Center',
   camera: 'Main left',
   image: 'Top left',
   text: 'Lower line',
@@ -18,25 +19,29 @@ const DEFAULT_FRAME: Record<SourceKind, Pick<SceneLayer, 'x' | 'y' | 'w' | 'h'>>
   browser: { x: 50, y: 36, w: 48, h: 26 },
   video: { x: 74, y: 4, w: 24, h: 30 },
   display: { x: 50, y: 4, w: 23, h: 30 },
+  window: { x: 28, y: 18, w: 44, h: 46 },
   camera: { x: 2, y: 4, w: 46, h: 58 },
   image: { x: 4, y: 6, w: 16, h: 18 },
   text: { x: 4, y: 66, w: 92, h: 14 },
 };
 
 export function defaultFrame(kind: SourceKind, sourceId: string): SceneLayer {
-  return { sourceId, visible: true, ...DEFAULT_FRAME[kind] };
+  return {
+    sourceId,
+    visible: true,
+    ...DEFAULT_FRAME[kind],
+    crop: { top: 0, right: 0, bottom: 0, left: 0 },
+    opacity: 100,
+    locked: false,
+  };
 }
 
 function kindOf(sourceId: string, sources: VideoSource[]): SourceKind | undefined {
   return sources.find((source) => source.id === sourceId)?.kind;
 }
 
-function orderLayers(layers: SceneLayer[], sources: VideoSource[]): SceneLayer[] {
-  return [...layers].sort((a, b) => {
-    const ak = SLOT_ORDER.indexOf(kindOf(a.sourceId, sources) ?? 'color');
-    const bk = SLOT_ORDER.indexOf(kindOf(b.sourceId, sources) ?? 'color');
-    return ak - bk;
-  });
+function orderLayers(layers: SceneLayer[], _sources: VideoSource[]): SceneLayer[] {
+  return layers;
 }
 
 /** One layer per kind. A new item keeps the spot already saved on the scene. */

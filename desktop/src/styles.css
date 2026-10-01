@@ -2171,3 +2171,135 @@ textarea.input {
     grid-template-columns: 1fr;
   }
 }
+
+.diff-red {
+  color: #ff5c5c;
+  font-weight: 650;
+}
+.obs-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 260px;
+  gap: 10px;
+}
+.obs-col, .obs-stage {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.obs-col-head, .obs-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.obs-hit {
+  position: absolute;
+  box-sizing: border-box;
+}
+.obs-hit-on {
+  outline: 2px solid #7eb6ff;
+  z-index: 3;
+}
+.obs-resize {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 2px;
+  background: #7eb6ff;
+  cursor: nwse-resize;
+}
+.obs-layer-missing {
+  display: grid;
+  place-items: center;
+  background: #1a120f;
+  color: #ffb4a2;
+  font-size: 12px;
+}
+.obs-canvas-fade {
+  animation: obs-fade 0.45s ease;
+}
+@keyframes obs-fade {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.obs-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  background: #16191e;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+}
+.obs-menu button {
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.board-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.board-scroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.strip {
+  width: 92px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #121418;
+}
+.strip-master {
+  border-color: #7eb6ff;
+}
+.strip-mute {
+  opacity: 0.55;
+}
+.strip-solo {
+  box-shadow: inset 0 0 0 1px #e2b340;
+}
+.strip .fader {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 160px;
+  width: 28px;
+}
+.strip-name {
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.2;
+  min-height: 2.4em;
+}
+.pan {
+  width: 72px;
+}
+.btn-on {
+  box-shadow: inset 0 0 0 1px #7eb6ff;
+}
+@media (max-width: 1100px) {
+  .obs-layout {
+    grid-template-columns: 1fr;
+  }
+}

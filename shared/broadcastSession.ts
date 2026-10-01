@@ -1,5 +1,7 @@
 /** One producer, one station, one setup session. */
 
+import { deskLines, gearLines, soundLines, videoLines, type SoundSnap, type VideoSnap } from './studioDiff.ts';
+
 export type BroadcastPhase = 'pre-stream' | 'on-air' | 'day-closed';
 
 export type CrewSeat = {
@@ -17,6 +19,12 @@ export type AirSnapshot = {
   scenes: string[];
   playlist: string[];
   at: number;
+  sound: SoundSnap | null;
+  video: VideoSnap | null;
+  /** DJ controllers and other gear that were plugged in. */
+  gear: string[];
+  /** Role labels that had a connected desk. */
+  desks: string[];
 };
 
 export type BroadcastState = {
@@ -93,17 +101,86 @@ export function normalizeCrew(raw: unknown): CrewSeat[] {
   return seats;
 }
 
-function snapshotOf(raw: unknown): AirSnapshot | null {
+function stringList(raw: unknown, limit: number): string[] {
+  return Array.isArray(raw) ? raw.filter((item) => typeof item === 'string').slice(0, limit) : [];
+}
+
+function soundOf(raw: unknown): SoundSnap | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const body = raw as Partial<SoundSnap>;
+  const strips = Array.isArray(body.strips) ? body.strips : [];
+  return {
+    strips: strips.flatMap((item) => {
+      if (!item || typeof item !== 'object') return [];
+      const strip = item as SoundSnap['strips'][number];
+      if (typeof strip.id !== 'string') return [];
+      return [{
+        id: strip.id.slice(0, 80),
+        name: typeof strip.name === 'string' ? strip.name.slice(0, 60) : 'Strip',
+        fader: Number.isFinite(strip.fader) ? strip.fader : 0,
+        mute: Boolean(strip.mute),
+        solo: Boolean(strip.solo),
+        pan: Number.isFinite(strip.pan) ? strip.pan : 0,
+        device: typeof strip.device === 'string' ? strip.device.slice(0, 80) : '',
+      }];
+    }).slice(0, 64),
+    master: Number.isFinite(body.master) ? Number(body.master) : 1,
+    sampleRate: body.sampleRate === 48000 ? 48000 : 44100,
+    bitrate: body.bitrate === 128 || body.bitrate === 320 ? body.bitrate : 192,
+    format: body.format === 'aac' ? 'aac' : 'mp3',
+    controllers: stringList(body.controllers, 12),
+  };
+}
+
+function videoOf(raw: unknown): VideoSnap | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const body = raw as Partial<VideoSnap>;
+  const sources = Array.isArray(body.sources) ? body.sources : [];
+  return {
+    scenes: stringList(body.scenes, 40),
+    program: typeof body.program === 'string' ? body.program.slice(0, 80) : '',
+    width: body.width === 1280 ? 1280 : 1920,
+    height: body.width === 1280 ? 720 : 1080,
+    sources: sources.flatMap((item) => {
+      if (!item || typeof item !== 'object') return [];
+      const source = item as VideoSnap['sources'][number];
+      if (typeof source.id !== 'string') return [];
+      return [{
+        id: source.id.slice(0, 80),
+        scene: typeof source.scene === 'string' ? source.scene.slice(0, 80) : '',
+        sceneIndex: Number.isFinite(source.sceneIndex) ? source.sceneIndex : 0,
+        order: Number.isFinite(source.order) ? source.order : 0,
+        name: typeof source.name === 'string' ? source.name.slice(0, 60) : 'Source',
+        kind: typeof source.kind === 'string' ? source.kind.slice(0, 24) : '',
+        x: Number(source.x) || 0,
+        y: Number(source.y) || 0,
+        w: Number(source.w) || 0,
+        h: Number(source.h) || 0,
+        crop: typeof source.crop === 'string' ? source.crop.slice(0, 40) : '0,0,0,0',
+        opacity: Number.isFinite(source.opacity) ? source.opacity : 100,
+        visible: source.visible !== false,
+        locked: Boolean(source.locked),
+        missing: Boolean(source.missing),
+      }];
+    }).slice(0, 80),
+  };
+}
+
+export function normalizeAirSnapshot(raw: unknown): AirSnapshot | null {
   if (!raw || typeof raw !== 'object') return null;
   const snap = raw as Partial<AirSnapshot>;
   return {
     showId: typeof snap.showId === 'string' ? snap.showId.slice(0, 80) : '',
     title: typeof snap.title === 'string' ? snap.title.slice(0, 80) : '',
-    crew: Array.isArray(snap.crew) ? snap.crew.filter((item) => typeof item === 'string').slice(0, 24) : [],
+    crew: stringList(snap.crew, 24),
     extended: Boolean(snap.extended),
-    scenes: Array.isArray(snap.scenes) ? snap.scenes.filter((item) => typeof item === 'string').slice(0, 40) : [],
-    playlist: Array.isArray(snap.playlist) ? snap.playlist.filter((item) => typeof item === 'string').slice(0, 40) : [],
+    scenes: stringList(snap.scenes, 40),
+    playlist: stringList(snap.playlist, 40),
     at: typeof snap.at === 'number' ? snap.at : 0,
+    sound: soundOf(snap.sound),
+    video: videoOf(snap.video),
+    gear: stringList(snap.gear, 12),
+    desks: stringList(snap.desks, 16),
   };
 }
 
@@ -150,7 +227,7 @@ export function normalizeBroadcast(raw: unknown): BroadcastState {
     connectKey: typeof body.connectKey === 'string' && body.connectKey ? body.connectKey.slice(0, 12).toUpperCase() : base.connectKey,
     ready: Array.isArray(body.ready) ? body.ready.filter((item) => typeof item === 'string').slice(0, 32) : [],
     generation: typeof body.generation === 'number' && body.generation > 0 ? Math.floor(body.generation) : 1,
-    lastOnAir: snapshotOf(body.lastOnAir),
+    lastOnAir: normalizeAirSnapshot(body.lastOnAir),
     offAirCountdownSec: body.offAirCountdownSec === 0 ? 0 : 10,
     videoEnabled: Boolean(body.videoEnabled),
     extended: Boolean(body.extended),
@@ -190,36 +267,20 @@ export function canSwitchShow(state: BroadcastState): string {
   return '';
 }
 
-function linesOf(items: string[]): string {
-  return items.slice().sort().join('\n');
-}
-
-/** Flags what changed since the last time this show was on air. */
+/**
+ * Red lines for pre-stream only. Going on air saves the current board and video studio,
+ * so the next pre-stream measures against that setup. An empty list means nothing differs.
+ */
 export function sessionChanges(last: AirSnapshot | null, current: AirSnapshot): string[] {
-  if (!last || !last.showId) return ['No earlier on-air session for this show.'];
-  if (last.showId !== current.showId) return ['This show has not been on air yet.'];
+  if (!last || !last.showId || last.showId !== current.showId) return [];
   const lines: string[] = [];
-  if (last.title !== current.title) lines.push(`Show title changed from “${last.title || 'Untitled'}” to “${current.title || 'Untitled'}”.`);
-  if (last.extended !== current.extended) lines.push(current.extended ? 'Extended is on. It was off last time.' : 'Extended is off. It was on last time.');
-  const lastCrew = new Set(last.crew);
-  const currentCrew = new Set(current.crew);
-  const added = current.crew.filter((name) => !lastCrew.has(name));
-  const missing = last.crew.filter((name) => !currentCrew.has(name));
-  if (added.length) lines.push(`Crew added: ${added.join(', ')}.`);
-  if (missing.length) lines.push(`Missing people: ${missing.join(', ')}.`);
-  if (linesOf(last.crew) !== linesOf(current.crew) && !added.length && !missing.length) {
-    lines.push('Crew list or roles changed.');
+  if (Boolean(last.extended) !== Boolean(current.extended)) {
+    lines.push(current.extended ? 'Extended is on. It was off last time.' : 'Extended is off. It was on last time.');
   }
-  const addedScenes = current.scenes.filter((name) => !last.scenes.includes(name));
-  const droppedScenes = last.scenes.filter((name) => !current.scenes.includes(name));
-  if (addedScenes.length || droppedScenes.length) {
-    lines.push(`Video scenes changed${addedScenes.length ? `: added ${addedScenes.slice(0, 4).join(', ')}` : ''}${droppedScenes.length ? `; removed ${droppedScenes.slice(0, 4).join(', ')}` : ''}.`);
-  }
-  const addedTitles = current.playlist.filter((title) => !last.playlist.includes(title));
-  const droppedTitles = last.playlist.filter((title) => !current.playlist.includes(title));
-  if (addedTitles.length) lines.push(`Set list added: ${addedTitles.slice(0, 4).join(', ')}${addedTitles.length > 4 ? '…' : ''}.`);
-  if (droppedTitles.length) lines.push(`Set list removed: ${droppedTitles.slice(0, 4).join(', ')}${droppedTitles.length > 4 ? '…' : ''}.`);
-  if (!lines.length) lines.push('Same show title, crew, Extended, video scenes, and set list as the last time this show was on air.');
+  if (last.sound && current.sound) lines.push(...soundLines(last.sound, current.sound));
+  if (last.video && current.video) lines.push(...videoLines(last.video, current.video));
+  lines.push(...gearLines(last.gear ?? [], current.gear ?? []));
+  lines.push(...deskLines(last.desks ?? [], current.desks ?? []));
   return lines;
 }
 

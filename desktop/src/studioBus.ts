@@ -46,6 +46,7 @@ export type StudioSnapshot = {
   activeSceneName: string;
   liveSceneId: string;
   liveSceneName: string;
+  programLayers: import('./video/types').SceneLayer[];
   selectedSourceId: string | null;
   pendingSlots: Partial<Record<SourceKind, string>>;
   videoSourceCount: number;
@@ -71,7 +72,11 @@ export type StudioCommand =
   | { type: 'setStationTitle'; value: string }
   | { type: 'setAccent'; value: string }
   | { type: 'setActiveSceneId'; value: string }
-  | { type: 'videoAddSource'; kind: 'camera' | 'display'; deviceId?: string }
+  | { type: 'videoAddSource'; kind: 'camera' | 'display' | 'window'; deviceId?: string }
+  | { type: 'videoDuplicateScene'; id: string }
+  | { type: 'videoReorderScene'; id: string; direction: -1 | 1 }
+  | { type: 'videoTransitionMode'; mode: 'cut' | 'fade' }
+  | { type: 'videoOutput'; width: number }
   | { type: 'videoAddText'; text: string }
   | { type: 'videoAddColor'; color: string }
   | { type: 'videoAddBrowser'; url: string }

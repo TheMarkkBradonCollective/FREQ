@@ -1,11 +1,12 @@
 import { emptyCrewDesk, normalizeCrewDesk, type CrewDeskState } from '../../shared/crewDesk';
-import { canSwitchShow, nextShowList, normalizeCrew, type AirSnapshot, type CrewSeat } from '../../shared/broadcastSession';
+import { canSwitchShow, nextShowList, normalizeAirSnapshot, normalizeCrew, type AirSnapshot, type CrewSeat } from '../../shared/broadcastSession';
 import { defaultStationDetails, normalizeStationDetails, type StationDetails } from '../../shared/stationDetails';
 import { readBroadcast, rotateSetup } from './broadcastSession';
 import { readCrewDesk, writeCrewDesk } from './crewDesk';
 import { readShowBug, writeShowBug, type ShowBug } from './showBug';
 import { readStationDetails, writeStationDetails } from './stationDetails';
 import { subscribeStationLive } from './stationLive';
+import { SOUND_EVENT, SOUND_STORAGE } from './sound/board';
 import { VIDEO_LOAD_EVENT, VIDEO_STORAGE } from './video/types';
 
 const LIBRARY_KEY = 'freq.stations';
@@ -24,6 +25,8 @@ export type SavedStation = {
   playlist: StationPlaylistItem[];
   /** JSON from freq.video.studio, or null for a fresh video desk. */
   video: string | null;
+  /** JSON from the sound board, or null for a fresh board. */
+  sound: string | null;
   /** Last time this show was on air. Used for the diff the next time it is opened. */
   lastSession: AirSnapshot | null;
 };
@@ -44,6 +47,17 @@ function writeVideo(raw: string | null) {
   if (raw) localStorage.setItem(VIDEO_STORAGE, raw);
   else localStorage.removeItem(VIDEO_STORAGE);
   window.dispatchEvent(new CustomEvent(VIDEO_LOAD_EVENT));
+}
+
+function readSound(): string | null {
+  const raw = localStorage.getItem(SOUND_STORAGE);
+  return raw && raw.length ? raw : null;
+}
+
+function writeSound(raw: string | null) {
+  if (raw) localStorage.setItem(SOUND_STORAGE, raw);
+  else localStorage.removeItem(SOUND_STORAGE);
+  window.dispatchEvent(new CustomEvent(SOUND_EVENT));
 }
 
 function normalizePlaylist(raw: unknown): StationPlaylistItem[] {
@@ -77,15 +91,8 @@ function normalizeSaved(raw: unknown): SavedStation | null {
     seats: normalizeCrew(body.seats),
     playlist: normalizePlaylist(body.playlist),
     video: typeof body.video === 'string' && body.video.length ? body.video : null,
-    lastSession: body.lastSession && typeof body.lastSession === 'object' ? {
-      showId: typeof body.lastSession.showId === 'string' ? body.lastSession.showId : id,
-      title: typeof body.lastSession.title === 'string' ? body.lastSession.title : '',
-      crew: Array.isArray(body.lastSession.crew) ? body.lastSession.crew.filter((item) => typeof item === 'string') : [],
-      extended: Boolean(body.lastSession.extended),
-      scenes: Array.isArray(body.lastSession.scenes) ? body.lastSession.scenes.filter((item) => typeof item === 'string') : [],
-      playlist: Array.isArray(body.lastSession.playlist) ? body.lastSession.playlist.filter((item) => typeof item === 'string') : [],
-      at: typeof body.lastSession.at === 'number' ? body.lastSession.at : 0,
-    } : null,
+    sound: typeof body.sound === 'string' && body.sound.length ? body.sound : null,
+    lastSession: normalizeAirSnapshot(body.lastSession),
   };
 }
 
@@ -129,6 +136,7 @@ function capture(id: string): SavedStation {
     seats: existing?.seats ?? [],
     playlist: playlistNow.map((item) => ({ id: item.id, title: item.title })),
     video: readVideo(),
+    sound: readSound(),
     lastSession: existing?.lastSession ?? null,
   };
 }
@@ -158,6 +166,7 @@ function freshStation(name: string): SavedStation {
     seats: [],
     playlist: [],
     video: null,
+    sound: null,
     lastSession: null,
   };
 }
@@ -173,6 +182,7 @@ function install(saved: SavedStation, kick: boolean) {
     writeShowBug(saved.show);
     writeCrewDesk(saved.crew);
     writeVideo(saved.video);
+    writeSound(saved.sound);
   } finally {
     applying = false;
   }
@@ -229,6 +239,7 @@ export function startStation(name: string, extended = true): SavedStation | null
         seats: [],
         playlist: [],
         video: null,
+        sound: null,
         lastSession: existing.lastSession,
       };
       install(replaced, true);

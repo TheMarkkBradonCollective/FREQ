@@ -1,4 +1,4 @@
-export const SOURCE_KINDS = ['camera', 'display', 'text', 'image', 'video', 'color', 'browser'] as const;
+export const SOURCE_KINDS = ['camera', 'display', 'window', 'text', 'image', 'video', 'color', 'browser'] as const;
 
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
@@ -19,6 +19,13 @@ export type VideoSource = {
   url?: string;
 };
 
+export type CropBox = {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+};
+
 export type SceneLayer = {
   sourceId: string;
   visible: boolean;
@@ -27,6 +34,10 @@ export type SceneLayer = {
   y: number;
   w: number;
   h: number;
+  crop: CropBox;
+  /** 0–100. */
+  opacity: number;
+  locked: boolean;
 };
 
 export type VideoScene = {
@@ -42,6 +53,12 @@ export type VideoStudioPersist = {
   activeSceneId: string;
   /** Scene currently on the air. */
   liveSceneId: string;
+  /** Frozen program picture. Studio mode never edits this in place. */
+  programLayers?: SceneLayer[];
+  programSceneName?: string;
+  transition?: 'cut' | 'fade';
+  outputWidth?: number;
+  outputHeight?: number;
 };
 
 export const VIDEO_STORAGE = 'freq.video.studio';

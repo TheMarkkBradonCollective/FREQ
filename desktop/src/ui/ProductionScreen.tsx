@@ -7,6 +7,7 @@ import { readAppRole } from '../appRole';
 import { Dock, Switch } from './Dock';
 import { MicRack } from './MicRack';
 import { Meter } from './Meter';
+import { SoundBoard } from './SoundBoard';
 
 export type AirChannel = { id: string; title: string; playing: boolean; bpm: string; key: string; elapsed: string };
 
@@ -171,7 +172,19 @@ export function ProductionScreen(props: Props) {
         </Dock>
       </div>
       <div className="prod-main">
-        <Dock title="Sound desk">
+        <SoundBoard
+          inputs={props.inputs}
+          level={(id) => {
+            if (id === 'A' || id === 'B' || id === 'C' || id === 'D' || id === 'MIC' || id === 'MASTER') {
+              return readLevel(props.engine, props.levels, id)();
+            }
+            return readLevel(props.engine, props.levels, 'MASTER')();
+          }}
+          onDjMaster={props.setDjMaster}
+          onVideoMaster={props.setVideoMaster}
+          onMixMaster={props.setStreamMaster}
+        />
+        <Dock title="Path to the encoder">
           {streamTab}
         </Dock>
       </div>
