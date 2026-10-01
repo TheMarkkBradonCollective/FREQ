@@ -9,6 +9,8 @@ Every release uses **one version number** for everything. **1.1.0** is the curre
 
 ## Run **Release all (full platform)**
 
+Start it from **Actions → Release all (full platform)**, or push a tag such as `v1.1.0`. A tag uses that version, titles the release `FREQ {version}`, commits the version bump on `main`, and increases Android `versionCode` by 1 when `versionName` is still the previous version.
+
 | Input | Example |
 | --- | --- |
 | `release_tag` | `v1.1.0` |

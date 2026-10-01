@@ -22,6 +22,9 @@ on:
         description: 'GitHub Release title (optional, default FREQ {version})'
         required: false
         default: ''
+  push:
+    tags:
+      - 'v*.*.*'
 
 permissions:
   contents: write
@@ -31,8 +34,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      android_version_code: ${{ steps.meta.outputs.android_version_code }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      release_title: ${{ steps.meta.outputs.release_title }}
+      bump: ${{ steps.meta.outputs.bump }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve release inputs
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            VER="${{ inputs.version }}"
+            CODE="${{ inputs.android_version_code }}"
+            TAG="${{ inputs.release_tag }}"
+            TITLE="${{ inputs.release_title }}"
+            BUMP="${{ inputs.bump_versions_on_main }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VER="${TAG#v}"
+            TITLE="FREQ ${VER}"
+            BUMP="true"
+            CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' android/app/build.gradle.kts | head -1)
+            NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts | head -1)
+            if [[ "$NAME" != "$VER" ]]; then
+              CODE=$((CODE + 1))
+            fi
+          fi
+          if [[ "$BUMP" == "false" ]]; then
+            BUMP="false"
+          else
+            BUMP="true"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "android_version_code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release_title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+
   bump:
-    if: inputs.bump_versions_on_main
+    needs: [resolve]
+    if: needs.resolve.outputs.bump == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +87,7 @@ jobs:
       - name: Bump version files
         run: |
           chmod +x scripts/bump-versions.sh
-          ./scripts/bump-versions.sh "${{ inputs.version }}" "${{ inputs.android_version_code }}"
+          ./scripts/bump-versions.sh "${{ needs.resolve.outputs.version }}" "${{ needs.resolve.outputs.android_version_code }}"
       - name: Commit version bumps
         run: |
           git config user.name "github-actions[bot]"
@@ -50,13 +96,13 @@ jobs:
           if git diff --staged --quiet; then
             echo "Version files already match inputs."
           else
-            git commit -m "chore(release): bump platform to ${{ inputs.version }}"
+            git commit -m "chore(release): bump platform to ${{ needs.resolve.outputs.version }}"
             git push origin main
           fi
 
   build-android:
-    needs: [bump]
-    if: always() && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
+    needs: [resolve, bump]
+    if: always() && needs.resolve.result == 'success' && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,8 +116,8 @@ jobs:
       - run: npm ci
       - run: chmod +x scripts/bump-versions.sh scripts/sync-android-web-assets.sh scripts/release-apk-filename.sh
       - name: Ensure versions (when bump job skipped)
-        if: inputs.bump_versions_on_main == false
-        run: ./scripts/bump-versions.sh "${{ inputs.version }}" "${{ inputs.android_version_code }}"
+        if: needs.resolve.outputs.bump != 'true'
+        run: ./scripts/bump-versions.sh "${{ needs.resolve.outputs.version }}" "${{ needs.resolve.outputs.android_version_code }}"
       - run: ./scripts/sync-android-web-assets.sh
       - uses: actions/setup-java@v4
         with:
@@ -83,7 +129,7 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
       - name: Stage APK
         run: |
-          NAME=$(./scripts/release-apk-filename.sh "${{ inputs.version }}")
+          NAME=$(./scripts/release-apk-filename.sh "${{ needs.resolve.outputs.version }}")
           cp android/app/build/outputs/apk/release/app-release.apk "$NAME"
       - uses: actions/upload-artifact@v4
         with:
@@ -92,8 +138,8 @@ jobs:
           retention-days: 5
 
   build-windows:
-    needs: [bump]
-    if: always() && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
+    needs: [resolve, bump]
+    if: always() && needs.resolve.result == 'success' && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -111,11 +157,11 @@ jobs:
       - run: npm ci
         working-directory: desktop
       - name: Ensure desktop version (when bump skipped)
-        if: inputs.bump_versions_on_main == false
+        if: needs.resolve.outputs.bump != 'true'
         shell: bash
         run: |
           chmod +x scripts/bump-versions.sh
-          ./scripts/bump-versions.sh "${{ inputs.version }}" "${{ inputs.android_version_code }}"
+          ./scripts/bump-versions.sh "${{ needs.resolve.outputs.version }}" "${{ needs.resolve.outputs.android_version_code }}"
       - name: Build Host, DJ, Video, and Production
         run: |
           npm run dist:win
@@ -142,7 +188,8 @@ jobs:
           retention-days: 5
 
   publish:
-    needs: [build-android, build-windows]
+    needs: [resolve, build-android, build-windows]
+    if: needs.resolve.result == 'success' && needs.build-android.result == 'success' && needs.build-windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -155,7 +202,7 @@ jobs:
       - name: Stage release bundle
         run: |
           chmod +x scripts/release-apk-filename.sh
-          VER="${{ inputs.version }}"
+          VER="${{ needs.resolve.outputs.version }}"
           APK_NAME=$(./scripts/release-apk-filename.sh "$VER")
           mkdir -p release-bundle
           find artifacts -type f -name '*.apk' -exec cp {} "release-bundle/$APK_NAME" \;
@@ -171,10 +218,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ inputs.release_tag }}"
-          VER="${{ inputs.version }}"
+          TAG="${{ needs.resolve.outputs.release_tag }}"
+          VER="${{ needs.resolve.outputs.version }}"
           APK_NAME=$(./scripts/release-apk-filename.sh "$VER")
-          TITLE="${{ inputs.release_title }}"
+          TITLE="${{ needs.resolve.outputs.release_title }}"
           if [[ -z "$TITLE" ]]; then
             TITLE="FREQ ${VER}"
           fi
@@ -219,6 +266,6 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes under releases/."
           else
-            git commit -m "chore(release): ${{ inputs.release_tag }} full platform artifacts"
+            git commit -m "chore(release): ${{ needs.resolve.outputs.release_tag }} full platform artifacts"
             git push origin main
           fi
