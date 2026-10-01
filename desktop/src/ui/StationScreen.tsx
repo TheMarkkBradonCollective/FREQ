@@ -35,6 +35,7 @@ import {
   type SavedStation,
 } from '../stationLibrary';
 import { Dock, Switch } from './Dock';
+import { JoinDesk } from './JoinDesk';
 
 type Props = {
   role: AppRole;
@@ -46,6 +47,7 @@ type Props = {
   stopping: boolean;
   onGoOnAir: () => void;
   onGoOffAir: () => void;
+  onLink?: (deskId: string | null) => void;
 };
 
 const ASSIGNABLE: { id: string; label: string; extendedOnly: boolean }[] = [
@@ -224,6 +226,16 @@ export function StationScreen(props: Props) {
     setSession(backOut());
     setActiveId('');
   };
+
+  if (!producer) {
+    return (
+      <div className="prod host-layout">
+        <div className="prod-main">
+          <JoinDesk role={props.role} onLink={props.onLink} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="prod host-layout">

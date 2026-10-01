@@ -5,6 +5,7 @@ import { StudioEngine } from './studioEngine';
 import { useDesk } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
 import { Meter } from './ui/Meter';
+import { JoinDesk } from './ui/JoinDesk';
 import { SettingsScreen } from './ui/SettingsScreen';
 
 export default function DjApp() {
@@ -12,7 +13,7 @@ export default function DjApp() {
   useEngineMics(engine, 'dj');
   const desk = useDesk(engine);
   const [controllers, setControllers] = useState<string[]>([]);
-  const [screen, setScreen] = useState<'dj' | 'settings'>('dj');
+  const [screen, setScreen] = useState<'station' | 'dj' | 'settings'>('station');
   const linkStop = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -34,11 +35,12 @@ export default function DjApp() {
           </div>
         </div>
         <div className="screens" role="tablist">
+          <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>Station</button>
           <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
         <div className="spacer" />
-        <div className="hint">Link to FREQ Host Studio in Settings. No capture card on this PC.</div>
+        <div className="hint">Join the station on the Station tab. No capture card on this PC.</div>
         <div className="master-h">
           <span>MASTER</span>
           <Meter horizontal read={() => engine.level('MASTER')} />
@@ -46,6 +48,20 @@ export default function DjApp() {
       </header>
 
       <main className="workspace">
+        {screen === 'station' && (
+          <div className="prod host-layout">
+            <div className="prod-main">
+              <JoinDesk
+                role="dj"
+                onLink={(id) => {
+                  linkStop.current?.();
+                  linkStop.current = null;
+                  if (id) linkStop.current = attachMixToHost(engine, id, readHostBase());
+                }}
+              />
+            </div>
+          </div>
+        )}
         {screen === 'dj' && <DjWorkspace engine={engine} desk={desk} showMaster />}
         {screen === 'settings' && (
           <SettingsScreen
@@ -65,7 +81,7 @@ export default function DjApp() {
         <span className={`sb-dot ${controllers.length ? 'sb-live' : ''}`} />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks. A controller is optional.`}</span>
         <div className="spacer" />
-        <span>Master mix is sent to the host when Settings is linked</span>
+        <span>Master mix is sent to the station after you connect on the Station tab</span>
         <span className="sb-sep" />
         <span>v{__APP_VERSION__}</span>
       </footer>

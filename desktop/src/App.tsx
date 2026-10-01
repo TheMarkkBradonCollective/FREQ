@@ -22,7 +22,6 @@ import { HostScreen } from './ui/HostScreen';
 import { ProducerScreen } from './ui/ProducerScreen';
 import { ModerationScreen } from './ui/ModerationScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
-import { JoinDesk } from './ui/JoinDesk';
 import { StationScreen, useBroadcastState } from './ui/StationScreen';
 import { Popout } from './ui/Popout';
 import { ProductionScreen } from './ui/ProductionScreen';
@@ -37,14 +36,8 @@ function parseScreenId(value: string | null): ScreenId | null {
   return null;
 }
 
-function homeScreen(role: ReturnType<typeof readAppRole>): ScreenId {
-  if (role === 'video') return 'video';
-  if (role === 'production') return 'production';
-  if (role === 'broadcast') return 'broadcast';
-  if (role === 'digital') return 'digital';
-  if (role === 'producer') return 'station';
-  if (role === 'moderator') return 'moderation';
-  return 'host';
+function homeScreen(): ScreenId {
+  return 'station';
 }
 
 function timer(ms: number) {
@@ -76,13 +69,8 @@ function StudioApp() {
   useRemoteStation(role === 'host' || role === 'producer');
   const air = useBroadcastState();
   const [screen, setScreen] = useState<ScreenId>(() => {
-    if (role === 'producer') return 'station';
-    const home = homeScreen(role);
-    if (home !== 'host') return home;
     const requested = parseScreenId(new URLSearchParams(window.location.search).get('screen'));
-    if (requested) return requested;
-    const saved = parseScreenId(localStorage.getItem('freq.screen'));
-    return saved ?? 'host';
+    return requested ?? 'station';
   });
   const [playlist, setPlaylist] = useState<{ id: string; title: string }[]>(readActivePlaylist);
   const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
@@ -726,8 +714,7 @@ function StudioApp() {
   }, [teamBroadcast, teamDigital, teamDj, teamHost, teamModeration, teamProduction, teamVideo]);
 
   useEffect(() => {
-    const home = homeScreen(role);
-    const fallback = role === 'producer' ? 'station' : showHost ? 'host' : home;
+    const fallback = homeScreen();
     if (screen === 'host' && !showHost) setScreen(fallback);
     else if (screen === 'dj' && !showDj) setScreen(fallback);
     else if (screen === 'video' && !showVideo) setScreen(fallback);
@@ -749,7 +736,7 @@ function StudioApp() {
           </div>
         </div>
         <div className="screens" role="tablist">
-          {producerHere && <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>Station</button>}
+          <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>Station</button>
           {showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
           {showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
           {showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Sound</button>}
@@ -793,22 +780,7 @@ function StudioApp() {
       </header>
 
       <main className="workspace">
-        {role !== 'producer' && (
-          <div className="prod host-layout">
-            <div className="prod-main">
-              <JoinDesk
-                role={role}
-                onLink={(id) => {
-                  linkStop.current?.();
-                  linkStop.current = null;
-                  if (id && (role === 'dj' || role === 'video' || role === 'production' || role === 'host')) linkStop.current = attachMixToHost(engine, id, readHostBase());
-                  if (id && role === 'production') void postMix(levelsRef.current).catch(() => undefined);
-                }}
-              />
-            </div>
-          </div>
-        )}
-        {screen === 'station' && producerHere && (
+        {screen === 'station' && (
           <StationScreen
             role={role}
             extended={extended}
@@ -819,6 +791,12 @@ function StudioApp() {
             stopping={stopping}
             onGoOnAir={() => void goLive()}
             onGoOffAir={() => void goLive()}
+            onLink={(id) => {
+              linkStop.current?.();
+              linkStop.current = null;
+              if (id && (role === 'dj' || role === 'video' || role === 'production' || role === 'host')) linkStop.current = attachMixToHost(engine, id, readHostBase());
+              if (id && role === 'production') void postMix(levelsRef.current).catch(() => undefined);
+            }}
           />
         )}
         {screen === 'host' && showHost && (

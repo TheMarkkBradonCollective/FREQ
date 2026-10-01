@@ -26,7 +26,7 @@ export function SettingsScreen(props: Props) {
               </p>
             ) : (
               <p className="hint">
-                This app joins a station that FREQ Producer Studio already has open. Use Join station above, with the station ID and connect key.
+                This app joins a station that FREQ Producer Studio already has open. Use the Station tab, with the station ID and connect key.
                 Producer address on this computer: {readHostBase()}.
               </p>
             )}
