@@ -16,17 +16,9 @@ export type ChatLine = {
 
 const KEY = 'freq.moderation';
 
-const seed = (): { viewers: Viewer[]; comments: ChatLine[] } => ({
-  viewers: [
-    { id: 'v1', name: 'Nova', state: 'watching' },
-    { id: 'v2', name: 'Kite', state: 'watching' },
-    { id: 'v3', name: 'Marrow', state: 'watching' },
-  ],
-  comments: [
-    { id: 'c1', userId: 'v1', user: 'Nova', text: 'This mix is filthy.', deleted: false },
-    { id: 'c2', userId: 'v2', user: 'Kite', text: 'Drop the poll again.', deleted: false },
-    { id: 'c3', userId: 'v3', user: 'Marrow', text: 'Can you take requests?', deleted: false },
-  ],
+const emptyStore = (): { viewers: Viewer[]; comments: ChatLine[] } => ({
+  viewers: [],
+  comments: [],
 });
 
 type Store = { viewers: Viewer[]; comments: ChatLine[] };
@@ -36,9 +28,9 @@ function load(): Store {
     const parsed = JSON.parse(localStorage.getItem(KEY) || '') as Store;
     if (parsed?.viewers && parsed?.comments) return parsed;
   } catch {
-    /* use seed */
+    /* start empty */
   }
-  return seed();
+  return emptyStore();
 }
 
 function save(store: Store) {

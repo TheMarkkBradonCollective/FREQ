@@ -27,6 +27,7 @@ export function ModerationScreen() {
         <Dock title="Viewers">
           <p className="hint">Mute, kick, suspend, or ban someone on this show. Clear puts them back to watching.</p>
           <ul className="rows">
+            {store.viewers.length === 0 && <li className="row-empty">No viewers yet. People show up here when they join the live show.</li>}
             {store.viewers.map((viewer) => (
               <li key={viewer.id} className="row-item">
                 <span className="grow">

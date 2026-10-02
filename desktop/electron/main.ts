@@ -53,10 +53,10 @@ function openPopoutWindow(screen?: string) {
   const current = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const other = displays.find((display) => display.id !== current.id) ?? current;
   const win = new BrowserWindow({
-    x: other.workArea.x + 24,
-    y: other.workArea.y + 24,
-    width: Math.min(1440, Math.max(960, other.workArea.width - 48)),
-    height: Math.min(900, Math.max(680, other.workArea.height - 48)),
+    x: other.workArea.x,
+    y: other.workArea.y,
+    width: other.workArea.width,
+    height: other.workArea.height,
     title: 'FREQ',
     backgroundColor: '#050505',
     webPreferences: {
@@ -76,11 +76,14 @@ function openPopoutWindow(screen?: string) {
 }
 
 function createWindow() {
+  const area = screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1180,
-    minHeight: 720,
+    x: area.x,
+    y: area.y,
+    width: area.width,
+    height: area.height,
+    minWidth: 960,
+    minHeight: 640,
     title: 'FREQ Studio',
     backgroundColor: '#050505',
     webPreferences: {
@@ -98,6 +101,7 @@ function createWindow() {
   } else {
     win.loadFile(path.join(__dirname, '../dist', 'index.html'));
   }
+  win.maximize();
 }
 
 app.whenReady().then(() => {
