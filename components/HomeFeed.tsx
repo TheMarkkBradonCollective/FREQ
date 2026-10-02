@@ -6,10 +6,6 @@ import StationCard from './StationCard';
 import { categoryArt, stationThumb } from '../lib/stationArt';
 import { compact, viewers } from '../lib/format';
 import { isBundledListener } from '../lib/clientMode';
-import LocalWifiJoin from './LocalWifiJoin';
-import ListenerLocalConnect from './ListenerLocalConnect';
-import ChannelKindBadge from './ChannelKindBadge';
-import { channelKindHint, isLocalChannel } from '../lib/channelKind';
 import { isLocalNetworkStation } from '../lib/listenerCatalog';
 
 const bundledShell = isBundledListener();
@@ -121,26 +117,12 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   const liveLocal = useMemo(() => live.filter(isLocalNetworkStation), [live]);
   const liveOnline = useMemo(() => live.filter((s) => !isLocalNetworkStation(s)), [live]);
   const featured = liveLocal[0] ?? liveOnline[0];
-  const quietCatalog = bundledShell && live.length === 0;
 
   const filtered = useMemo(() => {
     if (!category) return live;
     const match = CATEGORIES.find((c) => c.name === category)?.match;
     return match ? live.filter((s) => match.test(s.genre)) : live;
   }, [live, category]);
-
-  if (quietCatalog && tab === 'HOME') {
-    return (
-      <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
-        {onOpenProfile ? <ListenerLocalConnect onOpenProfile={onOpenProfile} /> : null}
-        <Empty
-          icon={Radio}
-          title="No station on your network yet"
-          body="When FREQ Producer Studio is open and you use its station link, the station appears here. Pre-stream is static until the producer goes on air."
-        />
-      </div>
-    );
-  }
 
   if (tab === 'SEARCH') {
     const q = query.trim().toLowerCase();
@@ -206,47 +188,6 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   return (
     <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
-      {bundledShell && onOpenProfile ? <ListenerLocalConnect onOpenProfile={onOpenProfile} /> : null}
-      {!bundledShell && onHostWifi ? (
-        <section className="mb-6 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-4 sm:p-5">
-          <h2 className="text-base font-bold text-tw-text">Host on your WiFi — no account</h2>
-          <p className="mt-1 text-sm leading-relaxed text-tw-muted">
-            {CATALOG.producerGoOnAirWifi}
-          </p>
-          <button
-            type="button"
-            onClick={onHostWifi}
-            className="mt-3 h-9 rounded-md bg-freq-neon px-4 text-sm font-bold text-black hover:brightness-110"
-          >
-            Start local hosting
-          </button>
-        </section>
-      ) : null}
-      {!bundledShell && onOpenProfile ? <LocalWifiJoin onOpenProfile={onOpenProfile} /> : null}
-      {bundledShell && (
-        <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-tw-border bg-tw-card px-4 py-3 text-sm text-tw-muted">
-          <ChannelKindBadge kind="satellite" />
-          <span>{channelKindHint()}</span>
-        </p>
-      )}
-      {bundledShell && isLocalChannel() && (
-        <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/30 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
-          <ChannelKindBadge kind="local" />
-          <span>Station link connected. Pre-stream is static until the producer goes on air.</span>
-        </p>
-      )}
-      {!bundledShell && isLocalChannel() && (
-        <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-[#19d36b]/30 bg-[#19d36b]/10 px-4 py-3 text-sm text-tw-text">
-          <ChannelKindBadge kind="local" />
-          <span>Press play to hear the host on this WiFi. Local channel — no sign-in; nothing saved to the cloud.</span>
-        </p>
-      )}
-      {!bundledShell && !isLocalChannel() && (
-        <p className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-tw-border bg-tw-card px-4 py-3 text-sm text-tw-muted">
-          <ChannelKindBadge kind="satellite" />
-          <span>{channelKindHint()}</span>
-        </p>
-      )}
       {featured && (
         <section className="mb-8 grid gap-0 overflow-hidden rounded-lg bg-tw-card lg:grid-cols-[minmax(0,1fr)_340px]">
           <button type="button" onClick={() => onTuneIn(featured)} className="group relative block aspect-video w-full overflow-hidden bg-black text-left">

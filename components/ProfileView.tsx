@@ -5,8 +5,6 @@ import { useAuth } from '../context/AuthContext';
 import { isBundledListener } from '../lib/clientMode';
 import { staffBadgeClass, useStaff } from '../lib/useStaff';
 import { STAFF_ROLE_LABEL } from '../types/staff';
-import { BROADCAST } from '../shared/broadcastLanguage';
-
 const bundledListener = isBundledListener();
 
 declare global {
@@ -48,7 +46,7 @@ const Row: React.FC<{ icon: React.ElementType; label: string; hint?: string; ton
   </button>
 );
 
-const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStation, onNavigate, onSignIn, onHostWifi }) => {
+const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStation, onNavigate, onSignIn }) => {
   const { user, signOut } = useAuth();
   const { role: staffRole, isStaff } = useStaff();
   const nativeSettings = typeof window !== 'undefined' ? window.FreqNative : undefined;
@@ -75,23 +73,6 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
           )}
         </div>
       </div>
-
-      {!user && !bundledListener && onHostWifi && (
-        <div className="rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-5">
-          <h2 className="text-sm font-bold text-tw-text">Host on your WiFi</h2>
-          <p className="mt-2 text-sm leading-relaxed text-tw-muted">
-            No FREQ account needed. Open FREQ Host Studio on your PC, press <strong className="text-tw-text">{BROADCAST.goOnAir}</strong>, and share the link in the top bar so
-            phones on the same network can listen.
-          </p>
-          <button
-            type="button"
-            onClick={onHostWifi}
-            className="mt-4 h-10 w-full rounded-md bg-freq-neon text-sm font-bold text-black hover:brightness-110"
-          >
-            {BROADCAST.goOnAir} on local network
-          </button>
-        </div>
-      )}
 
       {!user && (
         <div className="rounded-lg bg-tw-card p-5 text-center">
@@ -124,20 +105,12 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
               </button>
             ))}
           </div>
-          {!hasStation && mode === 'CREATOR' && (
-            <p className="mt-3 rounded bg-tw-live/10 p-2.5 text-center text-xs text-[#ff8f8f]">
-              Create your channel page on the web. You go on air from FREQ Host Studio on Windows.
-            </p>
-          )}
         </div>
       )}
 
       <div className="space-y-2">
         {nativeSettings && (
-          <Row icon={Smartphone} label="FREQ Host Studio on WiFi" hint="Optional. Leave this alone to use the app on this phone." onClick={() => nativeSettings.openSettings()} />
-        )}
-        {!user && !bundledListener && onHostWifi && (
-          <Row icon={Mic} label="Download FREQ Host Studio" hint="WiFi broadcast — no account" tone="accent" onClick={onHostWifi} />
+          <Row icon={Smartphone} label="Listener settings" onClick={() => nativeSettings.openSettings()} />
         )}
         {user && (
           <>

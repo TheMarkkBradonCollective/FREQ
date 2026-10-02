@@ -37,6 +37,7 @@ import {
 } from '../stationLibrary';
 import { Dock, Switch } from './Dock';
 import { JoinDesk } from './JoinDesk';
+import { StudioAccount } from './StudioAccount';
 import { StudioSignIn } from './StudioSignIn';
 import { onStudioRoleChange, studioRoleChosen } from '../appRole';
 
@@ -255,6 +256,7 @@ export function StationScreen(props: Props) {
       <div className="prod host-layout">
         <div className="prod-main">
           <StudioSignIn chosen={signedIn} />
+          {signedIn && <StudioAccount />}
           {signedIn && <JoinDesk role={props.role} onLink={props.onLink} />}
         </div>
       </div>
@@ -272,6 +274,7 @@ export function StationScreen(props: Props) {
         )}
         {signedIn && (
         <>
+        <StudioAccount />
         <Dock title={SHOW_TERMS.station}>
           <div className="stack">
             <p className="hint">

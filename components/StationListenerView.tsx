@@ -17,8 +17,6 @@ import {
   localBetaWelcomeChat,
   resetEphemeralGuest,
 } from '../lib/localBetaSession';
-import ChannelKindBadge from './ChannelKindBadge';
-import { channelKind, CHANNEL_SPECS } from '../lib/channelKind';
 import { BROADCAST, CATALOG, SHOW_TERMS } from '../shared/broadcastLanguage';
 
 const bundled = isBundledListener();
@@ -56,12 +54,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const [host, setHost] = useState(getStoredHost);
   const localStudio = isLocalStudioSession() || Boolean(host);
   const localBeta = isLocalBetaTestMode() || Boolean(host);
-  const kind = channelKind();
-  const channelSpec = CHANNEL_SPECS[kind];
   const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
   const [hostDraft, setHostDraft] = useState('');
   const [editingHost, setEditingHost] = useState(false);
-  const streamUrl = host ? `${host}/live.mp3` : hostAvailable() ? `${window.location.origin}/live.mp3` : '';
+  const streamUrl = station.listenUrl || (host ? `${host}/live.mp3` : hostAvailable() ? `${window.location.origin}/live.mp3` : '');
   const preStream = station.phase === 'pre-stream';
   const closed = station.phase === 'day-closed';
   const listenerOnAir = station.isLive || station.phase === 'on-air';
@@ -150,7 +146,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     }
     const audio = audioRef.current;
     if (!audio || !streamUrl || !listenerOnAir) {
-      setListenError(bundled ? 'Enter the station link above to hear the stream.' : CATALOG.noAudioProducerMustGoOnAir);
+      setListenError('No audio yet.');
       return;
     }
     if (isPlaying) {
@@ -297,15 +293,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-tw-bg lg:flex-row">
-      <div
-        className={`shrink-0 border-b px-3 py-2 text-center text-xs leading-relaxed ${localBeta ? 'border-tw-purple/30 bg-tw-purple/10 text-tw-purple-l' : 'border-tw-border bg-tw-card text-tw-muted'}`}
-      >
-        <span className="inline-flex flex-wrap items-center justify-center gap-2">
-          <ChannelKindBadge kind={kind} />
-          <span>{localBeta ? channelSpec.persistence : channelSpec.interactions}</span>
-        </span>
-        {betaToast && <span className="mt-1 block font-semibold text-tw-text">{betaToast}</span>}
-      </div>
       <div className="tw-scroll flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
         <div className="shrink-0 bg-black">
           <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">
@@ -492,7 +479,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                   <Users className="h-7 w-7 text-tw-purple-l" />
                 </span>
                 <h3 className="text-lg font-bold text-tw-text">{CATALOG.preStreamStandby}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-tw-muted">{CATALOG.preStreamHint}</p>
               </div>
             )}
           </div>
@@ -502,11 +488,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               <div className="rounded-lg bg-tw-card p-4">
                 <h2 className="text-base font-bold text-tw-text">About {station.name}</h2>
                 <p className="mt-1 text-sm text-tw-muted">{compact(station.listeners)} listeners tuned in</p>
-                <p className="mt-3 text-sm leading-relaxed text-tw-text">
-                  {station.id === LOCAL_NETWORK_STATION_ID
-                    ? (station.description || 'The host has not written a description yet.')
-                    : `${station.description} On air from the underground — unreleased tracks and deep cuts from around the globe.`}
-                </p>
+                <p className="mt-3 text-sm leading-relaxed text-tw-text">{station.description}</p>
                 {station.crew && <p className="mt-3 text-sm leading-relaxed text-tw-muted">{station.crew}</p>}
               </div>
             </div>
