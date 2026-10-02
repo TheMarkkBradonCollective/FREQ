@@ -326,7 +326,10 @@ textarea {
   flex-direction: column;
   gap: 8px;
   padding: 8px;
-  overflow: auto;
+}
+.workspace:has(.dj-screen) {
+  overflow: hidden;
+  padding: 6px;
 }
 
 .statusbar {
@@ -1834,39 +1837,19 @@ textarea.input {
 }
 
 .dj-screen {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   flex: 1;
   min-height: 0;
-}
-.dj-screen .desk {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
+  height: 100%;
+  overflow: hidden;
 }
 .dj-lib {
-  flex: 0 0 280px;
-  height: 280px;
-  min-height: 280px;
-}
-.dj-screen.decks-extra {
-  flex: none;
-}
-.dj-screen.decks-extra .desk {
-  flex: none;
-  overflow: visible;
-}
-.dj-screen.decks-extra .dj-lib {
-  flex-basis: 200px;
-  height: 200px;
-  min-height: 200px;
-}
-.dj-screen.decks-extra .wave-scroll {
-  height: 52px;
-}
-.dj-screen.decks-extra .deck-compact .pads {
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
 }
 
 .deck-bpm {
@@ -2340,4 +2323,362 @@ textarea.input {
   .obs-layout {
     grid-template-columns: 1fr;
   }
+}
+
+/* DJ performance view: Serato waveforms, Rekordbox decks, no page scroll. */
+.wave-stack {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+.wave-lane {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 6px 5px;
+  background: #0b0d11;
+  border: 1px solid #1c2128;
+  border-left: 3px solid var(--deck);
+  border-radius: 4px;
+}
+.wave-live {
+  border-color: color-mix(in srgb, var(--deck) 55%, #1c2128);
+}
+.wave-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 22px;
+}
+.wave-info .deck-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.wave-info .deck-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+.wave-state,
+.wave-unit {
+  flex: none;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+.wave-live .wave-state {
+  color: var(--deck);
+}
+.wave-bpm {
+  flex: none;
+  font-size: 14px;
+  letter-spacing: -0.03em;
+}
+.wave-info .deck-elapsed {
+  flex: none;
+  font-size: 13px;
+}
+.wave-info .deck-remain {
+  flex: none;
+  font-size: 11px;
+}
+.wave-lane .wave-scroll {
+  height: 52px;
+}
+.wave-lane .wave-overview {
+  height: 16px;
+}
+.dj-screen.decks-3 .wave-lane .wave-scroll {
+  height: 28px;
+}
+.dj-screen.decks-4 .wave-lane {
+  padding: 2px 4px 3px;
+}
+.dj-screen.decks-4 .wave-info {
+  height: 16px;
+}
+.dj-screen.decks-4 .wave-lane .wave-scroll {
+  height: 18px;
+}
+.dj-screen.decks-3 .wave-lane .wave-overview,
+.dj-screen.decks-4 .wave-lane .wave-overview {
+  height: 10px;
+}
+.dj-screen.decks-3 .deck-controls,
+.dj-screen.decks-4 .deck-controls {
+  gap: 2px;
+}
+.dj-screen.decks-4 .t-btn,
+.dj-screen.decks-3 .t-btn {
+  height: 17px;
+}
+.dj-screen.decks-4 .pad,
+.dj-screen.decks-4 .pad-mode,
+.dj-screen.decks-3 .pad,
+.dj-screen.decks-3 .pad-mode {
+  height: 15px;
+}
+
+.perf {
+  flex: 1.35 1 0;
+  min-height: 188px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 480px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 6px;
+  overflow: hidden;
+}
+.dj-screen.decks-3 .perf,
+.dj-screen.decks-4 .perf {
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 520px) minmax(0, 1fr);
+}
+.perf > .mixer {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  padding: 4px 6px 6px;
+}
+.perf > .deck:nth-child(1) { grid-column: 1; grid-row: 1; }
+.perf > .deck:nth-child(3) { grid-column: 3; grid-row: 1; }
+.perf > .deck:nth-child(4) { grid-column: 1; grid-row: 2; }
+.perf > .deck:nth-child(5) { grid-column: 3; grid-row: 2; }
+
+.dj-screen .deck-perf {
+  min-height: 0;
+  height: 100%;
+  border-radius: 4px;
+}
+.dj-screen .deck-body {
+  height: 100%;
+  min-height: 0;
+  padding: 4px 4px 4px 6px;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr) 28px;
+}
+.dj-screen .deck-controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+}
+.dj-screen .transport,
+.dj-screen .deck-tools,
+.dj-screen .pad-modes {
+  flex-wrap: nowrap;
+  gap: 3px;
+  overflow: hidden;
+}
+.dj-screen .t-btn {
+  height: 22px;
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.dj-screen .t-play {
+  min-width: 36px;
+}
+.dj-screen .t-mini {
+  width: 22px;
+  padding: 0;
+}
+.dj-screen .pitch-readout {
+  margin-left: auto;
+}
+.dj-screen .pitch-readout span {
+  display: none;
+}
+.dj-screen .pad-mode,
+.dj-screen .pad {
+  height: 20px;
+  border-radius: 3px;
+}
+.dj-screen .pads {
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+}
+.dj-screen .deck-pitch {
+  min-height: 0;
+  height: 100%;
+}
+.dj-screen .mixer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dj-screen .mixer .strips {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: stretch;
+}
+.dj-screen .strip-mid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+}
+.dj-screen .mixer-pro .strip-body {
+  height: auto;
+  flex: 1 1 auto;
+  min-height: 36px;
+  max-height: none;
+}
+.dj-screen .strip {
+  min-height: 0;
+  height: 100%;
+  gap: 2px;
+  padding: 3px 2px;
+  overflow: hidden;
+}
+.dj-screen .strip-top,
+.dj-screen .strip-label,
+.dj-screen .assign {
+  flex: none;
+}
+.dj-screen .assign {
+  flex-wrap: nowrap;
+  justify-content: center;
+}
+.dj-screen .strip-top {
+  display: flex;
+  gap: 2px;
+}
+.dj-screen .eqs {
+  flex-direction: row;
+  align-items: flex-end;
+  flex: none;
+  width: 100%;
+  height: auto;
+  gap: 2px;
+}
+.dj-screen .knob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: auto;
+  width: auto;
+  flex: 1 1 0;
+  gap: 0;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: #d5dbe3;
+}
+.dj-screen .knob input {
+  writing-mode: horizontal-tb;
+  direction: ltr;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 12px;
+  flex: none;
+  min-height: 0;
+  margin: 0;
+}
+.dj-screen .mixer-title,
+.dj-screen .xfader {
+  flex: none;
+}
+.dj-screen .xfader {
+  margin-top: 4px;
+  padding: 3px 8px;
+}
+.mixer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  min-width: 0;
+  flex: none;
+}
+.mixer-tools .input,
+.mixer-tools .select {
+  height: 22px;
+  width: 76px;
+  flex: 0 0 auto;
+  max-width: none;
+  padding: 0 4px;
+  font-size: 10px;
+}
+.mixer-tools .beats {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.mixer-tools .fx-depth {
+  width: 52px;
+  flex: none;
+}
+.dj-screen .dj-lib,
+.dj-screen .dj-lib .dock,
+.dj-screen .lower-lib .dock-body,
+.dj-screen .lib-wrap,
+.dj-screen .lib-shell,
+.dj-screen .library {
+  min-height: 0;
+  height: 100%;
+}
+.dj-screen .lower {
+  min-height: 0;
+  height: 100%;
+}
+.dj-screen .lower .dock {
+  min-height: 0;
+}
+.dj-screen .lower-lib .dock-body {
+  overflow: hidden;
+  padding: 0;
+}
+.dj-screen .lib-toolbar {
+  flex: none;
+  padding: 4px 8px;
+}
+.dj-screen .lib-toolbar .btn {
+  height: 24px;
+}
+.dj-screen .crates {
+  overflow: auto;
+}
+.dj-screen .lib-rows {
+  min-height: 0;
+}
+.dj-overlay {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  top: 32px;
+  max-height: min(420px, 70%);
+  overflow: auto;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+.dj-overlay-midi {
+  top: auto;
+  bottom: 0;
+  max-height: 46%;
+}
+.dj-overlay .midi-panel {
+  max-height: none;
+}
+.dj-overlay .connect-panel {
+  background: #10141a;
 }
