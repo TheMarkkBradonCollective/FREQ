@@ -1,4 +1,11 @@
-import { connectStatus, looksLikeController, visibleGearNames } from '../../../shared/gearConnect.ts';
+import {
+  connectStatus,
+  driverIsLive,
+  driversFromLines,
+  looksLikeController,
+  visibleGearNames,
+  type DjDriver,
+} from '../../../shared/gearConnect.ts';
 import { writeGearNames } from '../sound/board';
 import { CONNECT_RESCAN_EVENT, connectMics, connectMidi, type AudioInput } from './access';
 
@@ -7,6 +14,7 @@ export const GEAR_SCAN_EVENT = 'freq-gear-scanned';
 export type GearScan = {
   midi: string[];
   devices: string[];
+  drivers: DjDriver[];
   profiles: string[];
   inputs: AudioInput[];
   micError: string;
@@ -54,12 +62,20 @@ async function runScan(): Promise<GearScan> {
   ]);
   const midiNames = visibleGearNames(midi.names);
   const { devices, profiles } = systemNames(snap);
-  const names = visibleGearNames([...midiNames, ...devices, ...profiles]);
+  const drivers = driversFromLines(
+    (snap?.drivers ?? []).map((driver) => [driver.label, driver.version, driver.publisher].join('\t')),
+  );
+  const liveControllers = drivers
+    .filter((driver) => driverIsLive(driver.controller, [...midiNames, ...devices]))
+    .map((driver) => driver.controller);
+  const gearDevices = visibleGearNames([...devices, ...liveControllers]);
+  const names = visibleGearNames([...midiNames, ...gearDevices, ...profiles]);
   writeGearNames(names);
-  const status = connectStatus({ midi: midiNames, devices, error: midi.error });
+  const status = connectStatus({ midi: midiNames, devices: gearDevices, error: midi.error, drivers });
   const result: GearScan = {
     midi: midiNames,
-    devices,
+    devices: gearDevices,
+    drivers,
     profiles,
     inputs: mics.inputs,
     micError: mics.error,

@@ -4,6 +4,7 @@ import type { PublicLiveShow } from '../../shared/liveShow';
 interface DeviceSnapshot {
   audioDevices: { id: string; name: string }[];
   midiPorts: { id: number; name: string; input: boolean; output: boolean }[];
+  drivers: { label: string; version: string; publisher: string }[];
   detected: {
     profile: { id: string; name: string; manufacturer?: string; audioHints?: string[] };
     matchedMidiPorts: string[];

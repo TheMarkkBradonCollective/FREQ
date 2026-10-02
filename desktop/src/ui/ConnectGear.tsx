@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onConnectRescan } from '../gear/access';
 import { latestScan, scanGear, type GearScan } from '../gear/scan';
 import { addShowMic, type MicOwner, type MicTeam } from '../mics';
-import { looksLikeController } from '../../../shared/gearConnect.ts';
+import { driverIsLive, looksLikeController, type DjDriver } from '../../../shared/gearConnect.ts';
 
 type Props = {
   onMidi: (names: string[]) => void;
@@ -14,11 +14,16 @@ type Props = {
 
 function portList(scan: GearScan | null): string[] {
   if (!scan) return [];
+  const addedForDeckCount = new Set(
+    scan.drivers
+      .map((driver) => driver.controller.toLowerCase())
+      .filter((controller) => !scan.midi.some((name) => name.toLowerCase() === controller)),
+  );
   const seen = new Set<string>();
   const out: string[] = [];
   for (const name of [...scan.midi, ...scan.devices]) {
     const key = name.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(key) || addedForDeckCount.has(key)) continue;
     seen.add(key);
     out.push(name);
   }
@@ -33,6 +38,7 @@ export function ConnectGear(props: Props) {
   const [busy, setBusy] = useState(false);
   const [scan, setScan] = useState<GearScan | null>(null);
   const [chosen, setChosen] = useState('');
+  const [note, setNote] = useState('');
   const [deviceId, setDeviceId] = useState('');
   const [micName, setMicName] = useState('');
   const [micNote, setMicNote] = useState('');
@@ -42,6 +48,7 @@ export function ConnectGear(props: Props) {
     onMidiRef.current(next.midi);
     onDevicesRef.current(next.devices);
     setChosen('');
+    setNote('');
     setBusy(false);
   }, []);
 
@@ -70,9 +77,19 @@ export function ConnectGear(props: Props) {
 
   const usePort = (name: string) => {
     const live = scan?.midi.some((item) => item.toLowerCase() === name.toLowerCase()) ?? false;
-    if (live) setChosen(name);
+    setChosen(live ? name : '');
+    setNote(live ? `${name} connected.` : '');
     onMidiRef.current(live ? [name] : scan?.midi ?? []);
     onDevicesRef.current([name]);
+  };
+
+  const useDriver = (driver: DjDriver) => {
+    const names = [...(scan?.midi ?? []), ...(scan?.devices ?? [])];
+    if (!driverIsLive(driver.controller, names)) return;
+    setChosen(driver.controller);
+    setNote(`${driver.controller} connected through the ${driver.label}.`);
+    onMidiRef.current(scan?.midi ?? []);
+    onDevicesRef.current([driver.controller, ...(scan?.devices ?? [])]);
   };
 
   const connectMic = () => {
@@ -94,7 +111,8 @@ export function ConnectGear(props: Props) {
   };
 
   const ports = portList(scan);
-  const status = chosen ? `${chosen} connected.` : (scan?.status ?? (busy ? 'Looking for controllers and mics…' : ''));
+  const drivers = scan?.drivers ?? [];
+  const status = note || scan?.status || (busy ? 'Looking for controllers and mics…' : '');
 
   return (
     <div className="connect-panel">
@@ -105,9 +123,25 @@ export function ConnectGear(props: Props) {
         <button type="button" className="btn btn-sm" onClick={props.onClose}>Close</button>
       </div>
       <div className="connect-list">
-        {ports.length === 0 && !busy && <div className="row-empty">No controller yet. Plug in the DDJ-RB, then Connect again.</div>}
+        {ports.length === 0 && drivers.length === 0 && !busy && <div className="row-empty">No controller yet. Plug in the DDJ-RB, then Connect again.</div>}
+        {drivers.map((driver) => {
+          const names = [...(scan?.midi ?? []), ...(scan?.devices ?? [])];
+          const live = driverIsLive(driver.controller, names);
+          const on = chosen ? chosen === driver.controller || driverIsLive(driver.controller, [chosen]) : live;
+          const detail = [driver.version, driver.publisher].filter(Boolean).join(' · ');
+          return (
+            <div key={driver.label} className={`connect-hit ${on ? 'on' : ''}`}>
+              <span className="grow">{driver.label}{detail ? <span className="dim"> {detail}</span> : null}</span>
+              <span className="dim">{live ? 'Connected' : 'Installed'}</span>
+              <button type="button" className={`btn btn-sm ${on ? 'btn-on' : ''}`} onClick={() => useDriver(driver)}>{live ? 'Connected' : 'Installed'}</button>
+            </div>
+          );
+        })}
         {ports.map((name) => {
-          const on = chosen ? chosen === name : (scan?.midi.includes(name) ?? false);
+          const throughDriver = drivers.some((driver) => driverIsLive(driver.controller, [name]));
+          const on = chosen
+            ? chosen === name || drivers.some((driver) => (chosen === driver.controller || driverIsLive(driver.controller, [chosen])) && driverIsLive(driver.controller, [name]))
+            : (scan?.midi.includes(name) ?? false) || throughDriver;
           return (
             <div key={name} className={`connect-hit ${on ? 'on' : ''}`}>
               <span className="grow">{name}</span>

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { listAudioInputDevices } from './devices/audioDevices';
+import { listInstalledDjDrivers } from './devices/djDrivers';
 import { listMidiPorts } from './devices/midiDevices';
 import {
   detectControllers,
@@ -149,14 +150,16 @@ app.on('window-all-closed', () => {
 });
 
 ipcMain.handle('freq:get-devices', async () => {
-  const [audioDevices, midiPorts] = await Promise.all([
+  const [audioDevices, midiPorts, drivers] = await Promise.all([
     listAudioInputDevices(ffmpegPath()),
     listMidiPorts(),
+    listInstalledDjDrivers(),
   ]);
   const detected = detectControllers(midiPorts, audioDevices);
   return {
     audioDevices,
     midiPorts,
+    drivers,
     detected,
     suggestedAudioDevice: suggestAudioDevice(detected),
     profiles: loadProfiles(),
