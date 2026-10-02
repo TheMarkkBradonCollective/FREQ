@@ -30,6 +30,7 @@ function freqWifiPlugin(): Plugin {
 }
 
 export default defineConfig({
+      envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
       base: './',
       server: {
         port: 3000,

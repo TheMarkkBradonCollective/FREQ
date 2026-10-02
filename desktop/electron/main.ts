@@ -1,8 +1,8 @@
 import { app, BrowserWindow, ipcMain, screen, session } from 'electron';
-import fs from 'fs';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { listAudioInputDevices } from './devices/audioDevices';
+import { listInstalledDjDrivers } from './devices/djDrivers';
 import { listMidiPorts } from './devices/midiDevices';
 import {
   detectControllers,
@@ -32,30 +32,6 @@ function ffmpegPath(): string {
   return 'ffmpeg';
 }
 
-type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
-
-function isDeskRole(value: string | undefined): value is DeskRole {
-  return value === 'host' || value === 'dj' || value === 'video' || value === 'production' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'moderator';
-}
-
-function appRole(): DeskRole {
-  const fromEnv = process.env.FREQ_ROLE;
-  if (isDeskRole(fromEnv)) return fromEnv;
-  const candidates = [
-    path.join(process.resourcesPath, 'app-role.json'),
-    path.join(__dirname, '../app-role.json'),
-  ];
-  for (const file of candidates) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { role?: string };
-      if (isDeskRole(parsed.role) && parsed.role !== 'host') return parsed.role;
-    } catch {
-      /* host build has no role file */
-    }
-  }
-  return 'host';
-}
-
 let popoutWindow: BrowserWindow | null = null;
 
 function loadStudio(win: BrowserWindow, query: Record<string, string>) {
@@ -68,7 +44,7 @@ function loadStudio(win: BrowserWindow, query: Record<string, string>) {
   void win.loadFile(path.join(__dirname, '../dist', 'index.html'), { query });
 }
 
-function openPopoutWindow() {
+function openPopoutWindow(screen?: string) {
   if (popoutWindow && !popoutWindow.isDestroyed()) {
     popoutWindow.focus();
     return;
@@ -87,52 +63,50 @@ function openPopoutWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      enableBlinkFeatures: 'Midi',
     },
   });
   popoutWindow = win;
   win.on('closed', () => {
     if (popoutWindow === win) popoutWindow = null;
   });
-  loadStudio(win, { mirror: '1' });
+  const query: Record<string, string> = { mirror: '1' };
+  if (screen) query.screen = screen;
+  loadStudio(win, query);
 }
 
 function createWindow() {
-  const role = appRole();
-  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Sound Studio' : role === 'broadcast' ? 'FREQ Broadcast Studio' : role === 'digital' ? 'FREQ Digital Studio' : role === 'producer' ? 'FREQ Producer Studio' : role === 'moderator' ? 'FREQ Moderation Studio' : 'FREQ Host Studio';
-  const page = role === 'host' ? 'index.html' : `${role}.html`;
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1180,
     minHeight: 720,
-    title,
+    title: 'FREQ Studio',
     backgroundColor: '#050505',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      enableBlinkFeatures: 'Midi',
     },
   });
 
   if (process.env.VITE_DEV_SERVER_URL) {
     const base = process.env.VITE_DEV_SERVER_URL.replace(/\/$/, '');
-    win.loadURL(role === 'host' ? base : `${base}/${page}`);
+    win.loadURL(base);
     win.webContents.openDevTools({ mode: 'detach' });
   } else {
-    win.loadFile(path.join(__dirname, '../dist', page));
+    win.loadFile(path.join(__dirname, '../dist', 'index.html'));
   }
 }
 
 app.whenReady().then(() => {
+  // Web MIDI is denied unless this check returns true, so a DDJ never appears.
+  session.defaultSession.setPermissionCheckHandler(() => true);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex'].includes(String(permission)));
+    callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex', 'display-capture'].includes(String(permission)));
   });
   createWindow();
-  if (appRole() === 'host') {
-    void startWifiShare().catch((err) => {
-      console.error('WiFi share server failed:', err);
-    });
-  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -145,14 +119,16 @@ app.on('window-all-closed', () => {
 });
 
 ipcMain.handle('freq:get-devices', async () => {
-  const [audioDevices, midiPorts] = await Promise.all([
+  const [audioDevices, midiPorts, drivers] = await Promise.all([
     listAudioInputDevices(ffmpegPath()),
     listMidiPorts(),
+    listInstalledDjDrivers(),
   ]);
   const detected = detectControllers(midiPorts, audioDevices);
   return {
     audioDevices,
     midiPorts,
+    drivers,
     detected,
     suggestedAudioDevice: suggestAudioDevice(detected),
     profiles: loadProfiles(),
@@ -183,8 +159,8 @@ ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {
   writeStudioPcm(Buffer.from(chunk));
 });
 
-ipcMain.handle('freq:open-view', () => {
-  openPopoutWindow();
+ipcMain.handle('freq:open-view', (_evt, screen?: string) => {
+  openPopoutWindow(typeof screen === 'string' ? screen : undefined);
 });
 
 ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());

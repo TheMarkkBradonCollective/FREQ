@@ -95,7 +95,7 @@ export function ProductionScreen(props: Props) {
         {props.separateDj ? (
           <Dock title="DJ capture">
             <div className="stack">
-              <div className="notice">Plug the DJ master into a capture card. FREQ DJ Studio, Serato, and Rekordbox all feed this the same way.</div>
+              <div className="notice">Plug the DJ master into a capture card. The DJ desk in FREQ Studio, Serato, and Rekordbox all feed this the same way.</div>
               <div className="row">
                 <select className="input select grow" value={props.captureId} onChange={(event) => props.setCaptureId(event.target.value)}>
                   <option value="">Select the capture card…</option>
@@ -222,7 +222,7 @@ export function MirrorProduction() {
     return (
       <div className="shell">
         <header className="topbar"><b>FREQ SOUND STUDIO</b></header>
-        <main className="workspace"><div className="notice">Waiting for the main window. Leave FREQ Host Studio open on the DJ screen.</div></main>
+        <main className="workspace"><div className="notice">Waiting for the main window. Leave FREQ Studio open on the DJ screen.</div></main>
       </div>
     );
   }

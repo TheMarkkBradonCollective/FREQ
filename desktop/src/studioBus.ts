@@ -93,7 +93,10 @@ export type StudioCommand =
   | { type: 'videoToggleSourceInScene'; sourceId: string }
   | { type: 'videoTransition' };
 
-type BusMessage = { kind: 'snapshot'; snapshot: StudioSnapshot } | { kind: 'command'; command: StudioCommand };
+type BusMessage =
+  | { kind: 'snapshot'; snapshot: StudioSnapshot }
+  | { kind: 'command'; command: StudioCommand }
+  | { kind: 'popout'; screen: StudioSnapshot['screen']; open: boolean };
 
 const bus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('freq-studio') : null;
 
@@ -103,6 +106,10 @@ export function publishSnapshot(snapshot: StudioSnapshot) {
 
 export function publishCommand(command: StudioCommand) {
   bus?.postMessage({ kind: 'command', command } satisfies BusMessage);
+}
+
+export function publishPopout(screen: StudioSnapshot['screen'], open: boolean) {
+  bus?.postMessage({ kind: 'popout', screen, open } satisfies BusMessage);
 }
 
 export function subscribeStudio(handler: (message: BusMessage) => void) {

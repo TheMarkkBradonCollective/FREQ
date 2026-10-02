@@ -211,7 +211,7 @@ const App: React.FC = () => {
     >
       {!isSupabaseConfigured() && !bundledListener && (
         <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
-          Accounts, billing, and stream settings need Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY on Vercel, then redeploy.
+          Accounts, billing, and stream settings need Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY on Vercel, then redeploy.
         </div>
       )}
       <WifiShareBar />

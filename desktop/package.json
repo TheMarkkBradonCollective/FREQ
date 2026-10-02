@@ -1,29 +1,15 @@
 {
   "name": "freq-stream",
-  "productName": "FREQ Host Studio",
-  "version": "1.2.0",
-  "description": "Stream live DJ sets from your controller audio interface to Icecast",
+  "productName": "FREQ Studio",
+  "version": "1.3.0",
+  "description": "FREQ Studio — one Windows app for producer, host, DJ, sound, video, and crew desks",
   "main": "dist-electron/main.js",
   "author": "FREQ",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "dev:dj": "FREQ_ROLE=dj vite",
-    "dev:video": "FREQ_ROLE=video vite",
-    "dev:production": "FREQ_ROLE=production vite",
-    "dev:broadcast": "FREQ_ROLE=broadcast vite",
-    "dev:digital": "FREQ_ROLE=digital vite",
-    "dev:producer": "FREQ_ROLE=producer vite",
-    "dev:moderator": "FREQ_ROLE=moderator vite",
     "build": "vite build",
     "dist:win": "npm --prefix .. run build:listener && npm run build && electron-builder --win --x64",
-    "dist:dj:win": "npm run build && electron-builder --win --x64 --config electron-builder.dj.cjs",
-    "dist:video:win": "npm run build && electron-builder --win --x64 --config electron-builder.video.cjs",
-    "dist:production:win": "npm --prefix .. run build:listener && npm run build && electron-builder --win --x64 --config electron-builder.production.cjs",
-    "dist:broadcast:win": "npm run build && electron-builder --win --x64 --config electron-builder.broadcast.cjs",
-    "dist:digital:win": "npm run build && electron-builder --win --x64 --config electron-builder.digital.cjs",
-    "dist:producer:win": "npm run build && electron-builder --win --x64 --config electron-builder.producer.cjs",
-    "dist:moderator:win": "npm run build && electron-builder --win --x64 --config electron-builder.moderator.cjs",
     "dist:dir": "npm --prefix .. run build:listener && npm run build && electron-builder --win --x64 --dir"
   },
   "dependencies": {
@@ -46,7 +32,7 @@
   },
   "build": {
     "appId": "com.freq.stream",
-    "productName": "FREQ Host Studio",
+    "productName": "FREQ Studio",
     "electronLanguages": [
       "en-US"
     ],
@@ -85,16 +71,16 @@
           ]
         }
       ],
-      "artifactName": "FREQ-Host-Studio-${version}-Setup.${ext}"
+      "artifactName": "FREQ-Studio-${version}-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "FREQ Host Studio"
+      "shortcutName": "FREQ Studio"
     },
     "portable": {
-      "artifactName": "FREQ-Host-Studio-${version}-Portable.exe"
+      "artifactName": "FREQ-Studio-${version}-Portable.exe"
     }
   }
 }

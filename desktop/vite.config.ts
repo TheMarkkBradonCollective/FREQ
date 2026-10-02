@@ -38,13 +38,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: path.resolve(__dirname, 'index.html'),
-        dj: path.resolve(__dirname, 'dj.html'),
-        video: path.resolve(__dirname, 'video.html'),
-        production: path.resolve(__dirname, 'production.html'),
-        broadcast: path.resolve(__dirname, 'broadcast.html'),
-        digital: path.resolve(__dirname, 'digital.html'),
-        producer: path.resolve(__dirname, 'producer.html'),
-        moderator: path.resolve(__dirname, 'moderator.html'),
       },
     },
   },

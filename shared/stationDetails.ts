@@ -83,14 +83,14 @@ export const ROLE_LABEL: Record<CrewRole, string> = {
 };
 
 export const ROLE_APP: Record<CrewRole, string> = {
-  producer: 'FREQ Producer Studio',
-  host: 'FREQ Host Studio',
-  dj: 'FREQ DJ Studio',
-  video: 'FREQ Video Studio',
-  production: 'FREQ Sound Studio',
-  moderation: 'FREQ Moderation Studio',
-  broadcast: 'FREQ Broadcast Studio',
-  digital: 'FREQ Digital Studio',
+  producer: 'FREQ Studio',
+  host: 'FREQ Studio',
+  dj: 'FREQ Studio',
+  video: 'FREQ Studio',
+  production: 'FREQ Studio',
+  moderation: 'FREQ Studio',
+  broadcast: 'FREQ Studio',
+  digital: 'FREQ Studio',
 };
 
 export function defaultModes(): Record<AssignRole, AssignMode> {

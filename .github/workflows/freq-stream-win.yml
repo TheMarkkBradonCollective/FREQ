@@ -38,13 +38,9 @@ jobs:
         working-directory: ${{ github.workspace }}
       - run: npm ci
       - run: npm run dist:win
-      - run: npm run dist:dj:win
       - uses: actions/upload-artifact@v4
         with:
-          name: freq-studio-windows-1.0.0
+          name: freq-studio-windows
           path: |
-            desktop/release/FREQ-Host-Studio-*-Setup.exe
-            desktop/release/FREQ-Host-Studio-*-Portable.exe
-            desktop/release/FREQ-DJ-Studio-*-Setup.exe
-            desktop/release/FREQ-DJ-Studio-*-Portable.exe
-            desktop/release/FREQ-DJ-Studio-*-win-*.exe
+            desktop/release/FREQ-Studio-*-Setup.exe
+            desktop/release/FREQ-Studio-*-Portable.exe

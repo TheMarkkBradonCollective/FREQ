@@ -6,7 +6,7 @@ Account, billing, and stream settings are Postgres rows. The Vite site is hosted
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor** and run the full schema once: [`supabase/complete-schema.sql`](../supabase/complete-schema.sql) (accounts, billing, stream settings, and staff — see [STAFF.md](./STAFF.md)).
-3. In **Project Settings → API**, copy the project URL and the **anon** public key.
+3. In **Project Settings → API**, copy the project URL and the **publishable** key (`sb_publishable_…`). The legacy **anon** JWT still works until it is removed.
 4. In **Authentication → URL configuration**, add your Vercel URL (and `http://localhost:3000` for local dev) to **Site URL** and **Redirect URLs**.
 5. If you want sign-up to log in immediately, turn off **Confirm email** under Authentication → Providers → Email. With confirmation on, new users must open the email before they can sign in.
 
@@ -19,12 +19,15 @@ Account, billing, and stream settings are Postgres rows. The Vite site is hosted
 
 | Name | Value |
 |------|--------|
-| `VITE_SUPABASE_URL` | `https://<project>.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | anon public key |
+| `VITE_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_URL` | `https://<project>.supabase.co` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | publishable key (`sb_publishable_…`) |
+| `VITE_SUPABASE_ANON_KEY` (legacy) | anon JWT if you have not migrated keys yet |
 
 Do not add the service role key. It must never ship in the browser or the `.exe`.
 
 Locally, copy `.env.example` to `.env.local` with the same values.
+
+For Vercel deploy steps and env var names, see [VERCEL.md](./VERCEL.md).
 
 ## 3. What is stored where
 

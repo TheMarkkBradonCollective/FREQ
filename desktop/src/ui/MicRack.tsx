@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { connectMics, listAudioInputs } from '../gear/access';
 import {
   addShowMic,
   removeShowMic,
@@ -18,21 +19,6 @@ const TEAM_LABEL: Record<MicTeam, string> = {
   production: 'Production',
 };
 
-type InputDevice = { deviceId: string; label: string };
-
-async function listInputs(): Promise<InputDevice[]> {
-  try {
-    const probe = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    probe.getTracks().forEach((track) => track.stop());
-  } catch {
-    /* labels stay blank until the desk allows the microphone */
-  }
-  const listed = await navigator.mediaDevices.enumerateDevices();
-  return listed
-    .filter((device) => device.kind === 'audioinput')
-    .map((device) => ({ deviceId: device.deviceId, label: device.label || 'Microphone' }));
-}
-
 type Props = {
   /** App that should capture microphones added here. */
   desk: MicOwner;
@@ -46,7 +32,7 @@ type Props = {
 export function MicRack(props: Props) {
   const state = useMics();
   const teams = props.teams ?? (props.control ? (['production'] as MicTeam[]) : (['host'] as MicTeam[]));
-  const [inputs, setInputs] = useState<InputDevice[]>([]);
+  const [inputs, setInputs] = useState<{ deviceId: string; label: string }[]>([]);
   const [deviceId, setDeviceId] = useState('');
   const [name, setName] = useState('');
   const [team, setTeam] = useState<MicTeam>(teams[0] ?? 'host');
@@ -54,7 +40,7 @@ export function MicRack(props: Props) {
 
   useEffect(() => {
     const load = () => {
-      void listInputs().then(setInputs).catch(() => setInputs([]));
+      void listAudioInputs().then(setInputs).catch(() => setInputs([]));
     };
     load();
     navigator.mediaDevices.addEventListener?.('devicechange', load);
@@ -64,17 +50,25 @@ export function MicRack(props: Props) {
   const visible = props.control ? state.mics : state.mics.filter((mic) => teams.includes(mic.team));
 
   const add = () => {
-    const device = inputs.find((item) => item.deviceId === deviceId);
-    const label = name.trim() || device?.label || 'Microphone';
-    addShowMic({
-      name: label,
-      team: props.pickTeam ? team : teams[0],
-      desk: props.desk,
-      deviceId,
-      deviceLabel: device?.label || 'Default microphone',
-    });
-    setName('');
-    setError('');
+    void (async () => {
+      const allowed = await connectMics();
+      setInputs(allowed.inputs);
+      if (allowed.error) {
+        setError(allowed.error);
+        return;
+      }
+      const device = allowed.inputs.find((item) => item.deviceId === deviceId);
+      const label = name.trim() || device?.label || 'Microphone';
+      addShowMic({
+        name: label,
+        team: props.pickTeam ? team : teams[0],
+        desk: props.desk,
+        deviceId,
+        deviceLabel: device?.label || 'Default microphone',
+      });
+      setName('');
+      setError('');
+    })();
   };
 
   const master = (key: keyof MicMasters, label: string) => (

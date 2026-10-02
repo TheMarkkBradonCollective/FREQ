@@ -36,10 +36,8 @@ jobs:
         run: npm ci
         working-directory: desktop
 
-      - name: Build FREQ Host Studio and FREQ DJ Studio (Windows x64)
-        run: |
-          npm run dist:win
-          npm run dist:dj:win
+      - name: Build FREQ Studio (Windows x64)
+        run: npm run dist:win
         working-directory: desktop
 
       - name: Upload installers to GitHub Release

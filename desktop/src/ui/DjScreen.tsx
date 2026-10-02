@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMidi } from '../dj/midi';
 import { readAppRole } from '../appRole';
+import { connectMics, onConnectOpen, takeConnectRequest } from '../gear/access';
+import { scanGear } from '../gear/scan';
 import { addShowMic, removeShowMic, setMicLevel, useMics } from '../mics';
 import { formatClock } from '../dj/theory';
 import type { DeckId, StudioEngine } from '../studioEngine';
 import { DECKS, DECK_COLOR, HOT_COLORS, LibraryView, type Desk } from './Desk';
 import { Dock } from './Dock';
-import { MicRack } from './MicRack';
+import { ConnectGear } from './ConnectGear';
 import { Meter } from './Meter';
 import { VFader } from './Dock';
 import { Waveform } from './Waveform';
@@ -40,37 +42,12 @@ function Knob({ label, value, min, max, step, onChange }: { label: string; value
   );
 }
 
-function DeckPanel({
-  id,
-  engine,
-  desk,
-  compact,
-  mode,
-  setMode,
-  sampleNames,
-  sampleOn,
-  onSample,
-  onLoadSample,
-}: {
-  id: DeckId;
-  engine: StudioEngine;
-  desk: Desk;
-  compact?: boolean;
-  mode: PadMode;
-  setMode: (mode: PadMode) => void;
-  sampleNames: (string | null)[];
-  sampleOn: boolean[];
-  onSample: (index: number) => void;
-  onLoadSample: (index: number, file: File) => void;
-}) {
+function WaveLane({ id, engine, desk }: { id: DeckId; engine: StudioEngine; desk: Desk }) {
   const state = desk.decks[id];
   const elapsed = useRef<HTMLSpanElement>(null);
   const remain = useRef<HTMLSpanElement>(null);
   const [playing, setPlaying] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const loadSlot = useRef(0);
   const loaded = Boolean(state.url);
-  const pct = (engine.currentRate(id) - 1) * 100;
   const shownBpm = state.bpm ? state.bpm * engine.currentRate(id) : 0;
 
   useEffect(() => {
@@ -107,6 +84,99 @@ function DeckPanel({
     downbeat: state.downbeat,
   });
 
+  return (
+    <div
+      className={`wave-lane ${playing ? 'wave-live' : ''}`}
+      style={{ ['--deck' as string]: DECK_COLOR[id] }}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault();
+        const trackId = event.dataTransfer.getData('application/x-freq-track');
+        if (trackId) {
+          desk.loadTrackById(id, trackId);
+          return;
+        }
+        const added = desk.addFiles(event.dataTransfer.files);
+        if (added[0]) desk.loadDeck(id, added[0]);
+      }}
+    >
+      <div className="wave-info">
+        <span className="deck-badge">{id}</span>
+        <div className="deck-title" title={state.title}>{state.loading ? 'Analyzing…' : state.title}</div>
+        <span className="wave-state">{loaded ? (playing ? 'PLAYING' : 'CUE') : 'EMPTY'}{state.key ? ` · ${state.key}` : ''}</span>
+        <b className="mono wave-bpm">{shownBpm ? shownBpm.toFixed(1) : '—.—'}</b>
+        <span className="wave-unit">BPM</span>
+        <span ref={elapsed} className="deck-elapsed">0:00.0</span>
+        <span ref={remain} className="deck-remain">-0:00.0</span>
+      </div>
+      <Waveform
+        peaks={state.peaks}
+        bands={state.low && state.mid && state.high ? { low: state.low, mid: state.mid, high: state.high } : null}
+        color={DECK_COLOR[id]}
+        progress={progress}
+        duration={duration}
+        mode="scroll"
+        overlay={overlay}
+        emptyLabel={state.loading ? 'ANALYZING…' : 'LOAD A TRACK'}
+      />
+      <Waveform
+        peaks={state.peaks}
+        bands={state.low && state.mid && state.high ? { low: state.low, mid: state.mid, high: state.high } : null}
+        color={DECK_COLOR[id]}
+        progress={progress}
+        duration={duration}
+        mode="overview"
+        onSeek={(fraction) => desk.seek(id, fraction)}
+        overlay={overlay}
+        emptyLabel=""
+      />
+    </div>
+  );
+}
+
+function DeckPanel({
+  id,
+  engine,
+  desk,
+  mode,
+  setMode,
+  sampleNames,
+  sampleOn,
+  onSample,
+  onLoadSample,
+}: {
+  id: DeckId;
+  engine: StudioEngine;
+  desk: Desk;
+  mode: PadMode;
+  setMode: (mode: PadMode) => void;
+  sampleNames: (string | null)[];
+  sampleOn: boolean[];
+  onSample: (index: number) => void;
+  onLoadSample: (index: number, file: File) => void;
+}) {
+  const state = desk.decks[id];
+  const [playing, setPlaying] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const loadSlot = useRef(0);
+  const loaded = Boolean(state.url);
+  const pct = (engine.currentRate(id) - 1) * 100;
+
+  useEffect(() => {
+    let raf = 0;
+    let last = false;
+    const tick = () => {
+      const pos = engine.position(id);
+      if (pos.playing !== last) {
+        last = pos.playing;
+        setPlaying(pos.playing);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [engine, id]);
+
   const onPad = (index: number, down: boolean) => {
     if (mode === 'cue') {
       if (down) desk.hotDown(id, index);
@@ -128,64 +198,9 @@ function DeckPanel({
   };
 
   return (
-    <div
-      className={`deck ${compact ? 'deck-compact' : ''} ${playing ? 'deck-playing' : ''}`}
-      style={{ ['--deck' as string]: DECK_COLOR[id] }}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        event.preventDefault();
-        const trackId = event.dataTransfer.getData('application/x-freq-track');
-        if (trackId) {
-          desk.loadTrackById(id, trackId);
-          return;
-        }
-        const added = desk.addFiles(event.dataTransfer.files);
-        if (added[0]) desk.loadDeck(id, added[0]);
-      }}
-    >
-      <div className="deck-head">
-        <span className="deck-badge">{id}</span>
-        <div className="deck-meta">
-          <div className="deck-title" title={state.title}>{state.loading ? 'Analyzing…' : state.title}</div>
-          <div className="deck-sub">
-            {loaded ? (playing ? 'PLAYING' : 'PAUSED') : 'EJECTED'}
-            {state.key ? ` · ${state.key}${state.keyName ? ` ${state.keyName}` : ''}` : ''}
-          </div>
-        </div>
-        <div className="deck-bpm">
-          <b className="mono">{shownBpm ? shownBpm.toFixed(1) : '—.—'}</b>
-          <span>BPM</span>
-        </div>
-        <div className="deck-time">
-          <span ref={elapsed} className="deck-elapsed">0:00.0</span>
-          <span ref={remain} className="deck-remain">-0:00.0</span>
-        </div>
-      </div>
+    <div className={`deck deck-perf ${playing ? 'deck-playing' : ''}`} style={{ ['--deck' as string]: DECK_COLOR[id] }}>
       <div className="deck-body">
-        <div className="deck-waves">
-          <Waveform
-            peaks={state.peaks}
-            bands={state.low && state.mid && state.high ? { low: state.low, mid: state.mid, high: state.high } : null}
-            color={DECK_COLOR[id]}
-            progress={progress}
-            duration={duration}
-            mode="scroll"
-            overlay={overlay}
-            emptyLabel={state.loading ? 'ANALYZING…' : 'DROP A TRACK FROM THE LIBRARY'}
-          />
-          {!compact && (
-            <Waveform
-              peaks={state.peaks}
-              bands={state.low && state.mid && state.high ? { low: state.low, mid: state.mid, high: state.high } : null}
-              color={DECK_COLOR[id]}
-              progress={progress}
-              duration={duration}
-              mode="overview"
-              onSeek={(fraction) => desk.seek(id, fraction)}
-              overlay={overlay}
-              emptyLabel=""
-            />
-          )}
+        <div className="deck-controls">
           <div className="transport">
             <button type="button" className="t-btn" disabled={!loaded} onPointerDown={() => void desk.cueDown(id)} onPointerUp={() => desk.cueUp(id)} onPointerLeave={() => desk.cueUp(id)} onContextMenu={(event) => { event.preventDefault(); desk.setCue(id); }} title="Cue. Right-click sets the cue. Hold previews while paused.">CUE</button>
             <button type="button" className={`t-btn t-play ${playing ? 't-on' : ''}`} disabled={!loaded} onClick={() => void desk.play(id)}>{playing ? '❚❚' : '▶'}</button>
@@ -317,24 +332,28 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
       <div className="strips">
         {desk.activeDecks.map((id, index) => (
           <div key={id} className="strip strip-pro" style={{ ['--deck' as string]: DECK_COLOR[id] }}>
-            <button type="button" className={`mic-btn ${desk.pfl[id] ? 'mic-on' : ''}`} onClick={() => desk.setPfl((current) => ({ ...current, [id]: !current[id] }))}>CUE</button>
+            <div className="strip-top">
+              <button type="button" className={`mic-btn ${desk.pfl[id] ? 'mic-on' : ''}`} onClick={() => desk.setPfl((current) => ({ ...current, [id]: !current[id] }))}>CUE</button>
+              <button type="button" className={`mic-btn ${desk.fxOn[id] ? 'mic-on' : ''}`} onClick={() => desk.setFxOn((current) => ({ ...current, [id]: !current[id] }))}>FX</button>
+            </div>
             <div className="strip-label">CH {index + 1}</div>
-            <div className="strip-body">
-              <Meter read={() => engine.level(id)} />
-              <VFader value={desk.fader[id]} min={0} max={1} step={0.01} label={`Channel ${index + 1} fader`} onChange={(value) => desk.setFader((current) => ({ ...current, [id]: value }))} />
+            <div className="strip-mid">
+              <div className="eqs">
+                <Knob label="HI" value={desk.eq[id].hi} min={0} max={1} step={0.01} onChange={(value) => desk.setEq((current) => ({ ...current, [id]: { ...current[id], hi: value } }))} />
+                <Knob label="MID" value={desk.eq[id].mid} min={0} max={1} step={0.01} onChange={(value) => desk.setEq((current) => ({ ...current, [id]: { ...current[id], mid: value } }))} />
+                <Knob label="LOW" value={desk.eq[id].low} min={0} max={1} step={0.01} onChange={(value) => desk.setEq((current) => ({ ...current, [id]: { ...current[id], low: value } }))} />
+                <Knob label="FLT" value={desk.filter[id]} min={-1} max={1} step={0.01} onChange={(value) => desk.setFilter((current) => ({ ...current, [id]: value }))} />
+              </div>
+              <div className="strip-body">
+                <Meter read={() => engine.level(id)} />
+                <VFader value={desk.fader[id]} min={0} max={1} step={0.01} label={`Channel ${index + 1} fader`} onChange={(value) => desk.setFader((current) => ({ ...current, [id]: value }))} />
+              </div>
             </div>
-            <div className="eqs">
-              <Knob label="HI" value={desk.eq[id].hi} min={0} max={1} step={0.01} onChange={(value) => desk.setEq((current) => ({ ...current, [id]: { ...current[id], hi: value } }))} />
-              <Knob label="MID" value={desk.eq[id].mid} min={0} max={1} step={0.01} onChange={(value) => desk.setEq((current) => ({ ...current, [id]: { ...current[id], mid: value } }))} />
-              <Knob label="LOW" value={desk.eq[id].low} min={0} max={1} step={0.01} onChange={(value) => desk.setEq((current) => ({ ...current, [id]: { ...current[id], low: value } }))} />
-            </div>
-            <Knob label="FILT" value={desk.filter[id]} min={-1} max={1} step={0.01} onChange={(value) => desk.setFilter((current) => ({ ...current, [id]: value }))} />
             <div className="assign">
               {(['A', 'THRU', 'B'] as const).map((side) => (
                 <button key={side} type="button" className={`assign-btn ${desk.assign[id] === side ? 'assign-on' : ''}`} onClick={() => desk.setAssign((current) => ({ ...current, [id]: side }))}>{side === 'THRU' ? 'T' : side}</button>
               ))}
             </div>
-            <button type="button" className={`mic-btn ${desk.fxOn[id] ? 'mic-on' : ''}`} onClick={() => desk.setFxOn((current) => ({ ...current, [id]: !current[id] }))}>FX</button>
           </div>
         ))}
         <div className="strip strip-pro">
@@ -347,8 +366,13 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
             type="button"
             className={`mic-btn ${djMic ? 'mic-on' : ''}`}
             onClick={() => {
-              if (djMic) removeShowMic(djMic.id);
-              else addShowMic({ name: 'DJ mic', team: 'dj', desk: micOwner, deviceId: '', deviceLabel: 'Default microphone' });
+              if (djMic) {
+                removeShowMic(djMic.id);
+                return;
+              }
+              void connectMics().then(() => {
+                addShowMic({ name: 'DJ mic', team: 'dj', desk: micOwner, deviceId: '', deviceLabel: 'Default microphone' });
+              });
             }}
           >
             {djMic ? 'ON' : 'ADD'}
@@ -368,60 +392,38 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
         <input className="hfader" type="range" aria-label="Crossfader" min={0} max={1} step={0.01} value={desk.cross} onChange={(event) => desk.setCross(Number(event.target.value))} onDoubleClick={() => desk.setCross(0.5)} />
         <span className="xf-b">B</span>
       </div>
-      <div className="mixer-extra">
-        <MicRack desk={micOwner} teams={['dj']} />
-        <label className="field">
-          <span>Cross curve</span>
-          <select className="input select" value={desk.curve} onChange={(event) => desk.setCurve(event.target.value as Desk['curve'])}>
-            <option value="smooth">Smooth</option>
-            <option value="linear">Linear</option>
-            <option value="cut">Cut</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>Pitch range ±{desk.pitchRange}%</span>
-          <select className="input select" value={desk.pitchRange} onChange={(event) => desk.setPitchRange(Number(event.target.value) as Desk['pitchRange'])}>
-            {[6, 8, 10, 16, 50].map((range) => <option key={range} value={range}>±{range}%</option>)}
-          </select>
-        </label>
-        <button type="button" className={`btn btn-sm ${desk.quantize ? 'btn-on' : ''}`} onClick={() => desk.setQuantize((on) => !on)}>Quantize</button>
-        <label className="field">
-          <span>Beat FX</span>
-          <select className="input select" value={desk.fxType} onChange={(event) => desk.setFxType(event.target.value as Desk['fxType'])}>
-            <option value="off">Off</option>
-            <option value="echo">Echo</option>
-            <option value="delay">Delay</option>
-            <option value="reverb">Reverb</option>
-            <option value="flanger">Flanger</option>
-            <option value="phaser">Phaser</option>
-            <option value="crush">Crusher</option>
-            <option value="filter">Filter sweep</option>
-          </select>
-        </label>
+      <div className="mixer-tools">
+        <button type="button" className={`btn btn-sm ${desk.quantize ? 'btn-on' : ''}`} onClick={() => desk.setQuantize((on) => !on)}>Q</button>
+        <select className="input select" aria-label="Pitch range" value={desk.pitchRange} onChange={(event) => desk.setPitchRange(Number(event.target.value) as Desk['pitchRange'])}>
+          {[6, 8, 10, 16, 50].map((range) => <option key={range} value={range}>±{range}%</option>)}
+        </select>
+        <select className="input select" aria-label="Crossfader curve" value={desk.curve} onChange={(event) => desk.setCurve(event.target.value as Desk['curve'])}>
+          <option value="smooth">Smooth</option>
+          <option value="linear">Linear</option>
+          <option value="cut">Cut</option>
+        </select>
+        <select className="input select" aria-label="Beat FX" value={desk.fxType} onChange={(event) => desk.setFxType(event.target.value as Desk['fxType'])}>
+          <option value="off">FX off</option>
+          <option value="echo">Echo</option>
+          <option value="delay">Delay</option>
+          <option value="reverb">Reverb</option>
+          <option value="flanger">Flanger</option>
+          <option value="phaser">Phaser</option>
+          <option value="crush">Crusher</option>
+          <option value="filter">Filter</option>
+        </select>
         <div className="beats">
           {[0.25, 0.5, 1, 2, 4, 8].map((beats) => (
             <button key={beats} type="button" className={`t-btn t-mini ${desk.fxBeats === beats ? 't-on' : ''}`} onClick={() => desk.setFxBeats(beats)}>{beats < 1 ? `1/${1 / beats}` : beats}</button>
           ))}
         </div>
-        <label className="field grow">
-          <span>FX depth {Math.round(desk.fxWet * 100)}%</span>
-          <input className="hslider" type="range" min={0} max={1} step={0.01} value={desk.fxWet} onChange={(event) => desk.setFxWet(Number(event.target.value))} />
-        </label>
-        <label className="field">
-          <span>Headphones</span>
-          <select className="input select" value={hpDevice} onChange={(event) => { setHpDevice(event.target.value); void engine.setHeadphoneDevice(event.target.value); }}>
-            <option value="">Same output</option>
-            {outputs.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label || 'Output'}</option>)}
-          </select>
-        </label>
-        <label className="field grow">
-          <span>Cue mix</span>
-          <input className="hslider" type="range" min={0} max={1} step={0.01} defaultValue={0} onChange={(event) => engine.setCueMix(Number(event.target.value))} />
-        </label>
-        <label className="field grow">
-          <span>Cue level</span>
-          <input className="hslider" type="range" min={0} max={1.5} step={0.01} defaultValue={0.85} onChange={(event) => engine.setHeadphoneLevel(Number(event.target.value))} />
-        </label>
+        <input className="hslider fx-depth" type="range" min={0} max={1} step={0.01} aria-label="FX depth" value={desk.fxWet} onChange={(event) => desk.setFxWet(Number(event.target.value))} />
+        <select className="input select" aria-label="Headphones" value={hpDevice} onChange={(event) => { setHpDevice(event.target.value); void engine.setHeadphoneDevice(event.target.value); }}>
+          <option value="">Phones</option>
+          {outputs.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label || 'Output'}</option>)}
+        </select>
+        <input className="hslider fx-depth" type="range" min={0} max={1} step={0.01} aria-label="Cue mix" defaultValue={0} onChange={(event) => engine.setCueMix(Number(event.target.value))} />
+        <input className="hslider fx-depth" type="range" min={0} max={1.5} step={0.01} aria-label="Cue level" defaultValue={0.85} onChange={(event) => engine.setHeadphoneLevel(Number(event.target.value))} />
       </div>
     </div>
   );
@@ -460,14 +462,18 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   const [sampleOn, setSampleOn] = useState<boolean[]>(Array.from({ length: 8 }, () => false));
   const [sampleLoop, setSampleLoop] = useState(false);
   const [midiOpen, setMidiOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(takeConnectRequest);
   const midi = useMidi((action, value, edge) => desk.midi(action, value, edge));
   const deskRef = useRef(desk);
   deskRef.current = desk;
   const noteHardware = desk.noteHardware;
+  const micDesk = readAppRole() === 'dj' ? 'dj' : 'host';
 
   useEffect(() => {
     noteHardware('midi', midi.inputs);
   }, [midi.inputs, noteHardware]);
+
+  useEffect(() => onConnectOpen(() => setConnectOpen(true)), []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -514,38 +520,43 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
     const deck = row.id.split(':')[1] as DeckId | undefined;
     return !deck || !DECKS.includes(deck) || desk.activeDecks.includes(deck);
   });
-  const extraDecks = desk.activeDecks.filter((id) => id === 'C' || id === 'D');
-  const auxRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (extraDecks.length) auxRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [extraDecks.length]);
+  const deckPanel = (id: DeckId) => (
+    <DeckPanel key={id} id={id} engine={engine} desk={desk} mode={modes[id]} setMode={(mode) => setModes((current) => ({ ...current, [id]: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
+  );
 
   return (
-    <div className={`dj-screen ${desk.deckCount > 2 ? 'decks-extra' : ''}`}>
+    <div className={`dj-screen decks-${desk.deckCount}`}>
       <div className="deck-bar">
         <span>
           {desk.hardwareLabel
             ? `${desk.hardwareLabel} · ${desk.deckCount} decks`
             : `Laptop · ${desk.deckCount} decks`}
         </span>
-        <span className="dim">{desk.hardwareLabel ? 'Controller sets the deck count. Add more any time.' : 'No controller needed. Mix here, then go on air.'}</span>
+        <span className="dim">{desk.hardwareLabel ? 'Controller connected.' : 'Plug in your controller or a mic, then Connect.'}</span>
+        <button type="button" className={`btn btn-sm ${connectOpen ? 'btn-on' : ''}`} onClick={() => { void scanGear(); setConnectOpen(true); }}>Connect</button>
         <button type="button" className="btn btn-sm" onClick={desk.removeDeck} disabled={desk.deckCount <= 2}>Remove deck</button>
         <button type="button" className="btn btn-sm" onClick={desk.addDeck} disabled={desk.deckCount >= 4}>Add deck</button>
       </div>
-      <div className="desk">
-        <div className="desk-main">
-          <DeckPanel id="A" engine={engine} desk={desk} compact={desk.deckCount > 2} mode={modes.A} setMode={(mode) => setModes((current) => ({ ...current, A: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
-          <Mixer engine={engine} desk={desk} showMaster={showMaster} />
-          <DeckPanel id="B" engine={engine} desk={desk} compact={desk.deckCount > 2} mode={modes.B} setMode={(mode) => setModes((current) => ({ ...current, B: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
+      {connectOpen && (
+        <div className="dj-overlay">
+          <ConnectGear
+            onMidi={(names) => noteHardware('midi', names)}
+            onDevices={(names) => noteHardware('devices', names)}
+            onClose={() => setConnectOpen(false)}
+            micDesk={micDesk}
+            micTeam="dj"
+          />
         </div>
-        {extraDecks.length > 0 && (
-          <div className="desk-aux" ref={auxRef}>
-            {extraDecks.map((id) => (
-              <DeckPanel key={id} id={id} engine={engine} desk={desk} compact mode={modes[id]} setMode={(mode) => setModes((current) => ({ ...current, [id]: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
-            ))}
-          </div>
-        )}
+      )}
+      <div className="wave-stack">
+        {desk.activeDecks.map((id) => <WaveLane key={id} id={id} engine={engine} desk={desk} />)}
+      </div>
+      <div className="perf">
+        {deckPanel('A')}
+        <Mixer engine={engine} desk={desk} showMaster={showMaster} />
+        {deckPanel('B')}
+        {desk.activeDecks.includes('C') && deckPanel('C')}
+        {desk.activeDecks.includes('D') && deckPanel('D')}
       </div>
       <div className="lower lower-single dj-lib">
         <Dock
@@ -559,27 +570,30 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
           )}
         >
           <div className="lib-wrap">
-            {midiOpen && (
-              <div className="midi-panel">
-                <div className="midi-head">
-                  <span>{midi.inputs.length ? midi.inputs.join(', ') : 'No MIDI input yet'}</span>
-                  <span className="dim">{midi.error || (midi.armed ? `Move a control to bind ${MIDI_ROWS.find((row) => row.id === midi.armed)?.label}` : 'Click Learn, then move a knob, fader, or pad.')}</span>
-                  <button type="button" className="btn btn-sm" onClick={() => midi.clearAll()}>Clear map</button>
-                </div>
-                <div className="midi-grid">
-                  {midiRows.map((row) => (
-                    <button key={row.id} type="button" className={`midi-bind ${midi.armed === row.id ? 'midi-arm' : ''}`} onClick={() => midi.setArmed(midi.armed === row.id ? null : row.id)} onContextMenu={(event) => { event.preventDefault(); midi.clear(row.id); }}>
-                      <b>{row.label}</b>
-                      <span>{midi.label(row.id) || 'Learn'}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
             <LibraryView desk={desk} onQueue={onQueue} />
           </div>
         </Dock>
       </div>
+      {midiOpen && (
+        <div className="dj-overlay dj-overlay-midi">
+          <div className="midi-panel">
+            <div className="midi-head">
+              <span>{midi.inputs.length ? midi.inputs.join(', ') : 'No MIDI input yet'}</span>
+              <span className="dim">{midi.error || (midi.armed ? `Move a control to bind ${MIDI_ROWS.find((row) => row.id === midi.armed)?.label}` : 'Click Learn, then move a knob, fader, or pad.')}</span>
+              <button type="button" className="btn btn-sm" onClick={() => midi.clearAll()}>Clear map</button>
+              <button type="button" className="btn btn-sm" onClick={() => setMidiOpen(false)}>Close</button>
+            </div>
+            <div className="midi-grid">
+              {midiRows.map((row) => (
+                <button key={row.id} type="button" className={`midi-bind ${midi.armed === row.id ? 'midi-arm' : ''}`} onClick={() => midi.setArmed(midi.armed === row.id ? null : row.id)} onContextMenu={(event) => { event.preventDefault(); midi.clear(row.id); }}>
+                  <b>{row.label}</b>
+                  <span>{midi.label(row.id) || 'Learn'}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
