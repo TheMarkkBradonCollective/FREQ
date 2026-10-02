@@ -129,3 +129,10 @@ html[data-ui='twitch'] .border-freq-neon\/50 {
 @keyframes freq-static {
   50% { transform: translateY(1px); }
 }
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}

@@ -90,6 +90,23 @@ create table if not exists public.staff_members (
 
 create index if not exists staff_members_role_idx on public.staff_members (role);
 
+-- Public on-air catalog. The website reads live rows; owners write their own.
+create table if not exists public.stations (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null unique references public.profiles (id) on delete cascade,
+  name text not null,
+  host_name text not null default '',
+  genre text not null default '',
+  description text not null default '',
+  is_live boolean not null default false,
+  listeners integer not null default 0,
+  current_track text,
+  listen_url text,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists stations_live_idx on public.stations (is_live, listeners desc);
+
 -- ---------------------------------------------------------------------------
 -- Staff helper functions (used by RLS and RPCs)
 -- ---------------------------------------------------------------------------
@@ -135,6 +152,7 @@ alter table public.profiles enable row level security;
 alter table public.stream_settings enable row level security;
 alter table public.billing enable row level security;
 alter table public.staff_members enable row level security;
+alter table public.stations enable row level security;
 
 drop policy if exists "profiles_select_own" on public.profiles;
 drop policy if exists "profiles_update_own" on public.profiles;
@@ -165,6 +183,19 @@ create policy "stream_update_own" on public.stream_settings
 
 create policy "billing_select_own" on public.billing
   for select using (auth.uid() = user_id);
+
+drop policy if exists "stations_public_read" on public.stations;
+drop policy if exists "stations_owner_insert" on public.stations;
+drop policy if exists "stations_owner_update" on public.stations;
+
+create policy "stations_public_read" on public.stations
+  for select using (is_live = true or auth.uid() = owner_id);
+
+create policy "stations_owner_insert" on public.stations
+  for insert with check (auth.uid() = owner_id);
+
+create policy "stations_owner_update" on public.stations
+  for update using (auth.uid() = owner_id);
 
 create policy "billing_update_own" on public.billing
   for update using (auth.uid() = user_id);
@@ -371,5 +402,8 @@ grant execute on function public.staff_revoke_role(uuid) to authenticated;
 
 revoke all on function public.staff_find_profile_id(text) from public;
 grant execute on function public.staff_find_profile_id(text) to authenticated;
+
+grant select on public.stations to anon, authenticated;
+grant insert, update on public.stations to authenticated;
 
 commit;

@@ -14,15 +14,11 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
   // Mock Data for Dashboard
   const stats = [
     { label: 'Listeners on air', value: '0', icon: Radio, change: BROADCAST.offAir, color: 'text-gray-500', bg: 'bg-zinc-900', action: () => onNavigate(AppView.ANALYTICS) },
-    { label: 'Total Followers', value: '1.2k', icon: Users, change: '+12% this week', color: 'text-freq-neon', bg: 'bg-zinc-900', action: () => onNavigate(AppView.ANALYTICS) },
-    { label: 'Revenue (Est.)', value: '$340', icon: DollarSign, change: '+$45 today', color: 'text-freq-electric', bg: 'bg-zinc-900', action: () => onNavigate(AppView.MONETIZATION) },
+    { label: 'Total Followers', value: '0', icon: Users, change: 'No follows yet', color: 'text-freq-neon', bg: 'bg-zinc-900', action: () => onNavigate(AppView.ANALYTICS) },
+    { label: 'Revenue (Est.)', value: '$0', icon: DollarSign, change: 'No payouts yet', color: 'text-freq-electric', bg: 'bg-zinc-900', action: () => onNavigate(AppView.MONETIZATION) },
   ];
 
-  const upcomingShows = [
-    { title: 'Friday Night Funk', date: 'Tomorrow, 10:00 PM', duration: '2h' },
-    { title: 'Sunday Chill Session', date: 'Sun, 2:00 PM', duration: '1h 30m' },
-    { title: 'Tech Talk Weekly', date: 'Tue, 6:00 PM', duration: '1h' },
-  ];
+  const upcomingShows: { title: string; date: string; duration: string }[] = [];
 
   return (
     <div className="p-6 max-w-7xl mx-auto animate-fade-in pb-20">
@@ -171,6 +167,7 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
           </h2>
 
           <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-4 space-y-4">
+             {upcomingShows.length === 0 && <p className="text-sm text-gray-500">No shows scheduled.</p>}
              {upcomingShows.map((show, i) => (
                <div key={i} className="flex items-center gap-3 pb-4 border-b border-zinc-800/50 last:border-0 last:pb-0">
                  <div className="w-12 h-12 bg-black rounded border border-zinc-800 flex flex-col items-center justify-center text-gray-500">
@@ -192,12 +189,6 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
              </button>
           </div>
           
-          <div className="p-4 bg-gradient-to-br from-freq-electric/10 to-transparent rounded-xl border border-freq-electric/20">
-             <h3 className="font-bold text-white text-sm mb-2">Pro Tip</h3>
-             <p className="text-xs text-gray-400 leading-relaxed">
-                Schedule your shows at least 24 hours in advance to get 3x more listeners notification reach.
-             </p>
-          </div>
 
         </div>
 

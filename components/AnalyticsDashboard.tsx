@@ -31,15 +31,10 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
          
          {/* Line Path */}
          <path 
-           d="M0,10 Q20,15 40,25 T80,35 T100,45" 
+           d="M0,50 L100,50" 
            fill="none" 
            stroke="#00ff41" 
            strokeWidth="1.5"
-         />
-         {/* Area Path */}
-         <path 
-           d="M0,10 Q20,15 40,25 T80,35 T100,45 V50 H0 Z" 
-           fill="url(#retentionGradient)" 
          />
        </svg>
        {/* Labels */}
@@ -56,7 +51,7 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
   // Simple Bar Chart for Peak Times
   const PeakTimesChart = () => (
     <div className="flex items-end justify-between h-40 gap-2 pt-4">
-       {[35, 55, 40, 75, 90, 60, 45, 30].map((h, i) => (
+       {[0, 0, 0, 0, 0, 0, 0, 0].map((h, i) => (
          <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
             <div className="w-full bg-zinc-800 rounded-t relative h-full flex items-end overflow-hidden group-hover:bg-zinc-700 transition-colors">
                <div 
@@ -118,9 +113,9 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                      <span className="text-xs font-bold text-gray-500 uppercase">Total Listeners</span>
                      <Users className="w-4 h-4 text-freq-neon" />
                   </div>
-                  <div className="text-3xl font-black text-white">12.4k</div>
-                  <div className="flex items-center gap-1 text-xs text-freq-neon mt-2 font-mono">
-                     <ArrowUpRight className="w-3 h-3" /> +12% vs last {timeRange.toLowerCase()}
+                  <div className="text-3xl font-black text-white">0</div>
+                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-2 font-mono">
+                     No listeners yet
                   </div>
                </div>
                
@@ -129,9 +124,9 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                      <span className="text-xs font-bold text-gray-500 uppercase">Avg. Listen Time</span>
                      <Clock className="w-4 h-4 text-freq-electric" />
                   </div>
-                  <div className="text-3xl font-black text-white">42m</div>
-                  <div className="flex items-center gap-1 text-xs text-freq-neon mt-2 font-mono">
-                     <ArrowUpRight className="w-3 h-3" /> +5m vs last {timeRange.toLowerCase()}
+                  <div className="text-3xl font-black text-white">0m</div>
+                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-2 font-mono">
+                     No airtime yet
                   </div>
                </div>
 
@@ -140,9 +135,9 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                      <span className="text-xs font-bold text-gray-500 uppercase">Chat Messages</span>
                      <MessageSquare className="w-4 h-4 text-purple-400" />
                   </div>
-                  <div className="text-3xl font-black text-white">8,540</div>
-                  <div className="flex items-center gap-1 text-xs text-red-500 mt-2 font-mono">
-                     <ArrowDownRight className="w-3 h-3" /> -2% vs last {timeRange.toLowerCase()}
+                  <div className="text-3xl font-black text-white">0</div>
+                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-2 font-mono">
+                     No messages yet
                   </div>
                </div>
 
@@ -151,9 +146,9 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                      <span className="text-xs font-bold text-gray-500 uppercase">Net Revenue</span>
                      <DollarSign className="w-4 h-4 text-green-400" />
                   </div>
-                  <div className="text-3xl font-black text-white">$1,240</div>
-                  <div className="flex items-center gap-1 text-xs text-freq-neon mt-2 font-mono">
-                     <ArrowUpRight className="w-3 h-3" /> +24% vs last {timeRange.toLowerCase()}
+                  <div className="text-3xl font-black text-white">$0</div>
+                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-2 font-mono">
+                     No revenue yet
                   </div>
                </div>
             </div>
@@ -175,7 +170,7 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                         <TrendingUp className="w-3 h-3 text-freq-neon" /> Insight
                      </h4>
                      <p className="text-xs text-gray-400">
-                        Listeners tend to drop off after <strong>45 minutes</strong>. Consider scheduling a guest or a genre switch at the 40-minute mark to retain engagement.
+                        Retention shows here after a show has listeners.
                      </p>
                   </div>
                </div>
@@ -193,11 +188,11 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                   <div className="mt-4 grid grid-cols-2 gap-4">
                      <div className="p-3 bg-black rounded border border-zinc-800">
                         <span className="text-[10px] text-gray-500 font-mono uppercase block mb-1">Best Day</span>
-                        <span className="text-sm font-bold text-white">Friday</span>
+                        <span className="text-sm font-bold text-white">—</span>
                      </div>
                      <div className="p-3 bg-black rounded border border-zinc-800">
                         <span className="text-[10px] text-gray-500 font-mono uppercase block mb-1">Best Time</span>
-                        <span className="text-sm font-bold text-white">20:00 - 22:00</span>
+                        <span className="text-sm font-bold text-white">—</span>
                      </div>
                   </div>
                </div>
@@ -212,30 +207,7 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                      <MessageSquare className="w-5 h-5 text-purple-400" /> Chat Engagement
                   </h3>
                   
-                  <div className="space-y-4">
-                     {[
-                        { user: 'RetroFan99', msgs: 420, sentiment: 'Positive', role: 'Subscriber' },
-                        { user: 'BassHead_UK', msgs: 315, sentiment: 'Neutral', role: 'Follower' },
-                        { user: 'SynthLover', msgs: 280, sentiment: 'Positive', role: 'Subscriber' },
-                        { user: 'NightOwl', msgs: 150, sentiment: 'Positive', role: 'Follower' },
-                     ].map((u, i) => (
-                        <div key={i} className="flex items-center justify-between p-3 bg-black/40 border border-zinc-800 rounded-lg hover:border-zinc-700 transition-colors">
-                           <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center font-bold text-xs text-gray-400">
-                                 {u.user[0]}
-                              </div>
-                              <div>
-                                 <div className="font-bold text-sm text-white">{u.user}</div>
-                                 <div className="text-[10px] text-gray-500 font-mono">{u.role}</div>
-                              </div>
-                           </div>
-                           <div className="text-right">
-                              <div className="font-mono font-bold text-white">{u.msgs} msgs</div>
-                              <div className="text-[10px] text-freq-neon">{u.sentiment}</div>
-                           </div>
-                        </div>
-                     ))}
-                  </div>
+                  <p className="text-sm text-gray-500">No chat yet.</p>
                </div>
 
                {/* Revenue Breakdown */}
@@ -249,7 +221,7 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                         <div className="absolute inset-0 rounded-full border-8 border-freq-neon border-t-transparent border-l-transparent rotate-45"></div>
                         <div className="absolute inset-0 rounded-full border-8 border-freq-electric border-b-transparent border-r-transparent border-l-transparent -rotate-12"></div>
                         <div className="text-center">
-                           <div className="text-2xl font-black text-white">$1.2k</div>
+                           <div className="text-2xl font-black text-white">$0</div>
                            <div className="text-[10px] text-gray-500 uppercase">Total</div>
                         </div>
                      </div>
@@ -261,21 +233,21 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                            <div className="w-3 h-3 rounded-full bg-freq-neon"></div>
                            <span className="text-gray-400">Subscriptions</span>
                         </div>
-                        <span className="font-bold text-white">65%</span>
+                        <span className="font-bold text-white">0%</span>
                      </div>
                      <div className="flex justify-between items-center text-sm">
                         <div className="flex items-center gap-2">
                            <div className="w-3 h-3 rounded-full bg-freq-electric"></div>
                            <span className="text-gray-400">Tips & Donations</span>
                         </div>
-                        <span className="font-bold text-white">25%</span>
+                        <span className="font-bold text-white">0%</span>
                      </div>
                      <div className="flex justify-between items-center text-sm">
                         <div className="flex items-center gap-2">
                            <div className="w-3 h-3 rounded-full bg-purple-500"></div>
                            <span className="text-gray-400">Sponsorships</span>
                         </div>
-                        <span className="font-bold text-white">10%</span>
+                        <span className="font-bold text-white">0%</span>
                      </div>
                   </div>
                </div>

@@ -21,14 +21,9 @@ interface ScheduledShow {
   playlistName?: string;
 }
 
-const MOCK_SCHEDULE: ScheduledShow[] = [
-  { id: '1', title: 'Morning Coffee', date: '2023-10-25', time: '08:00', duration: '1h', isRecurring: true, recurrenceType: 'DAILY', autoPlay: false },
-  { id: '2', title: 'Late Night Lo-Fi', date: '2023-10-25', time: '22:00', duration: '2h', isRecurring: true, recurrenceType: 'WEEKLY', autoPlay: true, playlistName: 'Chill Vibes Vol. 2' },
-];
-
 const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const [schedule, setSchedule] = useState<ScheduledShow[]>(MOCK_SCHEDULE);
+  const [schedule, setSchedule] = useState<ScheduledShow[]>([]);
   const [showForm, setShowForm] = useState(false);
   
   // Form State
@@ -225,7 +220,7 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
                         type="text" 
                         value={formData.title}
                         onChange={e => setFormData({...formData, title: e.target.value})}
-                        placeholder="e.g. Friday Night Funk"
+                        placeholder="Show title"
                         className="w-full bg-black border border-zinc-700 rounded p-3 text-white focus:border-freq-neon focus:outline-none"
                         autoFocus
                       />

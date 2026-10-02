@@ -5,7 +5,6 @@ import {
   Volume2, FastForward, Activity, Zap, Speaker, Layers
 } from 'lucide-react';
 import AudioVisualizer from './AudioVisualizer';
-import { MOCK_CHAT, MOCK_PLAYLIST } from '../constants';
 import { ChatMessage } from '../types';
 import { BROADCAST } from '../shared/broadcastLanguage';
 
@@ -13,7 +12,7 @@ const BroadcasterStudio: React.FC = () => {
   const [isLive, setIsLive] = useState(false);
   const [micActive, setMicActive] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [chat, setChat] = useState<ChatMessage[]>(MOCK_CHAT);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
   const [volume, setVolume] = useState(80);
   const [crossfade, setCrossfade] = useState(50);
   const [listeners, setListeners] = useState(0);
@@ -140,17 +139,17 @@ const BroadcasterStudio: React.FC = () => {
               </div>
 
               <div className="flex-1 flex flex-col items-center justify-center text-center mb-6">
-                 <div className={`w-32 h-32 md:w-48 md:h-48 rounded-full border-4 overflow-hidden mb-4 shadow-2xl ${isPlaying ? 'animate-[spin_4s_linear_infinite] border-freq-electric' : 'border-zinc-700'}`}>
-                    <img src={MOCK_PLAYLIST[0].coverUrl} className="w-full h-full object-cover" />
+                 <div className={`w-32 h-32 md:w-48 md:h-48 rounded-full border-4 overflow-hidden mb-4 shadow-2xl grid place-items-center bg-black ${isPlaying ? 'animate-[spin_4s_linear_infinite] border-freq-electric' : 'border-zinc-700'}`}>
+                    <span className="text-xs font-mono text-zinc-500">No track</span>
                  </div>
-                 <h2 className="text-xl md:text-2xl font-black text-white truncate w-full">{MOCK_PLAYLIST[0].title}</h2>
-                 <p className="text-freq-electric font-mono">{MOCK_PLAYLIST[0].artist}</p>
+                 <h2 className="text-xl md:text-2xl font-black text-white truncate w-full">Nothing loaded</h2>
+                 <p className="text-freq-electric font-mono">Load a file on the DJ desk</p>
               </div>
 
               {/* Transport Controls */}
               <div className="bg-black/40 rounded-xl p-4 flex items-center justify-between border border-zinc-800">
                  <div className="font-mono text-xl text-freq-electric tracking-widest">
-                    {isPlaying ? '2:14' : '0:00'}
+                    0:00
                  </div>
                  <div className="flex items-center gap-4">
                     <button 
@@ -179,20 +178,8 @@ const BroadcasterStudio: React.FC = () => {
                  </div>
                  
                  <div className="flex-1 overflow-y-auto space-y-2 pr-2 custom-scrollbar">
-                    {MOCK_PLAYLIST.slice(1).map((song, i) => (
-                       <div key={song.id} className="flex items-center gap-3 p-3 rounded-lg bg-black/40 border border-zinc-800 hover:border-zinc-600 transition-colors group cursor-pointer">
-                          <span className="text-xs font-mono text-gray-600 w-4">{i + 1}</span>
-                          <img src={song.coverUrl} className="w-10 h-10 rounded object-cover" />
-                          <div className="flex-1 min-w-0">
-                             <h4 className="font-bold text-sm text-white truncate">{song.title}</h4>
-                             <p className="text-xs text-gray-500">{song.artist}</p>
-                          </div>
-                          <span className="text-xs font-mono text-gray-500">{song.duration}</span>
-                       </div>
-                    ))}
-                    {/* Placeholder for more queue items */}
-                    <div className="p-3 rounded-lg border border-dashed border-zinc-800 text-center text-xs text-gray-600 font-mono hover:border-zinc-600 cursor-pointer">
-                       Drop files here to upload
+                    <div className="p-3 rounded-lg border border-dashed border-zinc-800 text-center text-xs text-gray-600 font-mono">
+                       Queue is empty. Load tracks on the DJ desk.
                     </div>
                  </div>
               </div>

@@ -2,7 +2,6 @@ import {
   connectStatus,
   driverIsLive,
   driversFromLines,
-  looksLikeController,
   visibleGearNames,
   type DjDriver,
 } from '../../../shared/gearConnect.ts';
@@ -28,7 +27,7 @@ function systemNames(snap: DeviceSnap | null): { devices: string[]; profiles: st
   if (!snap) return { devices: [], profiles: [] };
   const devices = visibleGearNames([
     ...snap.midiPorts.map((port) => port.name),
-    ...snap.audioDevices.map((device) => device.name).filter(looksLikeController),
+    ...snap.audioDevices.map((device) => device.name),
     ...snap.detected.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]),
   ]);
   const profiles = visibleGearNames(

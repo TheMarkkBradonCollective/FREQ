@@ -17,25 +17,12 @@ export function clearLocalBetaSessionStorage() {
 }
 
 export function localBetaWelcomeChat(): ChatMessage[] {
-  return [
-    {
-      id: 'local-welcome',
-      user: 'FREQ',
-      text: 'Local WiFi test — chat, follow, tips, polls, and requests behave like the live app. Nothing is saved when you leave or when the host stops streaming.',
-      timestamp: new Date(),
-      color: '#9147ff',
-      isHost: true,
-    },
-  ];
+  return [];
 }
 
 export const LOCAL_BETA_POLL = {
-  question: 'Next genre switch?',
-  options: [
-    { label: 'Deep House', votes: 45 },
-    { label: 'Drum & Bass', votes: 30 },
-    { label: 'Chillout', votes: 25 },
-  ],
+  question: '',
+  options: [] as { label: string; votes: number }[],
 };
 
 export function freshLocalBetaPoll() {

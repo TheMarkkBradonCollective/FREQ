@@ -38,5 +38,6 @@ For Vercel deploy steps and env var names, see [VERCEL.md](./VERCEL.md).
 | Mount, bitrate, stream key, Icecast host | `stream_settings` |
 | Plan and status | `billing` |
 | Staff role (support → founder) | `staff_members` |
+| On-air station catalog | `stations` (public read while `is_live`) |
 
 The Supabase client keeps the auth session in the browser so a refresh stays signed in. Profiles, billing, and stream settings are not stored there.

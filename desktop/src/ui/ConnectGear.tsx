@@ -123,7 +123,7 @@ export function ConnectGear(props: Props) {
         <button type="button" className="btn btn-sm" onClick={props.onClose}>Close</button>
       </div>
       <div className="connect-list">
-        {ports.length === 0 && drivers.length === 0 && !busy && <div className="row-empty">No controller yet. Plug in your DJ controller or CDJ, then Connect again.</div>}
+        {ports.length === 0 && drivers.length === 0 && !busy && <div className="row-empty">No controller yet. Plug in any MIDI controller, interface, or CDJ, then Connect again. Open MIDI and Learn to map a knob or pad to a deck.</div>}
         {drivers.map((driver) => {
           const names = [...(scan?.midi ?? []), ...(scan?.devices ?? [])];
           const live = driverIsLive(driver.controller, names);
@@ -161,6 +161,7 @@ export function ConnectGear(props: Props) {
         <input className="input" value={micName} placeholder="Mic name" aria-label="Mic name" onChange={(event) => setMicName(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && connectMic()} />
         <button type="button" className="btn btn-sm" onClick={connectMic}>Connect mic</button>
       </div>
+      <p className="hint">Any MIDI input can drive the decks. Connect the port, then use MIDI Learn: click a control and move the matching knob, fader, or pad on the hardware.</p>
       {micNote && <p className="hint">{micNote}</p>}
       {scan?.micError && !micNote && <p className="hint">{scan.micError}</p>}
     </div>

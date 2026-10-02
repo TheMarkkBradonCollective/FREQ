@@ -1889,9 +1889,10 @@ textarea.input {
   overflow: hidden;
 }
 .dj-lib {
-  flex: 1 1 auto;
+  flex: 0 1 22%;
   min-height: 0;
   height: auto;
+  overflow: hidden;
 }
 
 .deck-bpm {
@@ -2369,11 +2370,12 @@ textarea.input {
 
 /* DJ performance view: Serato waveforms, Rekordbox decks, no page scroll. */
 .wave-stack {
-  flex: none;
+  flex: 0 1 26%;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-height: 0;
+  overflow: hidden;
 }
 .wave-lane {
   display: grid;
