@@ -162,16 +162,8 @@ jobs:
         run: |
           chmod +x scripts/bump-versions.sh
           ./scripts/bump-versions.sh "${{ needs.resolve.outputs.version }}" "${{ needs.resolve.outputs.android_version_code }}"
-      - name: Build Host, DJ, Video, and Production
-        run: |
-          npm run dist:win
-          npm run dist:dj:win
-          npm run dist:video:win
-          npm run dist:production:win
-          npm run dist:broadcast:win
-          npm run dist:digital:win
-          npm run dist:producer:win
-          npm run dist:moderator:win
+      - name: Build FREQ Studio (Windows)
+        run: npm run dist:win
         working-directory: desktop
       - name: Collect installers
         shell: pwsh
@@ -225,21 +217,14 @@ jobs:
           if [[ -z "$TITLE" ]]; then
             TITLE="FREQ ${VER}"
           fi
-          NOTES="Full platform release **${VER}** — FREQ Listener and every studio installer ship together.
+          NOTES="Full platform release **${VER}** — FREQ Listener and FREQ Studio ship together.
 
           Highlights and full notes: [docs/RELEASE-v${VER}.md](https://github.com/${{ github.repository }}/blob/main/docs/RELEASE-v${VER}.md)
 
           | File | |
           | --- | --- |
-          | ${APK_NAME} | Android app (bundled FREQ UI) |
-          | FREQ-Host-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Host Studio |
-          | FREQ-DJ-Studio-${VER}-Setup.exe / -Portable.exe | FREQ DJ Studio |
-          | FREQ-Video-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Video Studio |
-          | FREQ-Sound-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Sound Studio |
-          | FREQ-Broadcast-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Broadcast Studio |
-          | FREQ-Digital-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Digital Studio |
-          | FREQ-Producer-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Producer Studio |
-          | FREQ-Moderation-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Moderation Studio |
+          | ${APK_NAME} | Android listener |
+          | FREQ-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Studio (all desks) |
 
           See docs/RELEASE-PROCESS.md."
           if gh release view "$TAG" >/dev/null 2>&1; then

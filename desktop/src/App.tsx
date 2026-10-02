@@ -12,7 +12,7 @@ import { requestConnectPanel } from './gear/access';
 import { GEAR_SCAN_EVENT, scanGear, type GearScan } from './gear/scan';
 import { BROADCAST } from '../../shared/broadcastLanguage';
 import { readyBlock } from '../../shared/broadcastSession';
-import { readAppRole } from './appRole';
+import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, readBroadcast, writeBroadcast } from './broadcastSession';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended } from './license/extended';
@@ -52,9 +52,15 @@ function timer(ms: number) {
 }
 
 function StudioApp() {
-  const role = readAppRole();
+  const [role, setRole] = useState(readAppRole);
+  const [signedIn, setSignedIn] = useState(studioRoleChosen);
   const engine = useMemo(() => new StudioEngine(), []);
-  useEngineMics(engine, role === 'video' ? 'video' : role === 'production' ? 'production' : 'host');
+  useEngineMics(engine, role === 'dj' ? 'dj' : role === 'video' ? 'video' : role === 'production' ? 'production' : 'host');
+
+  useEffect(() => onStudioRoleChange(() => {
+    setRole(readAppRole());
+    setSignedIn(studioRoleChosen());
+  }), []);
   const video = useVideoStudio();
   const [separateDj, setSeparateDj] = useState(false);
   const [linkedRoles, setLinkedRoles] = useState<ReadonlySet<string>>(() => new Set());
@@ -288,7 +294,7 @@ function StudioApp() {
   const goLive = async () => {
     setError('');
     if (role !== 'producer') {
-      setError('Go on air from FREQ Producer Studio.');
+      setError('Go on air from the Producer desk on Station.');
       return;
     }
     if (live) {
@@ -678,7 +684,8 @@ function StudioApp() {
     showDigital,
     showProducer,
   };
-  const brand = role === 'video' ? 'FREQ VIDEO STUDIO' : role === 'production' ? 'FREQ SOUND STUDIO' : role === 'broadcast' ? 'FREQ BROADCAST STUDIO' : role === 'digital' ? 'FREQ DIGITAL STUDIO' : role === 'producer' ? 'FREQ PRODUCER STUDIO' : role === 'moderator' ? 'FREQ MODERATION STUDIO' : 'FREQ HOST STUDIO';
+  const brand = 'FREQ STUDIO';
+  const deskTabs = signedIn;
   const screenLabel = screen === 'station' ? 'Station' : screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Sound' : screen === 'video' ? 'Video' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
 
   const linkStop = useRef<(() => void) | null>(null);
@@ -745,6 +752,10 @@ function StudioApp() {
   }, [teamBroadcast, teamDigital, teamDj, teamHost, teamModeration, teamProduction, teamVideo]);
 
   useEffect(() => {
+    if (!signedIn && screen !== 'station' && screen !== 'settings') setScreen('station');
+  }, [signedIn, screen]);
+
+  useEffect(() => {
     const fallback = homeScreen();
     if (screen === 'host' && !showHost) setScreen(fallback);
     else if (screen === 'dj' && !showDj) setScreen(fallback);
@@ -768,14 +779,14 @@ function StudioApp() {
         </div>
         <div className="screens" role="tablist">
           <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>Station</button>
-          {showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
-          {showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
-          {showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Sound</button>}
-          {showVideo && <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>}
-          {showModeration && <button type="button" className={`screen-tab ${screen === 'moderation' ? 'screen-on' : ''}`} onClick={() => setScreen('moderation')}>Moderation</button>}
-          {showBroadcast && <button type="button" className={`screen-tab ${screen === 'broadcast' ? 'screen-on' : ''}`} onClick={() => setScreen('broadcast')}>Broadcast</button>}
-          {showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
-          {showProducer && <button type="button" className={`screen-tab ${screen === 'producer' ? 'screen-on' : ''}`} onClick={() => setScreen('producer')}>Producer</button>}
+          {deskTabs && showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
+          {deskTabs && showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
+          {deskTabs && showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Sound</button>}
+          {deskTabs && showVideo && <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>}
+          {deskTabs && showModeration && <button type="button" className={`screen-tab ${screen === 'moderation' ? 'screen-on' : ''}`} onClick={() => setScreen('moderation')}>Moderation</button>}
+          {deskTabs && showBroadcast && <button type="button" className={`screen-tab ${screen === 'broadcast' ? 'screen-on' : ''}`} onClick={() => setScreen('broadcast')}>Broadcast</button>}
+          {deskTabs && showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
+          {deskTabs && showProducer && <button type="button" className={`screen-tab ${screen === 'producer' ? 'screen-on' : ''}`} onClick={() => setScreen('producer')}>Producer</button>}
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
         <button type="button" className="btn btn-sm" onClick={() => openPopout()}>Pop out</button>

@@ -206,7 +206,7 @@ export function JoinDesk(props: Props) {
       <Dock title="Join this station">
         <div className="stack">
           <p className="hint">
-            This {ROLE_NAME[props.role] || props.role} desk joins the station FREQ Producer Studio already has open.
+            This {ROLE_NAME[props.role] || props.role} desk joins the station the producer already has open in FREQ Studio.
             Enter the station ID and connect key. You do not pick from a list of shows.
           </p>
           <div className="row">
@@ -243,7 +243,7 @@ export function JoinDesk(props: Props) {
       </Dock>
       <Dock title="Station">
         <div className="stack">
-          {!info && <p className="hint">Station info shows here when FREQ Producer Studio has this station open.</p>}
+          {!info && <p className="hint">Station info shows here when the producer has this station open on this computer.</p>}
           {info && (
             <>
               <div className="kv">

@@ -21,12 +21,12 @@ export function SettingsScreen(props: Props) {
           <div className="stack">
             {props.role === 'producer' ? (
               <p className="hint">
-                This is FREQ Producer Studio. The station lobby starts here. Pick the show, assign the team, and go on air from the Station tab.
-                Other desks join that station. They do not open a second one.
+                Sign in as Producer on Station. The station lobby starts here. Pick the show, assign the team, and go on air from Station.
+                Other desks sign in on the same FREQ Studio app and join that station.
               </p>
             ) : (
               <p className="hint">
-                This app joins a station that FREQ Producer Studio already has open. Use the Station tab, with the station ID and connect key.
+                Sign in on Station with your desk role, then join using the station ID and connect key.
                 Producer address on this computer: {readHostBase()}.
               </p>
             )}

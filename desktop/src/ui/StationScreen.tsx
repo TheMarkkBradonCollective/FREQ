@@ -37,6 +37,8 @@ import {
 } from '../stationLibrary';
 import { Dock, Switch } from './Dock';
 import { JoinDesk } from './JoinDesk';
+import { StudioSignIn } from './StudioSignIn';
+import { onStudioRoleChange, studioRoleChosen } from '../appRole';
 
 type Props = {
   role: AppRole;
@@ -245,11 +247,15 @@ export function StationScreen(props: Props) {
     setActiveId('');
   };
 
+  const [signedIn, setSignedIn] = useState(studioRoleChosen);
+  useEffect(() => onStudioRoleChange(() => setSignedIn(studioRoleChosen())), []);
+
   if (!producer) {
     return (
       <div className="prod host-layout">
         <div className="prod-main">
-          <JoinDesk role={props.role} onLink={props.onLink} />
+          <StudioSignIn chosen={signedIn} />
+          {signedIn && <JoinDesk role={props.role} onLink={props.onLink} />}
         </div>
       </div>
     );
@@ -258,6 +264,14 @@ export function StationScreen(props: Props) {
   return (
     <div className="prod host-layout">
       <div className="prod-main">
+        <StudioSignIn chosen={signedIn} />
+        {!signedIn && (
+          <Dock title={SHOW_TERMS.station}>
+            <p className="hint">Pick Producer above to open this station and set up the show.</p>
+          </Dock>
+        )}
+        {signedIn && (
+        <>
         <Dock title={SHOW_TERMS.station}>
           <div className="stack">
             <p className="hint">
@@ -344,7 +358,7 @@ export function StationScreen(props: Props) {
               </ul>
               {open && (
                 <div className="stack">
-                  <p className="hint">Add each person by their FREQ account username and role. Only the producer adds people. They open their own app and enter this station ID and connect key.</p>
+                  <p className="hint">Add each person by their FREQ account username and role. Only the producer adds people. They sign in on FREQ Studio and join with this station ID and connect key.</p>
                   <div className="row">
                     <input className="input grow" value={username} placeholder="username" onChange={(event) => setUsername(event.target.value)} />
                     <select className="input select" value={seatRole} onChange={(event) => setSeatRole(event.target.value)} aria-label="Role">
@@ -461,6 +475,8 @@ export function StationScreen(props: Props) {
               <p className="hint">Back out kicks the team, saves this show, and lets you pick another. Close for the day hides the station from listeners and blocks team join. The station still exists.</p>
             </div>
           </Dock>
+        )}
+        </>
         )}
 
       </div>

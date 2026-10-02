@@ -11,13 +11,6 @@ cd "$ROOT"
 
 cd "$DESKTOP"
 npm run dist:win
-npm run dist:dj:win
-npm run dist:video:win
-npm run dist:production:win
-npm run dist:broadcast:win
-npm run dist:digital:win
-npm run dist:producer:win
-npm run dist:moderator:win
 
 VER="$(node -p "require('./package.json').version")"
 APK_NAME="$("$ROOT/scripts/release-apk-filename.sh" "$VER")"
@@ -30,22 +23,8 @@ if [[ ! -f "$SIGNED_APK" ]]; then
 fi
 cp "$SIGNED_APK" "$RELEASES/$APK_NAME"
 for name in \
-  "FREQ-Host-Studio-${VER}-Setup.exe" \
-  "FREQ-Host-Studio-${VER}-Portable.exe" \
-  "FREQ-DJ-Studio-${VER}-Setup.exe" \
-  "FREQ-DJ-Studio-${VER}-Portable.exe" \
-  "FREQ-Video-Studio-${VER}-Setup.exe" \
-  "FREQ-Video-Studio-${VER}-Portable.exe" \
-  "FREQ-Sound-Studio-${VER}-Setup.exe" \
-  "FREQ-Sound-Studio-${VER}-Portable.exe" \
-  "FREQ-Broadcast-Studio-${VER}-Setup.exe" \
-  "FREQ-Broadcast-Studio-${VER}-Portable.exe" \
-  "FREQ-Digital-Studio-${VER}-Setup.exe" \
-  "FREQ-Digital-Studio-${VER}-Portable.exe" \
-  "FREQ-Producer-Studio-${VER}-Setup.exe" \
-  "FREQ-Producer-Studio-${VER}-Portable.exe" \
-  "FREQ-Moderation-Studio-${VER}-Setup.exe" \
-  "FREQ-Moderation-Studio-${VER}-Portable.exe"
+  "FREQ-Studio-${VER}-Setup.exe" \
+  "FREQ-Studio-${VER}-Portable.exe"
 do
   cp "$DESKTOP/release/$name" "$RELEASES/"
 done

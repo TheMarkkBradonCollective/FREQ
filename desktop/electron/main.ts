@@ -1,5 +1,4 @@
 import { app, BrowserWindow, ipcMain, screen, session } from 'electron';
-import fs from 'fs';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { listAudioInputDevices } from './devices/audioDevices';
@@ -31,30 +30,6 @@ onCallerAudio((pcm, rate, bus) => {
 function ffmpegPath(): string {
   if (ffmpegStatic) return ffmpegStatic;
   return 'ffmpeg';
-}
-
-type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
-
-function isDeskRole(value: string | undefined): value is DeskRole {
-  return value === 'host' || value === 'dj' || value === 'video' || value === 'production' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'moderator';
-}
-
-function appRole(): DeskRole {
-  const fromEnv = process.env.FREQ_ROLE;
-  if (isDeskRole(fromEnv)) return fromEnv;
-  const candidates = [
-    path.join(process.resourcesPath, 'app-role.json'),
-    path.join(__dirname, '../app-role.json'),
-  ];
-  for (const file of candidates) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { role?: string };
-      if (isDeskRole(parsed.role) && parsed.role !== 'host') return parsed.role;
-    } catch {
-      /* host build has no role file */
-    }
-  }
-  return 'host';
 }
 
 let popoutWindow: BrowserWindow | null = null;
@@ -99,15 +74,12 @@ function openPopoutWindow() {
 }
 
 function createWindow() {
-  const role = appRole();
-  const title = role === 'dj' ? 'FREQ DJ Studio' : role === 'video' ? 'FREQ Video Studio' : role === 'production' ? 'FREQ Sound Studio' : role === 'broadcast' ? 'FREQ Broadcast Studio' : role === 'digital' ? 'FREQ Digital Studio' : role === 'producer' ? 'FREQ Producer Studio' : role === 'moderator' ? 'FREQ Moderation Studio' : 'FREQ Host Studio';
-  const page = role === 'host' ? 'index.html' : `${role}.html`;
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1180,
     minHeight: 720,
-    title,
+    title: 'FREQ Studio',
     backgroundColor: '#050505',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -119,10 +91,10 @@ function createWindow() {
 
   if (process.env.VITE_DEV_SERVER_URL) {
     const base = process.env.VITE_DEV_SERVER_URL.replace(/\/$/, '');
-    win.loadURL(role === 'host' ? base : `${base}/${page}`);
+    win.loadURL(base);
     win.webContents.openDevTools({ mode: 'detach' });
   } else {
-    win.loadFile(path.join(__dirname, '../dist', page));
+    win.loadFile(path.join(__dirname, '../dist', 'index.html'));
   }
 }
 
@@ -133,11 +105,6 @@ app.whenReady().then(() => {
     callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex', 'display-capture'].includes(String(permission)));
   });
   createWindow();
-  if (appRole() === 'host') {
-    void startWifiShare().catch((err) => {
-      console.error('WiFi share server failed:', err);
-    });
-  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
