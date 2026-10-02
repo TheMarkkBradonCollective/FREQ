@@ -212,7 +212,7 @@ export function JoinDesk(props: Props) {
           <div className="row">
             <label className="field grow">
               <span>Station ID</span>
-              <input className="input mono" value={handle} placeholder="nightfreq" onChange={(event) => setHandle(event.target.value)} spellCheck={false} />
+              <input className="input mono" value={handle} placeholder="station-id" onChange={(event) => setHandle(event.target.value)} spellCheck={false} />
             </label>
             <label className="field grow">
               <span>FREQ username</span>

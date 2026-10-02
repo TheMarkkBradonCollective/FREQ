@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart2, Calendar, DollarSign, Heart, Pause, Play, Share2, Users, Volume2, VolumeX } from 'lucide-react';
 import type { ChatMessage, Station } from '../types';
-import { MOCK_CHAT } from '../constants';
 import AudioVisualizer from './AudioVisualizer';
 import ChatPanel from './ChatPanel';
 import LiveShow from './LiveShow';
@@ -47,12 +46,8 @@ const VIDEOS = [
 const USER_COLORS = ['#9147ff', '#00b2ff', '#ff7a1a', '#19d36b', '#ff2f6d', '#ffb800'];
 
 const INITIAL_POLL = {
-  question: 'Next genre switch?',
-  options: [
-    { label: 'Deep House', votes: 45 },
-    { label: 'Drum & Bass', votes: 30 },
-    { label: 'Chillout', votes: 25 },
-  ],
+  question: '',
+  options: [] as { label: string; votes: number }[],
 };
 
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn }) => {
@@ -80,7 +75,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches ? 'ABOUT' : 'CHAT',
   );
   const [following, setFollowing] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>(() => (localBeta ? localBetaWelcomeChat() : MOCK_CHAT));
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [poll, setPoll] = useState(() => (localBeta ? freshLocalBetaPoll() : INITIAL_POLL));
   const [voted, setVoted] = useState<number | null>(null);
   const [shared, setShared] = useState(false);
@@ -237,7 +232,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const total = poll.options.reduce((sum, option) => sum + option.votes, 0);
   const pollCard = useMemo(
     () =>
-      studioShow ? null : (
+      studioShow || !poll.question || poll.options.length === 0 ? null : (
         <div className="rounded-md border border-tw-border bg-tw-side p-3">
           <button type="button" onClick={() => setPollOpen((open) => !open)} className="flex w-full items-center justify-between text-xs font-bold uppercase tracking-wide text-tw-purple-l">
             <span className="flex items-center gap-1.5"><BarChart2 className="h-3.5 w-3.5" /> Poll</span>
@@ -301,7 +296,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? 'LIVE');
 
   return (
-    <div className="flex h-[calc(100dvh-106px)] flex-col overflow-hidden bg-tw-bg lg:h-[calc(100vh-50px)] lg:flex-row">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-tw-bg lg:flex-row">
       <div
         className={`shrink-0 border-b px-3 py-2 text-center text-xs leading-relaxed ${localBeta ? 'border-tw-purple/30 bg-tw-purple/10 text-tw-purple-l' : 'border-tw-border bg-tw-card text-tw-muted'}`}
       >

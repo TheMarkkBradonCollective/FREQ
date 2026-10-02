@@ -19,18 +19,17 @@ export type HomeTab = 'HOME' | 'BROWSE' | 'FOLLOWING' | 'SEARCH';
 interface Category {
   name: string;
   match: RegExp;
-  viewers: number;
 }
 
 const CATEGORIES: Category[] = [
-  { name: 'Hip-Hop', match: /hip|rap|beats/i, viewers: 18400 },
-  { name: 'R&B', match: /r&b|soul/i, viewers: 9200 },
-  { name: 'EDM', match: /house|edm|synth|techno/i, viewers: 22100 },
-  { name: 'Talk', match: /talk/i, viewers: 6400 },
-  { name: 'Lofi', match: /lofi|chill/i, viewers: 15300 },
-  { name: 'Jazz', match: /jazz/i, viewers: 3100 },
-  { name: 'Rock', match: /rock|80s/i, viewers: 4800 },
-  { name: 'Local Radio', match: /local/i, viewers: 2700 },
+  { name: 'Hip-Hop', match: /hip|rap|beats/i },
+  { name: 'R&B', match: /r&b|soul/i },
+  { name: 'EDM', match: /house|edm|synth|techno/i },
+  { name: 'Talk', match: /talk/i },
+  { name: 'Lofi', match: /lofi|chill/i },
+  { name: 'Jazz', match: /jazz/i },
+  { name: 'Rock', match: /rock/i },
+  { name: 'Local Radio', match: /local/i },
 ];
 
 interface HomeFeedProps {
@@ -66,17 +65,22 @@ const Grid: React.FC<{ stations: Station[]; onTuneIn: (station: Station) => void
   </div>
 );
 
-const CategoryGrid: React.FC<{ active: string | null; onPick: (name: string | null) => void }> = ({ active, onPick }) => (
+const CategoryGrid: React.FC<{ active: string | null; stations: Station[]; onPick: (name: string | null) => void }> = ({ active, stations, onPick }) => (
   <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8">
-    {CATEGORIES.map((category) => (
-      <button key={category.name} type="button" onClick={() => onPick(active === category.name ? null : category.name)} className="group text-left">
-        <div className={`aspect-[3/4] overflow-hidden rounded-md bg-tw-card ring-2 transition ${active === category.name ? 'ring-tw-purple' : 'ring-transparent group-hover:ring-tw-purple'}`}>
-          <img src={categoryArt(category.name)} alt="" className="h-full w-full object-cover" draggable={false} />
-        </div>
-        <p className="mt-1.5 truncate text-sm font-semibold text-tw-text group-hover:text-tw-purple-l">{category.name}</p>
-        <p className="text-xs text-tw-muted">{compact(category.viewers)} viewers</p>
-      </button>
-    ))}
+    {CATEGORIES.map((category) => {
+      const listening = stations
+        .filter((station) => station.isLive && category.match.test(`${station.genre} ${station.name}`))
+        .reduce((sum, station) => sum + station.listeners, 0);
+      return (
+        <button key={category.name} type="button" onClick={() => onPick(active === category.name ? null : category.name)} className="group text-left">
+          <div className={`aspect-[3/4] overflow-hidden rounded-md bg-tw-card ring-2 transition ${active === category.name ? 'ring-tw-purple' : 'ring-transparent group-hover:ring-tw-purple'}`}>
+            <img src={categoryArt(category.name)} alt="" className="h-full w-full object-cover" draggable={false} />
+          </div>
+          <p className="mt-1.5 truncate text-sm font-semibold text-tw-text group-hover:text-tw-purple-l">{category.name}</p>
+          <p className="text-xs text-tw-muted">{listening ? `${compact(listening)} listening` : 'No one on air'}</p>
+        </button>
+      );
+    })}
   </div>
 );
 
@@ -127,7 +131,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   if (quietCatalog && tab === 'HOME') {
     return (
-      <div className="p-4 sm:p-6">
+      <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
         {onOpenProfile ? <ListenerLocalConnect onOpenProfile={onOpenProfile} /> : null}
         <Empty
           icon={Radio}
@@ -142,7 +146,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
     const q = query.trim().toLowerCase();
     const results = stations.filter((s) => [s.name, s.host, s.genre, s.description].some((field) => field.toLowerCase().includes(q)));
     return (
-      <div className="p-4 sm:p-6">
+      <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
         <h1 className="mb-4 text-2xl font-bold text-tw-text">
           Results for <span className="text-tw-purple-l">“{query.trim()}”</span>
         </h1>
@@ -157,7 +161,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   if (tab === 'FOLLOWING') {
     return (
-      <div className="p-4 sm:p-6">
+      <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
         <h1 className="mb-2 text-2xl font-bold text-tw-text">Following</h1>
         {!signedIn ? (
           <Empty icon={Heart} title="Follow your favorite stations" body={CATALOG.followAlertOnAir} >
@@ -182,9 +186,9 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   if (tab === 'BROWSE') {
     return (
-      <div className="p-4 sm:p-6">
+      <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
         <h1 className="mb-4 text-3xl font-bold text-tw-text">Browse</h1>
-        <CategoryGrid active={category} onPick={onCategory} />
+        <CategoryGrid active={category} stations={stations} onPick={onCategory} />
         <div className="mt-8">
           <Section title={category ? CATALOG.onAirIn(category) : CATALOG.allStationsOnAir}>
             {filtered.length === 0 ? (
@@ -201,7 +205,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   }
 
   return (
-    <div className="p-4 sm:p-6">
+    <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
       {bundledShell && onOpenProfile ? <ListenerLocalConnect onOpenProfile={onOpenProfile} /> : null}
       {!bundledShell && onHostWifi ? (
         <section className="mb-6 rounded-lg border border-[#19d36b]/35 bg-[#19d36b]/10 p-4 sm:p-5">
@@ -285,7 +289,11 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
       )}
 
       <Section title={bundledShell ? CATALOG.onAirOnline : CATALOG.stationsOnAirForYou}>
-        <Grid stations={bundledShell ? liveOnline : live} onTuneIn={onTuneIn} />
+        {(bundledShell ? liveOnline : live).length === 0 ? (
+          <Empty icon={Radio} title="Nobody is on air" body="Stations appear here when a producer goes on air." />
+        ) : (
+          <Grid stations={bundledShell ? liveOnline : live} onTuneIn={onTuneIn} />
+        )}
       </Section>
 
       <Section
@@ -296,7 +304,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           </button>
         }
       >
-        <CategoryGrid active={null} onPick={(name) => { onCategory(name); onBrowse(); }} />
+        <CategoryGrid active={null} stations={stations} onPick={(name) => { onCategory(name); onBrowse(); }} />
       </Section>
 
       {offline.length > 0 && (

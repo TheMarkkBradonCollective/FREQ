@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppView, Station, AppNotification } from './types';
-import { MOCK_STATIONS, MOCK_NOTIFICATIONS } from './constants';
+import { listLiveStations } from './services/catalogService';
 import BroadcasterStudio from './components/BroadcasterStudio';
 import StationListenerView from './components/StationListenerView';
 import DesktopBroadcastControls from './components/DesktopBroadcastControls';
@@ -78,13 +78,31 @@ const App: React.FC = () => {
   const [navMode, setNavMode] = useState<'LISTENER' | 'CREATOR'>(() =>
     desktopHostShell ? 'CREATOR' : 'LISTENER',
   );
-  const [notifications, setNotifications] = useState<AppNotification[]>(bundledListener ? [] : MOCK_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [liveStations, setLiveStations] = useState<Station[]>([]);
 
   const hasStation = user?.hasStation ?? false;
   const localNetworkStation = useLocalNetworkStation(bundledListener);
-  const listenerStations = bundledListener
-    ? buildListenerHomeCatalog(localNetworkStation)
-    : MOCK_STATIONS;
+  const listenerStations = buildListenerHomeCatalog(localNetworkStation, liveStations);
+
+  useEffect(() => {
+    let stop = false;
+    const load = () => {
+      void listLiveStations()
+        .then((rows) => {
+          if (!stop) setLiveStations(rows);
+        })
+        .catch(() => {
+          if (!stop) setLiveStations([]);
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 15000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, []);
   const autoOpenedLocalListen = useRef(false);
 
   useEffect(() => {
@@ -207,7 +225,7 @@ const App: React.FC = () => {
 
   return (
     <div
-      className={`min-h-screen bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col ${bundledListener ? 'selection:bg-freq-neon selection:text-black' : 'selection:bg-tw-purple selection:text-white'}`}
+      className={`h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col ${bundledListener ? 'selection:bg-freq-neon selection:text-black' : 'selection:bg-tw-purple selection:text-white'}`}
     >
       {!isSupabaseConfigured() && !bundledListener && (
         <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
@@ -234,7 +252,7 @@ const App: React.FC = () => {
       {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
         <SideRail stations={listenerStations} activeId={activeStation?.id} onSelect={handleTuneIn} />
       )}
-      <main className="flex-1 min-w-0 flex flex-col relative pb-14 lg:pb-0">
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col relative overflow-hidden pb-14 lg:pb-0">
         {currentView === AppView.HOME && (
           <HomeFeed
             stations={listenerStations}

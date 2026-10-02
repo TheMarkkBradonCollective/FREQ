@@ -1,5 +1,6 @@
 import type { StaffRole } from '../types/staff';
 import type { BillingSummary, StreamIngestSettings, UserAccount } from '../types/user';
+import { publishOwnedStation } from './catalogService';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
 
 export class EmailConfirmationRequired extends Error {
@@ -252,7 +253,13 @@ export async function updateBilling(
 }
 
 export async function markStationCreated(stationName: string): Promise<UserAccount> {
-  return updateUser({ hasStation: true, stationName });
+  const account = await updateUser({ hasStation: true, stationName });
+  await publishOwnedStation({
+    name: stationName,
+    host: account.displayName || account.handle,
+    isLive: false,
+  }).catch(() => undefined);
+  return account;
 }
 
 export async function resetPassword(email: string): Promise<void> {

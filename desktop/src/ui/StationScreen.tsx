@@ -280,7 +280,7 @@ export function StationScreen(props: Props) {
             <div className="row">
               <label className="field grow">
                 <span>Station ID</span>
-                <input className="input mono" value={handleDraft} disabled={!producer || session.phase === 'on-air'} placeholder="nightfreq" onChange={(event) => setHandleDraft(event.target.value)} />
+                <input className="input mono" value={handleDraft} disabled={!producer || session.phase === 'on-air'} placeholder="station-id" onChange={(event) => setHandleDraft(event.target.value)} />
               </label>
               <label className="field grow">
                 <span>Station name</span>

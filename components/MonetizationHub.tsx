@@ -14,12 +14,7 @@ const MonetizationHub: React.FC<MonetizationHubProps> = ({ onBack }) => {
   const [enableTips, setEnableTips] = useState(true);
   const [subPrice, setSubPrice] = useState('4.99');
   
-  const transactions = [
-    { id: 1, user: 'RetroFan99', type: 'TIP', amount: 5.00, date: '2 mins ago' },
-    { id: 2, user: 'SynthLover', type: 'SUB', amount: 4.99, date: '1 hour ago' },
-    { id: 3, user: 'NeonDreams', type: 'TICKET', amount: 10.00, date: '3 hours ago' },
-    { id: 4, user: 'BassHead_UK', type: 'TIP', amount: 2.00, date: '5 hours ago' },
-  ];
+  const transactions: { id: number; user: string; type: string; amount: number; date: string }[] = [];
 
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] bg-black animate-fade-in font-sans text-white">
@@ -44,7 +39,7 @@ const MonetizationHub: React.FC<MonetizationHubProps> = ({ onBack }) => {
          <div className="flex items-center gap-4">
             <div className="text-right hidden md:block">
                <div className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Available Payout</div>
-               <div className="text-2xl font-black text-freq-electric">$342.50</div>
+               <div className="text-2xl font-black text-freq-electric">$0.00</div>
             </div>
             <button className="bg-white text-black px-4 py-2 rounded font-bold hover:bg-freq-electric transition-colors flex items-center gap-2">
                <CreditCard className="w-4 h-4" /> CASHOUT
@@ -96,7 +91,7 @@ const MonetizationHub: React.FC<MonetizationHubProps> = ({ onBack }) => {
                           <DollarSign className="w-5 h-5 text-freq-neon" />
                           <span className="text-xs font-bold uppercase tracking-wider">Total Revenue (30d)</span>
                        </div>
-                       <div className="text-3xl font-black text-white mb-1">$1,240.50</div>
+                       <div className="text-3xl font-black text-white mb-1">$0.00</div>
                        <div className="text-xs font-mono text-freq-neon flex items-center gap-1">
                           <TrendingUp className="w-3 h-3" /> +15% vs last month
                        </div>
@@ -109,7 +104,7 @@ const MonetizationHub: React.FC<MonetizationHubProps> = ({ onBack }) => {
                        </div>
                        <div className="text-3xl font-black text-white mb-1">86</div>
                        <div className="text-xs font-mono text-gray-500">
-                          Generating ~$420/mo
+                          No revenue yet
                        </div>
                     </div>
 
@@ -118,9 +113,9 @@ const MonetizationHub: React.FC<MonetizationHubProps> = ({ onBack }) => {
                           <Gift className="w-5 h-5 text-purple-400" />
                           <span className="text-xs font-bold uppercase tracking-wider">Avg. Tip</span>
                        </div>
-                       <div className="text-3xl font-black text-white mb-1">$5.50</div>
+                       <div className="text-3xl font-black text-white mb-1">$0.00</div>
                        <div className="text-xs font-mono text-gray-500">
-                          Top tipper: @RetroKing ($50)
+                          No tips yet
                        </div>
                     </div>
                  </div>
@@ -132,6 +127,7 @@ const MonetizationHub: React.FC<MonetizationHubProps> = ({ onBack }) => {
                        <button className="text-xs text-freq-electric hover:underline">View All</button>
                     </div>
                     <div className="divide-y divide-zinc-800">
+                       {transactions.length === 0 && <p className="p-4 text-sm text-gray-500">No transactions yet.</p>}
                        {transactions.map((t) => (
                           <div key={t.id} className="p-4 flex items-center justify-between hover:bg-zinc-800/50 transition-colors">
                              <div className="flex items-center gap-4">

@@ -30,23 +30,10 @@ interface Playlist {
   color: string;
 }
 
-const MOCK_LIBRARY: Track[] = [
-  { id: '1', title: 'Nightcall', artist: 'Kavinsky', album: 'OutRun', duration: '4:18', genre: 'Synthwave', bpm: 128, uploadedAt: '2023-10-01' },
-  { id: '2', title: 'Resonance', artist: 'Home', album: 'Odyssey', duration: '3:32', genre: 'Synthwave', bpm: 110, uploadedAt: '2023-10-02' },
-  { id: '3', title: 'Tech Noir', artist: 'Gunship', album: 'Gunship', duration: '4:55', genre: 'Synthpop', bpm: 135, uploadedAt: '2023-10-05' },
-  { id: '4', title: 'Midnight City', artist: 'M83', album: 'Hurry Up, We\'re Dreaming', duration: '4:03', genre: 'Electronic', bpm: 105, uploadedAt: '2023-10-10' },
-  { id: '5', title: 'Deep Blue', artist: 'Arcade Fire', album: 'The Suburbs', duration: '3:50', genre: 'Indie', bpm: 120, uploadedAt: '2023-10-12' },
-];
-
-const MOCK_PLAYLISTS: Playlist[] = [
-  { id: '1', name: 'Late Night Vibes', trackCount: 42, duration: '3h 20m', color: 'bg-purple-500' },
-  { id: '2', name: 'High Energy Rotation', trackCount: 15, duration: '1h 05m', color: 'bg-freq-neon' },
-  { id: '3', name: 'Guest Mixes', trackCount: 8, duration: '5h 30m', color: 'bg-blue-500' },
-];
-
 const MusicManager: React.FC<MusicManagerProps> = ({ onBack }) => {
   const [activeTab, setActiveTab] = useState<'TRACKS' | 'PLAYLISTS' | 'MIXES'>('TRACKS');
-  const [tracks, setTracks] = useState<Track[]>(MOCK_LIBRARY);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   
   // Modal States
@@ -222,7 +209,7 @@ const MusicManager: React.FC<MusicManagerProps> = ({ onBack }) => {
                        <h3 className="font-bold text-gray-400 group-hover:text-white">Create Playlist</h3>
                     </div>
 
-                    {MOCK_PLAYLISTS.map((playlist) => (
+                    {playlists.map((playlist) => (
                        <div key={playlist.id} className="aspect-square bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex flex-col justify-between hover:border-zinc-600 transition-all cursor-pointer group relative overflow-hidden">
                           <div className={`absolute top-0 right-0 w-24 h-24 ${playlist.color} blur-3xl opacity-10 group-hover:opacity-20 transition-opacity rounded-full -mr-10 -mt-10 pointer-events-none`}></div>
                           
