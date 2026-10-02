@@ -8,6 +8,8 @@ import { Meter } from './ui/Meter';
 import { useVideoStudio } from './video/useVideoStudio';
 import { captureAirSnapshot, missingCaptureIds } from './airSnapshot';
 import { currentCatalog, readBoard, reconcileBoard, writeBoard, writeGearNames } from './sound/board';
+import { requestConnectPanel } from './gear/access';
+import { GEAR_SCAN_EVENT, scanGear, type GearScan } from './gear/scan';
 import { BROADCAST } from '../../shared/broadcastLanguage';
 import { readyBlock } from '../../shared/broadcastSession';
 import { readAppRole } from './appRole';
@@ -156,7 +158,14 @@ function StudioApp() {
 
   useEffect(() => {
     if (role === 'producer') openProducerLobby();
-    if (!window.freqStream) return;
+    const onGear = (event: Event) => {
+      const detail = (event as CustomEvent<GearScan>).detail;
+      if (detail.profiles.length) setControllers(detail.profiles);
+      else if (detail.midi.length) setControllers(detail.midi);
+      else setControllers(detail.devices);
+    };
+    window.addEventListener(GEAR_SCAN_EVENT, onGear);
+    if (!window.freqStream) return () => window.removeEventListener(GEAR_SCAN_EVENT, onGear);
     window.freqStream.getDevices().then((snap) => {
       setDevices(snap.audioDevices);
       const plugged = snap.detected.filter((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices].some((name) => !/\(dev\)/i.test(name)));
@@ -169,7 +178,7 @@ function StudioApp() {
     if (role === 'producer') {
       window.freqStream.startWifiShare?.().then((share) => setWifiUrls(share.urls));
     }
-    return window.freqStream.subscribeStreamStatus?.((next) => {
+    const stopStatus = window.freqStream.subscribeStreamStatus?.((next) => {
       setStatus(next.state);
       const on = next.state === 'live' || next.state === 'starting';
       setLive(on);
@@ -186,6 +195,10 @@ function StudioApp() {
       if (next.state === 'idle' && readBroadcast().phase === 'on-air') markOffAir();
       if (next.error) setError(next.error);
     });
+    return () => {
+      window.removeEventListener(GEAR_SCAN_EVENT, onGear);
+      stopStatus?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -913,6 +926,7 @@ function StudioApp() {
         <span>{errorText || (live ? BROADCAST.onAir : screenLabel)}</span>
         <span className="sb-sep" />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
+        {showDj && <button type="button" className="btn btn-sm" onClick={() => { void scanGear(); setScreen('dj'); requestConnectPanel(); }}>Connect</button>}
         <div className="spacer" />
         <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 sound' : ''}{showVideo ? ' · Alt+4 video' : ''}{showModeration ? ' · Alt+5 moderation' : ''}{showBroadcast ? ' · Alt+6 broadcast' : ''}{showDigital ? ' · Alt+7 digital' : ''}{showProducer ? ' · Alt+8 producer' : ''}</span>
         <span className="sb-sep" />

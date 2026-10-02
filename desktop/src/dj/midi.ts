@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { connectMidi, listenMidi, subscribeMidi } from '../gear/access';
 
 export type MidiEdge = 'note-on' | 'note-off' | 'cc';
 
@@ -38,13 +39,7 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
   };
 
   useEffect(() => {
-    if (!navigator.requestMIDIAccess) {
-      setError('This browser build has no MIDI access.');
-      return;
-    }
-    let dead = false;
-    let access: MIDIAccess | null = null;
-    const handle = (event: MIDIMessageEvent) => {
+    const stopListen = listenMidi((event) => {
       const data = event.data;
       if (!data || data.length < 2) return;
       const status = data[0];
@@ -69,30 +64,15 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
       if (isCc) onActionRef.current(found.action, value / 127, 'cc');
       else if (isNoteOn) onActionRef.current(found.action, value / 127, 'note-on');
       else onActionRef.current(found.action, 0, 'note-off');
-    };
-    const attach = () => {
-      if (!access) return;
-      const names: string[] = [];
-      access.inputs.forEach((input) => {
-        input.onmidimessage = handle;
-        names.push(input.name || 'MIDI input');
-      });
-      if (!dead) setInputs(names);
-    };
-    navigator.requestMIDIAccess().then((midi) => {
-      if (dead) return;
-      access = midi;
-      midi.onstatechange = attach;
-      attach();
-      setError('');
-    }).catch(() => {
-      if (!dead) setError('MIDI permission was blocked.');
     });
+    const stopState = subscribeMidi((names, err) => {
+      setInputs(names);
+      setError(err);
+    });
+    if (window.freqStream) void connectMidi();
     return () => {
-      dead = true;
-      access?.inputs.forEach((input) => {
-        input.onmidimessage = null;
-      });
+      stopListen();
+      stopState();
     };
     // persist/setArmed are stable enough for the session; the listener reads refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,5 +95,6 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
       if (!found) return '';
       return found.type === 'cc' ? `CC ${found.number}` : `Note ${found.number}`;
     },
+    connect: connectMidi,
   };
 }

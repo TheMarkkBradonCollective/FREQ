@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Meter } from './Meter';
+import { scanGear } from '../gear/scan';
 import { useSoundBoard, type BoardStrip } from '../sound/board';
 import { useBoardMidi } from '../sound/midi';
 
@@ -51,6 +52,7 @@ export function SoundBoard(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sound.board.strips.length]);
 
+  const [gearStatus, setGearStatus] = useState('');
   const mapped = new Set(sound.board.bindings.map((binding) => binding.port));
   const missing = [...mapped].filter((name) => !midi.inputs.includes(name));
   const soloed = sound.board.strips.some((strip) => strip.solo);
@@ -65,8 +67,9 @@ export function SoundBoard(props: Props) {
       <div className="board-top">
         <div>
           <b>Sound board</b>
-          <p className="hint">Every sound in the stream has its own strip. A digital board connects here the same way a DJ connects a DDJ or CDJ. Learn a control, then move it.</p>
+          <p className="hint">Every sound in the stream has its own strip. Connect a mic or a digital board here the same way a DJ connects a DDJ or CDJ. Learn a control, then move it.</p>
         </div>
+        <button type="button" className="btn btn-sm" onClick={() => { void scanGear().then((result) => setGearStatus(result.status)); }}>Connect</button>
         <label className="field">
           <span>Sample rate</span>
           <select className="input select" value={sound.board.sampleRate} onChange={(event) => sound.setFormat({ sampleRate: Number(event.target.value) === 48000 ? 48000 : 44100 })}>
@@ -123,7 +126,7 @@ export function SoundBoard(props: Props) {
           <p className="hint">{soloed ? 'Headphones follow solo.' : 'Mix that goes on air.'}</p>
         </article>
       </div>
-      <p className="hint">Controllers: {midi.inputs.length ? midi.inputs.join(', ') : 'none yet'}. The DJ desk keeps its own DDJ or CDJ for the decks.</p>
+      <p className="hint">{gearStatus || (midi.inputs.length ? `${midi.inputs.join(', ')} connected.` : 'No controller connected. Plug it in, then Connect.')} The DJ desk keeps its own DDJ or CDJ for the decks.</p>
     </div>
   );
 }

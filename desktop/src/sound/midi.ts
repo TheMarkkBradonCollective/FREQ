@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { connectMidi, listenMidi, subscribeMidi } from '../gear/access';
 import type { BoardBinding } from './board';
 
 /** Learn a digital sound board the same way the DJ desk learns a DDJ or CDJ. Bindings stay on the show. */
@@ -24,13 +25,7 @@ export function useBoardMidi(
   };
 
   useEffect(() => {
-    if (!navigator.requestMIDIAccess) {
-      setError('This build has no MIDI access.');
-      return;
-    }
-    let dead = false;
-    let access: MIDIAccess | null = null;
-    const handle = (port: string) => (event: MIDIMessageEvent) => {
+    const stopListen = listenMidi((event, port) => {
       const data = event.data;
       if (!data || data.length < 2) return;
       const status = data[0];
@@ -55,33 +50,17 @@ export function useBoardMidi(
       if (isCc) onControlRef.current(found.target, value / 127, 'cc');
       else if (isNoteOn) onControlRef.current(found.target, 1, 'note-on');
       else onControlRef.current(found.target, 0, 'note-off');
-    };
-    const attach = () => {
-      if (!access) return;
-      const names: string[] = [];
-      access.inputs.forEach((input) => {
-        const name = input.name || 'MIDI input';
-        input.onmidimessage = handle(name);
-        names.push(name);
-      });
-      if (!dead) setInputs(names);
-    };
-    navigator.requestMIDIAccess().then((midi) => {
-      if (dead) return;
-      access = midi;
-      midi.onstatechange = attach;
-      attach();
-      setError('');
-    }).catch(() => {
-      if (!dead) setError('MIDI permission was blocked.');
     });
+    const stopState = subscribeMidi((names, err) => {
+      setInputs(names);
+      setError(err);
+    });
+    if (window.freqStream) void connectMidi();
     return () => {
-      dead = true;
-      access?.inputs.forEach((input) => {
-        input.onmidimessage = null;
-      });
+      stopListen();
+      stopState();
     };
   }, []);
 
-  return { inputs, armed, error, setArmed };
+  return { inputs, armed, error, setArmed, connect: connectMidi };
 }

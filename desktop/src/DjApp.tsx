@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { attachMixToHost, readHostBase } from './deskLink';
+import { requestConnectPanel } from './gear/access';
+import { scanGear } from './gear/scan';
 import { useEngineMics } from './mics';
 import { StudioEngine } from './studioEngine';
 import { useDesk } from './ui/Desk';
@@ -12,14 +14,12 @@ export default function DjApp() {
   const engine = useMemo(() => new StudioEngine(), []);
   useEngineMics(engine, 'dj');
   const desk = useDesk(engine);
-  const [controllers, setControllers] = useState<string[]>([]);
   const [screen, setScreen] = useState<'station' | 'dj' | 'settings'>('station');
   const linkStop = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     void window.freqStream?.getDevices().then((snap) => {
       const plugged = snap.detected.filter((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices].some((name) => !/\(dev\)/i.test(name)));
-      setControllers(plugged.map((item) => item.profile.name));
       desk.noteHardware('devices', plugged.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]));
     });
   }, []);
@@ -78,8 +78,9 @@ export default function DjApp() {
       </main>
 
       <footer className="statusbar">
-        <span className={`sb-dot ${controllers.length ? 'sb-live' : ''}`} />
-        <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks. A controller is optional.`}</span>
+        <span className={`sb-dot ${desk.hardwareLabel ? 'sb-live' : ''}`} />
+        <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `No controller connected · ${desk.deckCount} decks`}</span>
+        <button type="button" className="btn btn-sm" onClick={() => { void scanGear(); setScreen('dj'); requestConnectPanel(); }}>Connect</button>
         <div className="spacer" />
         <span>Master mix is sent to the station after you connect on the Station tab</span>
         <span className="sb-sep" />

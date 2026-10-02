@@ -87,6 +87,7 @@ function openPopoutWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      enableBlinkFeatures: 'Midi',
     },
   });
   popoutWindow = win;
@@ -111,6 +112,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      enableBlinkFeatures: 'Midi',
     },
   });
 
@@ -124,8 +126,10 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // Web MIDI is denied unless this check returns true, so a DDJ never appears.
+  session.defaultSession.setPermissionCheckHandler(() => true);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex'].includes(String(permission)));
+    callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex', 'display-capture'].includes(String(permission)));
   });
   createWindow();
   if (appRole() === 'host') {

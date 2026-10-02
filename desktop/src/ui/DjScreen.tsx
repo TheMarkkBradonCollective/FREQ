@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMidi } from '../dj/midi';
 import { readAppRole } from '../appRole';
+import { connectMics, onConnectOpen, takeConnectRequest } from '../gear/access';
+import { scanGear } from '../gear/scan';
 import { addShowMic, removeShowMic, setMicLevel, useMics } from '../mics';
 import { formatClock } from '../dj/theory';
 import type { DeckId, StudioEngine } from '../studioEngine';
 import { DECKS, DECK_COLOR, HOT_COLORS, LibraryView, type Desk } from './Desk';
 import { Dock } from './Dock';
+import { ConnectGear } from './ConnectGear';
 import { MicRack } from './MicRack';
 import { Meter } from './Meter';
 import { VFader } from './Dock';
@@ -347,8 +350,13 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
             type="button"
             className={`mic-btn ${djMic ? 'mic-on' : ''}`}
             onClick={() => {
-              if (djMic) removeShowMic(djMic.id);
-              else addShowMic({ name: 'DJ mic', team: 'dj', desk: micOwner, deviceId: '', deviceLabel: 'Default microphone' });
+              if (djMic) {
+                removeShowMic(djMic.id);
+                return;
+              }
+              void connectMics().then(() => {
+                addShowMic({ name: 'DJ mic', team: 'dj', desk: micOwner, deviceId: '', deviceLabel: 'Default microphone' });
+              });
             }}
           >
             {djMic ? 'ON' : 'ADD'}
@@ -460,14 +468,18 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   const [sampleOn, setSampleOn] = useState<boolean[]>(Array.from({ length: 8 }, () => false));
   const [sampleLoop, setSampleLoop] = useState(false);
   const [midiOpen, setMidiOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(takeConnectRequest);
   const midi = useMidi((action, value, edge) => desk.midi(action, value, edge));
   const deskRef = useRef(desk);
   deskRef.current = desk;
   const noteHardware = desk.noteHardware;
+  const micDesk = readAppRole() === 'dj' ? 'dj' : 'host';
 
   useEffect(() => {
     noteHardware('midi', midi.inputs);
   }, [midi.inputs, noteHardware]);
+
+  useEffect(() => onConnectOpen(() => setConnectOpen(true)), []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -529,10 +541,20 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
             ? `${desk.hardwareLabel} · ${desk.deckCount} decks`
             : `Laptop · ${desk.deckCount} decks`}
         </span>
-        <span className="dim">{desk.hardwareLabel ? 'Controller sets the deck count. Add more any time.' : 'No controller needed. Mix here, then go on air.'}</span>
+        <span className="dim">{desk.hardwareLabel ? 'Controller connected.' : 'Plug in a DDJ, CDJ, or mic, then Connect.'}</span>
+        <button type="button" className={`btn btn-sm ${connectOpen ? 'btn-on' : ''}`} onClick={() => { void scanGear(); setConnectOpen(true); }}>Connect</button>
         <button type="button" className="btn btn-sm" onClick={desk.removeDeck} disabled={desk.deckCount <= 2}>Remove deck</button>
         <button type="button" className="btn btn-sm" onClick={desk.addDeck} disabled={desk.deckCount >= 4}>Add deck</button>
       </div>
+      {connectOpen && (
+        <ConnectGear
+          onMidi={(names) => noteHardware('midi', names)}
+          onDevices={(names) => noteHardware('devices', names)}
+          onClose={() => setConnectOpen(false)}
+          micDesk={micDesk}
+          micTeam="dj"
+        />
+      )}
       <div className="desk">
         <div className="desk-main">
           <DeckPanel id="A" engine={engine} desk={desk} compact={desk.deckCount > 2} mode={modes.A} setMode={(mode) => setModes((current) => ({ ...current, A: mode }))} sampleNames={sampleNames} sampleOn={sampleOn} onSample={hitSample} onLoadSample={loadSample} />
