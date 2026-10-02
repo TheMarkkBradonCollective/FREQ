@@ -27,6 +27,8 @@ Do not add the service role key. It must never ship in the browser or the `.exe`
 
 Locally, copy `.env.example` to `.env.local` with the same values.
 
+For Vercel deploy steps and env var names, see [VERCEL.md](./VERCEL.md).
+
 ## 3. What is stored where
 
 | Data | Where |
