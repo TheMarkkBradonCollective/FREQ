@@ -16,8 +16,8 @@ android {
         applicationId = "com.freq.listener"
         minSdk = 29
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.3.1"
+        versionCode = 17
+        versionName = "1.3.2"
     }
 
     signingConfigs {

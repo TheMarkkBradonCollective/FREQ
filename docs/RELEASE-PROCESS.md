@@ -1,6 +1,6 @@
 # Ship a full platform release
 
-Every release uses **one version number** for everything. **1.3.1** is the current release (Android `versionCode` **16**). **1.0.0** was the first. When you cut a release, rebuild and publish **all** artifacts — the FREQ Listener APK and **FREQ Studio** (Setup + Portable) — together. The workflow keeps a single current public release and deletes older published releases.
+Every release uses **one version number** for everything. **1.3.2** is the current release (Android `versionCode` **17**). **1.0.0** was the first. When you cut a release, rebuild and publish **all** artifacts — the FREQ Listener APK and **FREQ Studio** (Setup + Portable) — together. The workflow keeps a single current public release and deletes older published releases.
 
 ## Before the first run
 

@@ -14,6 +14,7 @@ import { BROADCAST } from '../../shared/broadcastLanguage';
 import { readyBlock } from '../../shared/broadcastSession';
 import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, readBroadcast, writeBroadcast } from './broadcastSession';
+import { publishStudioAir, readStudioAccount } from './liveCatalog';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended } from './license/extended';
 import { readStationDetails, STATION_EVENT, useRemoteStation } from './stationDetails';
@@ -91,6 +92,8 @@ function StudioApp() {
   const [now, setNow] = useState(Date.now());
   const [status, setStatus] = useState('idle');
   const [wifiUrls, setWifiUrls] = useState<string[]>([]);
+  const wifiUrlsRef = useRef(wifiUrls);
+  wifiUrlsRef.current = wifiUrls;
   const [copied, setCopied] = useState('');
   const [stationTitle, setStationTitle] = useState('My Station');
   const [accent, setAccent] = useState('#00ff41');
@@ -198,8 +201,27 @@ function StudioApp() {
         });
         markOnAir(snapshot);
         saveLastSession(snapshot);
+        const air = readBroadcast();
+        const base = wifiUrlsRef.current[0];
+        void publishStudioAir({
+          name: air.stationName || 'Station',
+          host: air.handle,
+          isLive: true,
+          listenUrl: base ? `${base}/live.mp3` : '',
+        }).catch(() => {
+          if (!readStudioAccount()) setError('Sign in with your FREQ account on Station.');
+        });
       }
-      if (next.state === 'idle' && readBroadcast().phase === 'on-air') markOffAir();
+      if (next.state === 'idle' && readBroadcast().phase === 'on-air') {
+        const air = readBroadcast();
+        markOffAir();
+        void publishStudioAir({
+          name: air.stationName || 'Station',
+          host: air.handle,
+          isLive: false,
+          listenUrl: '',
+        }).catch(() => undefined);
+      }
       if (next.error) setError(next.error);
     });
     return () => {

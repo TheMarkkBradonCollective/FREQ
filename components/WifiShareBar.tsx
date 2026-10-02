@@ -23,17 +23,7 @@ const WifiShareBar: React.FC = () => {
     };
   }, []);
 
-  if (!isDesktopHost()) {
-    const host = window.location.hostname;
-    const onLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
-    if (!onLoopback) return null;
-    return (
-      <div className="bg-zinc-900 border-b border-zinc-800 text-xs text-gray-400 px-4 py-2 text-center">
-        Phones on this WiFi cannot open localhost. From the project folder run{' '}
-        <span className="font-mono text-freq-neon">npm run share</span> and send them the Network link Vite prints.
-      </div>
-    );
-  }
+  if (!isDesktopHost()) return null;
 
   if (!status) return null;
 
@@ -42,10 +32,7 @@ const WifiShareBar: React.FC = () => {
       <div className="max-w-7xl mx-auto flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-2 text-white">
           <Wifi className="w-4 h-4 text-freq-electric" />
-          <span className="font-bold">WiFi test</span>
-          <span className="text-gray-400 text-xs">
-            Same WiFi can open this link, tune in, and press play. They hear the mix while this PC is live.
-          </span>
+          <span className="font-bold">On air</span>
         </div>
         <div className="flex flex-wrap gap-2">
           {status.urls.length === 0 && (

@@ -26,6 +26,8 @@ function mapStation(row: StationRow): Station {
     avatarUrl: stationAvatar(row.name),
     description: row.description,
     currentTrack: row.current_track ?? undefined,
+    listenUrl: row.listen_url ?? undefined,
+    phase: row.is_live ? 'on-air' : undefined,
     premiumStream: Boolean(row.listen_url),
   };
 }

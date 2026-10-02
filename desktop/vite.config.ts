@@ -5,6 +5,8 @@ import electron from 'vite-plugin-electron/simple';
 import pkg from './package.json';
 
 export default defineConfig({
+  envDir: path.resolve(__dirname, '..'),
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

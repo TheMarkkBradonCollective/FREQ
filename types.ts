@@ -8,6 +8,8 @@ export interface Station {
   avatarUrl: string;
   description: string;
   currentTrack?: string;
+  /** Playable stream published by FREQ Studio. */
+  listenUrl?: string;
   /** Listener-facing crew line from the host's station card. */
   crew?: string;
   /** Which listener tabs the host left on. Missing means show the catalog tabs. */
