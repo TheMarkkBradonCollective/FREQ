@@ -44,7 +44,7 @@ function loadStudio(win: BrowserWindow, query: Record<string, string>) {
   void win.loadFile(path.join(__dirname, '../dist', 'index.html'), { query });
 }
 
-function openPopoutWindow() {
+function openPopoutWindow(screen?: string) {
   if (popoutWindow && !popoutWindow.isDestroyed()) {
     popoutWindow.focus();
     return;
@@ -70,7 +70,9 @@ function openPopoutWindow() {
   win.on('closed', () => {
     if (popoutWindow === win) popoutWindow = null;
   });
-  loadStudio(win, { mirror: '1' });
+  const query: Record<string, string> = { mirror: '1' };
+  if (screen) query.screen = screen;
+  loadStudio(win, query);
 }
 
 function createWindow() {
@@ -157,8 +159,8 @@ ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {
   writeStudioPcm(Buffer.from(chunk));
 });
 
-ipcMain.handle('freq:open-view', () => {
-  openPopoutWindow();
+ipcMain.handle('freq:open-view', (_evt, screen?: string) => {
+  openPopoutWindow(typeof screen === 'string' ? screen : undefined);
 });
 
 ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());

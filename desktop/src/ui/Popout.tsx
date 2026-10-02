@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { publishCommand, subscribeStudio, type StudioSnapshot } from '../studioBus';
 import { writeExtended } from '../license/extended';
 import { BroadcastScreen } from './BroadcastScreen';
-import { Dock } from './Dock';
 import { DigitalScreen } from './DigitalScreen';
 import { HostScreen } from './HostScreen';
 import { ModerationScreen } from './ModerationScreen';
@@ -12,6 +11,7 @@ import { SettingsScreen } from './SettingsScreen';
 import { readAppRole } from '../appRole';
 import { StationScreen } from './StationScreen';
 import { MirrorVideo } from './VideoScreen';
+import { PopoutDjTab } from './PopoutDjTab';
 
 const TITLE: Record<StudioSnapshot['screen'], string> = {
   station: 'Station',
@@ -33,49 +33,22 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
         <div className="brand">
           <span className="brand-mark">F</span>
           <div>
-            <b>FREQ</b>
-            <small>{title}</small>
+            <b>FREQ STUDIO</b>
+            <small>{title} · popped out</small>
           </div>
         </div>
         <div className="spacer" />
-        <span className="dim">Popped out. This window follows the tab on the main window.</span>
+        <span className="dim">Follows the open tab on the main window.</span>
       </header>
       <main className="workspace">{children}</main>
     </div>
   );
 }
 
-function DjPopout({ snap }: { snap: StudioSnapshot }) {
-  return (
-    <Frame title="DJ">
-      <div className="prod host-layout">
-        <div className="prod-main">
-          <Dock title="Decks">
-            <p className="hint">The DJ tab is on this screen. The decks keep playing on the main window.</p>
-            <div className="now-grid">
-              {snap.channels.map((channel) => (
-                <div key={channel.id} className={`now-card ${channel.playing ? 'now-on' : ''}`}>
-                  <div className="now-top"><b>DECK {channel.id}</b><span>{channel.playing ? 'PLAYING' : 'STOPPED'}</span></div>
-                  <strong>{channel.title}</strong>
-                  <div className="now-meta">
-                    <span className="mono">{channel.bpm}</span>
-                    <span>{channel.key}</span>
-                    <span className="mono">{channel.elapsed}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Dock>
-        </div>
-      </div>
-    </Frame>
-  );
-}
-
 function CurrentTab({ snap }: { snap: StudioSnapshot }) {
   if (snap.screen === 'video') return <MirrorVideo />;
   if (snap.screen === 'production') return <MirrorProduction />;
-  if (snap.screen === 'dj') return <DjPopout snap={snap} />;
+  if (snap.screen === 'dj') return <PopoutDjTab />;
   if (snap.screen === 'host') {
     return (
       <Frame title="Host">
@@ -150,13 +123,17 @@ function CurrentTab({ snap }: { snap: StudioSnapshot }) {
   }
   return (
     <Frame title="Settings">
-      <SettingsScreen role="host" extended={snap.extended} setExtended={(on) => writeExtended(on)} />
+      <SettingsScreen role={readAppRole()} extended={snap.extended} setExtended={(on) => writeExtended(on)} />
     </Frame>
   );
 }
 
-/** Second window. It shows whichever tab is open on the main window. */
-export function Popout() {
+type Props = {
+  initialScreen?: StudioSnapshot['screen'] | null;
+};
+
+/** Second window: the full tab that is open on the main window. */
+export function Popout(props: Props) {
   const [snap, setSnap] = useState<StudioSnapshot | null>(null);
   const [seen, setSeen] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -172,19 +149,24 @@ export function Popout() {
     return () => window.clearInterval(tick);
   }, []);
 
+  const screen = snap?.screen ?? props.initialScreen ?? 'station';
+
   useEffect(() => {
-    if (!snap) return;
-    document.title = `FREQ — ${TITLE[snap.screen]}`;
-  }, [snap]);
+    document.title = `FREQ — ${TITLE[screen]}`;
+  }, [screen]);
+
+  if (props.initialScreen === 'dj' && !snap) {
+    return <PopoutDjTab />;
+  }
 
   if (!snap || now - seen > 2500) {
     return (
       <div className="shell">
-        <header className="topbar"><b>FREQ</b></header>
-        <main className="workspace"><div className="notice">Waiting for the main window.</div></main>
+        <header className="topbar"><b>FREQ STUDIO</b></header>
+        <main className="workspace"><div className="desk-popout-placeholder">Waiting for the main window. Keep FREQ Studio open.</div></main>
       </div>
     );
   }
 
-  return <CurrentTab snap={snap} />;
+  return <CurrentTab snap={{ ...snap, screen: snap.screen ?? props.initialScreen ?? 'station' }} />;
 }

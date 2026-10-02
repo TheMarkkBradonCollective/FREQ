@@ -19,7 +19,7 @@ foreach ($root in $roots) {
     $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
     $name = [string]$p.DisplayName
     if (-not $name) { return }
-    if ($name -notmatch 'DDJ|CDJ-|XDJ|Pioneer DJ|AlphaTheta') { return }
+    if ($name -notmatch 'DDJ|CDJ|XDJ|XONE|TRAKTOR|KONTROL|DENON|NUMARK|RANE|HERCULES|Pioneer DJ|AlphaTheta|Native Instruments|Serato|Reloop|Gemini|DJ Control|DJController|Virtual DJ|VDJ|inMusic') { return }
     $key = $name.ToLowerInvariant()
     if ($seen.ContainsKey($key)) { return }
     $seen[$key] = $true

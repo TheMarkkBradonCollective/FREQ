@@ -101,7 +101,7 @@ export async function listMidiPorts(): Promise<MidiPortInfo[]> {
     return [
       {
         id: 0,
-        name: '(Dev) Pioneer DDJ-RB MIDI',
+        name: '(Dev) DJ controller MIDI',
         input: true,
         output: true,
       },

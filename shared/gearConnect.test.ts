@@ -39,15 +39,16 @@ test('a blocked MIDI request is the status when nothing was found', () => {
   assert.equal(connectStatus({ midi: [], devices: [], error }), error);
 });
 
-test('nothing plugged in tells you to connect the DDJ-RB', () => {
-  assert.match(connectStatus({ midi: [], devices: ['(Dev) Pioneer DDJ-RB MIDI'], error: '' }), /DDJ-RB/);
+test('nothing plugged in tells you to connect a controller', () => {
+  assert.match(connectStatus({ midi: [], devices: ['(Dev) DJ controller MIDI'], error: '' }), /controller/i);
   assert.match(connectStatus({ midi: [], devices: [], error: '' }), /No controller found/);
 });
 
-test('installed driver names become DDJ-RB and DDJ-1000', () => {
+test('installed driver names parse Pioneer and other brands', () => {
   assert.equal(controllerFromDriver('DDJ-RB Driver'), 'DDJ-RB');
   assert.equal(controllerFromDriver('DDJ-1000 Driver'), 'DDJ-1000');
   assert.equal(controllerFromDriver('DDJ-1000SRT Driver'), 'DDJ-1000SRT');
+  assert.equal(controllerFromDriver('Kontrol S4 Driver'), 'KONTROL S4');
   assert.equal(controllerFromDriver('rekordbox'), '');
 });
 

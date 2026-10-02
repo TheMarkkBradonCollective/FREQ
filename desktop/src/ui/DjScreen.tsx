@@ -532,7 +532,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
             ? `${desk.hardwareLabel} · ${desk.deckCount} decks`
             : `Laptop · ${desk.deckCount} decks`}
         </span>
-        <span className="dim">{desk.hardwareLabel ? 'Controller connected.' : 'Plug in a DDJ, CDJ, or mic, then Connect.'}</span>
+        <span className="dim">{desk.hardwareLabel ? 'Controller connected.' : 'Plug in your controller or a mic, then Connect.'}</span>
         <button type="button" className={`btn btn-sm ${connectOpen ? 'btn-on' : ''}`} onClick={() => { void scanGear(); setConnectOpen(true); }}>Connect</button>
         <button type="button" className="btn btn-sm" onClick={desk.removeDeck} disabled={desk.deckCount <= 2}>Remove deck</button>
         <button type="button" className="btn btn-sm" onClick={desk.addDeck} disabled={desk.deckCount >= 4}>Add deck</button>

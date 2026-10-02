@@ -123,7 +123,7 @@ export function ConnectGear(props: Props) {
         <button type="button" className="btn btn-sm" onClick={props.onClose}>Close</button>
       </div>
       <div className="connect-list">
-        {ports.length === 0 && drivers.length === 0 && !busy && <div className="row-empty">No controller yet. Plug in the DDJ-RB, then Connect again.</div>}
+        {ports.length === 0 && drivers.length === 0 && !busy && <div className="row-empty">No controller yet. Plug in your DJ controller or CDJ, then Connect again.</div>}
         {drivers.map((driver) => {
           const names = [...(scan?.midi ?? []), ...(scan?.devices ?? [])];
           const live = driverIsLive(driver.controller, names);

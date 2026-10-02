@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatClock } from './dj/theory';
-import { publishSnapshot, subscribeStudio, type StudioSnapshot } from './studioBus';
+import { publishPopout, publishSnapshot, subscribeStudio, type StudioSnapshot } from './studioBus';
 import { StudioEngine } from './studioEngine';
 import { useDesk, type Track } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
@@ -103,6 +103,7 @@ function StudioApp() {
   const [productionLinked, setProductionLinked] = useState(false);
   const [channelTitles, setChannelTitles] = useState(['', '', '', '']);
   const [channelOn, setChannelOn] = useState([false, false, false, false]);
+  const [popoutDj, setPopoutDj] = useState(false);
 
   useEffect(() => {
     writeBroadcast(readBroadcast());
@@ -533,6 +534,10 @@ function StudioApp() {
   }, []);
 
   useEffect(() => subscribeStudio((message) => {
+    if (message.kind === 'popout') {
+      if (message.screen === 'dj') setPopoutDj(message.open);
+      return;
+    }
     if (message.kind !== 'command') return;
     const command = message.command;
     switch (command.type) {
@@ -789,7 +794,7 @@ function StudioApp() {
           {deskTabs && showProducer && <button type="button" className={`screen-tab ${screen === 'producer' ? 'screen-on' : ''}`} onClick={() => setScreen('producer')}>Producer</button>}
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => openPopout()}>Pop out</button>
+        <button type="button" className="btn btn-sm" onClick={() => openPopout(screen)}>Pop out</button>
         <div className="spacer" />
         <div className="wifi">
           {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
@@ -854,7 +859,13 @@ function StudioApp() {
             extended={extended}
           />
         )}
-        {screen === 'dj' && showDj && <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />}
+        {screen === 'dj' && showDj && (popoutDj ? (
+          <div className="desk-popout-placeholder">
+            <p>DJ is in the popped-out window. Close that window to mix here again.</p>
+          </div>
+        ) : (
+          <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />
+        ))}
         {screen === 'production' && showProduction && (
           <ProductionScreen
             engine={engine}
@@ -947,20 +958,25 @@ function StudioApp() {
   );
 }
 
-function openPopout() {
+function openPopout(screen: ScreenId) {
   if (window.freqStream?.openView) {
-    void window.freqStream.openView();
+    void window.freqStream.openView(screen);
     return;
   }
   const url = new URL(window.location.href);
   url.searchParams.set('mirror', '1');
-  url.searchParams.delete('screen');
+  url.searchParams.set('screen', screen);
   url.searchParams.delete('view');
-  window.open(url.toString(), 'freq-popout', 'popup,width=1280,height=800');
+  window.open(url.toString(), `freq-popout-${screen}`, 'popup,width=1280,height=800');
+}
+
+function parsePopoutScreen(value: string | null): StudioSnapshot['screen'] | null {
+  if (value === 'station' || value === 'host' || value === 'dj' || value === 'production' || value === 'video' || value === 'moderation' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'settings') return value;
+  return null;
 }
 
 export default function App() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('mirror') === '1') return <Popout />;
+  if (params.get('mirror') === '1') return <Popout initialScreen={parsePopoutScreen(params.get('screen'))} />;
   return <StudioApp />;
 }
