@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.freq.listener"
+    namespace = "com.tmbcworks.freq.listener"
     compileSdk = 35
 
     // WebViewAssetLoader cannot serve compressed assets from the APK (ERR_NETWORK on load).
@@ -13,7 +13,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.freq.listener"
+        applicationId = "com.tmbcworks.freq.listener"
         minSdk = 29
         targetSdk = 35
         versionCode = 17
