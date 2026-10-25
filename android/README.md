@@ -43,7 +43,7 @@ The app opens the listener packaged in the APK. Settings can optionally store a 
 Open settings via `adb`:
 
 ```bash
-adb shell am start -n com.freq.listener/.SettingsActivity
+adb shell am start -n com.tmbcworks.freq.listener/.SettingsActivity
 ```
 
 ## Troubleshooting

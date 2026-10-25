@@ -1,4 +1,4 @@
-package com.freq.listener
+package com.tmbcworks.freq.listener
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
