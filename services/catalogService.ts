@@ -1,6 +1,8 @@
 import type { Station } from '../types';
 import { stationAvatar } from '../lib/stationArt';
 import { getSupabase, isSupabaseConfigured } from './supabaseClient';
+import { isBundledListener } from '../lib/clientMode';
+import { demoStations } from '../lib/demoStations';
 
 interface StationRow {
   id: string;
@@ -34,7 +36,8 @@ function mapStation(row: StationRow): Station {
 
 /** Stations currently on air. Empty when Supabase is not configured or the table is missing. */
 export async function listLiveStations(): Promise<Station[]> {
-  if (!isSupabaseConfigured()) return [];
+  // Standalone listener (no Supabase): show bundled offline demo stations instead of an empty list.
+  if (!isSupabaseConfigured()) return isBundledListener() ? demoStations() : [];
   const { data, error } = await getSupabase()
     .from('stations')
     .select('id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url')
