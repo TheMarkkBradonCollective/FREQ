@@ -13,7 +13,7 @@
 | Stream metadata: mount, bitrate, keys (display for copy into apps) | |
 | Station page setup, schedule, library management (metadata) | |
 
-Accounts, billing, and stream settings are stored in **Supabase** (`profiles`, `stream_settings`, `billing`). The site is deployed on **Vercel**. See [docs/SUPABASE.md](SUPABASE.md). The browser keeps only the Supabase auth session so a refresh stays signed in.
+Accounts, billing, and stream settings are stored in a **Google Sheet** (tabs `Profiles`, `StreamSettings`, `Billing`, …) behind serverless `/api` routes on **Vercel**. See [docs/SHEETS.md](SHEETS.md). The browser keeps only a signed session token so a refresh stays signed in.
 
 ## Broadcast clients
 

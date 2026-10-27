@@ -19,9 +19,6 @@ jobs:
           node-version: '22'
           cache: npm
       - name: Install and build (same as Vercel)
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
         run: |
           npm ci
           npm run build

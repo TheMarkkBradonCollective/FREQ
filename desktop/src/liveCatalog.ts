@@ -1,23 +1,14 @@
-const TOKEN_KEY = 'freq.supabase.session';
+const TOKEN_KEY = 'freq.session.studio';
 
 type SavedSession = { access_token: string; user_id: string; email: string };
 
-function supabaseUrl(): string {
-  return import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL || '';
-}
-
-function supabaseKey(): string {
-  return (
-    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
-    || import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-    || import.meta.env.VITE_SUPABASE_ANON_KEY
-    || import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    || ''
-  );
+/** FREQ API base (the Vercel deployment), e.g. https://your-app.vercel.app. Baked in at build time. */
+function apiBase(): string {
+  return (import.meta.env.VITE_FREQ_API_BASE || '').replace(/\/+$/, '');
 }
 
 export function studioAccountReady(): boolean {
-  return Boolean(supabaseUrl() && supabaseKey());
+  return Boolean(apiBase());
 }
 
 export function readStudioAccount(): SavedSession | null {
@@ -30,28 +21,17 @@ export function readStudioAccount(): SavedSession | null {
   return null;
 }
 
-function userIdFromToken(token: string): string {
-  const payload = token.split('.')[1] || '';
-  const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: string };
-  return json.sub || '';
-}
-
 export async function signInStudioAccount(email: string, password: string): Promise<SavedSession> {
-  const url = supabaseUrl();
-  const key = supabaseKey();
-  if (!url || !key) throw new Error('FREQ account is not configured in this build.');
-  const response = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+  const base = apiBase();
+  if (!base) throw new Error('FREQ account is not configured in this build.');
+  const response = await fetch(`${base}/api/auth/signin`, {
     method: 'POST',
-    headers: { apikey: key, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim(), password }),
   });
-  const body = (await response.json()) as { access_token?: string; user?: { id?: string; email?: string }; error_description?: string; msg?: string };
-  if (!response.ok || !body.access_token) throw new Error(body.error_description || body.msg || 'Sign in failed.');
-  const session: SavedSession = {
-    access_token: body.access_token,
-    user_id: body.user?.id || userIdFromToken(body.access_token),
-    email: body.user?.email || email.trim(),
-  };
+  const body = (await response.json().catch(() => ({}))) as { token?: string; user?: { id?: string; email?: string }; error?: string };
+  if (!response.ok || !body.token || !body.user?.id) throw new Error(body.error || 'Sign in failed.');
+  const session: SavedSession = { access_token: body.token, user_id: body.user.id, email: body.user.email || email.trim() };
   localStorage.setItem(TOKEN_KEY, JSON.stringify(session));
   return session;
 }
@@ -67,29 +47,22 @@ export async function publishStudioAir(input: {
   isLive: boolean;
   listenUrl: string;
 }): Promise<void> {
-  const url = supabaseUrl();
-  const key = supabaseKey();
+  const base = apiBase();
   const session = readStudioAccount();
-  if (!url || !key) return;
+  if (!base) return;
   if (!session) throw new Error('Sign in on Station.');
-  const response = await fetch(`${url}/rest/v1/stations?on_conflict=owner_id`, {
+  const response = await fetch(`${base}/api/stations`, {
     method: 'POST',
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${session.access_token}`,
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal',
-    },
+    headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      owner_id: session.user_id,
       name: input.name.trim() || 'Station',
-      host_name: input.host.trim(),
-      is_live: input.isLive,
-      listen_url: input.listenUrl || null,
-      updated_at: new Date().toISOString(),
+      host: input.host.trim(),
+      isLive: input.isLive,
+      listenUrl: input.listenUrl || null,
     }),
   });
   if (!response.ok) {
+    if (response.status === 401) signOutStudioAccount();
     const text = await response.text();
     throw new Error(text || 'Could not update the live catalog.');
   }
