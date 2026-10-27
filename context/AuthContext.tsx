@@ -1,12 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { UserAccount } from '../types/user';
 import * as authService from '../services/authService';
-import { isSupabaseConfigured } from '../services/supabaseClient';
+import { isBackendConfigured } from '../services/apiClient';
 
 interface AuthContextValue {
   user: UserAccount | null;
   isLoading: boolean;
-  supabaseReady: boolean;
+  backendReady: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, displayName: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -19,7 +19,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserAccount | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const supabaseReady = isSupabaseConfigured();
+  const backendReady = isBackendConfigured();
 
   const refreshUser = useCallback(async () => {
     const account = await authService.loadCurrentUser();
@@ -28,7 +28,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    if (!supabaseReady) {
+    if (!backendReady) {
       setUser(null);
       setIsLoading(false);
       return;
@@ -49,7 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [supabaseReady]);
+  }, [backendReady]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const account = await authService.signIn({ email, password });
@@ -76,8 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ user, isLoading, supabaseReady, signIn, signUp, signOut, refreshUser, requireAuth }),
-    [user, isLoading, supabaseReady, signIn, signUp, signOut, refreshUser, requireAuth],
+    () => ({ user, isLoading, backendReady, signIn, signUp, signOut, refreshUser, requireAuth }),
+    [user, isLoading, backendReady, signIn, signUp, signOut, refreshUser, requireAuth],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

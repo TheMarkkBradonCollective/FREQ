@@ -17,12 +17,12 @@ Add these in **Project → Settings → Environment Variables** for **Production
 
 | Name | Value |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | `https://<project>.supabase.co` |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…` |
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | service account `client_email` |
+| `GOOGLE_PRIVATE_KEY` | service account `private_key` |
+| `SHEET_ID` | Google Sheet ID |
+| `JWT_SECRET` | random 32+ character string |
 
-The same names work as `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Do not add the Supabase secret key.
-
-Auth redirect URLs in Supabase must include your Vercel URL and `http://localhost:3000` for local dev. See [SUPABASE.md](./SUPABASE.md).
+These are server-only (read by the `/api` functions). The website calls its own `/api`, so it needs no client env vars. See [SHEETS.md](./SHEETS.md).
 
 ## Local check
 

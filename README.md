@@ -15,15 +15,28 @@ npm run share
 
 Open `http://localhost:3000`. Other devices on the same WiFi use the **Network** URL from the terminal (e.g. `http://192.168.1.20:3000`).
 
-**Accounts (optional):** Copy [.env.example](.env.example) to `.env.local`, set Supabase keys, and run the database script once — [docs/SUPABASE.md](docs/SUPABASE.md) · [`supabase/complete-schema.sql`](supabase/complete-schema.sql).
+**Accounts (optional):** Accounts use the `/api` routes on Vercel with a Google Sheet as the database — [docs/SHEETS.md](docs/SHEETS.md). Run `vercel dev` with the env vars from [.env.example](.env.example) to test them locally.
 
 FREQ Studio serves listeners on the LAN when the producer starts the station (WiFi bar, usually port **8787**).
 
-## Database (new Supabase project)
+## Database (Google Sheets)
 
-1. Create a project at [supabase.com](https://supabase.com).
-2. **SQL Editor** → run [`supabase/complete-schema.sql`](supabase/complete-schema.sql) (single file — profiles, stream, billing, staff, RLS, sign-up trigger).
-3. Configure Auth URLs and `VITE_SUPABASE_*` on Vercel — [docs/SUPABASE.md](docs/SUPABASE.md).
+1. Create a Google Sheet and a Google Cloud service account; share the Sheet with the service account as Editor.
+2. Set `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY`, `SHEET_ID` and `JWT_SECRET` in Vercel (placeholders in [.env.example](.env.example)).
+3. Run `node scripts/setup-sheet.mjs` to create the tabs and headers.
+
+One tab per table:
+
+| Tab | Columns |
+| --- | --- |
+| Users | id, email, password_hash, created_at |
+| Profiles | id, email, display_name, handle, has_station, station_name, created_at |
+| StreamSettings | user_id, mount, bitrate_kbps, public_listen_url, stream_key, icecast_host, icecast_port |
+| Billing | user_id, plan_id, plan_label, status, renews_at, payment_method_last4 |
+| StaffMembers | user_id, role, title, assigned_at, assigned_by, notes |
+| Stations | id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url, updated_at |
+
+Auth is scrypt-hashed passwords in **Users** plus signed JWT sessions (`JWT_SECRET`). Tradeoffs and API routes: [docs/SHEETS.md](docs/SHEETS.md).
 
 ## Downloads
 
@@ -56,9 +69,9 @@ Details: [android/README.md](android/README.md).
 
 | Topic | File |
 | --- | --- |
-| Supabase + Vercel | [docs/SUPABASE.md](docs/SUPABASE.md) |
+| Sheets backend + Vercel | [docs/SHEETS.md](docs/SHEETS.md) |
 | Staff roles | [docs/STAFF.md](docs/STAFF.md) |
-| SQL bootstrap | [supabase/complete-schema.sql](supabase/complete-schema.sql) |
+| Sheet setup script | [scripts/setup-sheet.mjs](scripts/setup-sheet.mjs) |
 | Studio / DJ / Video | [desktop/README.md](desktop/README.md) |
 | Android listener | [android/README.md](android/README.md) |
 | **Ship all artifacts** | [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md) |

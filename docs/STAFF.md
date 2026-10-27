@@ -1,6 +1,6 @@
 # FREQ staff roles
 
-Platform staff are stored in Supabase and surfaced in the web app (Profile → **Staff console**).
+Platform staff are stored in the **StaffMembers** tab of the FREQ Google Sheet and surfaced in the web app (Profile → **Staff console**).
 
 ## Roles (low → high)
 
@@ -17,14 +17,8 @@ Higher ranks inherit the permissions of lower tiers in the app (`types/staff.ts`
 
 ## Database setup
 
-1. Run [`supabase/complete-schema.sql`](../supabase/complete-schema.sql) on a new Supabase project (includes staff tables).
-2. Promote your first founder in the SQL editor (replace with your auth user id from **Authentication → Users**):
-
-```sql
-insert into public.staff_members (user_id, role, title)
-values ('YOUR-USER-UUID', 'founder', 'Founder')
-on conflict (user_id) do update set role = excluded.role, title = excluded.title;
-```
+1. Set up the Sheet and API ([SHEETS.md](SHEETS.md)) and sign up on the website.
+2. Promote your first founder by adding a row to **StaffMembers**: `user_id` = your `id` from **Users**, `role` = `founder`, `title` = `Founder`, `assigned_at` = today (ISO date).
 
 3. Sign out and back in on the website so the session loads `staff` on your profile.
 
@@ -34,9 +28,10 @@ on conflict (user_id) do update set role = excluded.role, title = excluded.title
 - **Founder** can assign up through **director** (not another founder via the UI).
 - Look up teammates by **@handle** (must already have a FREQ account).
 
-Revokes and assignments call `staff_assign_role` / `staff_revoke_role` RPCs with server-side rank checks.
+Assignments and revokes go through `/api/staff`, which checks ranks on the server.
 
 ## Security notes
 
-- The browser uses the **anon** key only; row level security limits profile reads. Admins+ can read profiles for roster display; managers use `staff_find_profile_id` to resolve handles when assigning.
-- Do not put the Supabase **service role** key in the web app or Studio `.exe`.
+- The browser never sees Google credentials; only the `/api` functions can read the Sheet.
+- Staff roster reads need a staff role; handle lookups and assignments need manager+.
+- Anyone with edit access to the Sheet can change roles directly, so share it only with the service account and the founder.
