@@ -1,6 +1,6 @@
 # FREQ staff roles
 
-Platform staff are stored in Supabase and surfaced in the web app (Profile → **Staff console**).
+Platform staff are stored in Neon (`staff_members`) and surfaced in the web app (Profile → **Staff console**).
 
 ## Roles (low → high)
 
@@ -17,12 +17,12 @@ Higher ranks inherit the permissions of lower tiers in the app (`types/staff.ts`
 
 ## Database setup
 
-1. Run [`supabase/complete-schema.sql`](../supabase/complete-schema.sql) on a new Supabase project (includes staff tables).
-2. Promote your first founder in the SQL editor (replace with your auth user id from **Authentication → Users**):
+1. Apply [`db/schema.sql`](../db/schema.sql) to the Neon project (includes staff tables).
+2. Sign up on the site, then promote your first founder in the Neon SQL editor:
 
 ```sql
 insert into public.staff_members (user_id, role, title)
-values ('YOUR-USER-UUID', 'founder', 'Founder')
+select id, 'founder', 'Founder' from profiles where email = 'you@example.com'
 on conflict (user_id) do update set role = excluded.role, title = excluded.title;
 ```
 
@@ -39,4 +39,4 @@ Revokes and assignments call `staff_assign_role` / `staff_revoke_role` RPCs with
 ## Security notes
 
 - The browser uses the **anon** key only; row level security limits profile reads. Admins+ can read profiles for roster display; managers use `staff_find_profile_id` to resolve handles when assigning.
-- Do not put the Supabase **service role** key in the web app or Studio `.exe`.
+- Do not put `DATABASE_URL` or `JWT_SECRET` in the web app or Studio `.exe`; they are Cloudflare secrets only.

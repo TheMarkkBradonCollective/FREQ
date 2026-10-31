@@ -9,7 +9,7 @@ interface AuthViewProps {
 }
 
 const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) => {
-  const { signIn, signUp, supabaseReady } = useAuth();
+  const { signIn, signUp, backendReady } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,8 +22,8 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
     e.preventDefault();
     setError('');
     setNotice('');
-    if (!supabaseReady) {
-      setError('Supabase is not configured on this deploy yet.');
+    if (!backendReady) {
+      setError('The FREQ API is not configured on this deploy yet.');
       return;
     }
     setBusy(true);

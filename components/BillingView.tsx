@@ -103,7 +103,7 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
       </button>
 
       <p className="text-[11px] text-gray-600 mt-6">
-        Plan changes are saved to your Supabase billing row. Card charging still needs a payment provider.
+        Plan changes are saved to your billing row. Card charging still needs a payment provider.
       </p>
     </div>
   );

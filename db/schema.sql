@@ -1,0 +1,69 @@
+-- FREQ schema for Neon Postgres (ported from supabase/complete-schema.sql).
+-- Supabase Auth is replaced by the `users` table (PBKDF2 password hashes) + JWTs signed in the Worker.
+-- Row level security / RPCs are replaced by checks in functions/api/[[path]].ts.
+create extension if not exists pgcrypto;
+
+create table if not exists users (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists profiles (
+  id uuid primary key references users(id) on delete cascade,
+  email text not null,
+  display_name text not null,
+  handle text not null unique,
+  has_station boolean not null default false,
+  station_name text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists stream_settings (
+  user_id uuid primary key references profiles(id) on delete cascade,
+  mount text not null,
+  bitrate_kbps integer not null default 192,
+  public_listen_url text not null,
+  stream_key text not null,
+  icecast_host text not null default 'ingest.freq.radio',
+  icecast_port integer not null default 8000
+);
+
+create table if not exists billing (
+  user_id uuid primary key references profiles(id) on delete cascade,
+  plan_id text not null default 'free' check (plan_id in ('free','creator','pro')),
+  plan_label text not null default 'Free Listener',
+  status text not null default 'active' check (status in ('active','past_due','canceled','trialing')),
+  renews_at timestamptz,
+  payment_method_last4 text
+);
+
+do $$ begin
+  create type staff_role as enum ('support','moderator','admin','manager','director','founder');
+exception when duplicate_object then null; end $$;
+
+create table if not exists staff_members (
+  user_id uuid primary key references profiles(id) on delete cascade,
+  role staff_role not null,
+  title text,
+  assigned_at timestamptz not null default now(),
+  assigned_by uuid references profiles(id),
+  notes text
+);
+create index if not exists staff_members_role_idx on staff_members(role);
+
+create table if not exists stations (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null unique references profiles(id) on delete cascade,
+  name text not null,
+  host_name text not null default '',
+  genre text not null default '',
+  description text not null default '',
+  is_live boolean not null default false,
+  listeners integer not null default 0,
+  current_track text,
+  listen_url text,
+  updated_at timestamptz not null default now()
+);
+create index if not exists stations_live_idx on stations(is_live, listeners desc);
