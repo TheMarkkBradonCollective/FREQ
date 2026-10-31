@@ -1,6 +1,6 @@
 import type { Station } from '../types';
 import { stationAvatar } from '../lib/stationArt';
-import { getSupabase, isSupabaseConfigured } from './supabaseClient';
+import { api, getSessionToken, isBackendConfigured } from './apiClient';
 
 interface StationRow {
   id: string;
@@ -32,16 +32,15 @@ function mapStation(row: StationRow): Station {
   };
 }
 
-/** Stations currently on air. Empty when Supabase is not configured or the table is missing. */
+/** Stations currently on air. Empty when the API is not configured or unreachable. */
 export async function listLiveStations(): Promise<Station[]> {
-  if (!isSupabaseConfigured()) return [];
-  const { data, error } = await getSupabase()
-    .from('stations')
-    .select('id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url')
-    .eq('is_live', true)
-    .order('listeners', { ascending: false });
-  if (error || !data) return [];
-  return (data as StationRow[]).map(mapStation);
+  if (!isBackendConfigured()) return [];
+  try {
+    const data = await api<{ stations: StationRow[] }>('/stations', { auth: false });
+    return (data.stations ?? []).map(mapStation);
+  } catch {
+    return [];
+  }
 }
 
 /** Create or update the signed-in user's station row. */
@@ -55,24 +54,18 @@ export async function publishOwnedStation(input: {
   currentTrack?: string;
   listenUrl?: string;
 }): Promise<void> {
-  if (!isSupabaseConfigured()) return;
-  const supabase = getSupabase();
-  const { data, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError || !data.session?.user) return;
-  const { error } = await supabase.from('stations').upsert(
-    {
-      owner_id: data.session.user.id,
+  if (!isBackendConfigured() || !getSessionToken()) return;
+  await api('/stations', {
+    method: 'POST',
+    body: {
       name: input.name.trim() || 'Station',
-      host_name: input.host.trim(),
+      host: input.host.trim(),
       genre: input.genre?.trim() ?? '',
       description: input.description?.trim() ?? '',
-      is_live: Boolean(input.isLive),
+      isLive: Boolean(input.isLive),
       listeners: input.listeners ?? 0,
-      current_track: input.currentTrack ?? null,
-      listen_url: input.listenUrl ?? null,
-      updated_at: new Date().toISOString(),
+      currentTrack: input.currentTrack ?? null,
+      listenUrl: input.listenUrl ?? null,
     },
-    { onConflict: 'owner_id' },
-  );
-  if (error) throw error;
+  });
 }

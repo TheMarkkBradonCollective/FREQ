@@ -15,15 +15,15 @@ npm run share
 
 Open `http://localhost:3000`. Other devices on the same WiFi use the **Network** URL from the terminal (e.g. `http://192.168.1.20:3000`).
 
-**Accounts (optional):** Copy [.env.example](.env.example) to `.env.local`, set Supabase keys, and run the database script once — [docs/SUPABASE.md](docs/SUPABASE.md) · [`supabase/complete-schema.sql`](supabase/complete-schema.sql).
+**Accounts (optional):** Accounts use the `/api` Pages Functions with Neon Postgres. Run `npx wrangler pages dev dist` with a `.dev.vars` file; see [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
 
 FREQ Studio serves listeners on the LAN when the producer starts the station (WiFi bar, usually port **8787**).
 
-## Database (new Supabase project)
+## Database and hosting (Neon + Cloudflare)
 
-1. Create a project at [supabase.com](https://supabase.com).
-2. **SQL Editor** → run [`supabase/complete-schema.sql`](supabase/complete-schema.sql) (single file — profiles, stream, billing, staff, RLS, sign-up trigger).
-3. Configure Auth URLs and `VITE_SUPABASE_*` on Vercel — [docs/SUPABASE.md](docs/SUPABASE.md).
+1. Neon project **FREQ**: apply [`db/schema.sql`](db/schema.sql).
+2. Cloudflare Pages project `freq`: set the `DATABASE_URL` and `JWT_SECRET` secrets with wrangler.
+3. `npm run build && npx wrangler pages deploy dist --project-name freq`. Details are in [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
 
 ## Downloads
 
@@ -56,9 +56,9 @@ Details: [android/README.md](android/README.md).
 
 | Topic | File |
 | --- | --- |
-| Supabase + Vercel | [docs/SUPABASE.md](docs/SUPABASE.md) |
+| Neon + Cloudflare | [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) |
 | Staff roles | [docs/STAFF.md](docs/STAFF.md) |
-| SQL bootstrap | [supabase/complete-schema.sql](supabase/complete-schema.sql) |
+| SQL schema | [db/schema.sql](db/schema.sql) |
 | Studio / DJ / Video | [desktop/README.md](desktop/README.md) |
 | Android listener | [android/README.md](android/README.md) |
 | **Ship all artifacts** | [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md) |

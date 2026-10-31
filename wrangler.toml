@@ -1,0 +1,8 @@
+# Cloudflare Pages project for FREQ: static site from dist/ + API in functions/api.
+# Secrets are NOT stored here. Set them per environment:
+#   npx wrangler pages secret put DATABASE_URL --project-name freq
+#   npx wrangler pages secret put JWT_SECRET   --project-name freq
+name = "freq"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]

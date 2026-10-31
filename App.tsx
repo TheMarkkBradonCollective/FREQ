@@ -29,7 +29,7 @@ import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
 import { isDesktopHost } from './lib/desktopHost';
 import { isBundledListener } from './lib/clientMode';
-import { isSupabaseConfigured } from './services/supabaseClient';
+import { isBackendConfigured } from './services/apiClient';
 import { localHostEntryView } from './lib/hostEntry';
 import { syncNativeListenerUrl } from './lib/nativeHostSync';
 import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
@@ -227,9 +227,9 @@ const App: React.FC = () => {
     <div
       className={`h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col ${bundledListener ? 'selection:bg-freq-neon selection:text-black' : 'selection:bg-tw-purple selection:text-white'}`}
     >
-      {!isSupabaseConfigured() && !bundledListener && (
+      {!isBackendConfigured() && !bundledListener && (
         <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
-          Accounts, billing, and stream settings need Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY on Vercel, then redeploy.
+          Accounts, billing, and stream settings need the FREQ API. Set DATABASE_URL and JWT_SECRET as Cloudflare secrets (see docs/CLOUDFLARE.md), then redeploy.
         </div>
       )}
       <WifiShareBar />
