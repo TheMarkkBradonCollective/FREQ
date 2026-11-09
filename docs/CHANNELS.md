@@ -22,7 +22,7 @@ Use local channels to **test, practice, and preview Studio + Listener together**
 
 | | |
 |---|---|
-| **What it is** | A **public station** on the FREQ **website** (Vercel) belonging to a **signed-in creator**. |
+| **What it is** | A **public station** on the FREQ **website** (Cloudflare Pages) belonging to a **signed-in creator**. |
 | **Who hears it** | **Anyone online** — listeners do not need to be on the host’s WiFi. |
 | **How you connect** | Open the **public site** or the Listener app with default/bundled UI browsing **community stations** (not a Studio LAN URL). |
 | **Audio** | **Internet stream** from the host’s **stream settings** (mount, host, keys in the FREQ database) — relayed from Studio or encoders when the host goes live to the cloud. |
@@ -43,4 +43,4 @@ Satellite channels are how **other users on the site** discover and listen to ea
 | Data saved | No (beta test) | Yes (production) |
 | Range | Room / venue | Global |
 
-See also [PLATFORM.md](./PLATFORM.md) for which apps load which build and what talks to Vercel.
+See also [PLATFORM.md](./PLATFORM.md) for which apps load which build and what talks to Cloudflare Pages.

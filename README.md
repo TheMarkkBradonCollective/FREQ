@@ -27,7 +27,7 @@ FREQ Studio serves listeners on the LAN when the producer starts the station (Wi
 
 ## Downloads
 
-**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.3.2** is the current release: **FREQ Studio** (Windows) and **FREQ Listener** (APK). See [v1.3.2 notes](docs/RELEASE-v1.3.2.md). Cut locally with [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md). Deploy the site on [Vercel](docs/VERCEL.md).
+**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.3.2** is the current release: **FREQ Studio** (Windows) and **FREQ Listener** (APK). See [v1.3.2 notes](docs/RELEASE-v1.3.2.md). Cut locally with [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md). Deploy the site on [Cloudflare Pages](docs/CLOUDFLARE.md).
 
 | Artifact | Description |
 | --- | --- |
