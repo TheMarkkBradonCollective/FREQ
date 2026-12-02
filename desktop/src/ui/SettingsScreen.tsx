@@ -8,7 +8,7 @@ type Props = {
   role: AppRole;
   extended: boolean;
   setExtended: (on: boolean) => void;
-  /** DJ and Sound send their mix. Video only shares presence. */
+  /** DJ and Sound send their mix. */
   onLink?: (deskId: string | null) => void;
   note?: string;
 };
@@ -45,7 +45,7 @@ export function SettingsScreen(props: Props) {
                 label="Extended"
               />
               <p className="hint">
-                Video, Broadcast, and Digital can connect only when the show has Extended on and this desk has Extended on too.
+                Broadcast and Digital can connect only when the show has Extended on and this desk has Extended on too.
               </p>
             </div>
           </Dock>
