@@ -14,7 +14,6 @@ export type ShowMic = {
   deviceLabel: string;
   /** 0–1.5. Production rides this. The desk that added it can move it too. */
   gain: number;
-  inScene: boolean;
 };
 
 export type MicMasters = {
