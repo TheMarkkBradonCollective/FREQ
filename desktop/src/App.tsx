@@ -440,8 +440,6 @@ function StudioApp() {
     cameraOn: false,
     screen: 'host',
     extended: false,
-    stationTitle: '',
-    accent: '#00ff41',
   }));
   snapRef.current = () => ({
     channels: airChannels(),
@@ -474,8 +472,6 @@ function StudioApp() {
     channelOn,
     screen,
     extended,
-    stationTitle,
-    accent,
   });
 
   const levelsRef = useRef({ dj: djMaster, master: streamMaster });
@@ -551,12 +547,6 @@ function StudioApp() {
         break;
       case 'removeTrack':
         setPlaylist((current) => current.filter((item) => item.id !== command.id));
-        break;
-      case 'setStationTitle':
-        setStationTitle(command.value);
-        break;
-      case 'setAccent':
-        setAccent(command.value);
         break;
       default:
         break;
