@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('freqStream', {
   liveAction: (action: Record<string, unknown>) => ipcRenderer.invoke('freq:live-action', action),
   openView: (view?: string) => ipcRenderer.invoke('freq:open-view', view),
   onCallerPcm: (cb: (payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'production' }) => void) => {
-    const handler = (_: unknown, payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'video' | 'production' }) => cb(payload);
+    const handler = (_: unknown, payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'production' }) => cb(payload);
     ipcRenderer.on('freq:caller-pcm', handler);
     return () => ipcRenderer.removeListener('freq:caller-pcm', handler);
   },
