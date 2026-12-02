@@ -7,7 +7,6 @@ import { readShowBug, writeShowBug, type ShowBug } from './showBug';
 import { readStationDetails, writeStationDetails } from './stationDetails';
 import { subscribeStationLive } from './stationLive';
 import { SOUND_EVENT, SOUND_STORAGE } from './sound/board';
-import { VIDEO_LOAD_EVENT, VIDEO_STORAGE } from './video/types';
 
 const LIBRARY_KEY = 'freq.stations';
 const ACTIVE_KEY = 'freq.station.active';
@@ -23,8 +22,6 @@ export type SavedStation = {
   crew: CrewDeskState;
   seats: CrewSeat[];
   playlist: StationPlaylistItem[];
-  /** JSON from freq.video.studio, or null for a fresh video desk. */
-  video: string | null;
   /** JSON from the sound board, or null for a fresh board. */
   sound: string | null;
   /** Last time this show was on air. Used for the diff the next time it is opened. */
@@ -36,17 +33,6 @@ let playlistNow: StationPlaylistItem[] = [];
 
 function makeId() {
   return `station-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function readVideo(): string | null {
-  const raw = localStorage.getItem(VIDEO_STORAGE);
-  return raw && raw.length ? raw : null;
-}
-
-function writeVideo(raw: string | null) {
-  if (raw) localStorage.setItem(VIDEO_STORAGE, raw);
-  else localStorage.removeItem(VIDEO_STORAGE);
-  window.dispatchEvent(new CustomEvent(VIDEO_LOAD_EVENT));
 }
 
 function readSound(): string | null {
@@ -90,7 +76,6 @@ function normalizeSaved(raw: unknown): SavedStation | null {
     crew: normalizeCrewDesk(body.crew),
     seats: normalizeCrew(body.seats),
     playlist: normalizePlaylist(body.playlist),
-    video: typeof body.video === 'string' && body.video.length ? body.video : null,
     sound: typeof body.sound === 'string' && body.sound.length ? body.sound : null,
     lastSession: normalizeAirSnapshot(body.lastSession),
   };
@@ -135,7 +120,6 @@ function capture(id: string): SavedStation {
     crew: readCrewDesk(),
     seats: existing?.seats ?? [],
     playlist: playlistNow.map((item) => ({ id: item.id, title: item.title })),
-    video: readVideo(),
     sound: readSound(),
     lastSession: existing?.lastSession ?? null,
   };
@@ -165,7 +149,6 @@ function freshStation(name: string): SavedStation {
     crew: emptyCrewDesk(),
     seats: [],
     playlist: [],
-    video: null,
     sound: null,
     lastSession: null,
   };
@@ -181,7 +164,6 @@ function install(saved: SavedStation, kick: boolean) {
     writeStationDetails({ ...saved.details, at: Date.now() });
     writeShowBug(saved.show);
     writeCrewDesk(saved.crew);
-    writeVideo(saved.video);
     writeSound(saved.sound);
   } finally {
     applying = false;
