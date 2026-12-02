@@ -5,8 +5,7 @@ import { StudioEngine } from './studioEngine';
 import { useDesk, type Track } from './ui/Desk';
 import { DjWorkspace } from './ui/DjScreen';
 import { Meter } from './ui/Meter';
-import { useVideoStudio } from './video/useVideoStudio';
-import { captureAirSnapshot, missingCaptureIds } from './airSnapshot';
+import { captureAirSnapshot } from './airSnapshot';
 import { currentCatalog, readBoard, reconcileBoard, writeBoard, writeGearNames } from './sound/board';
 import { requestConnectPanel } from './gear/access';
 import { GEAR_SCAN_EVENT, scanGear, type GearScan } from './gear/scan';
@@ -29,13 +28,12 @@ import { SettingsScreen } from './ui/SettingsScreen';
 import { StationScreen, useBroadcastState } from './ui/StationScreen';
 import { Popout } from './ui/Popout';
 import { ProductionScreen } from './ui/ProductionScreen';
-import { VideoScreen } from './ui/VideoScreen';
 
 type LiveSource = 'studio' | 'device';
-type ScreenId = 'station' | 'host' | 'dj' | 'production' | 'video' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
+type ScreenId = 'station' | 'host' | 'dj' | 'production' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
 
 function parseScreenId(value: string | null): ScreenId | null {
-  if (value === 'station' || value === 'host' || value === 'dj' || value === 'production' || value === 'video' || value === 'moderation' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'settings') return value;
+  if (value === 'station' || value === 'host' || value === 'dj' || value === 'production' || value === 'moderation' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'settings') return value;
   if (value === 'show') return 'host';
   return null;
 }
@@ -56,20 +54,18 @@ function StudioApp() {
   const [role, setRole] = useState(readAppRole);
   const [signedIn, setSignedIn] = useState(studioRoleChosen);
   const engine = useMemo(() => new StudioEngine(), []);
-  useEngineMics(engine, role === 'dj' ? 'dj' : role === 'video' ? 'video' : role === 'production' ? 'production' : 'host');
+  useEngineMics(engine, role === 'dj' ? 'dj' : role === 'production' ? 'production' : 'host');
 
   useEffect(() => onStudioRoleChange(() => {
     setRole(readAppRole());
     setSignedIn(studioRoleChosen());
   }), []);
-  const video = useVideoStudio();
   const [separateDj, setSeparateDj] = useState(false);
   const [linkedRoles, setLinkedRoles] = useState<ReadonlySet<string>>(() => new Set());
   const desk = useDesk(engine, !separateDj);
   const [extended, setExtended] = useState(readExtended);
   const [teamHost, setTeamHost] = useState(() => localStorage.getItem('freq.team.host') !== '0');
   const [teamDj, setTeamDj] = useState(() => localStorage.getItem('freq.team.dj') !== '0');
-  const [teamVideo, setTeamVideo] = useState(() => localStorage.getItem('freq.team.video') !== '0');
   const [teamProduction, setTeamProduction] = useState(() => localStorage.getItem('freq.team.production') !== '0');
   const [teamModeration, setTeamModeration] = useState(() => localStorage.getItem('freq.team.moderation') !== '0');
   const [teamBroadcast, setTeamBroadcast] = useState(() => localStorage.getItem('freq.team.broadcast') !== '0');
@@ -95,13 +91,10 @@ function StudioApp() {
   const wifiUrlsRef = useRef(wifiUrls);
   wifiUrlsRef.current = wifiUrls;
   const [copied, setCopied] = useState('');
-  const [stationTitle, setStationTitle] = useState('My Station');
-  const [accent, setAccent] = useState('#00ff41');
   const [error, setError] = useState('');
   const [captureId, setCaptureId] = useState('');
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [djMaster, setDjMaster] = useState(1);
-  const [videoMaster, setVideoMaster] = useState(1);
   const [streamMaster, setStreamMaster] = useState(1);
   const [productionLinked, setProductionLinked] = useState(false);
   const [channelTitles, setChannelTitles] = useState(['', '', '', '']);
@@ -147,7 +140,6 @@ function StudioApp() {
       const modes = readStationDetails().modes;
       setTeamHost(modes.host !== 'someone');
       setTeamDj(modes.dj !== 'someone');
-      setTeamVideo(modes.video !== 'someone');
       setTeamProduction(modes.production !== 'someone');
       setTeamModeration(modes.moderation !== 'someone');
       setTeamBroadcast(modes.broadcast !== 'someone');
@@ -195,9 +187,7 @@ function StudioApp() {
       setLiveSince((since) => (on ? since ?? Date.now() : null));
       if (next.state === 'live' && readBroadcast().phase !== 'on-air') {
         const snapshot = captureAirSnapshot({
-          video: videoRef.current.snapshot(),
           playlistTitles: playlistRef.current.map((item) => item.title),
-          missingVideoIds: missingCaptureIds(videoRef.current),
         });
         markOnAir(snapshot);
         saveLastSession(snapshot);
@@ -239,7 +229,6 @@ function StudioApp() {
   useEffect(() => {
     return window.freqStream?.onCallerPcm?.((payload) => {
       if (payload.bus === 'dj') engine.pushDjPcm(payload.pcm, payload.rate);
-      else if (payload.bus === 'video') engine.pushVideoPcm(payload.pcm, payload.rate);
       else engine.pushCallerPcm(payload.pcm, payload.rate);
     });
   }, [engine]);
@@ -250,7 +239,6 @@ function StudioApp() {
     showHost: false,
     showDj: false,
     showProduction: false,
-    showVideo: false,
     showModeration: false,
     showBroadcast: false,
     showDigital: false,
@@ -264,7 +252,6 @@ function StudioApp() {
       if (event.code === 'Digit1' && tabs.showHost) setScreen('host');
       if (event.code === 'Digit2' && tabs.showDj) setScreen('dj');
       if (event.code === 'Digit3' && tabs.showProduction) setScreen('production');
-      if (event.code === 'Digit4' && tabs.showVideo) setScreen('video');
       if (event.code === 'Digit5' && tabs.showModeration) setScreen('moderation');
       if (event.code === 'Digit6' && tabs.showBroadcast) setScreen('broadcast');
       if (event.code === 'Digit7' && tabs.showDigital) setScreen('digital');
@@ -384,10 +371,6 @@ function StudioApp() {
   }, [djMaster, engine]);
 
   useEffect(() => {
-    engine.setVideoMaster(videoMaster);
-  }, [engine, videoMaster]);
-
-  useEffect(() => {
     const next = reconcileBoard(readBoard(), currentCatalog());
     if (JSON.stringify(next) !== JSON.stringify(readBoard())) writeBoard(next);
   }, [video.sources, video.scenes]);
@@ -395,22 +378,6 @@ function StudioApp() {
   useEffect(() => {
     engine.setMaster(streamMaster);
   }, [engine, streamMaster]);
-
-  useEffect(() => {
-    const layers = video.liveScene?.layers ?? [];
-    const streams = layers.flatMap((layer) => {
-      if (!layer.visible) return [];
-      const stream = video.getStream(layer.sourceId);
-      return stream ? [stream] : [];
-    });
-    let cancel = false;
-    void engine.resume().then(() => {
-      if (!cancel) engine.setVideoProgram(streams);
-    });
-    return () => {
-      cancel = true;
-    };
-  }, [engine, video.liveScene, video.getStream, video.streamRevision]);
 
   useEffect(() => {
     if (!separateDj || !captureId) {
@@ -432,8 +399,6 @@ function StudioApp() {
   refreshRef.current = refreshInputs;
   const deskRef = useRef(desk);
   deskRef.current = desk;
-  const videoRef = useRef(video);
-  videoRef.current = video;
 
   const airChannels = (): StudioSnapshot['channels'] =>
     desk.activeDecks.map((id, index) => {
@@ -465,7 +430,6 @@ function StudioApp() {
     audioDevice: '',
     devices: [],
     djMaster: 1,
-    videoMaster: 1,
     streamMaster: 1,
     micGain: 0.8,
     micOn: false,
@@ -478,16 +442,6 @@ function StudioApp() {
     extended: false,
     stationTitle: '',
     accent: '#00ff41',
-    videoSources: [],
-    videoScenes: [],
-    activeSceneId: '',
-    activeSceneName: 'Scene',
-    liveSceneId: '',
-    liveSceneName: 'Scene',
-    programLayers: [],
-    selectedSourceId: null,
-    pendingSlots: {},
-    videoSourceCount: 0,
   }));
   snapRef.current = () => ({
     channels: airChannels(),
@@ -511,7 +465,6 @@ function StudioApp() {
     audioDevice,
     devices,
     djMaster,
-    videoMaster,
     streamMaster,
     micGain: desk.micGain,
     micOn: desk.micOn,
@@ -519,33 +472,21 @@ function StudioApp() {
     inputs: inputs.map((device) => ({ deviceId: device.deviceId, label: device.label })),
     channelTitles,
     channelOn,
-    cameraOn: video.hasLiveVideo(),
     screen,
     extended,
     stationTitle,
     accent,
-    videoSources: video.sources,
-    videoScenes: video.scenes,
-    activeSceneId: video.activeSceneId,
-    activeSceneName: video.activeSceneName,
-    liveSceneId: video.liveSceneId,
-    liveSceneName: video.liveSceneName,
-    programLayers: video.liveScene?.layers ?? [],
-    selectedSourceId: video.selectedSourceId,
-    pendingSlots: video.pendingSlots,
-    videoSourceCount: video.sources.length,
   });
 
-  const levelsRef = useRef({ dj: djMaster, video: videoMaster, master: streamMaster });
-  levelsRef.current = { dj: djMaster, video: videoMaster, master: streamMaster };
+  const levelsRef = useRef({ dj: djMaster, master: streamMaster });
+  levelsRef.current = { dj: djMaster, master: streamMaster };
   const mixTouch = useRef(0);
-  const pushLevelRef = useRef<(patch: { dj?: number; video?: number; master?: number }) => void>(() => undefined);
+  const pushLevelRef = useRef<(patch: { dj?: number; master?: number }) => void>(() => undefined);
   pushLevelRef.current = (patch) => {
     mixTouch.current = Date.now();
     const next = { ...levelsRef.current, ...patch };
     levelsRef.current = next;
     if (patch.dj !== undefined) setDjMaster(patch.dj);
-    if (patch.video !== undefined) setVideoMaster(patch.video);
     if (patch.master !== undefined) setStreamMaster(patch.master);
     if (role === 'production' || productionLinked) void postMix(next).catch(() => undefined);
   };
@@ -578,9 +519,6 @@ function StudioApp() {
         break;
       case 'setDjMaster':
         pushLevelRef.current({ dj: command.value });
-        break;
-      case 'setVideoMaster':
-        pushLevelRef.current({ video: command.value });
         break;
       case 'setStreamMaster':
         pushLevelRef.current({ master: command.value });
@@ -620,69 +558,6 @@ function StudioApp() {
       case 'setAccent':
         setAccent(command.value);
         break;
-      case 'setActiveSceneId':
-        videoRef.current.setActiveSceneId(command.value);
-        break;
-      case 'videoAddSource':
-        void videoRef.current.addSource(command.kind, command.deviceId);
-        break;
-      case 'videoAddText':
-        videoRef.current.addText(command.text);
-        break;
-      case 'videoAddColor':
-        videoRef.current.addColor(command.color);
-        break;
-      case 'videoAddBrowser':
-        videoRef.current.addBrowser(command.url);
-        break;
-      case 'videoUpdateSource':
-        videoRef.current.updateSource(command.id, command.patch);
-        break;
-      case 'videoSelectSource':
-        videoRef.current.setSelectedSourceId(command.id);
-        break;
-      case 'videoClearSlot':
-        videoRef.current.clearSlot(command.kind);
-        break;
-      case 'videoRemoveSource':
-        videoRef.current.removeSource(command.id);
-        break;
-      case 'videoRenameSource':
-        videoRef.current.renameSource(command.id, command.name);
-        break;
-      case 'videoAddScene':
-        videoRef.current.addScene();
-        break;
-      case 'videoRemoveScene':
-        videoRef.current.removeScene(command.id);
-        break;
-      case 'videoRenameScene':
-        videoRef.current.renameScene(command.id, command.name);
-        break;
-      case 'videoSetLayerVisible':
-        videoRef.current.setLayerVisible(command.sceneId, command.sourceId, command.visible);
-        break;
-      case 'videoMoveLayer':
-        videoRef.current.moveLayer(command.sceneId, command.sourceId, command.direction);
-        break;
-      case 'videoToggleSourceInScene':
-        videoRef.current.toggleSourceInActiveScene(command.sourceId);
-        break;
-      case 'videoTransition':
-        videoRef.current.transition();
-        break;
-      case 'videoDuplicateScene':
-        videoRef.current.duplicateScene(command.id);
-        break;
-      case 'videoReorderScene':
-        videoRef.current.reorderScene(command.id, command.direction);
-        break;
-      case 'videoTransitionMode':
-        videoRef.current.setTransitionMode(command.mode);
-        break;
-      case 'videoOutput':
-        videoRef.current.setOutputWidth(command.width);
-        break;
       default:
         break;
     }
@@ -693,7 +568,6 @@ function StudioApp() {
   const producerHere = role === 'producer';
   const showHost = producerHere || role === 'host';
   const showDj = producerHere || role === 'dj';
-  const showVideo = producerHere || role === 'video';
   const showProduction = producerHere || role === 'production';
   const showBroadcast = producerHere || role === 'broadcast';
   const showDigital = producerHere || role === 'digital';
@@ -705,7 +579,6 @@ function StudioApp() {
     showHost,
     showDj,
     showProduction,
-    showVideo,
     showModeration,
     showBroadcast,
     showDigital,
@@ -713,7 +586,7 @@ function StudioApp() {
   };
   const brand = 'FREQ STUDIO';
   const deskTabs = signedIn;
-  const screenLabel = screen === 'station' ? 'Station' : screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Sound' : screen === 'video' ? 'Video' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
+  const screenLabel = screen === 'station' ? 'Station' : screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Sound' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
 
   const linkStop = useRef<(() => void) | null>(null);
 
@@ -745,7 +618,6 @@ function StudioApp() {
           const mix = await fetchMix('http://127.0.0.1:8787');
           if (Date.now() - mix.at > 4000 || Date.now() - mixTouch.current < 800) return;
           setDjMaster(mix.dj);
-          setVideoMaster(mix.video);
           setStreamMaster(mix.master);
         })
         .catch(() => undefined);
@@ -771,12 +643,11 @@ function StudioApp() {
   useEffect(() => {
     localStorage.setItem('freq.team.host', teamHost ? '1' : '0');
     localStorage.setItem('freq.team.dj', teamDj ? '1' : '0');
-    localStorage.setItem('freq.team.video', teamVideo ? '1' : '0');
     localStorage.setItem('freq.team.production', teamProduction ? '1' : '0');
     localStorage.setItem('freq.team.moderation', teamModeration ? '1' : '0');
     localStorage.setItem('freq.team.broadcast', teamBroadcast ? '1' : '0');
     localStorage.setItem('freq.team.digital', teamDigital ? '1' : '0');
-  }, [teamBroadcast, teamDigital, teamDj, teamHost, teamModeration, teamProduction, teamVideo]);
+  }, [teamBroadcast, teamDigital, teamDj, teamHost, teamModeration, teamProduction]);
 
   useEffect(() => {
     if (!signedIn && screen !== 'station' && screen !== 'settings') setScreen('station');
@@ -786,19 +657,18 @@ function StudioApp() {
     const fallback = homeScreen();
     if (screen === 'host' && !showHost) setScreen(fallback);
     else if (screen === 'dj' && !showDj) setScreen(fallback);
-    else if (screen === 'video' && !showVideo) setScreen(fallback);
     else if (screen === 'production' && !showProduction) setScreen(fallback);
     else if (screen === 'broadcast' && !showBroadcast) setScreen(fallback);
     else if (screen === 'digital' && !showDigital) setScreen(fallback);
     else if (screen === 'producer' && !showProducer) setScreen(fallback);
     else if (screen === 'moderation' && !showModeration) setScreen(fallback);
-  }, [role, screen, showBroadcast, showDigital, showDj, showHost, showModeration, showProducer, showProduction, showVideo]);
+  }, [role, screen, showBroadcast, showDigital, showDj, showHost, showModeration, showProducer, showProduction]);
 
   return (
     <div className="shell" data-station="open">
       <header className="topbar">
         <div className="brand">
-          <span className={`brand-mark ${role === 'video' ? 'brand-video' : role === 'production' ? 'brand-prod' : ''}`}>F</span>
+          <span className={`brand-mark ${role === 'production' ? 'brand-prod' : ''}`}>F</span>
           <div>
             <b>{brand}</b>
             <small>{[air.handle ? `@${air.handle}` : '', stationName, screenLabel].filter(Boolean).join(' · ')}</small>
@@ -855,9 +725,6 @@ function StudioApp() {
             extended={extended}
             setExtended={setExtended}
             playlistTitles={playlist.map((item) => item.title)}
-            sceneNames={video.scenes.map((scene) => scene.name)}
-            videoPersist={video.snapshot()}
-            missingVideoIds={missingCaptureIds(video)}
             live={live}
             stopping={stopping}
             onGoOnAir={() => void goLive()}
@@ -865,7 +732,7 @@ function StudioApp() {
             onLink={(id) => {
               linkStop.current?.();
               linkStop.current = null;
-              if (id && (role === 'dj' || role === 'video' || role === 'production' || role === 'host')) linkStop.current = attachMixToHost(engine, id, readHostBase());
+              if (id && (role === 'dj' || role === 'production' || role === 'host')) linkStop.current = attachMixToHost(engine, id, readHostBase());
               if (id && role === 'production') void postMix(levelsRef.current).catch(() => undefined);
             }}
           />
@@ -899,8 +766,6 @@ function StudioApp() {
             refreshInputs={() => void refreshInputs()}
             djMaster={djMaster}
             setDjMaster={(value) => pushLevelRef.current({ dj: value })}
-            videoMaster={videoMaster}
-            setVideoMaster={(value) => pushLevelRef.current({ video: value })}
             streamMaster={streamMaster}
             setStreamMaster={(value) => pushLevelRef.current({ master: value })}
             micGain={desk.micGain}
@@ -945,22 +810,12 @@ function StudioApp() {
             role={role}
             extended={extended}
             setExtended={setExtended}
-            note={role === 'video' ? video.activeSceneName : ''}
             onLink={(id) => {
               linkStop.current?.();
               linkStop.current = null;
-              if (id && (role === 'dj' || role === 'video' || role === 'production')) linkStop.current = attachMixToHost(engine, id, readHostBase());
+              if (id && (role === 'dj' || role === 'production')) linkStop.current = attachMixToHost(engine, id, readHostBase());
               if (id && role === 'production') void postMix(levelsRef.current).catch(() => undefined);
             }}
-          />
-        )}
-        {screen === 'video' && showVideo && (
-          <VideoScreen
-            studio={video}
-            stationTitle={stationTitle}
-            setStationTitle={setStationTitle}
-            accent={accent}
-            setAccent={setAccent}
           />
         )}
       </main>
@@ -972,7 +827,7 @@ function StudioApp() {
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         {showDj && <button type="button" className="btn btn-sm" onClick={() => { void scanGear(); setScreen('dj'); requestConnectPanel(); }}>Connect</button>}
         <div className="spacer" />
-        <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 sound' : ''}{showVideo ? ' · Alt+4 video' : ''}{showModeration ? ' · Alt+5 moderation' : ''}{showBroadcast ? ' · Alt+6 broadcast' : ''}{showDigital ? ' · Alt+7 digital' : ''}{showProducer ? ' · Alt+8 producer' : ''}</span>
+        <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 sound' : ''}{showModeration ? ' · Alt+4 moderation' : ''}{showBroadcast ? ' · Alt+5 broadcast' : ''}{showDigital ? ' · Alt+6 digital' : ''}{showProducer ? ' · Alt+7 producer' : ''}</span>
         <span className="sb-sep" />
         <span>v{__APP_VERSION__}</span>
       </footer>
@@ -993,7 +848,7 @@ function openPopout(screen: ScreenId) {
 }
 
 function parsePopoutScreen(value: string | null): StudioSnapshot['screen'] | null {
-  if (value === 'station' || value === 'host' || value === 'dj' || value === 'production' || value === 'video' || value === 'moderation' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'settings') return value;
+  if (value === 'station' || value === 'host' || value === 'dj' || value === 'production' || value === 'moderation' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'settings') return value;
   return null;
 }
 
