@@ -85,7 +85,6 @@ export function openProducerLobby(): BroadcastState {
     stationId,
     handle,
     extended,
-    videoEnabled: extended,
     phase: 'pre-stream',
     joinOpen: Boolean(current.showId),
   });
