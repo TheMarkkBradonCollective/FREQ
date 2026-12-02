@@ -16,7 +16,7 @@ type Props = {
 };
 
 const CUE_DEPARTMENTS = DEPARTMENTS.map((item) => item.name);
-const EXTENDED_DESK = new Set(['video', 'broadcast', 'digital']);
+const EXTENDED_DESK = new Set(['broadcast', 'digital']);
 
 export function ProducerScreen(props: Props) {
   const [desk, update] = useCrewDesk();
@@ -81,7 +81,7 @@ export function ProducerScreen(props: Props) {
             <p className="hint">
               Assign each person on the Station tab with their FREQ username and role. This desk is the rundown.
               Host, DJ, Sound, and Moderation can be assigned without Extended.
-              Extended adds Video, Broadcast, and Digital, and add someone on those desks.
+              Extended adds Broadcast and Digital, and add someone on those desks.
               The desks stay on this screen. Their apps join the station. They do not replace these tabs.
               Moderators can be more than one, each on the Moderation app.
             </p>
