@@ -36,7 +36,6 @@ export function SoundBoard(props: Props) {
 
   const pushMaster = (id: string, value: number) => {
     if (id === 'desk:dj') props.onDjMaster(value);
-    if (id === 'desk:video') props.onVideoMaster(value);
     if (id === 'master') props.onMixMaster(value);
   };
 
