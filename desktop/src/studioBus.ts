@@ -34,8 +34,6 @@ export type StudioSnapshot = {
   /** Tab open on the main window. The pop-out follows this. */
   screen: 'station' | 'host' | 'dj' | 'production' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
   extended: boolean;
-  stationTitle: string;
-  accent: string;
 };
 
 export type StudioCommand =
@@ -54,8 +52,6 @@ export type StudioCommand =
   | { type: 'addTitle'; title: string }
   | { type: 'moveTrack'; index: number; direction: -1 | 1 }
   | { type: 'removeTrack'; id: string }
-  | { type: 'setStationTitle'; value: string }
-  | { type: 'setAccent'; value: string }
 ;
 
 type BusMessage =
