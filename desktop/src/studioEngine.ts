@@ -843,7 +843,7 @@ export class StudioEngine {
   }
 
   /** Capture the microphones this desk owns. */
-  syncMics(mics: { id: string; deviceId: string; team: MicTeam; gain: number; inScene: boolean }[], groups: { host: number; cohost: number; production: number }) {
+  syncMics(mics: { id: string; deviceId: string; team: MicTeam; gain: number }[], groups: { host: number; cohost: number; production: number }) {
     this.setMicGroups(groups);
     const live = new Set(mics.map((mic) => mic.id));
     for (const id of [...this.micInputs.keys()]) {
