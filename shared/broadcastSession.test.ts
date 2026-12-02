@@ -95,16 +95,6 @@ test('red shows sound, gear, desks, and extended before the next go on air', () 
       format: 'mp3',
       controllers: [],
     },
-    video: {
-      scenes: ['Open', 'Host'],
-      program: 'Host',
-      width: 1920,
-      height: 1080,
-      sources: [{
-        id: 'cam-1', scene: 'Host', sceneIndex: 1, order: 0, name: 'Host', kind: 'camera',
-        x: 2, y: 4, w: 46, h: 58, crop: '10,0,0,0', opacity: 100, visible: true, locked: false, missing: false,
-      }],
-    },
   });
   const lines = sessionChanges(last, current).join(' ');
   assert.match(lines, /Extended is on/);
