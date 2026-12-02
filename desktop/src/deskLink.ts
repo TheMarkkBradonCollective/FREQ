@@ -78,7 +78,7 @@ export async function postMix(levels: { dj: number; master: number }, base = rea
 export async function fetchMix(base = readHostBase()): Promise<{ dj: number; master: number; at: number }> {
   const response = await fetch(`${base}/api/mix`);
   if (!response.ok) throw new Error('Host mix did not answer');
-  return response.json() as Promise<{ dj: number; video: number; master: number; at: number }>;
+  return response.json() as Promise<{ dj: number; master: number; at: number }>;
 }
 
 /** Posts master audio to the host on localhost or a wired LAN address. */
