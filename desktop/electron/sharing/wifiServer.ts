@@ -454,9 +454,6 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       const nowPlaying = card?.shown.nowPlaying !== false;
       const currentTrack = nowPlaying ? playing || queued || '' : '';
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      const clips = readCrewDesk().clips
-        .filter((clip) => clip.publish && clip.title.trim())
-        .map((clip) => ({ id: clip.id, title: clip.title, note: clip.note }));
       const air = readAirState();
       res.end(
         JSON.stringify({
@@ -469,7 +466,6 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
           hidden: air?.phase === 'day-closed',
           port: boundPort,
           title,
-          clips,
           ...(card
             ? {
                 host: card.host,
