@@ -133,7 +133,6 @@ export class StudioEngine {
   private readonly callerGain: GainNode;
   private readonly deckBus: GainNode;
   private readonly djGain: GainNode;
-  private readonly videoGain: GainNode;
   private readonly master: GainNode;
   private readonly fxInput: GainNode;
   private readonly fxReturn: GainNode;
@@ -149,8 +148,7 @@ export class StudioEngine {
   private recDest: MediaStreamAudioDestinationNode;
   private recorder: MediaRecorder | null = null;
   private recChunks: Blob[] = [];
-  private readonly playheads = { caller: 0, dj: 0, video: 0 };
-  private videoNodes: MediaStreamAudioSourceNode[] = [];
+  private readonly playheads = { caller: 0, dj: 0 };
   /** Send the master mix to a linked host instead of a capture card. */
   linkTap = false;
   onLinkPcm: ((mono: Int16Array, sampleRate: number) => void) | null = null;
@@ -219,8 +217,6 @@ export class StudioEngine {
     this.deckBus.gain.value = 1;
     this.djGain = this.ctx.createGain();
     this.djGain.gain.value = 1;
-    this.videoGain = this.ctx.createGain();
-    this.videoGain.gain.value = 1;
     this.master = this.ctx.createGain();
     this.master.gain.value = 1;
     this.fxInput = this.ctx.createGain();
@@ -259,7 +255,6 @@ export class StudioEngine {
     this.productionBus.connect(mix);
     this.callerGain.connect(mix);
     this.djGain.connect(mix);
-    this.videoGain.connect(mix);
     this.sampleGain.connect(mix);
     this.fxReturn.connect(mix);
     mix.connect(this.master);
@@ -596,33 +591,6 @@ export class StudioEngine {
     this.deckBus.gain.value = level;
   }
 
-  /** Level for the video desk's program audio in the stream mix. */
-  setVideoMaster(value: number) {
-    this.videoGain.gain.value = Math.max(0, Math.min(1.5, value));
-  }
-
-  /** Audible tracks from the current program. Replaces the previous set. */
-  setVideoProgram(streams: MediaStream[]) {
-    this.videoNodes.forEach((node) => {
-      try {
-        node.disconnect();
-      } catch {
-        /* already disconnected */
-      }
-    });
-    this.videoNodes = [];
-    for (const stream of streams) {
-      if (!stream.getAudioTracks().some((track) => track.readyState === 'live')) continue;
-      try {
-        const node = this.ctx.createMediaStreamSource(stream);
-        node.connect(this.videoGain);
-        this.videoNodes.push(node);
-      } catch {
-        /* this stream has no usable audio */
-      }
-    }
-  }
-
   setTrim(deck: DeckId, value: number) {
     this.trims[deck].gain.value = value;
   }
@@ -865,7 +833,6 @@ export class StudioEngine {
     if (team === 'host') return this.hostBus;
     if (team === 'cohost') return this.cohostBus;
     if (team === 'dj') return this.djGain;
-    if (team === 'video') return this.videoGain;
     return this.productionBus;
   }
 
@@ -875,7 +842,7 @@ export class StudioEngine {
     this.productionBus.gain.value = Math.max(0, Math.min(1.5, groups.production));
   }
 
-  /** Capture the microphones this desk owns. Video mics pass level 0 when they are off the scene. */
+  /** Capture the microphones this desk owns. */
   syncMics(mics: { id: string; deviceId: string; team: MicTeam; gain: number; inScene: boolean }[], groups: { host: number; cohost: number; production: number }) {
     this.setMicGroups(groups);
     const live = new Set(mics.map((mic) => mic.id));
@@ -883,7 +850,7 @@ export class StudioEngine {
       if (!live.has(id)) this.closeMic(id);
     }
     for (const mic of mics) {
-      const level = mic.team === 'video' && !mic.inScene ? 0 : mic.gain;
+      const level = mic.gain;
       this.micWanted.set(mic.id, { deviceId: mic.deviceId, team: mic.team, level });
       if (this.micInputs.has(mic.id)) this.retargetMic(mic.id, mic.team, level);
       else void this.openMic(mic.id, mic.deviceId, mic.team, level);
@@ -979,11 +946,7 @@ export class StudioEngine {
     this.playPcm(bytes, sampleRate, this.djGain, 'dj');
   }
 
-  pushVideoPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number) {
-    this.playPcm(bytes, sampleRate, this.videoGain, 'video');
-  }
-
-  private playPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number, target: GainNode, bus: 'caller' | 'dj' | 'video') {
+  private playPcm(bytes: ArrayBuffer | Uint8Array, sampleRate: number, target: GainNode, bus: 'caller' | 'dj') {
     void this.ctx.resume();
     const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const count = Math.floor(view.byteLength / 2);
