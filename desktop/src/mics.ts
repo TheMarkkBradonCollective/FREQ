@@ -61,7 +61,6 @@ export function normalizeMics(raw: unknown): MicState {
       deviceId: (mic.deviceId || '').toString().slice(0, 200),
       deviceLabel: (mic.deviceLabel || 'Microphone').toString().slice(0, 80),
       gain: clamp(mic.gain ?? 0.8, 0.8),
-      inScene: mic.inScene !== false,
     }];
   }).slice(0, 24);
   const masters = record.masters ?? base.masters;
@@ -140,7 +139,7 @@ function update(patch: (state: MicState) => MicState) {
   writeMics(patch(readMics()));
 }
 
-export function addShowMic(mic: Omit<ShowMic, 'id' | 'gain' | 'inScene'> & { id?: string; gain?: number; inScene?: boolean }) {
+export function addShowMic(mic: Omit<ShowMic, 'id' | 'gain'> & { id?: string; gain?: number }) {
   const id = mic.id || `mic-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   update((state) => ({
     ...state,
@@ -152,7 +151,6 @@ export function addShowMic(mic: Omit<ShowMic, 'id' | 'gain' | 'inScene'> & { id?
       deviceId: mic.deviceId,
       deviceLabel: mic.deviceLabel,
       gain: mic.gain ?? 0.8,
-      inScene: mic.inScene !== false,
     }],
   }));
   return id;
