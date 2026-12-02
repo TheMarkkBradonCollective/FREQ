@@ -220,7 +220,6 @@ export function startStation(name: string, extended = true): SavedStation | null
         show: { title: trimmed.slice(0, 80), subtitle: '' },
         seats: [],
         playlist: [],
-        video: null,
         sound: null,
         lastSession: existing.lastSession,
       };
