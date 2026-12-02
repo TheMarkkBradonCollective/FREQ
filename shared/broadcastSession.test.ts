@@ -19,7 +19,7 @@ function state(patch: Partial<BroadcastState> = {}): BroadcastState {
     phase: 'pre-stream',
     connectKey: 'ABC123',
     extended: false,
-    crew: [{ username: 'ada', role: 'host' }, { username: 'bea', role: 'video' }],
+    crew: [{ username: 'ada', role: 'host' }, { username: 'bea', role: 'broadcast' }],
     ...patch,
   });
 }
@@ -47,8 +47,8 @@ test('join matches station id, connect key, username, and role', () => {
   assert.match(joinAllowed(state({ phase: 'on-air' }), { key: 'ABC123', handle: 'nightfreq', username: 'ada', role: 'host', deskExtended: false }), /not in pre-stream/);
 });
 
-test('video desk cannot connect unless the show and the desk have Extended', () => {
-  const request = { key: 'ABC123', handle: 'nightfreq', username: 'bea', role: 'video', deskExtended: false };
+test('broadcast desk cannot connect unless the show and the desk have Extended', () => {
+  const request = { key: 'ABC123', handle: 'nightfreq', username: 'bea', role: 'broadcast', deskExtended: false };
   assert.match(joinAllowed(state(), request), /does not have Extended/);
   assert.match(joinAllowed(state({ extended: true }), request), /needs Extended/);
   assert.equal(joinAllowed(state({ extended: true }), { ...request, deskExtended: true }), '');
@@ -60,22 +60,20 @@ function snap(patch: Partial<AirSnapshot>): AirSnapshot {
     title: 'Tonight',
     crew: [],
     extended: false,
-    scenes: [],
     playlist: [],
     at: 1,
     sound: null,
-    video: null,
     gear: [],
     desks: [],
     ...patch,
   };
 }
 
-test('red shows sound, video, gear, desks, and extended before the next go on air', () => {
+test('red shows sound, gear, desks, and extended before the next go on air', () => {
   const last = snap({
     extended: false,
     gear: ['DDJ-RB'],
-    desks: ['Video'],
+    desks: ['Broadcast'],
     sound: {
       strips: [{ id: 'mic:guest', name: 'Guest mic', fader: 0.8, mute: false, solo: false, pan: 0, device: 'Guest' }],
       master: 1,
@@ -83,16 +81,6 @@ test('red shows sound, video, gear, desks, and extended before the next go on ai
       bitrate: 192,
       format: 'mp3',
       controllers: ['X32'],
-    },
-    video: {
-      scenes: ['Open', 'Host'],
-      program: 'Open',
-      width: 1920,
-      height: 1080,
-      sources: [{
-        id: 'cam-1', scene: 'Host', sceneIndex: 1, order: 0, name: 'Host', kind: 'camera',
-        x: 2, y: 4, w: 46, h: 58, crop: '0,0,0,0', opacity: 100, visible: true, locked: false, missing: false,
-      }],
     },
   });
   const current = snap({
@@ -107,24 +95,12 @@ test('red shows sound, video, gear, desks, and extended before the next go on ai
       format: 'mp3',
       controllers: [],
     },
-    video: {
-      scenes: ['Open', 'Host'],
-      program: 'Host',
-      width: 1920,
-      height: 1080,
-      sources: [{
-        id: 'cam-1', scene: 'Host', sceneIndex: 1, order: 0, name: 'Host', kind: 'camera',
-        x: 2, y: 4, w: 46, h: 58, crop: '10,0,0,0', opacity: 100, visible: true, locked: false, missing: false,
-      }],
-    },
   });
   const lines = sessionChanges(last, current).join(' ');
   assert.match(lines, /Extended is on/);
   assert.match(lines, /Guest mic fader is not where it was on air/);
   assert.match(lines, /Digital board “X32” is not connected/);
-  assert.match(lines, /Program scene changed/);
-  assert.match(lines, /Camera crop on “Host” moved/);
   assert.match(lines, /DDJ-RB is not connected/);
-  assert.match(lines, /Video desk is not connected/);
+  assert.match(lines, /Broadcast desk is not connected/);
   assert.deepEqual(sessionChanges(null, current), []);
 });

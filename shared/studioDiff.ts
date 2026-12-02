@@ -1,4 +1,4 @@
-/** Red lines: sound board and video studio against the last go on air. */
+/** Red lines: sound board against the last go on air. */
 
 export type StripSnap = {
   id: string;
@@ -18,32 +18,6 @@ export type SoundSnap = {
   format: string;
   /** Digital boards that were mapped and plugged in. */
   controllers: string[];
-};
-
-export type SourceSnap = {
-  id: string;
-  scene: string;
-  sceneIndex: number;
-  order: number;
-  name: string;
-  kind: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  crop: string;
-  opacity: number;
-  visible: boolean;
-  locked: boolean;
-  missing: boolean;
-};
-
-export type VideoSnap = {
-  scenes: string[];
-  program: string;
-  sources: SourceSnap[];
-  width: number;
-  height: number;
 };
 
 function near(a: number, b: number, slop = 0.02) {
@@ -85,56 +59,6 @@ export function soundLines(last: SoundSnap, current: SoundSnap): string[] {
     if (!connected.has(name)) lines.push(`Digital board ${quote(name)} is not connected.`);
   }
   return lines;
-}
-
-export function videoLines(last: VideoSnap, current: VideoSnap): string[] {
-  const lines: string[] = [];
-  if (last.scenes.join('\n') !== current.scenes.join('\n')) {
-    const lastSet = new Set(last.scenes);
-    const currentSet = new Set(current.scenes);
-    const missing = last.scenes.filter((name) => !currentSet.has(name));
-    const added = current.scenes.filter((name) => !lastSet.has(name));
-    if (missing.length) lines.push(`Scene ${missing.map(quote).join(', ')} is missing.`);
-    if (added.length) lines.push(`Scene ${added.map(quote).join(', ')} showed up.`);
-    const renamed = last.scenes.length === current.scenes.length && missing.length === last.scenes.length && added.length === current.scenes.length;
-    if (!missing.length && !added.length) lines.push('Scenes were reordered.');
-    if (renamed && missing.length) lines.push('A scene was renamed.');
-  }
-  if (last.program !== current.program) lines.push('Program scene changed.');
-  const lastSources = new Map(last.sources.map((source) => [source.id, source]));
-  const currentSources = new Map(current.sources.map((source) => [source.id, source]));
-  for (const source of last.sources) {
-    const now = currentSources.get(source.id);
-    if (!now) {
-      lines.push(`${source.name} is missing from ${quote(source.scene)}.`);
-      continue;
-    }
-    if (now.scene !== source.scene) lines.push(`${source.name} is on the wrong scene.`);
-    if (now.order !== source.order) lines.push(`${source.name} order changed.`);
-    if (now.name !== source.name) lines.push(`${source.name} was renamed to ${quote(now.name)}.`);
-    if (!near(now.x, source.x, 0.6) || !near(now.y, source.y, 0.6) || !near(now.w, source.w, 0.6) || !near(now.h, source.h, 0.6)) {
-      lines.push(`${now.name} moved.`);
-    }
-    if (now.crop !== source.crop) lines.push(`${kindWord(now.kind)} crop on ${quote(now.name)} moved.`);
-    if (now.opacity !== source.opacity) lines.push(`${now.name} opacity changed.`);
-    if (now.visible !== source.visible) lines.push(`${now.name} visibility changed.`);
-    if (now.locked !== source.locked) lines.push(`${now.name} lock changed.`);
-    if (now.missing && !source.missing) lines.push(`${kindWord(now.kind)} ${quote(now.name)} is missing.`);
-  }
-  for (const source of current.sources) {
-    if (!lastSources.has(source.id)) lines.push(`${source.name} showed up on ${quote(source.scene)}.`);
-  }
-  if (last.width !== current.width || last.height !== current.height) {
-    lines.push(`Output changed from ${last.width}×${last.height} to ${current.width}×${current.height}.`);
-  }
-  return lines;
-}
-
-function kindWord(kind: string) {
-  if (kind === 'camera') return 'Camera';
-  if (kind === 'display') return 'Display';
-  if (kind === 'window') return 'Window';
-  return 'Source';
 }
 
 export function gearLines(last: string[], current: string[]): string[] {

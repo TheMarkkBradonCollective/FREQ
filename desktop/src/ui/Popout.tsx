@@ -10,7 +10,6 @@ import { ProducerScreen } from './ProducerScreen';
 import { SettingsScreen } from './SettingsScreen';
 import { readAppRole } from '../appRole';
 import { StationScreen } from './StationScreen';
-import { MirrorVideo } from './VideoScreen';
 import { PopoutDjTab } from './PopoutDjTab';
 
 const TITLE: Record<StudioSnapshot['screen'], string> = {
@@ -18,7 +17,6 @@ const TITLE: Record<StudioSnapshot['screen'], string> = {
   host: 'Host',
   dj: 'DJ',
   production: 'Sound',
-  video: 'Video',
   moderation: 'Moderation',
   broadcast: 'Broadcast',
   digital: 'Digital',
@@ -46,7 +44,6 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
 }
 
 function CurrentTab({ snap }: { snap: StudioSnapshot }) {
-  if (snap.screen === 'video') return <MirrorVideo />;
   if (snap.screen === 'production') return <MirrorProduction />;
   if (snap.screen === 'dj') return <PopoutDjTab />;
   if (snap.screen === 'host') {
@@ -112,7 +109,6 @@ function CurrentTab({ snap }: { snap: StudioSnapshot }) {
           extended={snap.extended}
           setExtended={(on) => writeExtended(on)}
           playlistTitles={snap.playlist.map((item) => item.title)}
-          sceneNames={snap.videoScenes.map((scene) => scene.name)}
           live={snap.live}
           stopping={false}
           onGoOnAir={() => publishCommand({ type: 'goLive' })}

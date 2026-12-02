@@ -1,6 +1,6 @@
 /** One producer, one station, one setup session. */
 
-import { deskLines, gearLines, soundLines, videoLines, type SoundSnap, type VideoSnap } from './studioDiff.ts';
+import { deskLines, gearLines, soundLines, type SoundSnap } from './studioDiff.ts';
 
 export type BroadcastPhase = 'pre-stream' | 'on-air' | 'day-closed';
 
@@ -16,11 +16,9 @@ export type AirSnapshot = {
   /** "username · Role" lines. */
   crew: string[];
   extended: boolean;
-  scenes: string[];
   playlist: string[];
   at: number;
   sound: SoundSnap | null;
-  video: VideoSnap | null;
   /** DJ controllers and other gear that were plugged in. */
   gear: string[];
   /** Role labels that had a connected desk. */
@@ -44,8 +42,6 @@ export type BroadcastState = {
   lastOnAir: AirSnapshot | null;
   /** 10 counts down before off air. 0 stops at once. Default is 10. */
   offAirCountdownSec: 0 | 10;
-  /** Fuzzy video for listeners while video is part of this station. */
-  videoEnabled: boolean;
   extended: boolean;
   crew: CrewSeat[];
   at: number;
@@ -59,7 +55,7 @@ export type JoinRequest = {
   deskExtended: boolean;
 };
 
-const EXTENDED_DESKS = new Set(['video', 'broadcast', 'digital']);
+const EXTENDED_DESKS = new Set(['broadcast', 'digital']);
 
 export function makeConnectKey(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -132,40 +128,6 @@ function soundOf(raw: unknown): SoundSnap | null {
   };
 }
 
-function videoOf(raw: unknown): VideoSnap | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const body = raw as Partial<VideoSnap>;
-  const sources = Array.isArray(body.sources) ? body.sources : [];
-  return {
-    scenes: stringList(body.scenes, 40),
-    program: typeof body.program === 'string' ? body.program.slice(0, 80) : '',
-    width: body.width === 1280 ? 1280 : 1920,
-    height: body.width === 1280 ? 720 : 1080,
-    sources: sources.flatMap((item) => {
-      if (!item || typeof item !== 'object') return [];
-      const source = item as VideoSnap['sources'][number];
-      if (typeof source.id !== 'string') return [];
-      return [{
-        id: source.id.slice(0, 80),
-        scene: typeof source.scene === 'string' ? source.scene.slice(0, 80) : '',
-        sceneIndex: Number.isFinite(source.sceneIndex) ? source.sceneIndex : 0,
-        order: Number.isFinite(source.order) ? source.order : 0,
-        name: typeof source.name === 'string' ? source.name.slice(0, 60) : 'Source',
-        kind: typeof source.kind === 'string' ? source.kind.slice(0, 24) : '',
-        x: Number(source.x) || 0,
-        y: Number(source.y) || 0,
-        w: Number(source.w) || 0,
-        h: Number(source.h) || 0,
-        crop: typeof source.crop === 'string' ? source.crop.slice(0, 40) : '0,0,0,0',
-        opacity: Number.isFinite(source.opacity) ? source.opacity : 100,
-        visible: source.visible !== false,
-        locked: Boolean(source.locked),
-        missing: Boolean(source.missing),
-      }];
-    }).slice(0, 80),
-  };
-}
-
 export function normalizeAirSnapshot(raw: unknown): AirSnapshot | null {
   if (!raw || typeof raw !== 'object') return null;
   const snap = raw as Partial<AirSnapshot>;
@@ -174,11 +136,9 @@ export function normalizeAirSnapshot(raw: unknown): AirSnapshot | null {
     title: typeof snap.title === 'string' ? snap.title.slice(0, 80) : '',
     crew: stringList(snap.crew, 24),
     extended: Boolean(snap.extended),
-    scenes: stringList(snap.scenes, 40),
     playlist: stringList(snap.playlist, 40),
     at: typeof snap.at === 'number' ? snap.at : 0,
     sound: soundOf(snap.sound),
-    video: videoOf(snap.video),
     gear: stringList(snap.gear, 12),
     desks: stringList(snap.desks, 16),
   };
@@ -204,7 +164,6 @@ export function normalizeBroadcast(raw: unknown): BroadcastState {
     generation: 1,
     lastOnAir: null,
     offAirCountdownSec: 10,
-    videoEnabled: false,
     extended: false,
     crew: [],
     at: Date.now(),
@@ -229,7 +188,6 @@ export function normalizeBroadcast(raw: unknown): BroadcastState {
     generation: typeof body.generation === 'number' && body.generation > 0 ? Math.floor(body.generation) : 1,
     lastOnAir: normalizeAirSnapshot(body.lastOnAir),
     offAirCountdownSec: body.offAirCountdownSec === 0 ? 0 : 10,
-    videoEnabled: Boolean(body.videoEnabled),
     extended: Boolean(body.extended),
     crew: normalizeCrew(body.crew),
     at: typeof body.at === 'number' ? body.at : Date.now(),
@@ -268,7 +226,7 @@ export function canSwitchShow(state: BroadcastState): string {
 }
 
 /**
- * Red lines for pre-stream only. Going on air saves the current board and video studio,
+ * Red lines for pre-stream only. Going on air saves the current sound board,
  * so the next pre-stream measures against that setup. An empty list means nothing differs.
  */
 export function sessionChanges(last: AirSnapshot | null, current: AirSnapshot): string[] {
@@ -278,7 +236,6 @@ export function sessionChanges(last: AirSnapshot | null, current: AirSnapshot): 
     lines.push(current.extended ? 'Extended is on. It was off last time.' : 'Extended is off. It was on last time.');
   }
   if (last.sound && current.sound) lines.push(...soundLines(last.sound, current.sound));
-  if (last.video && current.video) lines.push(...videoLines(last.video, current.video));
   lines.push(...gearLines(last.gear ?? [], current.gear ?? []));
   lines.push(...deskLines(last.desks ?? [], current.desks ?? []));
   return lines;

@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react';
 import { readMics, type ShowMic } from '../mics';
-import { VIDEO_STORAGE } from '../video/types';
-import { parseVideoStudio, videoAudioSources } from '../video/useVideoStudio';
 
 export const SOUND_STORAGE = 'freq.sound.board';
 export const SOUND_EVENT = 'freq-sound-board';
 export const GEAR_STORAGE = 'freq.gear.names';
 
-export type StripGroup = 'mic' | 'deck' | 'desk' | 'video' | 'media' | 'caller' | 'input';
+export type StripGroup = 'mic' | 'deck' | 'desk' | 'media' | 'caller' | 'input';
 
 export type BoardStrip = {
   id: string;
@@ -68,7 +66,7 @@ export function normalizeBoard(raw: unknown): SoundBoardState {
     return [{
       id: strip.id.slice(0, 80),
       name: (strip.name || 'Strip').toString().slice(0, 60),
-      group: (['mic', 'deck', 'desk', 'video', 'media', 'caller', 'input'] as StripGroup[]).includes(strip.group as StripGroup) ? strip.group as StripGroup : 'input',
+      group: (['mic', 'deck', 'desk', 'media', 'caller', 'input'] as StripGroup[]).includes(strip.group as StripGroup) ? strip.group as StripGroup : 'input',
       fader: clamp(Number(strip.fader), 0, 1.5, 1),
       mute: Boolean(strip.mute),
       solo: Boolean(strip.solo),
@@ -127,7 +125,6 @@ export function writeGearNames(names: string[]) {
 
 export function catalogFrom(input: {
   mics: ShowMic[];
-  video: { id: string; name: string }[];
   inputs: { deviceId: string; label: string }[];
 }): StripCatalogItem[] {
   const items: StripCatalogItem[] = [];
@@ -136,8 +133,6 @@ export function catalogFrom(input: {
   }
   for (const deck of DECKS) items.push({ id: `deck:${deck}`, name: `DJ deck ${deck}`, group: 'deck' });
   items.push({ id: 'desk:dj', name: 'DJ master', group: 'desk' });
-  for (const source of input.video) items.push({ id: `video:${source.id}`, name: source.name || 'Video source', group: 'video' });
-  items.push({ id: 'desk:video', name: 'Video master', group: 'desk' });
   items.push({ id: 'media:host', name: 'Host playback', group: 'media' });
   items.push({ id: 'caller', name: 'Caller', group: 'caller' });
   items.push({ id: 'desk:host', name: 'Host master', group: 'desk' });
@@ -170,13 +165,7 @@ export function reconcileBoard(state: SoundBoardState, catalog: StripCatalogItem
 }
 
 export function currentCatalog(): StripCatalogItem[] {
-  let video: { id: string; name: string }[] = [];
-  try {
-    video = videoAudioSources(parseVideoStudio(JSON.parse(localStorage.getItem(VIDEO_STORAGE) || 'null')));
-  } catch {
-    video = [];
-  }
-  return catalogFrom({ mics: readMics().mics, video, inputs: [] });
+  return catalogFrom({ mics: readMics().mics, inputs: [] });
 }
 
 export function useSoundBoard(inputs: { deviceId: string; label: string }[]) {
@@ -192,26 +181,14 @@ export function useSoundBoard(inputs: { deviceId: string; label: string }[]) {
   }, []);
 
   const inputKey = inputs.map((item) => `${item.deviceId}:${item.label}`).join('|');
-  const [videoTick, setVideoTick] = useState(0);
   useEffect(() => {
-    const bump = () => setVideoTick((value) => value + 1);
-    window.addEventListener('freq-video-changed', bump);
-    return () => window.removeEventListener('freq-video-changed', bump);
-  }, []);
-  useEffect(() => {
-    let video: { id: string; name: string }[] = [];
-    try {
-      video = videoAudioSources(parseVideoStudio(JSON.parse(localStorage.getItem(VIDEO_STORAGE) || 'null')));
-    } catch {
-      video = [];
-    }
-    const next = reconcileBoard(readBoard(), catalogFrom({ mics: readMics().mics, video, inputs }));
+    const next = reconcileBoard(readBoard(), catalogFrom({ mics: readMics().mics, inputs }));
     if (JSON.stringify(next) === JSON.stringify(readBoard())) return;
     writeBoard(next);
     setBoard(next);
     // inputKey tracks the device list without retriggering on a new array each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inputKey, videoTick]);
+  }, [inputKey]);
 
   const update = (recipe: (current: SoundBoardState) => SoundBoardState) => {
     const next = recipe(readBoard());

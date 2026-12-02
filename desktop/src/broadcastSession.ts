@@ -74,19 +74,17 @@ export function openProducerLobby(): BroadcastState {
       stationId,
       handle,
       extended,
-      videoEnabled: extended,
       phase: 'pre-stream',
       ready: [],
       joinOpen: Boolean(current.showId),
     });
   }
-  if (current.phase === 'on-air') return writeBroadcast({ ...current, stationId, handle, extended, videoEnabled: extended });
+  if (current.phase === 'on-air') return writeBroadcast({ ...current, stationId, handle, extended });
   return writeBroadcast({
     ...current,
     stationId,
     handle,
     extended,
-    videoEnabled: extended,
     phase: 'pre-stream',
     joinOpen: Boolean(current.showId),
   });

@@ -9,7 +9,6 @@ import {
   type CrewSeat,
 } from '../../../shared/broadcastSession';
 import { captureAirSnapshot } from '../airSnapshot';
-import type { VideoStudioPersist } from '../video/types';
 import { BROADCAST, SHOW_TERMS } from '../../../shared/broadcastLanguage';
 import type { AppRole } from '../appRole';
 import {
@@ -46,9 +45,6 @@ type Props = {
   extended: boolean;
   setExtended: (on: boolean) => void;
   playlistTitles: string[];
-  sceneNames: string[];
-  videoPersist?: VideoStudioPersist | null;
-  missingVideoIds?: string[];
   live: boolean;
   stopping: boolean;
   onGoOnAir: () => void;
@@ -61,7 +57,6 @@ const ASSIGNABLE: { id: string; label: string; extendedOnly: boolean }[] = [
   { id: 'dj', label: 'DJ', extendedOnly: false },
   { id: 'production', label: 'Sound', extendedOnly: false },
   { id: 'moderation', label: 'Moderation', extendedOnly: false },
-  { id: 'video', label: 'Video', extendedOnly: true },
   { id: 'broadcast', label: 'Broadcast', extendedOnly: true },
   { id: 'digital', label: 'Digital', extendedOnly: true },
 ];
@@ -161,11 +156,9 @@ export function StationScreen(props: Props) {
   const block = readyBlock(session, desks.map((desk) => desk.id), labels);
   const switchBlock = canSwitchShow(session);
   const snapshot = captureAirSnapshot({
-    video: props.videoPersist,
     playlistTitles: props.playlistTitles,
     deskRoles: desks.map((desk) => desk.role),
     midiPorts,
-    missingVideoIds: props.missingVideoIds,
   });
   if (open) snapshot.showId = open.id;
   snapshot.extended = props.extended;
@@ -178,7 +171,7 @@ export function StationScreen(props: Props) {
     const handle = normalizeHandle(handleDraft);
     if (!handle) return;
     setSession(setHandle(handle));
-    setSession(patchBroadcast({ stationName: nameDraft.trim().slice(0, 80), handle, videoEnabled: props.extended, extended: props.extended }));
+    setSession(patchBroadcast({ stationName: nameDraft.trim().slice(0, 80), handle, extended: props.extended }));
   };
 
   const createShow = () => {
@@ -309,14 +302,14 @@ export function StationScreen(props: Props) {
                 onChange={(on) => {
                   writeExtended(on);
                   props.setExtended(on);
-                  setSession(patchBroadcast({ extended: on, videoEnabled: on }));
+                  setSession(patchBroadcast({ extended: on }));
                 }}
                 label={SHOW_TERMS.extended}
               />
             )}
             <p className="hint">
               {props.extended
-                ? 'Extended is on. This station can keep more than one show. Video, Broadcast, and Digital can connect, and you can add someone on those desks.'
+                ? 'Extended is on. This station can keep more than one show. Broadcast and Digital can connect, and you can add someone on those desks.'
                 : 'Extended is off. This station keeps one show. Setting up another show replaces it.'}
             </p>
           </div>
@@ -390,9 +383,9 @@ export function StationScreen(props: Props) {
         {session.phase === 'pre-stream' && (
           <Dock title="Before go on air">
             <div className="stack">
-              <p className="hint">Red is a sound or video setting that does not match the last time this show went on air. It clears when you go on air, because that setup is saved for next time. Red does not block go on air.</p>
+              <p className="hint">Red is a sound setting that does not match the last time this show went on air. It clears when you go on air, because that setup is saved for next time. Red does not block go on air.</p>
               {!hadOnAir && <p className="hint">Go on air once. After that, differences show here in red.</p>}
-              {hadOnAir && changes.length === 0 && <p className="hint">Sound and video match the last time this show was on air.</p>}
+              {hadOnAir && changes.length === 0 && <p className="hint">Sound matches the last time this show was on air.</p>}
               <ul className="rows">
                 {changes.map((line) => <li key={line} className="row-item diff-red">{line}</li>)}
               </ul>

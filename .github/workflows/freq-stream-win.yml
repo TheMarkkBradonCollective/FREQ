@@ -1,6 +1,17 @@
 name: Build FREQ Stream (Windows)
 
 on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'components/**'
+      - 'lib/**'
+      - 'types/**'
+      - 'services/**'
+      - 'App.tsx'
+      - '.github/workflows/freq-stream-win.yml'
   push:
     branches: [main]
     paths:

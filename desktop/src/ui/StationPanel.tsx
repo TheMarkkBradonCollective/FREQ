@@ -14,7 +14,6 @@ const SHOWN: { key: keyof StationShown; label: string; hint: string }[] = [
   { key: 'about', label: 'About', hint: 'Description on the station' },
   { key: 'chat', label: 'Chat', hint: 'Listener chat' },
   { key: 'schedule', label: 'Schedule', hint: 'Schedule tab' },
-  { key: 'videos', label: 'Videos', hint: 'Videos tab' },
   { key: 'nowPlaying', label: 'Now playing', hint: 'Track line under the name' },
   { key: 'crew', label: 'Crew', hint: 'Who is on the show' },
   { key: 'setList', label: 'Set list', hint: 'Titles the host queued' },
@@ -67,7 +66,7 @@ export function StationPanel(props: Props) {
       <p className="hint">
         Set the {SHOW_TERMS.show.toLowerCase()} before you go on air. Listeners see this name, description, and who is on the show.
         The producer assigns each person. Until someone is added, the producer is listed for that role.
-        The title on the picture stays on the {BROADCAST.onAir} card.
+        The title stays on the {BROADCAST.onAir} card.
       </p>
       <div className="station-preview">
         <strong>{details.name.trim() || bugTitle}</strong>
@@ -77,7 +76,7 @@ export function StationPanel(props: Props) {
       </div>
       {!props.extended && (
         <p className="hint">
-          Producer, Host, DJ, Production, and Moderation are in this app. Extended adds Video and lets the producer add someone from Show Production.
+          Producer, Host, DJ, Production, and Moderation are in this app. Extended adds Broadcast and Digital roles.
         </p>
       )}
 

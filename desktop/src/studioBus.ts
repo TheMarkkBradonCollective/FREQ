@@ -1,4 +1,3 @@
-import type { SourceKind, VideoScene, VideoSource } from './video/types';
 
 export type NowChannel = {
   id: 'A' | 'B' | 'C' | 'D';
@@ -25,7 +24,6 @@ export type StudioSnapshot = {
   audioDevice: string;
   devices: { id: string; name: string }[];
   djMaster: number;
-  videoMaster: number;
   streamMaster: number;
   micGain: number;
   micOn: boolean;
@@ -33,23 +31,9 @@ export type StudioSnapshot = {
   inputs: { deviceId: string; label: string }[];
   channelTitles: string[];
   channelOn: boolean[];
-  /** True when any video source is live (program canvas). */
-  cameraOn: boolean;
   /** Tab open on the main window. The pop-out follows this. */
-  screen: 'station' | 'host' | 'dj' | 'production' | 'video' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
+  screen: 'station' | 'host' | 'dj' | 'production' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
   extended: boolean;
-  stationTitle: string;
-  accent: string;
-  videoSources: VideoSource[];
-  videoScenes: VideoScene[];
-  activeSceneId: string;
-  activeSceneName: string;
-  liveSceneId: string;
-  liveSceneName: string;
-  programLayers: import('./video/types').SceneLayer[];
-  selectedSourceId: string | null;
-  pendingSlots: Partial<Record<SourceKind, string>>;
-  videoSourceCount: number;
 };
 
 export type StudioCommand =
@@ -58,7 +42,6 @@ export type StudioCommand =
   | { type: 'setSource'; value: 'studio' | 'device' }
   | { type: 'setAudioDevice'; value: string }
   | { type: 'setDjMaster'; value: number }
-  | { type: 'setVideoMaster'; value: number }
   | { type: 'setStreamMaster'; value: number }
   | { type: 'setMicGain'; value: number }
   | { type: 'armMic' }
@@ -69,29 +52,7 @@ export type StudioCommand =
   | { type: 'addTitle'; title: string }
   | { type: 'moveTrack'; index: number; direction: -1 | 1 }
   | { type: 'removeTrack'; id: string }
-  | { type: 'setStationTitle'; value: string }
-  | { type: 'setAccent'; value: string }
-  | { type: 'setActiveSceneId'; value: string }
-  | { type: 'videoAddSource'; kind: 'camera' | 'display' | 'window'; deviceId?: string }
-  | { type: 'videoDuplicateScene'; id: string }
-  | { type: 'videoReorderScene'; id: string; direction: -1 | 1 }
-  | { type: 'videoTransitionMode'; mode: 'cut' | 'fade' }
-  | { type: 'videoOutput'; width: number }
-  | { type: 'videoAddText'; text: string }
-  | { type: 'videoAddColor'; color: string }
-  | { type: 'videoAddBrowser'; url: string }
-  | { type: 'videoUpdateSource'; id: string; patch: { name?: string; text?: string; color?: string; url?: string } }
-  | { type: 'videoSelectSource'; id: string | null }
-  | { type: 'videoClearSlot'; kind: SourceKind }
-  | { type: 'videoRemoveSource'; id: string }
-  | { type: 'videoRenameSource'; id: string; name: string }
-  | { type: 'videoAddScene' }
-  | { type: 'videoRemoveScene'; id: string }
-  | { type: 'videoRenameScene'; id: string; name: string }
-  | { type: 'videoSetLayerVisible'; sceneId: string; sourceId: string; visible: boolean }
-  | { type: 'videoMoveLayer'; sceneId: string; sourceId: string; direction: -1 | 1 }
-  | { type: 'videoToggleSourceInScene'; sourceId: string }
-  | { type: 'videoTransition' };
+;
 
 type BusMessage =
   | { kind: 'snapshot'; snapshot: StudioSnapshot }

@@ -144,7 +144,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
             res.end(JSON.stringify({ ok: true, ready: [...ready] }));
             return;
           }
-          const joinRole = body.role === 'host' || body.role === 'dj' || body.role === 'video' || body.role === 'production' || body.role === 'broadcast' || body.role === 'digital' || body.role === 'moderator';
+          const joinRole = body.role === 'host' || body.role === 'dj' || body.role === 'production' || body.role === 'broadcast' || body.role === 'digital' || body.role === 'moderator';
           if (body.op === 'join' && joinRole && body.role) {
             const denied = joinAllowed(readAirState(), {
               key: body.key ?? '',
@@ -212,7 +212,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
         return;
       }
       const role = roleOfDesk(id);
-      if (role !== 'dj' && role !== 'video' && role !== 'production') {
+      if (role !== 'dj' && role !== 'production') {
         res.writeHead(403, { 'Access-Control-Allow-Origin': '*' }).end();
         return;
       }
@@ -302,7 +302,7 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       req.on('data', (chunk: Buffer) => chunks.push(chunk));
       req.on('end', () => {
         try {
-          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { dj?: number; video?: number; master?: number };
+          const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { dj?: number; master?: number };
           const next = writeMix(body);
           res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
           res.end(JSON.stringify(next));
@@ -454,9 +454,6 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
       const nowPlaying = card?.shown.nowPlaying !== false;
       const currentTrack = nowPlaying ? playing || queued || '' : '';
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      const clips = readCrewDesk().clips
-        .filter((clip) => clip.publish && clip.title.trim())
-        .map((clip) => ({ id: clip.id, title: clip.title, note: clip.note }));
       const air = readAirState();
       res.end(
         JSON.stringify({
@@ -464,13 +461,11 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
           purpose: 'testing',
           live: air?.phase === 'on-air' ? isLanAudioLive() : air ? false : isLanAudioLive(),
           phase: air?.phase === 'on-air' ? 'on-air' : air?.phase === 'day-closed' ? 'day-closed' : 'pre-stream',
-          videoEnabled: Boolean(air?.videoEnabled),
           joinOpen: air?.joinOpen ?? false,
           handle: air?.handle ?? '',
           hidden: air?.phase === 'day-closed',
           port: boundPort,
           title,
-          clips,
           ...(card
             ? {
                 host: card.host,

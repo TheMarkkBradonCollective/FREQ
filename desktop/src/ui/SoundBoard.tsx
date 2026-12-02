@@ -8,7 +8,6 @@ type Props = {
   inputs: { deviceId: string; label: string }[];
   level: (id: string) => number;
   onDjMaster: (value: number) => void;
-  onVideoMaster: (value: number) => void;
   onMixMaster: (value: number) => void;
 };
 
@@ -30,7 +29,6 @@ export function SoundBoard(props: Props) {
     if (knob === 'fader' && edge === 'cc') {
       sound.setStrip(stripId, { fader: value * 1.5 });
       if (stripId === 'desk:dj') props.onDjMaster(value * 1.5);
-      if (stripId === 'desk:video') props.onVideoMaster(value * 1.5);
     }
     if (knob === 'mute' && edge !== 'cc') sound.setStrip(stripId, { mute: edge === 'note-on' });
     if (knob === 'solo' && edge !== 'cc') sound.setStrip(stripId, { solo: edge === 'note-on' });
@@ -38,15 +36,12 @@ export function SoundBoard(props: Props) {
 
   const pushMaster = (id: string, value: number) => {
     if (id === 'desk:dj') props.onDjMaster(value);
-    if (id === 'desk:video') props.onVideoMaster(value);
     if (id === 'master') props.onMixMaster(value);
   };
 
   useEffect(() => {
     const dj = sound.board.strips.find((strip) => strip.id === 'desk:dj');
-    const video = sound.board.strips.find((strip) => strip.id === 'desk:video');
     if (dj) props.onDjMaster(dj.fader);
-    if (video) props.onVideoMaster(video.fader);
     props.onMixMaster(sound.board.master);
     // Apply the saved board once when the strips appear.
     // eslint-disable-next-line react-hooks/exhaustive-deps
