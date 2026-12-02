@@ -373,7 +373,7 @@ function StudioApp() {
   useEffect(() => {
     const next = reconcileBoard(readBoard(), currentCatalog());
     if (JSON.stringify(next) !== JSON.stringify(readBoard())) writeBoard(next);
-  }, [video.sources, video.scenes]);
+  }, []);
 
   useEffect(() => {
     engine.setMaster(streamMaster);
@@ -632,7 +632,6 @@ function StudioApp() {
         .then((mix) => {
           if (Date.now() - mix.at > 4000 || Date.now() - mixTouch.current < 800) return;
           setDjMaster(mix.dj);
-          setVideoMaster(mix.video);
           setStreamMaster(mix.master);
         })
         .catch(() => undefined);
@@ -679,7 +678,6 @@ function StudioApp() {
           {deskTabs && showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
           {deskTabs && showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
           {deskTabs && showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Sound</button>}
-          {deskTabs && showVideo && <button type="button" className={`screen-tab ${screen === 'video' ? 'screen-on' : ''}`} onClick={() => setScreen('video')}>Video</button>}
           {deskTabs && showModeration && <button type="button" className={`screen-tab ${screen === 'moderation' ? 'screen-on' : ''}`} onClick={() => setScreen('moderation')}>Moderation</button>}
           {deskTabs && showBroadcast && <button type="button" className={`screen-tab ${screen === 'broadcast' ? 'screen-on' : ''}`} onClick={() => setScreen('broadcast')}>Broadcast</button>}
           {deskTabs && showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
