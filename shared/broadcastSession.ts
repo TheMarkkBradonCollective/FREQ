@@ -226,7 +226,7 @@ export function canSwitchShow(state: BroadcastState): string {
 }
 
 /**
- * Red lines for pre-stream only. Going on air saves the current board and video studio,
+ * Red lines for pre-stream only. Going on air saves the current sound board,
  * so the next pre-stream measures against that setup. An empty list means nothing differs.
  */
 export function sessionChanges(last: AirSnapshot | null, current: AirSnapshot): string[] {
