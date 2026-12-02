@@ -1,6 +1,6 @@
 import type { StudioEngine } from './studioEngine';
 
-export type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
+export type DeskRole = 'host' | 'dj' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
 export type LinkedDesk = {
   id: string;
@@ -67,7 +67,7 @@ export async function touchHost(id: string, note: string, base = readHostBase())
   });
 }
 
-export async function postMix(levels: { dj: number; video: number; master: number }, base = readHostBase()) {
+export async function postMix(levels: { dj: number; master: number }, base = readHostBase()) {
   await fetch(`${base}/api/mix`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -75,7 +75,7 @@ export async function postMix(levels: { dj: number; video: number; master: numbe
   });
 }
 
-export async function fetchMix(base = readHostBase()): Promise<{ dj: number; video: number; master: number; at: number }> {
+export async function fetchMix(base = readHostBase()): Promise<{ dj: number; master: number; at: number }> {
   const response = await fetch(`${base}/api/mix`);
   if (!response.ok) throw new Error('Host mix did not answer');
   return response.json() as Promise<{ dj: number; video: number; master: number; at: number }>;

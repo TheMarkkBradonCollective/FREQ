@@ -1,6 +1,6 @@
-export type AppRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
+export type AppRole = 'host' | 'dj' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
-const ROLES: AppRole[] = ['host', 'dj', 'video', 'production', 'broadcast', 'digital', 'producer', 'moderator'];
+const ROLES: AppRole[] = ['host', 'dj', 'production', 'broadcast', 'digital', 'producer', 'moderator'];
 
 export const STUDIO_ROLE_KEY = 'freq.studio.role';
 export const STUDIO_ROLE_EVENT = 'freq-studio-role';
@@ -35,7 +35,6 @@ export const STUDIO_SIGN_IN_ROLES: { id: AppRole; label: string }[] = [
   { id: 'host', label: 'Host' },
   { id: 'dj', label: 'DJ' },
   { id: 'production', label: 'Sound' },
-  { id: 'video', label: 'Video' },
   { id: 'moderator', label: 'Moderation' },
   { id: 'broadcast', label: 'Broadcast' },
   { id: 'digital', label: 'Digital' },
