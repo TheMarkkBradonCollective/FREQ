@@ -437,7 +437,6 @@ function StudioApp() {
     inputs: [],
     channelTitles: [],
     channelOn: [],
-    cameraOn: false,
     screen: 'host',
     extended: false,
   }));
