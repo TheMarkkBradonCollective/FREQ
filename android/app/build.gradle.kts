@@ -1,7 +1,42 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Release signing never lives in the repo. Provide it with android/keystore.properties
+// (git-ignored) or the FREQ_ANDROID_* environment variables in CI.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(key: String, envName: String): String? =
+    (keystoreProps.getProperty(key) ?: System.getenv(envName))?.trim()?.takeIf { it.isNotEmpty() }
+
+val signingStoreFile = signingValue("storeFile", "FREQ_ANDROID_KEYSTORE_PATH")
+    ?.let { rootProject.file(it) }
+    ?.takeIf { it.exists() }
+val signingStorePassword = signingValue("storePassword", "FREQ_ANDROID_KEYSTORE_PASSWORD")
+val signingKeyAlias = signingValue("keyAlias", "FREQ_ANDROID_KEY_ALIAS")
+val signingKeyPassword = signingValue("keyPassword", "FREQ_ANDROID_KEY_PASSWORD")
+val hasReleaseSigning =
+    signingStoreFile != null &&
+        signingStorePassword != null &&
+        signingKeyAlias != null &&
+        signingKeyPassword != null
+
+// The FREQ API origin baked into the bundled listener UI (the same deployment the
+// website uses). Empty builds have no cloud catalog but still play Studio WiFi.
+val freqApiBase: String = (
+    providers.gradleProperty("freqApiBase").orNull
+        ?: System.getenv("VITE_FREQ_API_BASE")
+        ?: System.getenv("FREQ_API_BASE")
+        ?: ""
+    ).trim().trimEnd('/')
 
 android {
     namespace = "com.tmbcworks.freq.listener"
@@ -16,23 +51,31 @@ android {
         applicationId = "com.tmbcworks.freq.listener"
         minSdk = 29
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.3.2"
+        versionCode = 18
+        versionName = "1.3.3"
+
+        buildConfigField("String", "FREQ_API_BASE", "\"${freqApiBase.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
 
     signingConfigs {
-        create("beta") {
-            storeFile = file("freq-listener-beta.jks")
-            storePassword = "freqbeta2026"
-            keyAlias = "freq-listener"
-            keyPassword = "freqbeta2026"
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = signingStoreFile
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("beta")
+            // Without secrets Gradle still produces app-release-unsigned.apk so local
+            // inspection works; CI fails the build unless the APK is signed.
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -52,13 +95,27 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
-    implementation("androidx.media:media:1.7.0")
+
+    // Native background audio, media session, notification transport controls and
+    // the media browser Android Auto reads. Single source of truth for playback.
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-session:1.4.1")
+
     testImplementation("junit:junit:4.13.2")
-    implementation("androidx.car.app:app:1.7.0")
 }

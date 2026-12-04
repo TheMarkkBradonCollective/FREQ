@@ -15,3 +15,15 @@ android/local.properties
 android/app/src/main/assets/freq-web/
 .dev.vars
 .wrangler/
+
+# Android release signing (never commit)
+android/keystore.properties
+android/release-keystore.jks
+android/*.jks
+android/.signing/
+android/freq-api-base.txt
+android/local.properties
+*.apk.idsig
+
+# Local toolchain downloads
+.toolchain/

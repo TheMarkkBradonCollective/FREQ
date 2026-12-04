@@ -232,6 +232,11 @@ const App: React.FC = () => {
           Accounts, billing, and stream settings need the FREQ API. Set DATABASE_URL and JWT_SECRET as Cloudflare secrets (see docs/CLOUDFLARE.md), then redeploy.
         </div>
       )}
+      {!isBackendConfigured() && bundledListener && (
+        <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
+          Local listening only: this build has no FREQ server, so accounts and the cloud station catalog are unavailable. Add your Studio WiFi address in FREQ settings to listen.
+        </div>
+      )}
       <WifiShareBar />
       <TopNav
         user={user}

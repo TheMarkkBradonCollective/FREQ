@@ -27,14 +27,14 @@ FREQ Studio serves listeners on the LAN when the producer starts the station (Wi
 
 ## Downloads
 
-**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.3.2** is the current release: **FREQ Studio** (Windows) and **FREQ Listener** (APK). See [v1.3.2 notes](docs/RELEASE-v1.3.2.md). Cut locally with [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md). Deploy the site on [Cloudflare Pages](docs/CLOUDFLARE.md).
+**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.3.3** is the current release: **FREQ Listener** (APK) with native background playback and Android Auto media browsing. See [v1.3.3 notes](docs/RELEASE-v1.3.3.md). Cut locally with [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md). Deploy the site on [Cloudflare Pages](docs/CLOUDFLARE.md).
 
 | Artifact | Description |
 | --- | --- |
-| `FREQ-{version}.apk` | Android listener |
+| `FREQ-ANDROID-{version}.apk` | Android listener |
 | `FREQ-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Studio (all desks) |
 
-Ships **FREQ-1.3.2.apk** and **FREQ-Studio-1.3.2** Setup + Portable only.
+Ships **FREQ-ANDROID-1.3.3.apk** and **FREQ-Studio-1.3.2** Setup + Portable. Studio 1.3.2 stays compatible with the 1.3.3 listener: same API, same accounts, same catalog.
 
 ### Build Studio (Windows)
 
@@ -45,10 +45,16 @@ npm run dist:win
 
 ### Build Listener APK
 
+The APK talks to the same API and accounts as the website, so its origin is
+baked in at build time:
+
 ```bash
-./scripts/sync-android-web-assets.sh
+VITE_FREQ_API_BASE=https://<your-freq-site> ./scripts/sync-android-web-assets.sh
 cd android && ./gradlew assembleRelease
 ```
+
+Signing comes from `android/keystore.properties` or `FREQ_ANDROID_*` environment
+variables — never from the repo. See [android/README.md](android/README.md).
 
 Details: [android/README.md](android/README.md).
 

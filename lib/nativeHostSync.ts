@@ -1,18 +1,14 @@
 import { saveHost } from './hostBase';
-
-declare global {
-  interface Window {
-    FreqNative?: {
-      openSettings: () => void;
-      /** Android APK: Studio URL from Listener app settings (may be empty). */
-      getListenerUrl?: () => string;
-    };
-  }
-}
+// `window.FreqNative` is declared once, in ./nativePlayback.
 
 /** Copy native Studio URL into web storage so bundled UI can reach `/live.mp3` on the LAN. */
 export function syncNativeListenerUrl(): string {
-  const raw = typeof window !== 'undefined' ? window.FreqNative?.getListenerUrl?.() : undefined;
+  let raw: string | undefined;
+  try {
+    raw = typeof window !== 'undefined' ? window.FreqNative?.getListenerUrl?.() : undefined;
+  } catch {
+    return '';
+  }
   const trimmed = raw?.trim() ?? '';
   if (!trimmed) return '';
   return saveHost(trimmed);

@@ -12,6 +12,14 @@ import { compact } from '../lib/format';
 import { getStoredHost, hostAvailable, isLocalStudioSession, saveHost, servedByStudioWifi } from '../lib/hostBase';
 import { isBundledListener } from '../lib/clientMode';
 import {
+  currentNativePlayback,
+  listenToNativePlayback,
+  nativePlaybackAvailable,
+  onNativePlayback,
+  pauseInNative,
+  playInNative,
+} from '../lib/nativePlayback';
+import {
   freshLocalBetaPoll,
   isLocalBetaTestMode,
   localBetaWelcomeChat,
@@ -62,6 +70,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const closed = station.phase === 'day-closed';
   const listenerOnAir = station.isLive || station.phase === 'on-air';
   const canHear = listenerOnAir || preStream;
+  const nativePlayer = useMemo(() => nativePlaybackAvailable(), []);
+  const [nativeState, setNativeState] = useState(currentNativePlayback);
   const [isPlaying, setIsPlaying] = useState(false);
   const [listenError, setListenError] = useState('');
   const [volume, setVolume] = useState(80);
@@ -107,6 +117,20 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     }
   }, [volume, muted]);
 
+  // Native playback (APK) is the source of truth for play/pause and errors.
+  useEffect(() => {
+    if (!nativePlayer) return;
+    listenToNativePlayback();
+    return onNativePlayback(setNativeState);
+  }, [nativePlayer]);
+
+  useEffect(() => {
+    if (!nativePlayer) return;
+    const ownsStation = !nativeState.stationId || nativeState.stationId === station.id;
+    setIsPlaying(nativeState.playing && ownsStation);
+    if (nativeState.error) setListenError(nativeState.error);
+  }, [nativeState, nativePlayer, station.id]);
+
   useEffect(() => {
     if (!preStream || !isPlaying || muted) return;
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -142,6 +166,15 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     if (preStream) {
       setListenError('');
       setIsPlaying((playing) => !playing);
+      return;
+    }
+    if (nativePlayer) {
+      setListenError('');
+      if (isPlaying) {
+        pauseInNative();
+      } else if (!playInNative(station, streamUrl)) {
+        setListenError(CATALOG.noAudioProducerMustGoOnAir);
+      }
       return;
     }
     const audio = audioRef.current;
@@ -296,7 +329,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       <div className="tw-scroll flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto">
         <div className="shrink-0 bg-black">
           <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">
-            {streamUrl && listenerOnAir && <audio ref={audioRef} src={streamUrl} preload="none" />}
+            {streamUrl && listenerOnAir && !nativePlayer && <audio ref={audioRef} src={streamUrl} preload="none" />}
             <img src={stationThumb(station.name)} alt="" className={`absolute inset-0 h-full w-full object-cover ${preStream && station.videoEnabled ? 'freq-preview-fuzz' : ''}`} draggable={false} />
             {preStream && station.videoEnabled && <div className="freq-preview-static" aria-hidden />}
             {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
@@ -324,10 +357,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             <button
               type="button"
               onClick={togglePlayback}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
+              aria-label={isPlaying ? 'Pause' : nativeState.buffering ? 'Loading' : 'Play'}
               className={`absolute inset-0 m-auto grid h-16 w-16 place-items-center rounded-full bg-tw-purple/95 text-white shadow-xl transition hover:scale-105 hover:bg-tw-purple-hover ${isPlaying ? 'opacity-0 group-hover:opacity-100' : ''}`}
             >
-              {isPlaying ? <Pause className="h-7 w-7 fill-current" /> : <Play className="ml-1 h-7 w-7 fill-current" />}
+              {isPlaying ? (
+                <Pause className="h-7 w-7 fill-current" />
+              ) : nativePlayer && nativeState.buffering ? (
+                <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              ) : (
+                <Play className="ml-1 h-7 w-7 fill-current" />
+              )}
             </button>
 
             <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 px-3 pb-2.5 pt-8">
@@ -394,9 +433,14 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               )}
             </div>
           )}
-          {(listenError || (streamUrl && !isPlaying)) && (
+          {(listenError || (nativePlayer && nativeState.buffering) || (streamUrl && !isPlaying)) && (
             <p className={`px-3 py-1.5 text-xs ${listenError ? 'bg-tw-live/15 text-[#ff8f8f]' : 'bg-tw-card text-tw-muted'}`}>
-              {listenError || (preStream ? CATALOG.noAudioUntilOnAir : 'Press play to hear this station.')}
+              {listenError ||
+                (nativePlayer && nativeState.buffering
+                  ? 'Tuning in…'
+                  : preStream
+                    ? CATALOG.noAudioUntilOnAir
+                    : 'Press play to hear this station.')}
             </p>
           )}
         </div>

@@ -2,7 +2,9 @@
     <string name="app_name">FREQ Listener</string>
     <string name="settings_title">FREQ settings</string>
     <string name="car_safety_title">Passengers &amp; parked use only</string>
-    <string name="car_safety_body">Do not interact with FREQ while driving. Use voice controls or let a passenger tune in.</string>
+    <string name="car_safety_body">Do not interact with FREQ while driving. Use the steering-wheel or voice controls to play and pause.</string>
     <string name="pref_listener_url">FREQ Host Studio on WiFi (optional)</string>
     <string name="pref_listener_url_summary">Leave blank to open the built-in listener on this phone. For local testing with FREQ Host Studio on your network, paste the WiFi link from the host PC (example http://192.168.1.10:8787) — the app loads from that computer, not the public website. No FREQ account needed.</string>
+    <string name="notification_channel_name">FREQ playback</string>
+    <string name="browse_live_stations">Live stations</string>
 </resources>

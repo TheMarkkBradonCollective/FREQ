@@ -1,52 +1,267 @@
 name: Build FREQ Listener APK
 
+# Builds, verifies and signs the Android listener from the current main branch.
+# Any change that can reach the bundled listener UI or its API triggers a rebuild,
+# so an outdated web interface can never ship inside a newly versioned APK.
+
 on:
   push:
     branches: [main]
     paths:
       - 'android/**'
       - 'App.tsx'
+      - 'index.html'
+      - 'index.tsx'
+      - 'styles.css'
+      - 'vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
       - 'components/**'
       - 'constants/**'
       - 'context/**'
       - 'lib/**'
-      - 'types/**'
       - 'services/**'
-      - 'package.json'
-      - 'package-lock.json'
+      - 'shared/**'
+      - 'types/**'
+      - 'functions/**'
+      - 'db/**'
+      - 'scripts/sync-android-web-assets.sh'
+      - 'scripts/release-apk-filename.sh'
+      - '.github/workflows/freq-listener-android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'components/**'
+      - 'lib/**'
+      - 'services/**'
+      - 'functions/**'
       - 'scripts/sync-android-web-assets.sh'
       - '.github/workflows/freq-listener-android.yml'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Platform semver for this APK (defaults to android versionName)'
+        required: false
+        default: ''
+      android_version_code:
+        description: 'Android versionCode (defaults to the value in build.gradle.kts; must increase)'
+        required: false
+        default: ''
+      publish_release:
+        description: 'Attach the APK + SHA-256 to the GitHub Release for this version'
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: freq-listener-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      apk_name: ${{ steps.meta.outputs.apk_name }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
+      signed: ${{ steps.verify.outputs.signed }}
+    env:
+      FREQ_API_BASE: ${{ vars.FREQ_API_BASE }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
+
+      - name: Require the production FREQ API origin
+        run: |
+          if [[ -z "${FREQ_API_BASE:-}" ]]; then
+            echo "::error::Repository variable FREQ_API_BASE is not set."
+            echo "Set Settings → Secrets and variables → Actions → Variables → FREQ_API_BASE"
+            echo "to the Cloudflare Pages origin the website is served from (https://...)."
+            echo "The APK must use the same backend and accounts as the website."
+            exit 1
+          fi
+          echo "Bundling listener against $FREQ_API_BASE"
+
       - run: npm ci
-      - run: chmod +x scripts/sync-android-web-assets.sh && ./scripts/sync-android-web-assets.sh
+
+      - name: Resolve version metadata
+        id: meta
+        shell: bash
+        run: |
+          VER="${{ inputs.version }}"
+          if [[ -z "$VER" ]]; then
+            VER=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts | head -1)
+          fi
+          CODE="${{ inputs.android_version_code }}"
+          if [[ -z "$CODE" ]]; then
+            CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' android/app/build.gradle.kts | head -1)
+          fi
+          NAME=$(bash scripts/release-apk-filename.sh "$VER")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "version_code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Sync latest listener web assets
+        run: |
+          chmod +x scripts/sync-android-web-assets.sh scripts/release-apk-filename.sh
+          ./scripts/sync-android-web-assets.sh
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: android-actions/setup-android@v3
+
+      - name: Provide release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FREQ_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.FREQ_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FREQ_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.FREQ_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!v:-}" ]]; then missing+=("$v"); fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+              echo "::warning::Signing secrets unavailable for this pull request (${missing[*]}); building unsigned to check compilation."
+              exit 0
+            fi
+            echo "::error::Missing signing secrets: ${missing[*]}"
+            echo "Add FREQ_ANDROID_KEYSTORE_BASE64, FREQ_ANDROID_KEYSTORE_PASSWORD,"
+            echo "FREQ_ANDROID_KEY_ALIAS and FREQ_ANDROID_KEY_PASSWORD as repository secrets."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/release-keystore.jks
+          {
+            echo "storeFile=release-keystore.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/keystore.properties
+          chmod 600 android/release-keystore.jks android/keystore.properties
+
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build signed release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
-      - name: Rename APK for release
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK identity and signature
+        id: verify
+        working-directory: android
         run: |
-          chmod +x scripts/release-apk-filename.sh
-          NAME=$(./scripts/release-apk-filename.sh)
-          cp android/app/build/outputs/apk/release/app-release.apk "$NAME"
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          if [[ ! -f "$APK" ]]; then
+            echo "::error::No signed release APK was produced (app-release.apk missing)."
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BADGING=$("$BUILD_TOOLS/aapt2" dump badging "$APK")
+          echo "$BADGING" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^uses-permission" || true
+          LINE=$(echo "$BADGING" | head -1)
+          VERSION=$(echo "$LINE" | grep -oP "versionName='\K[^']+")
+          CODE=$(echo "$LINE" | grep -oP "versionCode='\K[0-9]+")
+          PKG=$(echo "$LINE" | grep -oP "name='\K[^']+" | head -1)
+          echo "APK package=$PKG versionName=$VERSION versionCode=$CODE"
+          [[ "$PKG" == "com.tmbcworks.freq.listener" ]] || { echo "::error::Unexpected applicationId $PKG (package identity changed)."; exit 1; }
+          [[ "$VERSION" == "${{ steps.meta.outputs.version }}" ]] || { echo "::error::APK versionName $VERSION != expected ${{ steps.meta.outputs.version }}"; exit 1; }
+          [[ "$CODE" == "${{ steps.meta.outputs.version_code }}" ]] || { echo "::error::APK versionCode $CODE != expected ${{ steps.meta.outputs.version_code }}"; exit 1; }
+          if "$BUILD_TOOLS/apksigner" verify --verbose "$APK"; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+              echo "::warning::APK is not signed (no secrets on this pull request)."
+              echo "signed=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::APK signature verification failed — never publish an unsigned listener APK."
+              exit 1
+            fi
+          fi
+          echo "sha256=$(sha256sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Stage APK for release
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "${{ steps.meta.outputs.apk_name }}"
+          sha256sum "${{ steps.meta.outputs.apk_name }}" | tee "${{ steps.meta.outputs.apk_name }}.sha256"
+          ls -la *.apk *.sha256
+
       - uses: actions/upload-artifact@v4
         with:
-          name: freq-platform-apk
-          path: FREQ-*.apk
+          name: freq-listener-${{ steps.meta.outputs.version }}
+          path: |
+            ${{ steps.meta.outputs.apk_name }}
+            ${{ steps.meta.outputs.apk_name }}.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Remove signing material
+        if: always()
+        run: rm -f android/release-keystore.jks android/keystore.properties
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: freq-listener-${{ needs.build.outputs.version }}
+          path: dist-apk
+
+      - name: Publish GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          APK_NAME: ${{ needs.build.outputs.apk_name }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          NOTES="$(cat <<EOF
+          FREQ Listener ${VERSION} for Android.
+
+          | File | SHA-256 |
+          | --- | --- |
+          | ${APK_NAME} | \`${SHA256}\` |
+
+          Verify the download:
+
+          \`\`\`bash
+          sha256sum ${APK_NAME}
+          \`\`\`
+
+          Install: allow "Install unknown apps" for your browser or file manager,
+          open the APK and install. Android 10 or newer.
+
+          Installing over an older FREQ Listener: this release moves to a new
+          signing identity because the previous keystore was published in this
+          repository. Uninstall the old APK once, then install this one. Accounts
+          and stations live on the FREQ server, so nothing is lost.
+          EOF
+          )"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist-apk/$APK_NAME" "dist-apk/$APK_NAME.sha256" --clobber
+          else
+            gh release create "$TAG" \
+              --title "FREQ ${VERSION}" \
+              --notes "$NOTES" \
+              --target main \
+              "dist-apk/$APK_NAME" "dist-apk/$APK_NAME.sha256"
+          fi

@@ -2,22 +2,22 @@ package com.tmbcworks.freq.listener
 
 import android.annotation.SuppressLint
 import android.app.UiModeManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.Gravity
 import android.webkit.JavascriptInterface
-import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -27,16 +27,61 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import org.json.JSONObject
 
+/**
+ * Renders the FREQ listener web UI and forwards playback to [PlaybackService].
+ *
+ * Playback lives in a media service so it survives the screen locking, the app
+ * leaving the foreground, and the car head unit taking over controls. The web UI
+ * asks this bridge to play and mirrors the state that comes back.
+ */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var carBanner: TextView
-    private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
+    private var controller: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var pendingPlay: String? = null
+    private var lastError: String? = null
+    private var notificationAsked = false
     private var lastListenerTarget: String? = null
     @Volatile private var servedBundledDocument = false
     @Volatile private var failurePageVisible = false
+
+    private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            pushPlaybackState()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            lastError = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                -> "Can’t reach this station. Check your connection and try again."
+
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+                -> "This station isn’t streaming right now."
+
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                -> "This stream can’t play on this device."
+
+                else -> "Playback stopped. Tap play to try again."
+            }
+            pushPlaybackState()
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,9 +112,6 @@ class MainActivity : AppCompatActivity() {
         )
         setContentView(root)
 
-        requestRuntimePermissions()
-        requestAudioFocus()
-
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -95,7 +137,7 @@ class MainActivity : AppCompatActivity() {
                 override fun shouldInterceptRequest(
                     view: WebView,
                     url: String,
-                ): WebResourceResponse? = interceptBundled(android.net.Uri.parse(url))
+                ): WebResourceResponse? = interceptBundled(Uri.parse(url))
 
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
@@ -134,20 +176,17 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-        webView.webChromeClient =
-            object : WebChromeClient() {
-                override fun onPermissionRequest(request: PermissionRequest) {
-                    runOnUiThread {
-                        request.grant(request.resources)
-                    }
-                }
-            }
+        // The listener never captures audio, so page permission requests are not
+        // granted. Playback is a native media session, not getUserMedia.
+        webView.webChromeClient = object : WebChromeClient() {}
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
             loadListenerHome()
         }
+
+        connectPlayer()
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -162,6 +201,133 @@ class MainActivity : AppCompatActivity() {
                 }
             },
         )
+    }
+
+    // --------------------------------------------------------------- playback
+
+    private fun connectPlayer() {
+        if (controller != null || controllerFuture != null) return
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        controllerFuture = future
+        future.addListener(
+            {
+                val connected = try {
+                    future.get()
+                } catch (_: Exception) {
+                    null
+                }
+                if (connected == null) {
+                    controllerFuture = null
+                    pushPlaybackState()
+                    return@addListener
+                }
+                controller = connected
+                connected.addListener(playerListener)
+                pushPlaybackState()
+                pendingPlay?.let { payload ->
+                    pendingPlay = null
+                    startStation(payload)
+                }
+            },
+            ContextCompat.getMainExecutor(this),
+        )
+    }
+
+    private fun startStation(payloadJson: String) {
+        val payload = try {
+            JSONObject(payloadJson)
+        } catch (_: Exception) {
+            return
+        }
+        val url = payload.optString("url").trim()
+        if (url.isEmpty()) {
+            lastError = "This station isn’t streaming right now."
+            pushPlaybackState()
+            return
+        }
+        val id = payload.optString("id")
+        val title = payload.optString("name").ifBlank { "FREQ" }
+        val artist = payload.optString("host")
+        val artwork = payload.optString("artwork").takeIf { it.startsWith("http") }
+
+        val active = controller
+        if (active == null) {
+            pendingPlay = payloadJson
+            connectPlayer()
+            return
+        }
+        lastError = null
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+        artwork?.let { metadata.setArtworkUri(Uri.parse(it)) }
+
+        val item = MediaItem.Builder()
+            .setMediaId("freq-station:$id")
+            .setUri(url)
+            .setMediaMetadata(metadata.build())
+            .build()
+
+        active.setMediaItem(item)
+        active.prepare()
+        active.play()
+        askNotificationPermission()
+        pushPlaybackState()
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notificationAsked) return
+        notificationAsked = true
+        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+            REQ_NOTIFICATIONS,
+        )
+    }
+
+    private fun playbackStateJson(): String {
+        val active = controller
+        val state = active?.playbackState ?: Player.STATE_IDLE
+        val playing = active?.isPlaying == true
+        val buffering = state == Player.STATE_BUFFERING
+        val stationId = active?.currentMediaItem?.mediaId?.removePrefix("freq-station:")?.takeIf { it.isNotEmpty() }
+        val json = JSONObject()
+            .put("available", active != null)
+            .put("playing", playing)
+            .put("buffering", buffering)
+            .put("stationId", stationId ?: JSONObject.NULL)
+            .put("error", lastError ?: JSONObject.NULL)
+        return json.toString()
+    }
+
+    /**
+     * Snapshot of the player state, refreshed on the main thread only.
+     *
+     * Media3 asserts that [MediaController] is read from the thread it was built on,
+     * while `@JavascriptInterface` calls arrive on the WebView JavaBridge thread, so
+     * the bridge answers from this cache instead of touching the controller.
+     */
+    @Volatile private var cachedStateJson: String = IDLE_STATE_JSON
+
+    private fun pushPlaybackState() {
+        if (!::webView.isInitialized) return
+        runOnUiThread {
+            if (!::webView.isInitialized) return@runOnUiThread
+            val state = playbackStateJson()
+            cachedStateJson = state
+            webView.evaluateJavascript(
+                "window.__freqNativeState && window.__freqNativeState($state);",
+                null,
+            )
+        }
     }
 
     inner class NativeBridge {
@@ -187,10 +353,73 @@ class MainActivity : AppCompatActivity() {
 
         /** Studio WiFi URL from Listener app settings (empty when using built-in UI only). */
         @JavascriptInterface
-        fun getListenerUrl(): String = customListenerUrl().orEmpty()
+        fun getListenerUrl(): String = bridge("getListenerUrl", "") { customListenerUrl().orEmpty() }
+
+        /** True when the native media session is attached, so background audio is real. */
+        @JavascriptInterface
+        fun canPlayInBackground(): Boolean =
+            bridge("canPlayInBackground", false) { controllerFuture != null || controller != null }
+
+        @JavascriptInterface
+        fun playbackState(): String = cachedStateJson
+
+        @JavascriptInterface
+        fun playStation(payloadJson: String) {
+            runOnUiThread { bridge("playStation", Unit) { startStation(payloadJson) } }
+        }
+
+        @JavascriptInterface
+        fun pausePlayback() {
+            runOnUiThread {
+                bridge("pausePlayback", Unit) {
+                    controller?.pause()
+                    pushPlaybackState()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun resumePlayback() {
+            runOnUiThread {
+                bridge("resumePlayback", Unit) {
+                    lastError = null
+                    controller?.play()
+                    pushPlaybackState()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopPlayback() {
+            runOnUiThread {
+                bridge("stopPlayback", Unit) {
+                    controller?.run {
+                        stop()
+                        clearMediaItems()
+                    }
+                    lastError = null
+                    pushPlaybackState()
+                }
+            }
+        }
     }
 
-    private fun interceptBundled(uri: android.net.Uri): WebResourceResponse? {
+    /**
+     * A bridge call must never throw into the WebView: an exception there aborts the
+     * calling script and can blank the whole listener interface. Failures are logged
+     * and answered with a safe value so the web UI can fall back to HTML5 audio.
+     */
+    private fun <T> bridge(name: String, fallback: T, block: () -> T): T =
+        try {
+            block()
+        } catch (t: Throwable) {
+            Log.w(TAG, "FreqNative.$name failed", t)
+            fallback
+        }
+
+    // ---------------------------------------------------------------- web load
+
+    private fun interceptBundled(uri: Uri): WebResourceResponse? {
         if (uri.host != BundledWeb.HOST) return null
         val response = BundledWeb.response(assets, uri.path) ?: return null
         if (response.statusCode == 200) servedBundledDocument = true
@@ -293,41 +522,26 @@ class MainActivity : AppCompatActivity() {
         return packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
     }
 
-    private fun requestRuntimePermissions() {
-        val needed =
-            arrayOf(
-                android.Manifest.permission.RECORD_AUDIO,
-            ).filter {
-                ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-            }
-        if (needed.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toTypedArray(), REQ_PERMISSIONS)
-        }
-    }
-
-    private fun requestAudioFocus() {
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val attrs =
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-        focusRequest =
-            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attrs)
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener { }
-                .build()
-        focusRequest?.let { audioManager?.requestAudioFocus(it) }
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         webView.saveState(outState)
     }
 
     override fun onDestroy() {
-        focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+        controllerFuture?.let { future ->
+            if (future.isDone && !future.isCancelled) {
+                try {
+                    future.get().release()
+                } catch (_: Exception) {
+                    // Already released or failed to connect.
+                }
+            } else {
+                MediaController.releaseFuture(future)
+                future.cancel(true)
+            }
+        }
+        controllerFuture = null
+        controller = null
         webView.apply {
             loadUrl("about:blank")
             stopLoading()
@@ -337,8 +551,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TAG = "FreqListener"
+        private const val IDLE_STATE_JSON =
+            "{\"available\":false,\"playing\":false,\"buffering\":false,\"stationId\":null,\"error\":null}"
         const val PREFS = "freq_listener"
         const val KEY_LISTENER_URL = "listener_url"
-        private const val REQ_PERMISSIONS = 1001
+        private const val REQ_NOTIFICATIONS = 1002
     }
 }

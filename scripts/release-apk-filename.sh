@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# APK asset name for GitHub Releases and releases/ (no separate listener semver).
+# APK asset name for GitHub Releases and releases/ (one platform semver).
 # Usage: ./scripts/release-apk-filename.sh [version]
 # Default version: read from android/app/build.gradle.kts versionName
 set -euo pipefail
@@ -9,4 +9,4 @@ if [[ -n "${1:-}" ]]; then
 else
   VER=$(grep -E 'versionName = ' "$ROOT/android/app/build.gradle.kts" | sed 's/.*"\(.*\)".*/\1/')
 fi
-echo "FREQ-${VER}.apk"
+echo "FREQ-ANDROID-${VER}.apk"

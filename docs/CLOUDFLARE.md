@@ -27,12 +27,23 @@ npx wrangler pages deploy dist --project-name freq --branch neon-cloudflare   # 
 
 ## Android listener / Studio
 
-They load bundled assets, so they need the API URL baked in at build time:
+The listener APK loads bundled assets, so the API origin is baked in at build time.
+It must be the deployment the website is served from — the APK uses the same
+accounts, session tokens and station catalog:
 
 ```bash
-VITE_FREQ_API_BASE=https://<preview>.freq.pages.dev ./scripts/sync-android-web-assets.sh
-cd android && ./gradlew assembleDebug
+VITE_FREQ_API_BASE=https://<your-freq-site> ./scripts/sync-android-web-assets.sh
+cd android && ./gradlew testDebugUnitTest assembleRelease
 ```
+
+The sync script refuses to build without it; `FREQ_ALLOW_LOCAL_ONLY=1` produces an
+explicitly local-only build (bundled UI + Studio WiFi, no sign-in or cloud
+catalog). On GitHub Actions the value comes from the repository variable
+`FREQ_API_BASE`. For a local `wrangler pages dev` run, use its origin, e.g.
+`http://127.0.0.1:8787`, and add it to `CORS_ORIGIN` if you restrict callers.
+
+The native player and Android Auto browser read the same `GET /api/stations`
+response and cache it for offline browsing; they never carry a separate catalog.
 
 ## API
 

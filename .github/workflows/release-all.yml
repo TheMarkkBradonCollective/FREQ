@@ -104,6 +104,8 @@ jobs:
     needs: [resolve, bump]
     if: always() && needs.resolve.result == 'success' && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
     runs-on: ubuntu-latest
+    env:
+      FREQ_API_BASE: ${{ vars.FREQ_API_BASE }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -118,24 +120,63 @@ jobs:
       - name: Ensure versions (when bump job skipped)
         if: needs.resolve.outputs.bump != 'true'
         run: ./scripts/bump-versions.sh "${{ needs.resolve.outputs.version }}" "${{ needs.resolve.outputs.android_version_code }}"
+      - name: Require the production FREQ API origin
+        run: |
+          if [[ -z "${FREQ_API_BASE:-}" ]]; then
+            echo "::error::Repository variable FREQ_API_BASE is not set. The APK must ship the website's backend."
+            exit 1
+          fi
       - run: ./scripts/sync-android-web-assets.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+      - name: Provide release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FREQ_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.FREQ_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FREQ_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.FREQ_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!v:-}" ]]; then
+              echo "::error::Missing signing secret $v"
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/release-keystore.jks
+          {
+            echo "storeFile=release-keystore.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/keystore.properties
       - name: assembleRelease
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Verify signed APK
+        working-directory: android
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
       - name: Stage APK
         run: |
           NAME=$(./scripts/release-apk-filename.sh "${{ needs.resolve.outputs.version }}")
           cp android/app/build/outputs/apk/release/app-release.apk "$NAME"
+          sha256sum "$NAME" > "$NAME.sha256"
       - uses: actions/upload-artifact@v4
         with:
           name: platform-apk
-          path: FREQ-*.apk
+          path: |
+            FREQ-*.apk
+            FREQ-*.apk.sha256
           retention-days: 5
+      - name: Remove signing material
+        if: always()
+        run: rm -f android/release-keystore.jks android/keystore.properties
 
   build-windows:
     needs: [resolve, bump]
@@ -217,14 +258,21 @@ jobs:
           if [[ -z "$TITLE" ]]; then
             TITLE="FREQ ${VER}"
           fi
+          APK_SHA="$(cut -d' ' -f1 "release-bundle/$APK_NAME.sha256" 2>/dev/null || sha256sum "release-bundle/$APK_NAME" | cut -d' ' -f1)"
           NOTES="Full platform release **${VER}** — FREQ Listener and FREQ Studio ship together.
 
           Highlights and full notes: [docs/RELEASE-v${VER}.md](https://github.com/${{ github.repository }}/blob/main/docs/RELEASE-v${VER}.md)
 
-          | File | |
+          | File | SHA-256 |
           | --- | --- |
-          | ${APK_NAME} | Android listener |
-          | FREQ-Studio-${VER}-Setup.exe / -Portable.exe | FREQ Studio (all desks) |
+          | ${APK_NAME} (Android listener) | \`${APK_SHA}\` |
+          | FREQ-Studio-${VER}-Setup.exe / -Portable.exe | see attached checksums |
+
+          Verify the APK:
+
+          \`\`\`bash
+          sha256sum ${APK_NAME}
+          \`\`\`
 
           See docs/RELEASE-PROCESS.md."
           if gh release view "$TAG" >/dev/null 2>&1; then

@@ -7,13 +7,6 @@ import { staffBadgeClass, useStaff } from '../lib/useStaff';
 import { STAFF_ROLE_LABEL } from '../types/staff';
 const bundledListener = isBundledListener();
 
-declare global {
-  interface Window {
-    /** Injected by the Android listener app. */
-    FreqNative?: { openSettings: () => void; getListenerUrl?: () => string };
-  }
-}
-
 interface ProfileViewProps {
   mode: 'LISTENER' | 'CREATOR';
   onSwitchMode: (mode: 'LISTENER' | 'CREATOR') => void;
