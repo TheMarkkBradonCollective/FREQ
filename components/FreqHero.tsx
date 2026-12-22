@@ -44,8 +44,8 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
           </span>
         </h1>
         <p className="mt-4 max-w-lg text-sm leading-relaxed text-tw-muted sm:text-base">
-          FREQ is live radio made simple. Tune in, react, follow your hosts — or go on air yourself in three clicks
-          from FREQ Studio on Windows. Share any station anywhere.
+          FREQ is live radio made simple. Tune in, react, follow your hosts, or go on air from FREQ Studio on Windows.
+          Share any station with one link.
         </p>
 
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
@@ -56,20 +56,18 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
           >
             <Play className="h-4 w-4 fill-current" /> Listen live
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!signedIn) onSignUp();
-              else if (onHostWifi) onHostWifi();
-              else onBrowse();
-            }}
-            className="inline-flex h-11 items-center gap-2 rounded-full freq-orb px-6 text-sm font-black"
-          >
-            <Mic className="h-4 w-4" /> Go on air
-          </button>
+          {onHostWifi && (
+            <button
+              type="button"
+              onClick={onHostWifi}
+              className="inline-flex h-11 items-center gap-2 rounded-full freq-orb px-6 text-sm font-black"
+            >
+              <Mic className="h-4 w-4" /> Go on air
+            </button>
+          )}
           {!signedIn && (
             <button type="button" onClick={onSignIn} className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-5 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
-              Sign in <ArrowRight className="h-4 w-4" />
+              Log in <ArrowRight className="h-4 w-4" />
             </button>
           )}
         </div>

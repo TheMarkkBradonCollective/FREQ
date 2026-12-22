@@ -1,108 +1,106 @@
 import React from 'react';
-import { ArrowLeft, Download, Mic, Monitor, Shield } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, Mic, Monitor, Radio, Share2 } from 'lucide-react';
 import { PLATFORM } from '../constants/platform';
-import { useAuth } from '../context/AuthContext';
-import { isDesktopHost } from '../lib/desktopHost';
 import { BROADCAST } from '../shared/broadcastLanguage';
 
 interface HostAppsGateProps {
   onBack: () => void;
 }
 
+const STEPS = [
+  { title: 'Download FREQ Studio', body: 'Get the Windows app from GitHub Releases and open it.' },
+  { title: `Press ${BROADCAST.goOnAir}`, body: 'Pick your station name and genre, then press Go on air. No stream keys to paste.' },
+  { title: 'Share one link', body: 'Send your station link to listeners. They can listen in any browser on any device.' },
+];
+
+/** Friendly web page for listeners who want to go on air from the FREQ Studio app. */
 const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
-  const { user } = useAuth();
-  const inStudioApp = isDesktopHost();
+  const windowsClient = PLATFORM.broadcastClients.find((client) => client.id === 'freq-stream-win') ?? PLATFORM.broadcastClients[0];
+  const androidClient = PLATFORM.broadcastClients.find((client) => client.id === 'freq-listener-android');
 
   return (
-    <div className="p-6 max-w-3xl mx-auto pb-24 animate-fade-in">
-      <button onClick={onBack} className="flex items-center gap-2 text-gray-500 hover:text-white mb-6">
-        <ArrowLeft className="w-5 h-5" /> Back
+    <div className="mx-auto w-full max-w-3xl animate-fade-in p-4 pb-24 sm:p-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-6 inline-flex h-9 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 text-sm font-bold text-tw-text transition hover:border-freq-neon"
+      >
+        <ArrowLeft className="h-4 w-4" /> Back to listening
       </button>
 
-      <div className="flex items-start gap-4 mb-8">
-        <div className="p-4 rounded-xl bg-freq-alert/10 border border-freq-alert/30">
-          <Shield className="w-8 h-8 text-freq-alert" />
-        </div>
-        <div>
-          <h1 className="text-3xl font-black tracking-tighter text-white">Broadcast from the app</h1>
-          <p className="text-gray-400 mt-2 leading-relaxed">
-            The FREQ website is for <strong className="text-white">listening</strong> and optional account
-            tools. <strong className="text-freq-neon">WiFi hosting does not require sign-in</strong> — install{' '}
-            <strong className="text-white">FREQ Host Studio</strong>, press <strong className="text-white">{BROADCAST.goOnAir}</strong>, and
-            share the link so anyone on your network can listen.
-          </p>
-        </div>
-      </div>
-
-      {PLATFORM.localLanBroadcastWithoutAccount && (
-        <div className="mb-8 rounded-xl border border-freq-neon/40 bg-freq-neon/5 p-5 text-sm text-gray-300">
-          <p className="font-bold text-freq-neon">Local network (WiFi / LAN)</p>
-          <p className="mt-2 leading-relaxed">
-            {inStudioApp
-              ? `You are in FREQ Host Studio. Open the Stream tab and tap ${BROADCAST.goOnAir} — listeners on the same WiFi use the link in the top bar. No FREQ account, channel page, or stream key required.`
-              : `Download FREQ Host Studio for Windows, connect to WiFi, and go on air immediately. Icecast credentials below are only for broadcasting to the public internet.`}
-          </p>
-        </div>
-      )}
-
-      {user?.stream && (
-        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 mb-8 font-mono text-sm">
-          <p className="text-xs text-gray-500 uppercase mb-3">Your ingest (paste into FREQ Stream)</p>
-          <div className="space-y-2 text-gray-300 break-all">
-            <p>
-              <span className="text-gray-500">Host:</span> {user.stream.icecastHost}:{user.stream.icecastPort}
-            </p>
-            <p>
-              <span className="text-gray-500">Mount:</span> {user.stream.mount}
-            </p>
-            <p>
-              <span className="text-gray-500">Stream key:</span> {user.stream.streamKey}
-            </p>
-            <p>
-              <span className="text-gray-500">Public listen:</span> {user.stream.publicListenUrl}
+      <div className="freq-glass rounded-3xl p-6 sm:p-8">
+        <div className="flex items-start gap-4">
+          <span className="freq-orb grid h-14 w-14 shrink-0 place-items-center rounded-2xl">
+            <Mic className="h-7 w-7" />
+          </span>
+          <div>
+            <p className="text-[10.5px] font-extrabold uppercase tracking-[0.22em] text-freq-neon">Go on air</p>
+            <h1 className="text-3xl font-black tracking-tight text-white">Start your station from FREQ Studio</h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-tw-muted">
+              The website is made for listening. To go on air, open FREQ Studio on Windows. No account and no stream keys are needed for WiFi hosting.
             </p>
           </div>
-          <p className="text-xs text-gray-600 mt-4">
-            Configure bitrate and station details under Settings → Stream on the web; changes sync when backend
-            is live.
+        </div>
+
+        <ol className="mt-7 grid gap-3 sm:grid-cols-3">
+          {STEPS.map((step, index) => (
+            <li key={step.title} className="rounded-2xl border border-white/10 bg-black/30 p-4">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-freq-neon/15 font-mono text-xs font-bold text-freq-neon">{index + 1}</span>
+              <h2 className="mt-3 text-sm font-extrabold text-white">{step.title}</h2>
+              <p className="mt-1 text-xs leading-relaxed text-tw-muted">{step.body}</p>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+          {windowsClient && (
+            <a
+              href={windowsClient.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-tw-purple px-6 text-sm font-black text-black transition hover:-translate-y-0.5 hover:bg-tw-purple-hover"
+            >
+              <Download className="h-4 w-4" /> Download FREQ Studio for Windows
+            </a>
+          )}
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-tw-muted">
+            <CheckCircle2 className="h-4 w-4 text-freq-neon" /> Opens GitHub Releases in a new tab
+          </span>
+        </div>
+
+        <div className="mt-8 grid gap-3 border-t border-white/10 pt-6 text-sm text-tw-muted sm:grid-cols-2">
+          <p className="flex items-start gap-2">
+            <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-freq-neon" />
+            FREQ Studio runs on Windows and handles your microphone, chat and listener reactions in one window.
+          </p>
+          <p className="flex items-start gap-2">
+            <Share2 className="mt-0.5 h-4 w-4 shrink-0 text-freq-neon" />
+            Every station has one share link. Send it anywhere, and listeners can open it on phone, tablet or desktop.
           </p>
         </div>
-      )}
+      </div>
 
-      <div className="space-y-4">
-        {PLATFORM.broadcastClients.map((client) => (
+      {androidClient && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/5 text-freq-electric">
+              <Radio className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-bold text-white">Want to listen on Android?</p>
+              <p className="text-xs text-tw-muted">FREQ Listener is for phones, not for broadcasting.</p>
+            </div>
+          </div>
           <a
-            key={client.id}
-            href={client.href}
+            href={androidClient.href}
             target="_blank"
             rel="noreferrer"
-            className="block p-5 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-freq-neon transition-colors"
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 text-xs font-bold text-tw-text transition hover:border-freq-neon"
           >
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                {client.id.includes('win') ? (
-                  <Monitor className="w-8 h-8 text-freq-neon" />
-                ) : (
-                  <Download className="w-8 h-8 text-freq-electric" />
-                )}
-                <div>
-                  <h3 className="font-bold text-white">{client.name}</h3>
-                  <p className="text-sm text-gray-500">{client.description}</p>
-                </div>
-              </div>
-              <Download className="w-5 h-5 text-gray-500" />
-            </div>
+            <Download className="h-3.5 w-3.5" /> Get the Android app
           </a>
-        ))}
-      </div>
-
-      <div className="mt-8 p-4 border border-dashed border-zinc-700 rounded-xl flex items-center gap-3 text-gray-500 text-sm">
-        <Mic className="w-5 h-5 shrink-0" />
-        <span>
-          For WiFi-only hosting: install FREQ Host Studio, press {BROADCAST.goOnAir}, and share the LAN link — no ingest setup. Add
-          stream keys only when you want listeners on the public internet.
-        </span>
-      </div>
+        </div>
+      )}
     </div>
   );
 };

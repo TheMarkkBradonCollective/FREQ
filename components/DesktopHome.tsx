@@ -7,6 +7,7 @@ import { categoryArt, stationThumb } from '../lib/stationArt';
 import { compact, viewers } from '../lib/format';
 import { isBundledListener } from '../lib/clientMode';
 import { isLocalNetworkStation } from '../lib/listenerCatalog';
+import { followedStations } from '../lib/follows';
 import type { HomeTab } from './HomeFeed';
 
 interface DesktopHomeProps {
@@ -111,11 +112,12 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
   const featured = liveLocal[0] ?? liveOnline[0];
   const listeners = live.reduce((sum, station) => sum + station.listeners, 0);
   const wall = live.length >= 3 ? live.slice(0, 6) : stations.slice(0, 6);
+  const followed = useMemo(() => followedStations(stations), [stations, tab, signedIn]);
 
   const filtered = useMemo(() => {
     if (!category) return live;
     const match = CATEGORIES.find((c) => c.name === category)?.match;
-    return match ? live.filter((s) => match.test(s.genre)) : live;
+    return match ? live.filter((s) => match.test(`${s.genre} ${s.name}`)) : live;
   }, [live, category]);
 
   const consoleHeader = (title: string, lede: string, kicker: string) => (
@@ -140,13 +142,21 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
 
   if (tab === 'SEARCH') {
     const q = query.trim().toLowerCase();
-    const results = stations.filter((s) => [s.name, s.host, s.genre, s.description].some((field) => field.toLowerCase().includes(q)));
+    const results = q ? stations.filter((s) => [s.name, s.host, s.genre, s.description].some((field) => field.toLowerCase().includes(q))) : [];
     return (
       <div className="h-full min-h-0 overflow-y-auto tw-scroll">
         <div className="desktop-home mx-auto w-full max-w-[1500px] px-5 py-5 xl:px-7">
-          {consoleHeader(`Results for “${query.trim()}”`, 'Stations that match your search across the FREQ catalog.', 'Search')}
-          {results.length === 0 ? (
-            <Empty icon={SearchX} title="No stations found" body="Check the spelling or try a genre like house, lofi, or talk." />
+          {q
+            ? consoleHeader(`Results for “${query.trim()}”`, 'Stations that match your search across FREQ.', 'Search')
+            : consoleHeader('Search stations', 'Type a station name, host, or genre in the search box at the top.', 'Search')}
+          {!q ? (
+            <Empty icon={SearchX} title="Find your next station" body="Try “house”, “lofi”, “talk”, or a host name.">
+              <SecondaryButton onClick={onBrowse}>Browse all stations</SecondaryButton>
+            </Empty>
+          ) : results.length === 0 ? (
+            <Empty icon={SearchX} title="No stations found" body="Check the spelling or try a genre like house, lofi, or talk.">
+              <SecondaryButton onClick={onBrowse}>Browse all stations</SecondaryButton>
+            </Empty>
           ) : (
             <DesktopGrid stations={results} onTuneIn={onTuneIn} />
           )}
@@ -159,23 +169,26 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
     return (
       <div className="h-full min-h-0 overflow-y-auto tw-scroll">
         <div className="desktop-home mx-auto w-full max-w-[1500px] px-5 py-5 xl:px-7">
-          {consoleHeader('Following', 'Stations you follow show up here the moment they go on air.', 'Your stations')}
+          {consoleHeader('Following', 'Stations you follow show up here, live first.', 'Your stations')}
           {!signedIn ? (
             <Empty icon={Heart} title="Follow your favorite stations" body={CATALOG.followAlertOnAir}>
               <PrimaryButton onClick={onSignIn}>Log in</PrimaryButton>
               <SecondaryButton onClick={onSignUp}>Sign up</SecondaryButton>
             </Empty>
+          ) : followed.length === 0 ? (
+            <Empty icon={Heart} title="You are not following any stations yet" body="Open a station and press Follow. It will show up here.">
+              <PrimaryButton onClick={onBrowse}>Browse all stations</PrimaryButton>
+            </Empty>
           ) : (
             <>
-              <Empty icon={Heart} title="You are not following anyone yet" body={CATALOG.followingWhenOnAir}>
-                <PrimaryButton onClick={onBrowse}>Browse stations</PrimaryButton>
-              </Empty>
-              {live.length > 0 && (
-                <div className="mt-8">
-                  <Section title={CATALOG.stationsOnAirForYou} eyebrow="Live now">
-                    <DesktopGrid stations={live} onTuneIn={onTuneIn} />
-                  </Section>
-                </div>
+              <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-tw-muted">
+                <i className="freq-live-dot" /> {followed.filter((s) => s.isLive).length} of {followed.length} live now
+              </p>
+              <DesktopGrid stations={followed} onTuneIn={onTuneIn} />
+              {followed.every((s) => !s.isLive) && (
+                <p className="mt-4 max-w-xl rounded-2xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-tw-muted">
+                  None of your stations are on air right now. Follow more stations or check back soon.
+                </p>
               )}
             </>
           )}
@@ -188,7 +201,7 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
     return (
       <div className="h-full min-h-0 overflow-y-auto tw-scroll">
         <div className="desktop-home mx-auto w-full max-w-[1500px] px-5 py-5 xl:px-7">
-          {consoleHeader('Browse stations', 'Pick a lane, then tune in. Every station is live radio, never video.', 'Browse')}
+          {consoleHeader('Browse stations', 'Pick a genre, then open a station and listen. Every station is live radio.', 'Browse')}
           <div className="grid gap-6 xl:grid-cols-[232px_minmax(0,1fr)]">
             <aside className="h-fit rounded-2xl border border-white/10 bg-black/25 p-3 xl:sticky xl:top-4">
               <p className="px-2 pb-2 pt-1 text-[10.5px] font-extrabold uppercase tracking-[0.18em] text-tw-muted">Genres</p>
@@ -279,7 +292,7 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
                 </span>
               </h1>
               <p className="mt-4 max-w-lg text-sm leading-relaxed text-tw-muted">
-                Live radio made simple. Tune in, react, follow your hosts — or go on air yourself in three clicks from FREQ Studio on Windows.
+                Live radio made simple. Tune in, react, follow your hosts, or go on air from FREQ Studio on Windows.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
                 <button
@@ -289,20 +302,18 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
                 >
                   <Play className="h-4 w-4 fill-current" /> Listen live
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!signedIn) onSignUp();
-                    else if (onHostWifi) onHostWifi();
-                    else onBrowse();
-                  }}
-                  className="freq-orb inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-black"
-                >
-                  <Mic className="h-4 w-4" /> Go on air
-                </button>
+                {onHostWifi && (
+                  <button
+                    type="button"
+                    onClick={onHostWifi}
+                    className="freq-orb inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-black"
+                  >
+                    <Mic className="h-4 w-4" /> Go on air
+                  </button>
+                )}
                 {!signedIn && (
                   <button type="button" onClick={onSignIn} className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-5 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
-                    Sign in <ArrowRight className="h-4 w-4" />
+                    Log in <ArrowRight className="h-4 w-4" />
                   </button>
                 )}
               </div>
@@ -439,7 +450,9 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
           }
         >
           {(bundledShell ? liveOnline : live).length === 0 ? (
-            <Empty icon={Radio} title="Nobody is on air" body="Stations appear here when a producer goes on air." />
+            <Empty icon={Radio} title="Nobody is on air right now" body="Stations show up here when a host goes live. Check back soon, or go on air from FREQ Studio.">
+              {onHostWifi && <PrimaryButton onClick={onHostWifi}>Go on air</PrimaryButton>}
+            </Empty>
           ) : (
             <DesktopGrid stations={bundledShell ? liveOnline : live} onTuneIn={onTuneIn} />
           )}
@@ -489,17 +502,15 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
                 ))}
               </ol>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (!signedIn) onSignUp();
-                else if (onHostWifi) onHostWifi();
-                else onBrowse();
-              }}
-              className="freq-orb inline-flex h-10 w-full items-center justify-center gap-2 rounded-full text-sm font-black"
-            >
-              <Mic className="h-4 w-4" /> Go on air
-            </button>
+            {onHostWifi && (
+              <button
+                type="button"
+                onClick={onHostWifi}
+                className="freq-orb inline-flex h-10 w-full items-center justify-center gap-2 rounded-full text-sm font-black"
+              >
+                <Mic className="h-4 w-4" /> Go on air
+              </button>
+            )}
           </section>
         </div>
 

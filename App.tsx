@@ -25,6 +25,8 @@ import HomeFeed, { type HomeTab } from './components/HomeFeed';
 import TopNav from './components/TopNav';
 import SideRail from './components/SideRail';
 import DesktopPlayerBar from './components/DesktopPlayerBar';
+import TabletPlayerBar from './components/TabletPlayerBar';
+import { useLayout } from './lib/useLayout';
 import { Radio } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
@@ -84,6 +86,7 @@ const App: React.FC = () => {
   const [liveStations, setLiveStations] = useState<Station[]>([]);
 
   const online = useOnline();
+  const layout = useLayout();
   const hasStation = user?.hasStation ?? false;
   const localNetworkStation = useLocalNetworkStation(bundledListener);
   const listenerStations = buildListenerHomeCatalog(localNetworkStation, liveStations);
@@ -140,9 +143,19 @@ const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  const openAuth = useCallback((mode: 'signin' | 'signup' = 'signin') => {
-    setAuthMode(mode);
-    setCurrentView(AppView.AUTH);
+  const authReturnView = useRef<AppView>(AppView.HOME);
+  const openAuth = useCallback(
+    (mode: 'signin' | 'signup' = 'signin') => {
+      if (currentView !== AppView.AUTH) authReturnView.current = currentView;
+      setAuthMode(mode);
+      setCurrentView(AppView.AUTH);
+    },
+    [currentView],
+  );
+
+  // After login, sign-up, or "back", return to the page the listener came from.
+  const closeAuth = useCallback(() => {
+    setCurrentView(authReturnView.current === AppView.AUTH ? AppView.HOME : authReturnView.current);
   }, []);
 
   const guardCreatorView = useCallback(
@@ -197,10 +210,19 @@ const App: React.FC = () => {
     setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
   };
 
+  const hostReturnView = useRef<AppView>(AppView.HOME);
   const openLocalHost = useCallback(() => {
-    setNavMode('CREATOR');
+    if (currentView !== AppView.HOST_APPS) hostReturnView.current = currentView;
+    // The web Go on air page is a download guide, so keep the listener tabs underneath.
+    if (isDesktopHost()) setNavMode('CREATOR');
     setCurrentView(localHostEntryView());
-  }, []);
+  }, [currentView]);
+
+  // Back from the Go on air page returns to the page the listener came from.
+  const closeHostApps = useCallback(() => {
+    const back = hostReturnView.current;
+    setCurrentView(back !== AppView.HOST_APPS && back !== AppView.STUDIO && back !== AppView.AUTH ? back : hasStation ? AppView.DASHBOARD : AppView.HOME);
+  }, [hasStation]);
 
   const handleNavigation = (view: AppView) => {
     if (view === AppView.STUDIO) {
@@ -272,7 +294,7 @@ const App: React.FC = () => {
       {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
         <SideRail stations={listenerStations} activeId={activeStation?.id} onSelect={handleTuneIn} />
       )}
-      <main className="tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 lg:pb-0">
+      <main className="tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 md:pb-0">
         {currentView === AppView.HOME && (
           <HomeFeed
             stations={listenerStations}
@@ -299,7 +321,7 @@ const App: React.FC = () => {
           <StationListenerView station={activeStation} onNeedSignIn={() => openAuth('signin')} />
         )}
         {currentView === AppView.AUTH && (
-          <AuthView onClose={() => setCurrentView(AppView.HOME)} initialMode={authMode} />
+          <AuthView onClose={closeAuth} initialMode={authMode} />
         )}
         {currentView === AppView.ACCOUNT && user && (
           <AccountSettingsView onBack={() => setCurrentView(AppView.PROFILE)} />
@@ -308,7 +330,7 @@ const App: React.FC = () => {
           <BillingView onBack={() => setCurrentView(AppView.PROFILE)} onNavigate={handleNavigation} />
         )}
         {currentView === AppView.HOST_APPS && (
-          <HostAppsGate onBack={() => setCurrentView(hasStation ? AppView.DASHBOARD : AppView.HOME)} />
+          <HostAppsGate onBack={closeHostApps} />
         )}
         {currentView === AppView.CREATE_STATION && (
           <CreateStationWizard onComplete={handleStationCreated} onCancel={() => setCurrentView(AppView.HOME)} />
@@ -350,8 +372,12 @@ const App: React.FC = () => {
       </main>
       </div>
 
-      {currentView === AppView.HOME && (
-        <DesktopPlayerBar station={playerStation} onOpen={handleTuneIn} />
+      {currentView === AppView.HOME && layout === 'desktop' && (
+        <DesktopPlayerBar station={playerStation} onOpen={handleTuneIn} onBrowse={() => goHomeTab('BROWSE')} />
+      )}
+
+      {currentView === AppView.HOME && layout === 'tablet' && (
+        <TabletPlayerBar station={playerStation} onOpen={handleTuneIn} onBrowse={() => goHomeTab('BROWSE')} />
       )}
 
       {currentView !== AppView.AUTH && (

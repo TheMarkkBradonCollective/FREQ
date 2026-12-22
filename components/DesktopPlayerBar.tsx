@@ -10,10 +10,11 @@ import ShareSheet from './ShareSheet';
 interface DesktopPlayerBarProps {
   station: Station | null;
   onOpen: (station: Station) => void;
+  onBrowse?: () => void;
 }
 
 /** Compact desktop player that sits at the bottom of the console while browsing. */
-const DesktopPlayerBar: React.FC<DesktopPlayerBarProps> = ({ station, onOpen }) => {
+const DesktopPlayerBar: React.FC<DesktopPlayerBarProps> = ({ station, onOpen, onBrowse }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -70,10 +71,19 @@ const DesktopPlayerBar: React.FC<DesktopPlayerBarProps> = ({ station, onOpen }) 
           <span className="grid h-11 w-11 place-items-center rounded-xl bg-white/5 text-freq-neon">
             <Play className="ml-0.5 h-5 w-5" />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-freq-neon">FREQ console</p>
-            <p className="truncate text-sm font-bold text-white">No station on air yet. Be the first to go live.</p>
+            <p className="truncate text-sm font-bold text-white">No station on air yet. Find a station to listen.</p>
           </div>
+          {onBrowse && (
+            <button
+              type="button"
+              onClick={onBrowse}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 text-xs font-bold text-white transition hover:border-freq-neon"
+            >
+              Browse stations <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
     );

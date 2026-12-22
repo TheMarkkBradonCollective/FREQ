@@ -246,20 +246,27 @@ body {
   animation: eq-bar 1.05s ease-in-out infinite alternate;
 }
 
-/* Share sheet */
+/* Share sheet: a centered card on phones and tablets, anchored on desktop */
 .freq-share-pop {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  z-index: 60;
-  width: 240px;
-  padding: 12px;
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 70;
+  width: min(340px, calc(100vw - 24px));
+  padding: 16px;
   border-radius: 16px;
   background: linear-gradient(160deg, rgba(20, 30, 48, 0.96), rgba(8, 12, 20, 0.97));
   border: 1px solid rgba(160, 190, 230, 0.18);
   box-shadow: 0 24px 54px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(18px);
-  animation: fadeIn 0.18s ease-out both;
+}
+.freq-share-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(2, 5, 10, 0.62);
+  backdrop-filter: blur(4px);
 }
 .freq-share-chip {
   display: flex;
@@ -419,8 +426,18 @@ body,
     opacity: 0.35;
   }
   .freq-share-pop {
+    position: absolute;
+    left: auto;
+    right: 0;
+    top: calc(100% + 8px);
+    transform: none;
+    z-index: 60;
     width: 380px;
     padding: 16px;
+    animation: fadeIn 0.18s ease-out both;
+  }
+  .freq-share-backdrop {
+    display: none;
   }
   .freq-wall-stage {
     display: none;
@@ -433,5 +450,38 @@ body,
 @media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
   .desk-wall, .desk-cover {
     animation: none !important;
+  }
+}
+
+/* ---- Tablet layout (768px to 1023px). Phone and desktop styles stay separate. ---- */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .tablet-home {
+    background-image:
+      radial-gradient(520px 260px at 8% 0%, rgba(184, 255, 60, 0.05), transparent 70%),
+      radial-gradient(520px 300px at 96% 8%, rgba(79, 227, 255, 0.07), transparent 72%);
+  }
+  .tablet-hero {
+    background:
+      radial-gradient(520px 260px at 10% 0%, rgba(184, 255, 60, 0.08), transparent 70%),
+      linear-gradient(155deg, rgba(20, 30, 48, 0.82), rgba(8, 12, 20, 0.86));
+  }
+  .tablet-player {
+    position: relative;
+    z-index: 30;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 18px;
+    background: linear-gradient(180deg, rgba(13, 20, 33, 0.94), rgba(5, 7, 12, 0.98));
+    border-top: 1px solid rgba(160, 190, 230, 0.16);
+    box-shadow: 0 -14px 32px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(16px) saturate(135%);
+  }
+  .tablet-player input[type='range'] {
+    accent-color: #b8ff3c;
+  }
+  /* Share sheet opens as a centered card on tablets so it never leaves the screen. */
+  .freq-share-pop {
+    width: 340px;
+    padding: 16px;
   }
 }

@@ -39,7 +39,7 @@ const Row: React.FC<{ icon: React.ElementType; label: string; hint?: string; ton
   </button>
 );
 
-const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStation, onNavigate, onSignIn }) => {
+const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStation, onNavigate, onSignIn, onHostWifi }) => {
   const { user, signOut } = useAuth();
   const { role: staffRole, isStaff } = useStaff();
   const nativeSettings = typeof window !== 'undefined' ? window.FreqNative : undefined;
@@ -80,6 +80,23 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
         </div>
       )}
 
+      {!bundledListener && onHostWifi && (
+        <button
+          type="button"
+          onClick={onHostWifi}
+          className="flex w-full items-center gap-3 rounded-lg border border-freq-neon/35 bg-freq-neon/10 px-4 py-3.5 text-left transition-colors hover:border-freq-neon"
+        >
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-freq-neon/20">
+            <Mic className="h-[18px] w-[18px] text-freq-neon" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-white">Go on air</span>
+            <span className="block text-xs text-tw-muted">Start your station from FREQ Studio on Windows</span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-freq-neon" />
+        </button>
+      )}
+
       {user && !bundledListener && (
         <div className="rounded-lg bg-tw-card p-4">
           <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-tw-muted">App experience</h2>
@@ -88,7 +105,8 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
               <button
                 key={option}
                 type="button"
-                onClick={() => onSwitchMode(option)}
+                onClick={() => { if (mode !== option) onSwitchMode(option); }}
+                aria-pressed={mode === option}
                 className={`flex flex-col items-center gap-2 rounded-lg border-2 p-4 transition-colors ${
                   mode === option ? 'border-tw-purple bg-tw-purple/10 text-tw-text' : 'border-tw-border text-tw-muted hover:border-tw-muted'
                 }`}
