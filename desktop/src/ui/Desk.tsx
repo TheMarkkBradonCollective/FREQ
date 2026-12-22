@@ -38,6 +38,8 @@ import {
   type OpenedFolderPayload,
 } from '../dj/musicFolder';
 import type { CrossCurve, DeckId, FxType, StudioEngine, XfAssign } from '../studioEngine';
+import type { WavePyramid } from '../../../shared/waveformPyramid';
+import { artworkFromBytes, generatedArtwork, readFileArtwork, type ArtworkPalette, type TrackArtwork } from '../dj/artwork';
 
 export type { DeckId };
 export const DECKS: DeckId[] = ['A', 'B', 'C', 'D'];
@@ -71,6 +73,14 @@ export type Track = {
   relPath?: string;
   /** File size in bytes, when the music folder scan gave it to us. */
   size?: number;
+  /** Cover art URL (embedded tag or folder image). */
+  coverUrl?: string;
+  /** Artwork colour palette for the tile, deck backdrop and waveform tint. */
+  artPalette?: ArtworkPalette | null;
+  /** Fallback tile initials when there is no cover art. */
+  artInitials?: string;
+  /** Multi-resolution waveform pyramid from the analysis worker. */
+  pyramid?: WavePyramid | null;
 };
 export type LoopSpan = { inn: number; out: number; beats: number | null };
 export type HistoryEntry = { id: string; trackId: string; title: string; deck: DeckId; at: number };
@@ -84,6 +94,10 @@ type DeckState = {
   low: Float32Array | null;
   mid: Float32Array | null;
   high: Float32Array | null;
+  pyramid: WavePyramid | null;
+  coverUrl: string;
+  artPalette: ArtworkPalette | null;
+  artInitials: string;
   loading: boolean;
   bpm: number;
   downbeat: number;
@@ -100,6 +114,10 @@ const EMPTY_DECK: DeckState = {
   low: null,
   mid: null,
   high: null,
+  pyramid: null,
+  coverUrl: '',
+  artPalette: null,
+  artInitials: '',
   loading: false,
   bpm: 0,
   downbeat: 0,
@@ -271,6 +289,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       return list ? Float32Array.from(list) : null;
     };
     const peaks = wave(stored.peaks);
+    const art = generatedArtwork(`${stored.artist} ${stored.title} ${stored.name}`);
     return {
       id: stored.path,
       relPath: stored.path,
@@ -289,6 +308,9 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       mid: wave(stored.mid),
       high: wave(stored.high),
       peaks,
+      pyramid: null,
+      artPalette: art.palette,
+      artInitials: art.initials,
       hotCues: Array.from({ length: 8 }, (_, index) => {
         const cue = stored.hotCues[index];
         return cue && typeof cue.time === 'number' ? { time: cue.time, color: cue.color || HOT_COLORS[index] } : null;
@@ -356,10 +378,29 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     try {
       const result = await bridge.readFile(current.folder, track.relPath);
       if (!result || !('data' in result) || !result.data) return '';
-      const blob = new Blob([result.data as unknown as BlobPart], { type: plainMimeFor(track.name) });
+      const bytes = result.data as unknown as Uint8Array;
+      const blob = new Blob([bytes as unknown as BlobPart], { type: plainMimeFor(track.name) });
       const url = URL.createObjectURL(blob);
       folderUrls.current.set(track.id, url);
       setLibrary((items) => items.map((item) => (item.id === track.id && !item.url ? { ...item, url } : item)));
+      // Cover art and tags from the file itself, read only when the song is first opened.
+      window.setTimeout(() => {
+        try {
+          const art = artworkFromBytes(bytes, track.name);
+          if (art.coverUrl || art.tags.title || art.tags.artist) {
+            setLibrary((items) => items.map((item) => (item.id === track.id ? {
+              ...item,
+              coverUrl: art.coverUrl || item.coverUrl,
+              artPalette: art.palette || item.artPalette,
+              artInitials: art.initials || item.artInitials,
+              title: art.tags.title || item.title,
+              artist: art.tags.artist || item.artist,
+            } : item)));
+          }
+        } catch {
+          /* keep the generated artwork */
+        }
+      }, 0);
       return url;
     } catch {
       return '';
@@ -373,10 +414,13 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     const bridge = folderBridge();
     if (!current.portable || !current.folder || !bridge) return;
     while (analysisRunning.current < 2 && analysisQueue.current.length) {
-      const id = analysisQueue.current.shift();
+      const id = analysisQueue.current[0];
       if (!id) break;
       const track = libraryRef.current.find((item) => item.id === id);
-      if (!track || !track.relPath || track.peaks) continue;
+      // The library state may not have rendered into the ref yet: keep the item queued.
+      if (!track) break;
+      analysisQueue.current.shift();
+      if (!track.relPath || track.peaks) continue;
       analysisRunning.current += 1;
       void (async () => {
         try {
@@ -394,13 +438,14 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
             mid: result.mid,
             high: result.high,
             peaks: result.peaks,
+            pyramid: result.pyramid,
             error: undefined,
           };
           setLibrary((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
           setDecks((state) => {
             const next = { ...state };
             DECKS.forEach((deckId) => {
-              if (next[deckId].trackId === id) next[deckId] = { ...next[deckId], loading: false, bpm: result.bpm, downbeat: result.downbeat, key: result.key, keyName: result.keyName, peaks: result.peaks, low: result.low, mid: result.mid, high: result.high };
+              if (next[deckId].trackId === id) next[deckId] = { ...next[deckId], loading: false, bpm: result.bpm, downbeat: result.downbeat, key: result.key, keyName: result.keyName, peaks: result.peaks, pyramid: result.pyramid, low: result.low, mid: result.mid, high: result.high };
             });
             return next;
           });
@@ -419,6 +464,13 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   useEffect(() => engine.onStreamingChange((streaming) => {
     if (!streaming) window.setTimeout(() => pumpAnalysisRef.current(), 0);
   }), [engine]);
+  // Start or continue queued analysis after the library commits to the DOM.
+  useEffect(() => {
+    if (analysisQueue.current.length) {
+      const timer = window.setTimeout(() => pumpAnalysisRef.current(), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [library]);
 
   const applyFolderData = (folderPath: string, storedLibrary: PortableLibrary, files: { path: string; size?: number; mtimeMs?: number }[], notice: string, savePath = true) => {
     const fileMap = new Map(files.map((file) => [file.path, file]));
@@ -621,6 +673,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           mid: meta.mid ? Float32Array.from(meta.mid) : null,
           high: meta.high ? Float32Array.from(meta.high) : null,
           peaks: meta.peaks ? Float32Array.from(meta.peaks) : null,
+          pyramid: null,
+          ...(() => { const art = generatedArtwork(`${meta.artist} ${meta.title} ${meta.name}`); return { artPalette: art.palette, artInitials: art.initials }; })(),
           hotCues: cues,
           memory: Array.isArray(meta.memory) ? meta.memory.slice() : [],
           rating: typeof meta.rating === 'number' ? Math.max(0, Math.min(5, Math.round(meta.rating))) : 0,
@@ -791,6 +845,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       const id = `${file.name}-${file.size}`;
       if (libraryRef.current.some((track) => track.id === id) || pairs.some((item) => item.track.id === id)) return;
       const names = splitName(file.name);
+      const fallback = generatedArtwork(`${names.artist} ${names.title} ${file.name}`);
       pairs.push({
         file,
         track: {
@@ -809,6 +864,9 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           mid: null,
           high: null,
           peaks: null,
+          pyramid: null,
+          artPalette: fallback.palette,
+          artInitials: fallback.initials,
           hotCues: blankCues(),
           memory: [],
           rating: 0,
@@ -823,8 +881,20 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       // Save the audio blob and starter metadata on this computer for offline use.
       stored.set(track.id, storeOfflineTrack({ meta: toOfflineMeta(track), blob: file }));
     });
+    const patchArt = (trackId: string, art: TrackArtwork) => {
+      setLibrary((current) => current.map((item) => (item.id === trackId ? {
+        ...item,
+        coverUrl: art.coverUrl || item.coverUrl,
+        artPalette: art.palette || item.artPalette,
+        artInitials: art.initials || item.artInitials,
+        title: art.tags.title || item.title,
+        artist: art.tags.artist || item.artist,
+      } : item)));
+    };
     unique.forEach((track) => {
+      const pair = pairs.find((item) => item.track.id === track.id);
       const saved = stored.get(track.id) ?? Promise.resolve();
+      if (pair) void readFileArtwork(pair.file, pair.file.name).then((art) => patchArt(track.id, art)).catch(() => undefined);
       engine.analyze(track.url).then(async (result) => {
         const patch = {
           analyzing: false,
@@ -837,6 +907,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           mid: result.mid,
           high: result.high,
           peaks: result.peaks,
+          pyramid: result.pyramid,
         };
         await saved;
         void saveOfflineMeta(toOfflineMeta({ ...track, ...patch }));
@@ -844,7 +915,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         setDecks((current) => {
           const next = { ...current };
           DECKS.forEach((id) => {
-            if (next[id].url === track.url) next[id] = { ...next[id], loading: false, bpm: result.bpm, downbeat: result.downbeat, key: result.key, keyName: result.keyName, peaks: result.peaks, low: result.low, mid: result.mid, high: result.high };
+            if (next[id].url === track.url) next[id] = { ...next[id], loading: false, bpm: result.bpm, downbeat: result.downbeat, key: result.key, keyName: result.keyName, peaks: result.peaks, pyramid: result.pyramid, low: result.low, mid: result.mid, high: result.high };
           });
           return next;
         });
@@ -881,6 +952,10 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         low: track.low,
         mid: track.mid,
         high: track.high,
+        pyramid: track.pyramid ?? null,
+        coverUrl: track.coverUrl || '',
+        artPalette: track.artPalette ?? null,
+        artInitials: track.artInitials || '',
         loading: Boolean(track.analyzing && !track.peaks),
         bpm: track.bpm ?? 0,
         downbeat: track.downbeat,

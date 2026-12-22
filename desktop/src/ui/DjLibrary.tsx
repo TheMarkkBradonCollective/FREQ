@@ -10,8 +10,8 @@ type SortKey = 'title' | 'artist' | 'bpm' | 'key' | 'duration';
 
 const DECK_TAG_COLOR: Record<DeckId, string> = { A: '#2fa8ff', B: '#ff7a1a', C: '#3ddc84', D: '#b26bff' };
 const DOT_COLORS = ['#ff5a36', '#ffb020', '#45d67a', '#2fa9ff', '#a970ff', '#ff5cc0', '#20d5c8', '#f2e14b'];
-const ROW_HEIGHT = 23;
-const HEAD_HEIGHT = 21;
+const ROW_HEIGHT = 38;
+const HEAD_HEIGHT = 32;
 const OVERSCAN = 12;
 
 function trackDot(track: Track) {
@@ -384,7 +384,19 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
                         title={track.error || 'Double-click loads deck A (Shift loads deck B). Drag to a deck.'}
                       >
                         <span className="lib2-num">{index + 1}</span>
-                        <span className="lib2-dot-cell"><i className="lib2-dot" style={{ background: trackDot(track) }} title={track.artist ? `Artist colour: ${track.artist}` : 'Artist colour'} /></span>
+                        <span className="lib2-art-cell">
+                          {track.coverUrl ? (
+                            <img className="lib2-art-thumb" src={track.coverUrl} alt="" draggable={false} />
+                          ) : (
+                            <i
+                              className="lib2-art-tile"
+                              style={{ background: track.artPalette ? `linear-gradient(140deg, ${track.artPalette.primary}, ${track.artPalette.secondary})` : trackDot(track) }}
+                              title={track.artist ? `Artwork tile: ${track.artist}` : 'Artwork tile'}
+                            >
+                              {track.artInitials || (track.title || '?').slice(0, 2).toUpperCase()}
+                            </i>
+                          )}
+                        </span>
                         <span className="lib2-title-cell">
                           {onDecks.map((deck) => (
                             <i key={deck} className={`lib2-on ${deck === 'B' ? 'lib2-on-b' : ''}`} style={{ background: DECK_TAG_COLOR[deck] }} title={`Loaded on deck ${deck}`}>ON {deck}</i>

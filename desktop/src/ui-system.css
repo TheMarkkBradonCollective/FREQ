@@ -256,6 +256,7 @@ textarea.input { height: auto; padding: 10px 12px; }
   gap: 14px;
 }
 .settings-screen .prod-main, .broadcast-screen .prod-main, .digital-screen .prod-main, .moderation-screen .prod-main, .host-layout > .prod-main { max-width: 1120px; }
+.go-screen > .prod-main, .join-screen > .prod-main, .settings-screen > .prod-main, .broadcast-screen > .prod-main, .digital-screen > .prod-main, .moderation-screen > .prod-main { width: 100%; margin-left: auto; margin-right: auto; }
 .prod-main { padding: 6px 2px 12px; gap: 14px; }
 
 /* Shared custom scrollbars */

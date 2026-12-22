@@ -6,6 +6,7 @@ import './styles.css';
 import './freq-theme.css';
 import './ui-system.css';
 import './screens.css';
+import './dj-pro.css';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

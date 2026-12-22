@@ -140,9 +140,28 @@ function DeckPanel({
   const rangeRef = useRef(desk.pitchRange);
   rangeRef.current = desk.pitchRange;
   const loaded = Boolean(state.url);
-  const artist = desk.library.find((track) => track.id === state.trackId)?.artist || '';
+  const track = desk.library.find((item) => item.id === state.trackId);
+  const artist = track?.artist || '';
+  const palette = state.artPalette || track?.artPalette || null;
+  const artColor = palette?.primary || DECK_COLOR[id];
   const shownBpm = state.bpm ? state.bpm * engine.currentRate(id) : 0;
   const pct = (engine.currentRate(id) - 1) * 100;
+  const [flash, setFlash] = useState(false);
+  const [liveCue, setLiveCue] = useState(-1);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const hotRef = useRef(desk.hotCues[id]);
+  hotRef.current = desk.hotCues[id];
+  const lastTrack = useRef<string | null>(null);
+
+  // Loading a track feels like loading a deck: a short accent flash when a new song lands.
+  useEffect(() => {
+    if (!state.trackId || state.trackId === lastTrack.current) return;
+    lastTrack.current = state.trackId;
+    setFlash(true);
+    const timer = window.setTimeout(() => setFlash(false), 700);
+    return () => window.clearTimeout(timer);
+  }, [state.trackId]);
 
   useEffect(() => {
     if (!loaded) {
@@ -173,6 +192,15 @@ function DeckPanel({
           const range = rangeRef.current || 1;
           const at = Math.min(1, Math.max(0, (ratePct + range) / (range * 2)));
           needle.current.style.bottom = `${at * 100}%`;
+        }
+        if (modeRef.current === 'cue') {
+          let near = -1;
+          if (pos.playing) {
+            hotRef.current.forEach((cue, index) => {
+              if (cue && pos.time >= cue.time && pos.time - cue.time < 0.45) near = index;
+            });
+          }
+          setLiveCue((prev) => (prev === near ? prev : near));
         }
         if (pos.playing !== last) {
           last = pos.playing;
@@ -300,7 +328,7 @@ function DeckPanel({
             <button
               key={index}
               type="button"
-              className={`dj2-pad ${active ? 'on' : ''}`}
+              className={`dj2-pad ${active ? 'on' : ''} ${mode === 'cue' && liveCue === index ? 'dj2-pad-play' : ''}`}
               style={{ ['--pad' as string]: color }}
               onPointerDown={() => onPad(index, true)}
               onPointerUp={() => onPad(index, false)}
@@ -347,14 +375,20 @@ function DeckPanel({
 
   return (
     <section
-      className={`dj2-deck dj2-deck-${id.toLowerCase()} ${compact ? 'dj2-deck-compact' : ''} ${playing ? 'dj2-deck-live' : ''}`}
-      style={{ ['--deck' as string]: DECK_COLOR[id] }}
+      className={`dj2-deck dj2-deck-${id.toLowerCase()} ${compact ? 'dj2-deck-compact' : ''} ${playing ? 'dj2-deck-live' : ''} ${flash ? 'dj2-deck-flash' : ''} ${state.loading ? 'dj2-deck-loading' : ''}`}
+      style={{ ['--deck' as string]: DECK_COLOR[id], ['--art' as string]: artColor }}
       onDragOver={(event) => event.preventDefault()}
       onDrop={dropTrack}
     >
       <div className="dj2-deck-head">
-        <div className="dj2-art" style={artStyle(state.title || id)} title="No cover art in track metadata — colour tile from the track title">
-          {loaded ? (state.title || '?').trim().charAt(0).toUpperCase() : id}
+        <div
+          className={`dj2-art ${state.coverUrl ? 'dj2-art-img' : ''}`}
+          style={state.coverUrl ? undefined : { background: palette ? `linear-gradient(140deg, ${palette.primary}, ${palette.secondary})` : artStyle(state.title || id).background }}
+          title={state.coverUrl ? `${state.title} cover art` : 'No cover art in this file — FREQ tile from the track colours and initials'}
+        >
+          {state.coverUrl
+            ? <img src={state.coverUrl} alt="" draggable={false} />
+            : (state.artInitials || (loaded ? (state.title || '?').trim().charAt(0).toUpperCase() : id))}
         </div>
         <div className="dj2-id">
           <div className="dj2-id-top">
@@ -362,18 +396,18 @@ function DeckPanel({
             <span className={`dj2-state ${state.error ? 'dj2-state-error' : playing ? 'dj2-state-playing' : loaded ? 'dj2-state-loaded' : ''}`}>
               {state.error ? 'LOAD ERROR' : playing ? 'PLAYING' : loaded ? 'NOW LOADED' : 'EMPTY'}
             </span>
-            {state.loading && <span className="dj2-state">ANALYZING…</span>}
+            {state.loading && <span className="dj2-state dj2-state-loading">ANALYZING…</span>}
           </div>
-          <b title={state.title}>{loaded ? state.title : 'Load a track'}</b>
+          <b title={loaded ? state.title : undefined}>{loaded ? state.title : 'Load a track'}</b>
           <small title={state.error || artist} className={state.error ? 'dj2-id-error' : ''}>
             {state.error
               ? state.error
               : loaded
-                ? `${artist || 'Unknown artist'}${state.keyName ? ` · ${state.keyName}` : ''}`
+                ? `${artist || 'Unknown artist'}${track?.keyName ? ` · ${track.keyName}` : ''}`
                 : 'Drop a track here or double-click the library'}
           </small>
         </div>
-        <button type="button" className="dj2-eject" disabled={!loaded} onClick={() => desk.eject(id)} title="Eject track">⏏</button>
+        <button type="button" className="dj2-eject" disabled={!loaded} onClick={() => desk.eject(id)} title="Eject track" aria-label={`Eject deck ${id}`}>⏏</button>
       </div>
 
       {compact && (
@@ -516,6 +550,7 @@ function DeckPanel({
                 <button type="button" className={`dj2-foot-btn ${desk.keyLock[id] ? 'on' : ''}`} onClick={() => desk.setKeyLock((current) => ({ ...current, [id]: !current[id] }))} title="Key lock keeps the musical key while tempo changes">KEY LOCK</button>
                 <button type="button" className={`dj2-foot-btn ${desk.slip[id] ? 'on' : ''}`} onClick={() => desk.toggleSlip(id)} title="Slip: loops and hot cues return to the running playhead">SLIP</button>
                 <button type="button" className={`dj2-foot-btn ${desk.pfl[id] ? 'on' : ''}`} onClick={() => desk.setPfl((current) => ({ ...current, [id]: !current[id] }))} title="Cue to headphones">PFL</button>
+                <button type="button" className={`dj2-foot-btn ${desk.quantize ? 'on' : ''}`} onClick={() => desk.setQuantize((on) => !on)} title="Quantize cues, loops and jumps to the beat">QUANT</button>
                 <span className="dj2-shift mono">{desk.semitones[id] > 0 ? `+${desk.semitones[id]}` : desk.semitones[id]} st</span>
               </div>
             </>
@@ -862,6 +897,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   const [sampleOn, setSampleOn] = useState<boolean[]>(Array.from({ length: 8 }, () => false));
   const [sampleLoop, setSampleLoop] = useState(false);
   const [midiOpen, setMidiOpen] = useState(false);
+  const [waveZoom, setWaveZoom] = useState(1);
   const [connectRequest, setConnectRequest] = useState(() => (takeConnectRequest() ? 1 : 0));
   const online = useOnline();
   const link = useControllerLink(desk);
@@ -957,6 +993,13 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
     if (fromDeck) return fromDeck;
     return desk.library.find((track) => track.id === desk.decks[id].trackId)?.duration ?? 0;
   };
+  const deckArt = (id: DeckId) => {
+    const state = desk.decks[id];
+    const track = desk.library.find((item) => item.id === state.trackId);
+    const palette = state.artPalette || track?.artPalette || null;
+    return { palette, artColor: palette?.primary || DECK_COLOR[id], artist: track?.artist || '' };
+  };
+  // Small full-track overview bar for each deck.
   const lane = (id: DeckId, label: 'a' | 'b') => {
     const state = desk.decks[id];
     const loaded = Boolean(state.url);
@@ -978,8 +1021,14 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
         onDragOver={(event) => event.preventDefault()}
         onDrop={dropTrack}
       >
+        <div className="dj2-lane-head">
+          <span className="dj2-lane-badge">{id}</span>
+          <span className="dj2-lane-title">{loaded ? state.title : `DECK ${id} — EMPTY`}</span>
+          <span className="dj2-lane-meta">{loaded ? `${state.bpm ? state.bpm.toFixed(1) : '—'} BPM${state.key ? ` · ${state.key}` : ''}` : 'OVERVIEW'}</span>
+        </div>
         <StackWave
           peaks={state.peaks}
+          pyramid={state.pyramid}
           color={DECK_COLOR[id]}
           progress={deckProgress(id)}
           duration={deckDuration(id)}
@@ -987,34 +1036,37 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
           onSeek={(fraction) => desk.seek(id, fraction)}
           emptyLabel={state.loading ? 'ANALYZING…' : `DECK ${id} · DROP A TRACK HERE`}
         />
-        <div className="dj2-lane-head">
-          <span className="dj2-lane-badge">{id}</span>
-          <span className="dj2-lane-title">{loaded ? state.title : `DECK ${id} — EMPTY`}</span>
-          <span className="dj2-lane-meta">{loaded ? `${state.bpm ? state.bpm.toFixed(1) : '—'} BPM${state.key ? ` · ${state.key}` : ''}` : 'OVERVIEW'}</span>
-        </div>
       </div>
     );
   };
+  // Full-width scrolling detail lane with a fixed centre playhead.
   const zoom = (id: DeckId, label: 'a' | 'b') => {
     const state = desk.decks[id];
     const loaded = Boolean(state.url);
     const bands = state.low && state.mid && state.high ? { low: state.low, mid: state.mid, high: state.high } : null;
+    const art = deckArt(id);
     return (
-      <div key={id} className={`dj2-zoom dj2-zoom-${label}`} style={{ ['--lane' as string]: DECK_COLOR[id] }}>
+      <div key={id} className={`dj2-zoom dj2-zoom-${label}`} style={{ ['--lane' as string]: art.artColor, ['--deck-base' as string]: DECK_COLOR[id] }}>
         <ScrollWave
           peaks={state.peaks}
           bands={bands}
+          pyramid={state.pyramid}
+          zoom={waveZoom}
           color={DECK_COLOR[id]}
+          artColor={art.artColor}
           progress={deckProgress(id)}
           duration={deckDuration(id)}
           overlay={overlay(id)}
+          loadingProgress={state.loading ? null : null}
           onSeek={(fraction) => desk.seek(id, fraction)}
-          emptyLabel={`DECK ${id} · DROP TRACK`}
+          emptyLabel={state.loading ? `DECK ${id} · ANALYZING…` : `DECK ${id} · DROP TRACK`}
         />
-        <div className="dj2-zoom-tag">
-          <b>{id}</b> ZOOM · 8s · LOW / MID / HIGH
+        <div className="dj2-zoom-label">
+          <b>{id}</b>
+          {loaded ? <span className="dj2-zoom-title">{state.title}</span> : <span>Empty deck</span>}
+          {loaded && art.artist && <span className="dj2-zoom-artist">{art.artist}</span>}
+          {loaded && state.bpm > 0 && <span className="dj2-zoom-bpm">{state.bpm.toFixed(1)} BPM{state.key ? ` · ${state.key}` : ''}</span>}
         </div>
-        <div className="dj2-zoom-tag-right">{loaded ? 'SCROLL' : ''}</div>
       </div>
     );
   };
@@ -1054,6 +1106,11 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
           >
             SAMPLER LOOP
           </button>
+          <div className="dj2-wave-zoom" role="group" aria-label="Waveform zoom">
+            <button type="button" onClick={() => setWaveZoom((value) => Math.max(0.5, Math.round((value / 1.5) * 100) / 100))} title="Zoom waveform out" aria-label="Zoom waveform out">−</button>
+            <span>ZOOM {waveZoom.toFixed(1)}×</span>
+            <button type="button" onClick={() => setWaveZoom((value) => Math.min(6, Math.round(value * 1.5 * 100) / 100))} title="Zoom waveform in" aria-label="Zoom waveform in">+</button>
+          </div>
           <button type="button" className={`dj2-chip ${midiOpen ? 'on' : ''}`} onClick={() => setMidiOpen((open) => !open)} title="Open the MIDI monitor and MIDI Learn">
             MIDI MONITOR
           </button>
@@ -1061,7 +1118,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
       </header>
 
       <section className="dj2-waves" aria-label="Deck waveforms">
-        <div className="dj2-lanes">
+        <div className="dj2-overviews">
           {lane('A', 'a')}
           {lane('B', 'b')}
         </div>
