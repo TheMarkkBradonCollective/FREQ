@@ -16,20 +16,25 @@ const ICON: Record<AppNotification['type'], { icon: React.ElementType; tone: str
 const NotificationsView: React.FC<NotificationsViewProps> = ({ notifications, onMarkAllRead }) => (
   <div className="mx-auto w-full max-w-2xl animate-fade-in p-4 sm:p-6">
     <div className="mb-4 flex items-center justify-between">
-      <h1 className="text-2xl font-bold text-tw-text">Notifications</h1>
-      <button
-        type="button"
-        onClick={onMarkAllRead}
-        className="flex h-8 items-center gap-1.5 rounded-md bg-tw-border px-3 text-xs font-semibold text-tw-text hover:bg-tw-hover"
-      >
-        <Check className="h-3.5 w-3.5" /> Mark all read
-      </button>
+      <h1 className="text-2xl font-bold text-tw-text">Alerts</h1>
+      {notifications.length > 0 && (
+        <button
+          type="button"
+          onClick={onMarkAllRead}
+          className="flex h-8 items-center gap-1.5 rounded-md bg-tw-border px-3 text-xs font-semibold text-tw-text hover:bg-tw-hover"
+        >
+          <Check className="h-3.5 w-3.5" /> Mark all read
+        </button>
+      )}
     </div>
 
     {notifications.length === 0 ? (
-      <div className="py-20 text-center text-tw-muted">
+      <div className="freq-glass rounded-2xl py-14 text-center text-tw-muted">
         <Bell className="mx-auto mb-4 h-12 w-12 opacity-30" />
-        <p>No notifications yet.</p>
+        <p className="text-base font-bold text-white">No alerts yet</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed">
+          Follow a station from its page, and alerts show up here when it goes on air.
+        </p>
       </div>
     ) : (
       <ul className="space-y-2">

@@ -62,7 +62,7 @@ const StationCard: React.FC<StationCardProps> = ({ station, onClick }) => {
               {viewers(station.listeners)}
             </span>
           )}
-          <span className="absolute bottom-3 right-3 grid h-10 w-10 place-items-center rounded-full freq-orb text-black opacity-0 transition duration-300 group-hover:opacity-100">
+          <span className="absolute bottom-3 right-3 grid h-9 w-9 place-items-center rounded-full freq-orb text-black transition duration-300 group-hover:scale-110" aria-hidden="true">
             <svg viewBox="0 0 24 24" className="ml-0.5 h-4 w-4 fill-current"><path d="M8 5v14l11-7z" /></svg>
           </span>
         </div>
