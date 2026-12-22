@@ -23,9 +23,10 @@ export function formatDuration(seconds: number) {
 
 export function splitName(filename: string) {
   const base = filename.replace(/\.[a-z0-9]{2,5}$/i, '');
-  const parts = base.split(/\s+-\s+/);
-  if (parts.length >= 2) return { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim() };
-  return { artist: '', title: base };
+  const clean = (text: string) => text.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  const parts = base.split(/\s+-\s+|_-_/);
+  if (parts.length >= 2) return { artist: clean(parts[0]), title: clean(parts.slice(1).join(' - ')) };
+  return { artist: '', title: clean(base) };
 }
 
 export function keyLabel(camelot: string, name: string) {

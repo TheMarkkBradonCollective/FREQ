@@ -1,0 +1,282 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { compatibleKeys, formatDuration } from '../dj/theory';
+import { readCachedCatalog } from '../liveCatalog';
+import { useOnline } from '../offline';
+import type { Desk, Track } from './Desk';
+import type { DeckId } from '../studioEngine';
+
+type SortKey = 'title' | 'artist' | 'bpm' | 'key' | 'duration';
+
+const DECK_TAG_COLOR: Record<DeckId, string> = { A: '#2fa8ff', B: '#ff7a1a', C: '#3ddc84', D: '#b26bff' };
+const DOT_COLORS = ['#ff5a36', '#ffb020', '#45d67a', '#2fa9ff', '#a970ff', '#ff5cc0', '#20d5c8', '#f2e14b'];
+
+function trackDot(track: Track) {
+  const seed = track.artist || track.title || track.id;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 33 + seed.charCodeAt(i)) >>> 0;
+  return DOT_COLORS[hash % DOT_COLORS.length];
+}
+
+export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: Track) => void }) {
+  const [query, setQuery] = useState('');
+  const [over, setOver] = useState(false);
+  const [related, setRelated] = useState(false);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'title', dir: 1 });
+  const [crateName, setCrateName] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const selectedRow = useRef<HTMLDivElement>(null);
+  const online = useOnline();
+  const stations = useMemo(() => readCachedCatalog()?.stations ?? [], [online]);
+
+  useEffect(() => {
+    selectedRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [desk.browserTrackId]);
+
+  const inPrepare = (track: Track) => desk.prepare.includes(track.id);
+
+  const rows = useMemo(() => {
+    let list = desk.library;
+    if (desk.crateId === 'prepare') list = list.filter((track) => desk.prepare.includes(track.id));
+    else if (desk.crateId !== 'all' && desk.crateId !== 'history') {
+      const crate = desk.crates.find((item) => item.id === desk.crateId);
+      list = list.filter((track) => crate?.trackIds.includes(track.id));
+    }
+    const needle = query.trim().toLowerCase();
+    if (needle) list = list.filter((track) => `${track.title} ${track.artist} ${track.key ?? ''} ${track.bpm ?? ''}`.toLowerCase().includes(needle));
+    if (related) {
+      const source = desk.decks[desk.masterDeck ?? 'A'];
+      const keys = source.key ? compatibleKeys(source.key) : [];
+      list = list.filter((track) => {
+        const keyOk = !keys.length || Boolean(track.key && keys.includes(track.key));
+        const bpmOk = !source.bpm || !track.bpm || Math.abs(track.bpm - source.bpm) / source.bpm <= 0.06;
+        return keyOk && bpmOk;
+      });
+    }
+    const dir = sort.dir;
+    return list.slice().sort((a, b) => {
+      const pick = (track: Track) => {
+        if (sort.key === 'bpm') return track.bpm ?? -1;
+        if (sort.key === 'duration') return track.duration ?? -1;
+        if (sort.key === 'key') return track.key ?? '';
+        if (sort.key === 'artist') return track.artist.toLowerCase();
+        return track.title.toLowerCase();
+      };
+      const av = pick(a);
+      const bv = pick(b);
+      if (av < bv) return -1 * dir;
+      if (av > bv) return 1 * dir;
+      return 0;
+    });
+  }, [desk.crateId, desk.crates, desk.decks, desk.library, desk.masterDeck, desk.prepare, query, related, sort]);
+
+  const toggleSort = (key: SortKey) => setSort((current) => (current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const selectedCrate = desk.crates.find((crate) => crate.id === desk.crateId);
+
+  const addCrate = () => {
+    const name = crateName.trim();
+    if (!name) return;
+    const id = `crate-${Date.now()}`;
+    desk.setCrates((current) => [...current, { id, name, trackIds: [] }]);
+    desk.setCrateId(id);
+    setCrateName('');
+  };
+
+  const sortMark = (key: SortKey) => (sort.key === key ? (sort.dir === 1 ? ' ▲' : ' ▼') : '');
+
+  return (
+    <div className="lib2">
+      <aside className="lib2-side" aria-label="Library sources">
+        <div className="lib2-side-title"><span>SOURCES</span><span>LOCAL</span></div>
+        <button type="button" className={`lib2-src ${desk.crateId === 'all' ? 'lib2-src-on' : ''}`} onClick={() => desk.setCrateId('all')}>
+          <i />Collection<em>{desk.library.length}</em>
+        </button>
+        <button type="button" className={`lib2-src ${desk.crateId === 'prepare' ? 'lib2-src-on' : ''}`} onClick={() => desk.setCrateId('prepare')}>
+          <i />Prepare<em>{desk.prepare.length}</em>
+        </button>
+        <button type="button" className={`lib2-src ${desk.crateId === 'history' ? 'lib2-src-on' : ''}`} onClick={() => desk.setCrateId('history')}>
+          <i />History<em>{desk.history.length}</em>
+        </button>
+
+        <div className="lib2-side-title"><span>CRATES</span><span>{desk.crates.length}</span></div>
+        {desk.crates.map((crate) => (
+          <div key={crate.id} className="lib2-crate">
+            <button type="button" className={`lib2-src ${desk.crateId === crate.id ? 'lib2-src-on' : ''}`} onClick={() => desk.setCrateId(crate.id)}>
+              <i />{crate.name}<em>{crate.trackIds.length}</em>
+            </button>
+            <button
+              type="button"
+              className="lib2-crate-x"
+              title="Delete crate"
+              onClick={() => {
+                desk.setCrates((current) => current.filter((item) => item.id !== crate.id));
+                if (desk.crateId === crate.id) desk.setCrateId('all');
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+        <div className="lib2-crate-add">
+          <input
+            aria-label="New crate name"
+            placeholder="New crate"
+            value={crateName}
+            onChange={(event) => setCrateName(event.target.value)}
+            onKeyDown={(event) => event.key === 'Enter' && addCrate()}
+          />
+          <button type="button" onClick={addCrate}>ADD</button>
+        </div>
+
+        {stations.length > 0 && (
+          <div className="lib2-stations">
+            <div className="lib2-side-title"><span>STATIONS</span><span>CACHED</span></div>
+            {stations.slice(0, 8).map((station) => (
+              <div key={`${station.host}|${station.name}`} className="lib2-station" title="Live station — open the Station tab to listen">
+                {station.name} <small>{station.isLive ? 'LIVE' : 'RADIO'}</small>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className={`lib2-side-foot ${online ? 'on' : 'off'}`}>
+          <i />{online ? 'Online · catalog sync' : 'Offline · local library OK'}
+        </div>
+      </aside>
+
+      <div
+        className={`lib2-main ${over ? 'lib2-over' : ''}`}
+        onDragOver={(event) => { event.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(event) => { event.preventDefault(); setOver(false); desk.addFiles(event.dataTransfer.files); }}
+      >
+        <div className="lib2-toolbar lib-toolbar">
+          <div className="lib2-search-wrap">
+            <input className="lib2-search" placeholder="Search title, artist, BPM, key" aria-label="Search library" value={query} onChange={(event) => setQuery(event.target.value)} />
+          </div>
+          <button type="button" className="lib2-btn" onClick={() => input.current?.click()}>+ Add tracks</button>
+          <input ref={input} className="lib2-file" type="file" accept="audio/*,.mp3,.wav,.flac,.aac,.m4a,.ogg,.aiff" multiple hidden onChange={(event) => { desk.addFiles(event.target.files); event.target.value = ''; }} />
+          <button type="button" className={`lib2-btn ${related ? 'on' : ''}`} onClick={() => setRelated((on) => !on)} title="Show tracks with a compatible key and BPM to the master deck">Related</button>
+          <label className="lib2-sort">
+            <span>Sort</span>
+            <select aria-label="Sort library" value={sort.key} onChange={(event) => setSort((current) => ({ key: event.target.value as SortKey, dir: current.dir }))}>
+              <option value="title">Song</option>
+              <option value="artist">Artist</option>
+              <option value="bpm">BPM</option>
+              <option value="key">Key</option>
+              <option value="duration">Length</option>
+            </select>
+            <button type="button" className="lib2-btn" onClick={() => setSort((current) => ({ ...current, dir: current.dir === 1 ? -1 : 1 }))} title="Toggle sort direction">
+              {sort.dir === 1 ? '↑ ASC' : '↓ DESC'}
+            </button>
+          </label>
+          <span className="lib2-count">{desk.crateId === 'history' ? `${desk.history.length} played` : `${rows.length} tracks`}</span>
+        </div>
+
+        {desk.crateId === 'history' ? (
+          <div className="lib2-table">
+            <div className="lib2-head lib2-row-history">
+              <span>Deck</span>
+              <span>Song</span>
+              <span>Played at</span>
+              <span>Load</span>
+            </div>
+            {desk.history.length === 0 && <div className="lib2-empty">Played tracks show up here, newest first.</div>}
+            {desk.history.map((entry) => (
+              <div key={entry.id} className="lib2-row lib2-row-history">
+                <span className="lib2-num">{entry.deck}</span>
+                <span className="lib2-title-cell">{entry.title}</span>
+                <span className="lib2-artist">{new Date(entry.at).toLocaleTimeString()}</span>
+                <span className="lib2-actions">
+                  {desk.activeDecks.map((deck) => (
+                    <button key={deck} type="button" className={`lib2-abtn lib2-abtn-${deck.toLowerCase()}`} onClick={() => desk.loadTrackById(deck, entry.trackId)} title={`Load on deck ${deck}`}>{deck}</button>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="lib2-table">
+            <div className="lib2-head">
+              <span>#</span>
+              <span aria-hidden="true" />
+              <button type="button" className={sort.key === 'title' ? 'sort-on' : ''} onClick={() => toggleSort('title')}>Song{sortMark('title')}</button>
+              <button type="button" className={sort.key === 'artist' ? 'sort-on' : ''} onClick={() => toggleSort('artist')}>Artist{sortMark('artist')}</button>
+              <button type="button" className={sort.key === 'bpm' ? 'sort-on' : ''} onClick={() => toggleSort('bpm')}>BPM{sortMark('bpm')}</button>
+              <button type="button" className={sort.key === 'key' ? 'sort-on' : ''} onClick={() => toggleSort('key')}>Key{sortMark('key')}</button>
+              <button type="button" className={sort.key === 'duration' ? 'sort-on' : ''} onClick={() => toggleSort('duration')}>Length{sortMark('duration')}</button>
+              <span>Load</span>
+            </div>
+            {rows.length === 0 && (
+              <div className="lib2-empty">
+                {desk.library.length === 0 ? 'Drop audio files here or use + Add tracks. BPM and key are read on this computer.' : 'Nothing in this source matches.'}
+              </div>
+            )}
+            {rows.map((track, index) => {
+              const onDecks = desk.activeDecks.filter((deck) => desk.decks[deck].trackId === track.id);
+              return (
+                <div
+                  key={track.id}
+                  className={`lib2-row ${desk.browserTrackId === track.id ? 'lib2-row-sel' : ''}`}
+                  ref={desk.browserTrackId === track.id ? selectedRow : undefined}
+                  draggable
+                  onClick={() => desk.setBrowserTrackId(track.id)}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData('application/x-freq-track', track.id);
+                    event.dataTransfer.effectAllowed = 'copy';
+                  }}
+                  onDoubleClick={(event) => desk.loadDeck(event.shiftKey ? 'B' : 'A', track)}
+                  title="Double-click loads deck A (Shift loads deck B). Drag to a deck."
+                >
+                  <span className="lib2-num">{index + 1}</span>
+                  <span className="lib2-dot-cell"><i className="lib2-dot" style={{ background: trackDot(track) }} title={track.artist ? `Artist colour: ${track.artist}` : 'Artist colour'} /></span>
+                  <span className="lib2-title-cell">
+                    {onDecks.map((deck) => (
+                      <i key={deck} className={`lib2-on ${deck === 'B' ? 'lib2-on-b' : ''}`} style={{ background: DECK_TAG_COLOR[deck] }} title={`Loaded on deck ${deck}`}>ON {deck}</i>
+                    ))}
+                    <span title={track.name} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{track.title}</span>
+                  </span>
+                  <span className="lib2-artist">{track.artist || '—'}</span>
+                  <span className="lib2-bpm">{track.analyzing ? '…' : track.bpm ? track.bpm.toFixed(1) : '—'}</span>
+                  <span className="lib2-key" title={track.keyName || ''}>{track.key || '—'}</span>
+                  <span className="lib2-len">{track.duration ? formatDuration(track.duration) : '—'}</span>
+                  <span className="lib2-actions">
+                    {desk.activeDecks.map((deck) => (
+                      <button key={deck} type="button" className={`lib2-abtn lib2-abtn-${deck.toLowerCase()}`} onClick={(event) => { event.stopPropagation(); desk.loadDeck(deck, track); }} title={`Load on deck ${deck}`}>{deck}</button>
+                    ))}
+                    <button
+                      type="button"
+                      className={`lib2-abtn pre ${inPrepare(track) ? 'on' : ''}`}
+                      title="Prepare"
+                      onClick={(event) => { event.stopPropagation(); desk.setPrepare((current) => (current.includes(track.id) ? current.filter((id) => id !== track.id) : [...current, track.id])); }}
+                    >
+                      PRE
+                    </button>
+                    {selectedCrate && (
+                      <button
+                        type="button"
+                        className={`lib2-abtn ${selectedCrate.trackIds.includes(track.id) ? 'on' : ''}`}
+                        title={selectedCrate.trackIds.includes(track.id) ? 'Remove from crate' : 'Add to crate'}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          desk.setCrates((current) => current.map((crate) => {
+                            if (crate.id !== selectedCrate.id) return crate;
+                            const has = crate.trackIds.includes(track.id);
+                            return { ...crate, trackIds: has ? crate.trackIds.filter((id) => id !== track.id) : [...crate.trackIds, track.id] };
+                          }));
+                        }}
+                      >
+                        {selectedCrate.trackIds.includes(track.id) ? '−' : '+'}
+                      </button>
+                    )}
+                    {onQueue && <button type="button" className="lib2-abtn" onClick={(event) => { event.stopPropagation(); onQueue(track); }} title="Add to the show set list">+SET</button>}
+                    <button type="button" className="lib2-abtn danger" title="Remove from collection" onClick={(event) => { event.stopPropagation(); desk.removeTrack(track.id); }}>✕</button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

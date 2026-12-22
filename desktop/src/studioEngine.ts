@@ -107,6 +107,7 @@ class DopplerPitch {
 export class StudioEngine {
   private readonly analysers = {} as Record<MeterId, AnalyserNode>;
   private readonly meterBuffers = {} as Record<MeterId, Float32Array<ArrayBuffer>>;
+  private readonly stereoMeters: { left: AnalyserNode; right: AnalyserNode; leftBuf: Float32Array<ArrayBuffer>; rightBuf: Float32Array<ArrayBuffer> } = { left: null as unknown as AnalyserNode, right: null as unknown as AnalyserNode, leftBuf: new Float32Array(512) as Float32Array<ArrayBuffer>, rightBuf: new Float32Array(512) as Float32Array<ArrayBuffer> };
   private readonly peakCache = new Map<string, Float32Array>();
   private readonly analysisCache = new Map<string, TrackAnalysis>();
 
@@ -294,6 +295,22 @@ export class StudioEngine {
     DECKS.forEach((id) => tap(id, this.filters[id]));
     tap('MIC', this.micGain);
     tap('MASTER', this.master);
+
+    // Real stereo split of the master bus for the L/R master meters.
+    const splitter = this.ctx.createChannelSplitter(2);
+    this.master.connect(splitter);
+    const left = this.ctx.createAnalyser();
+    const right = this.ctx.createAnalyser();
+    left.fftSize = 512;
+    right.fftSize = 512;
+    left.smoothingTimeConstant = 0.6;
+    right.smoothingTimeConstant = 0.6;
+    splitter.connect(left, 0);
+    splitter.connect(right, 1);
+    this.stereoMeters.left = left;
+    this.stereoMeters.right = right;
+    this.stereoMeters.leftBuf = new Float32Array(left.fftSize);
+    this.stereoMeters.rightBuf = new Float32Array(right.fftSize);
 
     const processor = this.ctx.createScriptProcessor(4096, 2, 2);
     const silent = this.ctx.createGain();
@@ -981,6 +998,22 @@ export class StudioEngine {
     if (rms < 0.00001) return 0;
     const db = 20 * Math.log10(rms);
     return Math.min(1, Math.max(0, (db + 60) / 60));
+  }
+
+  /** Real stereo RMS level of the master bus (0..1), left and right channels. */
+  stereoLevel(): { left: number; right: number } {
+    const { left, right, leftBuf, rightBuf } = this.stereoMeters;
+    if (!left || !right) return { left: 0, right: 0 };
+    left.getFloatTimeDomainData(leftBuf);
+    right.getFloatTimeDomainData(rightBuf);
+    const rms = (buffer: Float32Array) => {
+      let sum = 0;
+      for (let i = 0; i < buffer.length; i += 1) sum += buffer[i] * buffer[i];
+      const value = Math.sqrt(sum / buffer.length);
+      if (value < 0.00001) return 0;
+      return Math.min(1, Math.max(0, (20 * Math.log10(value) + 60) / 60));
+    };
+    return { left: rms(leftBuf), right: rms(rightBuf) };
   }
 
   position(deck: DeckId) {

@@ -5,6 +5,7 @@
 @import '@fontsource/jetbrains-mono/latin-400.css';
 @import '@fontsource/jetbrains-mono/latin-700.css';
 @import './djv.css';
+@import './dj2.css';
 
 :root {
   color-scheme: dark;
