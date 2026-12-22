@@ -97,6 +97,13 @@ export function ProducerScreen(props: Props) {
   return (
     <div className="prod prod-solo host-layout">
       <div className="prod-main">
+        <div className="page-head">
+          <div>
+            <p className="page-kicker">Producer</p>
+            <h1>Run the show</h1>
+            <p className="page-lede">Your team, the desks they cover, and the rundown. Everything here saves on this computer and shows on the station page.</p>
+          </div>
+        </div>
         <Dock title="Your team">
           <TeamPanel extended={props.extended} hint="Add each person here. They open FREQ Studio on their computer and press Join — the station finds itself. This list is also on the On air tab." />
         </Dock>
@@ -179,9 +186,13 @@ export function ProducerScreen(props: Props) {
             </ul>
           </div>
         </Dock>
-        <Dock title="Producer notes">
-          <div className="stack">
-            <p className="hint">Private notes for this show. Saved on this computer.</p>
+        <details className="advanced-drawer">
+          <summary>
+            <span>Producer notes</span>
+            <small>Private notes saved on this computer</small>
+          </summary>
+          <div className="advanced-body">
+            <p className="hint">Notes for the whole show, for example guests, timings, or reminders.</p>
             <textarea
               className="input"
               rows={5}
@@ -190,7 +201,7 @@ export function ProducerScreen(props: Props) {
               onChange={(event) => update({ ...desk, producerNotes: event.target.value })}
             />
           </div>
-        </Dock>
+        </details>
       </div>
     </div>
   );

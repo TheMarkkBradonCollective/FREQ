@@ -8,6 +8,9 @@ export type WaveOverlay = {
   loop: { inn: number; out: number } | null;
   bpm: number;
   downbeat: number;
+  /** Optional analysed intro / outro cue times in seconds. */
+  intro?: number;
+  outro?: number;
 };
 
 interface WaveformProps {

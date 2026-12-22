@@ -1,4 +1,5 @@
 import { CAMELOT_MAJOR, CAMELOT_MINOR, pitchClassName } from './theory.ts';
+import { buildWavePyramid, resampleLevel, type WavePyramid } from '../../../shared/waveformPyramid.ts';
 
 export type TrackAnalysis = {
   bpm: number;
@@ -10,6 +11,10 @@ export type TrackAnalysis = {
   low: Float32Array;
   mid: Float32Array;
   high: Float32Array;
+  /** RMS body per legacy bucket (0..1). */
+  rms: Float32Array;
+  /** Multi-resolution peak pyramid for smooth zoomed drawing. */
+  pyramid: WavePyramid;
 };
 
 const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
@@ -108,11 +113,6 @@ function detectTempo(env: Float32Array, hopSec: number) {
   return { bpm, downbeat: downIndex * hopSec };
 }
 
-function shape(arr: Float32Array) {
-  let max = 0.0001;
-  for (let i = 0; i < arr.length; i += 1) if (arr[i] > max) max = arr[i];
-  for (let i = 0; i < arr.length; i += 1) arr[i] = Math.pow(Math.min(1, arr[i] / max), 0.62);
-}
 
 /**
  * BPM, Camelot key, and low/mid/high waveform from plain PCM channels.
@@ -121,47 +121,29 @@ function shape(arr: Float32Array) {
 export function analyzePcm(channels: Float32Array[], sampleRate: number, duration: number, buckets = 1800): TrackAnalysis {
   const data = channels[0] ?? new Float32Array(0);
   const other = channels.length > 1 ? channels[1] : null;
-  const low = new Float32Array(buckets);
-  const mid = new Float32Array(buckets);
-  const high = new Float32Array(buckets);
-  const size = Math.max(1, Math.floor(data.length / buckets));
-  const lowCoef = 1 - Math.exp((-2 * Math.PI * 180) / sampleRate);
-  const highCoef = 1 - Math.exp((-2 * Math.PI * 4000) / sampleRate);
+  const safeRate = sampleRate > 0 ? sampleRate : 44100;
+
+  // Multi-resolution pyramid: min/max peaks, RMS body and 3-band split per column.
+  const pyramid = buildWavePyramid(channels, sampleRate, duration);
+  const finest = pyramid.levels[0];
+  const legacy = resampleLevel(finest, buckets);
+  const { peaks, rms } = legacy;
+  const low = legacy.low;
+  const mid = legacy.mid;
+  const high = legacy.high;
+
+  // Tempo envelope (low-band flux) computed in a light pass over the samples.
+  const lowCoef = 1 - Math.exp((-2 * Math.PI * 180) / safeRate);
   const hop = 512;
   const env = new Float32Array(Math.max(1, Math.floor(data.length / hop)));
   let lp = 0;
-  let hp = 0;
-  let prev = 0;
   let prevEnv = 0;
   let envSum = 0;
   let envCount = 0;
   let envIndex = 0;
-  let bin = 0;
-  let binCount = 0;
-  let binLow = 0;
-  let binMid = 0;
-  let binHigh = 0;
-
   for (let i = 0; i < data.length; i += 1) {
     const x = other ? (data[i] + other[i]) * 0.5 : data[i];
     lp += lowCoef * (x - lp);
-    hp = highCoef * (hp + x - prev);
-    prev = x;
-    const m = x - lp - hp;
-    binLow += Math.abs(lp);
-    binMid += Math.abs(m);
-    binHigh += Math.abs(hp);
-    binCount += 1;
-    if (binCount >= size && bin < buckets) {
-      low[bin] = binLow / binCount;
-      mid[bin] = binMid / binCount;
-      high[bin] = binHigh / binCount;
-      bin += 1;
-      binLow = 0;
-      binMid = 0;
-      binHigh = 0;
-      binCount = 0;
-    }
     envSum += Math.abs(lp);
     envCount += 1;
     if (envCount >= hop && envIndex < env.length) {
@@ -174,13 +156,8 @@ export function analyzePcm(channels: Float32Array[], sampleRate: number, duratio
     }
   }
 
-  shape(low);
-  shape(mid);
-  shape(high);
-  const peaks = new Float32Array(buckets);
-  for (let i = 0; i < buckets; i += 1) peaks[i] = Math.min(1, low[i] * 0.55 + mid[i] * 0.35 + high[i] * 0.45);
-  const tempo = detectTempo(env.subarray(0, envIndex), hop / sampleRate);
-  const key = detectKey(data, other, sampleRate);
+  const tempo = detectTempo(env.subarray(0, envIndex), hop / safeRate);
+  const key = detectKey(data, other, safeRate);
   return {
     bpm: tempo.bpm,
     downbeat: tempo.downbeat,
@@ -191,6 +168,8 @@ export function analyzePcm(channels: Float32Array[], sampleRate: number, duratio
     low,
     mid,
     high,
+    rms,
+    pyramid,
   };
 }
 

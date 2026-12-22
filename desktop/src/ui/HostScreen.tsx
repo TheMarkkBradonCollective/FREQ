@@ -84,6 +84,13 @@ export function HostScreen(props: Props) {
         </Dock>
       </div>
       <div className="prod-main">
+        <div className="page-head">
+          <div>
+            <p className="page-kicker">Host</p>
+            <h1>Run the show</h1>
+            <p className="page-lede">Set the on-air title and subtitle, take callers, run a poll, and keep the set list in order.</p>
+          </div>
+        </div>
         <Dock title="Station">
           <StationPanel extended={props.extended} />
         </Dock>

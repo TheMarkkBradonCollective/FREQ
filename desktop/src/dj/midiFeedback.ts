@@ -4,7 +4,8 @@ import type { StudioEngine } from '../studioEngine';
 import { midiOutputNames, sendMidi, subscribeMidiOut } from '../gear/access';
 import { onMidiIncoming } from './midi';
 import { buildFeedbackState } from './feedbackState';
-import { FeedbackEngine, feedbackModelFor, messageBytes } from './midiOut';
+import { FeedbackEngine, feedbackModelFor, messageBytes, profileForModel } from './midiOut';
+import { customBindingsFor } from '../../../shared/controllerProfiles.ts';
 import { logMidiOut } from './midiOutLog';
 
 const ENABLED_KEY = 'freq.midi.feedback';
@@ -44,9 +45,21 @@ export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: str
     return off;
   }, []);
 
+  const syncCustom = () => {
+    const profile = profileForModel(feedbackModelFor(inputPort));
+    mirror.current.setCustom(customBindingsFor(profile, inputPort));
+  };
+
   useEffect(() => {
     mirror.current.setModel(feedbackModelFor(inputPort));
+    syncCustom();
     mirror.current.reset();
+  }, [inputPort]);
+
+  useEffect(() => {
+    const onChange = () => syncCustom();
+    window.addEventListener('freq-midi-lights', onChange);
+    return () => window.removeEventListener('freq-midi-lights', onChange);
   }, [inputPort]);
 
   useEffect(() => {
@@ -90,10 +103,13 @@ export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: str
     }
   };
 
+  const model = feedbackModelFor(inputPort);
   return {
     enabled,
     setEnabled,
     outputs,
     sentPort,
+    model,
+    profile: profileForModel(model),
   };
 }

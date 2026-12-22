@@ -113,6 +113,18 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const [channelTitles, setChannelTitles] = useState(['', '', '', '']);
   const [channelOn, setChannelOn] = useState([false, false, false, false]);
   const [popoutDj, setPopoutDj] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (event: PointerEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
+  }, [moreOpen]);
+  useEffect(() => { setMoreOpen(false); }, [screen]);
 
   useEffect(() => {
     writeBroadcast(readBroadcast());
@@ -738,38 +750,69 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   return (
     <div className="shell" data-station="open">
       <div className="app-aurora" aria-hidden="true" />
-      <header className="topbar">
-        <div className="brand">
-          <span className={`brand-mark ${role === 'production' ? 'brand-prod' : ''}`}>F</span>
-          <div>
-            <b>{brand}</b>
-            <small>{[air.handle ? `@${air.handle}` : '', stationName, screenLabel].filter(Boolean).join(' · ')}</small>
+      <header className="topbar fq-top">
+        <div className="fq-brand">
+          <span className="fq-logo" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="#0b1526" stroke="#2f7dff" strokeWidth="1.5" />
+              <rect x="7" y="13" width="3.4" height="10" rx="1.7" fill="#2f7dff" />
+              <rect x="12.4" y="8" width="3.4" height="18" rx="1.7" fill="#6aaeff" />
+              <rect x="17.8" y="11" width="3.4" height="13" rx="1.7" fill="#ff7a1a" />
+              <rect x="23.2" y="15" width="3.4" height="7" rx="1.7" fill="#ffa34d" />
+            </svg>
+          </span>
+          <div className="fq-brand-text">
+            <b>FREQ<em>STUDIO</em></b>
+            <small>{[air.handle ? `@${air.handle}` : '', stationName || 'Untitled station'].filter(Boolean).join(' · ')}</small>
           </div>
         </div>
-        <nav className="screens" role="tablist" aria-label="Studio desks">
-          <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>On air</button>
-          {deskTabs && showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
-          {deskTabs && showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
-          {deskTabs && showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Sound</button>}
-          {deskTabs && showModeration && <button type="button" className={`screen-tab ${screen === 'moderation' ? 'screen-on' : ''}`} onClick={() => setScreen('moderation')}>Moderation</button>}
-          {deskTabs && showBroadcast && <button type="button" className={`screen-tab ${screen === 'broadcast' ? 'screen-on' : ''}`} onClick={() => setScreen('broadcast')}>Broadcast</button>}
-          {deskTabs && showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
-          {deskTabs && showProducer && <button type="button" className={`screen-tab ${screen === 'producer' ? 'screen-on' : ''}`} onClick={() => setScreen('producer')}>Producer</button>}
-          <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
+        <nav className="fq-nav" role="tablist" aria-label="Studio desks">
+          <button type="button" className={`fq-tab fq-tab-lg ${screen === 'station' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'station'} onClick={() => setScreen('station')}>On air</button>
+          {deskTabs && showDj && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'dj' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'dj'} onClick={() => setScreen('dj')}>DJ</button>}
+          {deskTabs && showHost && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'host' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'host'} onClick={() => setScreen('host')}>Host</button>}
+          {deskTabs && showProduction && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'production' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'production'} onClick={() => setScreen('production')}>Sound</button>}
+          {(showBroadcast || showDigital || showModeration || showProducer) && (
+            <div className="fq-more-wrap" ref={moreRef}>
+              <button
+                type="button"
+                className={`fq-tab fq-tab-more ${['broadcast', 'digital', 'moderation', 'producer'].includes(screen) ? 'fq-tab-on has-on' : ''}`}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                onClick={() => setMoreOpen((open) => !open)}
+              >
+                More <span aria-hidden="true">▾</span>
+              </button>
+              {moreOpen && (
+                <div className="fq-menu" role="menu" aria-label="More desks">
+                  <span className="fq-menu-label">Station &amp; crew</span>
+                  {deskTabs && showBroadcast && <button type="button" role="menuitem" className={screen === 'broadcast' ? 'on' : ''} onClick={() => setScreen('broadcast')}>Broadcast <kbd>Alt+5</kbd></button>}
+                  {deskTabs && showDigital && <button type="button" role="menuitem" className={screen === 'digital' ? 'on' : ''} onClick={() => setScreen('digital')}>Digital <kbd>Alt+6</kbd></button>}
+                  {deskTabs && showModeration && <button type="button" role="menuitem" className={screen === 'moderation' ? 'on' : ''} onClick={() => setScreen('moderation')}>Moderation <kbd>Alt+4</kbd></button>}
+                  {deskTabs && showProducer && <button type="button" role="menuitem" className={screen === 'producer' ? 'on' : ''} onClick={() => setScreen('producer')}>Producer <kbd>Alt+7</kbd></button>}
+                </div>
+              )}
+            </div>
+          )}
         </nav>
-        <div className="spacer" />
-        <span className={`net-chip ${online ? '' : 'net-chip-off'}`} title={online ? 'Connected' : 'Offline: local playback and controllers still work'}> {online ? 'Online' : 'Offline mode'}</span>
-        {shareUrl && <ShareLinks url={shareUrl} title={stationName || 'FREQ station'} compact />}
-        {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
-        <div className="master-h">
-          <span>OUT</span>
-          <Meter horizontal read={() => engine.level('MASTER')} />
-        </div>
-        <button type="button" className="btn btn-sm" onClick={() => openPopout(screen)}>Pop out</button>
-        <div className={`onair ${live ? 'onair-on' : ''}`}>
-          <i />
-          <b>{live || air.phase === 'on-air' ? BROADCAST.onAir : air.phase === 'day-closed' ? BROADCAST.closedForDay : BROADCAST.preStream}</b>
-          <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
+        <div className="fq-top-status">
+          <span className={`net-chip ${online ? '' : 'net-chip-off'}`} title={online ? 'Connected' : 'Offline: local playback and controllers still work'}><i className="fq-net-dot" />{online ? 'Online' : 'Offline'}</span>
+          {shareUrl && <ShareLinks url={shareUrl} title={stationName || 'FREQ station'} compact />}
+          {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
+          <div className="master-h">
+            <span>OUT</span>
+            <Meter horizontal read={() => engine.level('MASTER')} />
+          </div>
+          <button type="button" className="fq-ico-btn" onClick={() => openPopout(screen)} title="Open this desk in its own window" aria-label="Pop out">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4h6v6" /><path d="M20 4l-8 8" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
+          </button>
+          <button type="button" className={`fq-ico-btn ${screen === 'settings' ? 'on' : ''}`} onClick={() => setScreen('settings')} title="Settings" aria-label="Settings" aria-pressed={screen === 'settings'}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z" /></svg>
+          </button>
+          <div className={`onair ${live ? 'onair-on' : ''}`}>
+            <i />
+            <b>{live || air.phase === 'on-air' ? BROADCAST.onAir : air.phase === 'day-closed' ? BROADCAST.closedForDay : BROADCAST.preStream}</b>
+            <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
+          </div>
         </div>
       </header>
       {!online && (

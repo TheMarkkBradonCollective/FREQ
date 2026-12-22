@@ -1,0 +1,115 @@
+/* ============================================================
+   FREQ Studio — design tokens (product UI system)
+   Brand: FREQ blue + FREQ orange on deep navy.
+   Spacing, type, radii, borders, shadows, motion and accents.
+   ============================================================ */
+:root {
+  /* Brand */
+  --fq-blue: #2f7dff;
+  --fq-blue-bright: #6aaeff;
+  --fq-blue-deep: #0d3c94;
+  --fq-orange: #ff7a1a;
+  --fq-orange-bright: #ffa34d;
+  --fq-orange-deep: #a53d00;
+  --fq-green: #2fe08a;
+  --fq-red: #ff4664;
+
+  /* Surfaces */
+  --fq-bg: #050912;
+  --fq-bg-raise: #0a111e;
+  --fq-surface: #0e1829;
+  --fq-surface-2: #13213a;
+  --fq-surface-3: #1b2d4b;
+  --fq-inset: #070d18;
+
+  /* Lines */
+  --fq-line: rgba(140, 175, 235, 0.14);
+  --fq-line-strong: rgba(150, 190, 255, 0.28);
+  --fq-line-accent: rgba(106, 174, 255, 0.55);
+
+  /* Type */
+  --fq-text: #eef4ff;
+  --fq-text-dim: #97a9c6;
+  --fq-text-faint: #62738f;
+  --fq-font-ui: Inter, 'Segoe UI', system-ui, sans-serif;
+  --fq-font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --fq-fs-label: 11px;
+  --fq-fs-small: 12px;
+  --fq-fs-body: 13px;
+  --fq-fs-title: 15px;
+  --fq-fs-h2: 18px;
+  --fq-fs-h1: 26px;
+
+  /* Spacing scale (4 px grid) */
+  --fq-s1: 4px;
+  --fq-s2: 8px;
+  --fq-s3: 12px;
+  --fq-s4: 16px;
+  --fq-s5: 20px;
+  --fq-s6: 24px;
+  --fq-s7: 32px;
+
+  /* Radii */
+  --fq-r-xs: 6px;
+  --fq-r-sm: 8px;
+  --fq-r-md: 12px;
+  --fq-r-lg: 16px;
+  --fq-r-xl: 22px;
+  --fq-r-pill: 999px;
+
+  /* Elevation */
+  --fq-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --fq-shadow-2: 0 8px 22px rgba(0, 0, 0, 0.38);
+  --fq-shadow-3: 0 18px 46px rgba(0, 0, 0, 0.5);
+  --fq-glow-blue: 0 0 0 1px rgba(106, 174, 255, 0.35), 0 0 24px rgba(47, 125, 255, 0.28);
+  --fq-glow-orange: 0 0 0 1px rgba(255, 163, 77, 0.38), 0 0 24px rgba(255, 122, 26, 0.28);
+
+  /* Focus ring */
+  --fq-focus: 0 0 0 2px var(--fq-bg), 0 0 0 4px var(--fq-blue-bright);
+
+  /* Control heights */
+  --fq-h-sm: 28px;
+  --fq-h-md: 36px;
+  --fq-h-lg: 44px;
+
+  /* Motion */
+  --fq-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fq-fast: 120ms;
+  --fq-med: 200ms;
+  --fq-slow: 320ms;
+
+  /* Deck colours: A blue, B orange, C green, D violet */
+  --fq-deck-a: #2f8cff;
+  --fq-deck-b: #ff7a1a;
+  --fq-deck-c: #2fd98a;
+  --fq-deck-d: #a970ff;
+}
+
+/* Legacy token bridge: older component CSS reads these names. */
+:root {
+  --bg0: var(--fq-bg);
+  --bg1: var(--fq-bg-raise);
+  --bg2: var(--fq-surface);
+  --bg3: var(--fq-surface-2);
+  --bg4: var(--fq-surface-3);
+  --line: var(--fq-line);
+  --line2: var(--fq-line-strong);
+  --text: var(--fq-text);
+  --dim: var(--fq-text-dim);
+  --faint: var(--fq-text-faint);
+  --go: var(--fq-green);
+  --go-dim: #12633f;
+  --stop: var(--fq-red);
+  --stop-dim: #7a1d33;
+  --accent: var(--fq-blue-bright);
+  --neon: var(--fq-orange);
+  --hot: var(--fq-orange-bright);
+  --glass: rgba(14, 24, 41, 0.72);
+  --glass-strong: rgba(10, 17, 30, 0.88);
+  --deck-a: var(--fq-deck-a);
+  --deck-b: var(--fq-deck-b);
+  --deck-c: var(--fq-deck-c);
+  --deck-d: var(--fq-deck-d);
+  --mono: var(--fq-font-mono);
+  font-family: var(--fq-font-ui);
+}

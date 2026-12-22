@@ -103,6 +103,7 @@ export function SettingsScreen(props: Props) {
             )}
           </div>
         </Dock>
+        <div className="fq-settings-grid">
         <Dock title="FREQ account">
           <div className="stack">
             {account ? (
@@ -139,6 +140,7 @@ export function SettingsScreen(props: Props) {
             <b className="mono">{readHostBase()}</b>
           </div>
         </Dock>
+        </div>
         <details className="advanced-drawer">
           <summary>
             <span>Advanced</span>

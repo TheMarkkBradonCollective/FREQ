@@ -12,6 +12,7 @@ import type { DeckId, StudioEngine } from '../studioEngine';
 import { DECKS, DECK_COLOR, HOT_COLORS, type Desk } from './Desk';
 import { LibraryView } from './DjLibrary';
 import { ControllerDeck } from './ControllerDeck';
+import { ControllerProfilePanel } from './ControllerProfilePanel';
 import { Meter } from './Meter';
 import { VFader } from './Dock';
 import { ScrollWave, StackWave } from './ProWave';
@@ -1141,6 +1142,8 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
                 ))}
               </div>
             </section>
+
+            <ControllerProfilePanel midi={midi} port={midi.inputs[0] || ''} />
 
             <MidiOutPanel feedback={feedback} />
 

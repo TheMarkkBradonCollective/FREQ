@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { connectMidi, listenMidi, subscribeMidi } from '../gear/access';
 import {
+  customBindingsFor,
+  customProfileKey,
+  detectControllerProfile,
+  learnLightBinding,
+  readCustomProfiles,
+  writeCustomProfiles,
+} from '../../../shared/controllerProfiles.ts';
+import {
   actionName,
   decodeMidi,
   defaultBindingFor,
@@ -26,6 +34,7 @@ export type MidiMonitorRow = {
 };
 
 const STORAGE = 'freq.midiMap';
+const LIGHT_ARM_KEY = 'freq.midi.lightArm';
 const MAX_ROWS = 16;
 
 let incomingHook: ((status: number, data1: number, data2: number) => void) | null = null;
@@ -60,6 +69,9 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
   onActionRef.current = onAction;
   const bindingsRef = useRef<Binding[]>(loadBindings());
   const armedRef = useRef<string | null>(null);
+  const lightArmedRef = useRef<string | null>(null);
+  const [lightArmed, setLightArmedState] = useState<string | null>(null);
+  const [lightVersion, setLightVersion] = useState(0);
   const portRef = useRef('');
   const [bindings, setBindings] = useState<Binding[]>(bindingsRef.current);
   const [armed, setArmedState] = useState<string | null>(null);
@@ -82,6 +94,32 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
   const setArmed = (action: string | null) => {
     armedRef.current = action;
     setArmedState(action);
+  };
+
+  const setLightArmed = (target: string | null) => {
+    lightArmedRef.current = target;
+    setLightArmedState(target);
+  };
+
+  const notifyLights = () => {
+    setLightVersion((value) => value + 1);
+    try {
+      window.dispatchEvent(new CustomEvent('freq-midi-lights'));
+    } catch {
+      /* no window in tests */
+    }
+  };
+
+  /** Save a custom Light Learn profile for the current port/model. */
+  const saveLightProfile = (port: string, updater: (profile: { name: string; bindings: Record<string, { status: number; data1: number; data2?: number; label?: string }> }) => void) => {
+    const profile = detectControllerProfile(port);
+    const key = customProfileKey(profile, port);
+    const all = readCustomProfiles();
+    const current = all[key] ?? { name: `${profile.name} custom lights`, bindings: {} };
+    updater(current);
+    all[key] = current;
+    writeCustomProfiles(all);
+    notifyLights();
   };
 
   useEffect(() => {
@@ -129,7 +167,18 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
       let action = '';
       let mapped = '';
 
-      if (parsed) {
+      if (parsed && lightArmedRef.current && (parsed.edge === 'note-on' || (parsed.type === 'cc' && parsed.value > 0))) {
+        const target = lightArmedRef.current;
+        const binding = learnLightBinding(
+          { type: parsed.type, channel: parsed.channel, number: parsed.number, value: parsed.value },
+          target.endsWith(':meter'),
+        );
+        saveLightProfile(cleanPort, (profile) => {
+          profile.bindings[target] = binding;
+        });
+        setLightArmed(null);
+        mapped = `Light saved: ${target} · ${binding.label}`;
+      } else if (parsed) {
         mapped = 'Not mapped';
         const armedAction = armedRef.current;
         if (armedAction && (parsed.type === 'cc' || parsed.edge === 'note-on')) {
@@ -203,6 +252,34 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
     messageCount,
     testOn,
     setArmed,
+    lightArmed,
+    lightVersion,
+    setLightArmed,
+    lightBindings(port: string) {
+      return customBindingsFor(detectControllerProfile(port), port);
+    },
+    lightProfileName(port: string) {
+      const profile = detectControllerProfile(port);
+      const saved = readCustomProfiles()[customProfileKey(profile, port)];
+      return saved?.name ?? '';
+    },
+    renameLightProfile(port: string, name: string) {
+      saveLightProfile(port, (profile) => {
+        profile.name = name.trim() || profile.name;
+      });
+    },
+    clearLight(port: string, target: string) {
+      saveLightProfile(port, (profile) => {
+        delete profile.bindings[target];
+      });
+    },
+    clearLightProfile(port: string) {
+      const profile = detectControllerProfile(port);
+      const all = readCustomProfiles();
+      delete all[customProfileKey(profile, port)];
+      writeCustomProfiles(all);
+      notifyLights();
+    },
     clear(action: string) {
       persist(bindingsRef.current.filter((item) => item.action !== action));
     },
@@ -221,3 +298,5 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
 }
 
 export type { RawMidiInput };
+
+export type UseMidi = ReturnType<typeof useMidi>;

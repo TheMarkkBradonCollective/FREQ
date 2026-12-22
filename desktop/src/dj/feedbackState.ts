@@ -55,6 +55,7 @@ export function buildFeedbackState(desk: Desk, engine: StudioEngine): FeedbackSt
       cueTime,
       keyIndex: keyPitchClass(state.key),
       channelLive: loaded && desk.fader[letter] > 0.001,
+      meter: Math.max(0, Math.min(1, engine.level(letter) || 0)),
     };
   });
   return {

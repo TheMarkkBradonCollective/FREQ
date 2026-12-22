@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { gearKindLabel } from '../../../shared/gearConnect';
 import type { ControllerLink } from '../gear/autoConnect';
+import { detectControllerProfile } from '../../../shared/controllerProfiles.ts';
 
 type Props = {
   link: ControllerLink;
@@ -151,6 +152,7 @@ export function ControllerDeck({ link, onMidiOpen, midiActive, openSignal = 0 }:
                     : 'No MIDI input is open yet.')}
               </p>
               {link.drivers.length > 0 && <p>Installed drivers: {link.drivers.join(', ')}</p>}
+              {(() => { const profile = detectControllerProfile(link.selected?.name || link.remembered || ''); return <p>Light profile: <b>{profile.name}</b>. {profile.limits[0]}</p>; })()}
               <p>Works with no internet. Audio, analysis, hot cues, and crates stay on this computer.</p>
             </div>
           )}

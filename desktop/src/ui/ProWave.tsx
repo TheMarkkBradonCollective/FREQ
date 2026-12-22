@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { WaveBands, WaveOverlay } from './Waveform';
+import {
+  barLines,
+  beatLines,
+  interpolateLevel,
+  levelRange,
+  pyramidFromLegacy,
+  selectLevel,
+  timeToX,
+  xToTime,
+  type WaveLevel,
+  type WavePyramid,
+} from '../../../shared/waveformPyramid';
 
 type BaseProps = {
   peaks: Float32Array | null;
@@ -10,36 +22,49 @@ type BaseProps = {
   overlay?: () => WaveOverlay;
   emptyLabel?: string;
   onSeek?: (fraction: number) => void;
+  /** Multi-resolution peak pyramid from the analysis worker. */
+  pyramid?: WavePyramid | null;
+  /** Scroll zoom: 1 = about 110 px per second, 0.25 = wide, 6 = beat detail. */
+  zoom?: number;
+  title?: string;
+  artist?: string;
+  /** Dominant artwork colour for the header tint and backdrop. */
+  artColor?: string;
+  /** 0..1 while analysis is still running. */
+  loadingProgress?: number | null;
+  /** Optional fixed canvas height in CSS pixels. */
+  height?: number;
+  /** Draw the beat grid and markers (default true). */
+  showGrid?: boolean;
 };
 
 type PaintState = {
   peaks: Float32Array | null;
   bands: WaveBands;
+  pyramid: WavePyramid | null;
   color: string;
   progress: () => number;
   duration: () => number;
   overlay?: () => WaveOverlay;
   emptyLabel: string;
+  loadingProgress: number | null;
+  zoom: number;
+  title: string;
+  artist: string;
+  artColor: string;
+  showGrid: boolean;
 };
 
-type Layer = {
-  bright: HTMLCanvasElement;
-  w: number;
-  h: number;
-  pw: number;
-  ph: number;
-  peaks: Float32Array | null;
-  low: Float32Array | null;
-  mid: Float32Array | null;
-  high: Float32Array | null;
-  color: string;
-  overlay: PaintState['overlay'];
-};
+const LOW_COLOR = '#2f7dff';
+const MID_COLOR = '#ff7a1a';
+const HIGH_COLOR = '#fff1e2';
+const WAVE_BG = '#060b14';
+const BASE_PIXELS_PER_SECOND = 110;
 
 function makeCanvas(w: number, h: number) {
   const el = document.createElement('canvas');
-  el.width = w;
-  el.height = h;
+  el.width = Math.max(1, w);
+  el.height = Math.max(1, h);
   return el;
 }
 
@@ -62,7 +87,7 @@ function useWaveCanvas(
     let raf = 0;
     let idle = 0;
     let stopped = false;
-    const IDLE_LIMIT = 18;
+    const IDLE_LIMIT = 24;
     const frame = () => {
       raf = 0;
       if (document.hidden) {
@@ -71,7 +96,7 @@ function useWaveCanvas(
       }
       const el = canvas.current;
       if (!el) return;
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const ratio = Math.min(2.5, window.devicePixelRatio || 1);
       const w = el.clientWidth;
       const h = el.clientHeight;
       if (w > 0 && h > 0) {
@@ -121,172 +146,355 @@ function useWaveCanvas(
   return { canvas, wake: wakeRef };
 }
 
-const useRestartKey = (peaks: Float32Array | null, bands: WaveBands, color: string, overlay: ((...args: never[]) => unknown) | undefined) =>
-  useMemo(() => ({ peaks, low: bands?.low, mid: bands?.mid, high: bands?.high, color, overlay }), [peaks, bands, color, overlay]);
-
-/** Full-track stacked waveform in the deck colour. Played part is dimmed; beat grid and cues are drawn. */
-export function StackWave({ peaks, bands = null, color, progress, duration, overlay, emptyLabel = 'NO TRACK LOADED', onSeek }: BaseProps) {
-  const state = useRef<PaintState>({ peaks, bands, color, progress, duration, overlay, emptyLabel });
-  state.current = { peaks, bands, color, progress, duration, overlay, emptyLabel };
-  const layer = useRef<Layer | null>(null);
-  const lastProgress = useRef(-1);
-  const restartKey = useRestartKey(peaks, bands, color, overlay);
-
-  const paint = (ctx: CanvasRenderingContext2D, w: number, h: number, ratio: number) => {
-    const s = state.current;
-    const pw = Math.round(w * ratio);
-    const ph = Math.round(h * ratio);
-    const current = layer.current;
-    const play = Math.max(0, Math.min(1, s.progress()));
-    const dirty = !current
-      || current.w !== w || current.h !== h || current.pw !== pw || current.ph !== ph
-      || current.peaks !== s.peaks || current.color !== s.color || current.overlay !== s.overlay
-      || current.low !== (s.bands?.low ?? null) || current.mid !== (s.bands?.mid ?? null) || current.high !== (s.bands?.high ?? null);
-    if (dirty) {
-      const bright = makeCanvas(pw, ph);
-      const bctx = bright.getContext('2d', { alpha: false });
-      if (!bctx) return false;
-      bctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      paintStackLayer(bctx, w, h, s, 1);
-      layer.current = {
-        bright, w, h, pw, ph,
-        peaks: s.peaks, color: s.color, overlay: s.overlay,
-        low: s.bands?.low ?? null, mid: s.bands?.mid ?? null, high: s.bands?.high ?? null,
-      };
-      lastProgress.current = -1;
-    }
-    if (!dirty && play === lastProgress.current) return false;
-    lastProgress.current = play;
-    const cached = layer.current;
-    if (!cached) return false;
-    // One cached-layer blit per frame; the played part is dimmed with a single rect.
-    ctx.drawImage(cached.bright, 0, 0, w, h);
-    const px = Math.round(play * w);
-    const dimmed = Math.min(w, Math.max(0, px));
-    if (dimmed > 0) {
-      ctx.fillStyle = 'rgba(4,6,10,0.55)';
-      ctx.fillRect(0, 0, dimmed, h);
-    }
-    ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.fillRect(px - 2, 0, 5, h);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(px, 0, 2, h);
-    return true;
-  };
-
-  const { canvas, wake } = useWaveCanvas(paint, restartKey);
-
-  return (
-    <canvas
-      ref={canvas}
-      className="dj2-wave-canvas"
-      onClick={(event) => {
-        if (!onSeek) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        onSeek((event.clientX - rect.left) / rect.width);
-        wake.current();
-      }}
-    />
-  );
+function hexToRgba(hex: string, alpha: number): string {
+  const value = hex.replace('#', '').trim();
+  if (value.length === 3) {
+    const r = parseInt(value[0] + value[0], 16);
+    const g = parseInt(value[1] + value[1], 16);
+    const b = parseInt(value[2] + value[2], 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  if (value.length >= 6) {
+    const r = parseInt(value.slice(0, 2), 16);
+    const g = parseInt(value.slice(2, 4), 16);
+    const b = parseInt(value.slice(4, 6), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return `rgba(${r},${g},${b},${alpha})`;
+  }
+  return `rgba(47,125,255,${alpha})`;
 }
 
-/** Zoomed 8-second scrolling waveform: lows red, mids blue, highs green, white centre playhead. */
-export function ScrollWave({ peaks, bands = null, color, progress, duration, overlay, emptyLabel = 'DROP TRACK', onSeek }: BaseProps) {
-  const state = useRef<PaintState>({ peaks, bands, color, progress, duration, overlay, emptyLabel });
-  state.current = { peaks, bands, color, progress, duration, overlay, emptyLabel };
-  const strip = useRef<{ key: string; bright: HTMLCanvasElement; ratio: number; barPx: number; height: number } | null>(null);
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.arcTo(x + w, y, x + w, y + radius, radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.arcTo(x + w, y + h, x + w - radius, y + h, radius);
+  ctx.lineTo(x + radius, y + h);
+  ctx.arcTo(x, y + h, x, y + h - radius, radius);
+  ctx.lineTo(x, y + radius);
+  ctx.arcTo(x, y, x + radius, y, radius);
+  ctx.closePath();
+}
+
+/** Fill a smooth symmetric envelope (top and bottom mirrored) across the canvas. */
+function fillEnvelope(ctx: CanvasRenderingContext2D, w: number, mid: number, amp: number, value: (x: number) => number) {
+  const n = Math.max(2, Math.ceil(w));
+  ctx.beginPath();
+  for (let i = 0; i <= n; i += 1) {
+    const x = (i / n) * w;
+    const v = Math.max(0, Math.min(1, value(x)));
+    const y = mid - v * amp;
+    if (i === 0) ctx.moveTo(0, y);
+    else ctx.lineTo(x, y);
+  }
+  for (let i = n; i >= 0; i -= 1) {
+    const x = (i / n) * w;
+    const v = Math.max(0, Math.min(1, value(x)));
+    const y = mid + v * amp;
+    ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Fill a peak envelope from asymmetric max (top) and min (bottom) readers. */
+function fillPeaks(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  mid: number,
+  amp: number,
+  top: (x: number) => number,
+  bottom: (x: number) => number,
+) {
+  const n = Math.max(2, Math.ceil(w));
+  ctx.beginPath();
+  for (let i = 0; i <= n; i += 1) {
+    const x = (i / n) * w;
+    const v = Math.max(0, Math.min(1, top(x)));
+    const y = mid - v * amp;
+    if (i === 0) ctx.moveTo(0, y);
+    else ctx.lineTo(x, y);
+  }
+  for (let i = n; i >= 0; i -= 1) {
+    const x = (i / n) * w;
+    const v = Math.max(0, Math.min(1, bottom(x)));
+    const y = mid + v * amp;
+    ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function paintBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, s: PaintState) {
+  ctx.fillStyle = WAVE_BG;
+  ctx.fillRect(0, 0, w, h);
+  if (s.artColor) {
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, hexToRgba(s.artColor, 0.22));
+    grad.addColorStop(0.55, hexToRgba(s.artColor, 0.06));
+    grad.addColorStop(1, 'rgba(6,11,20,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+function paintStatus(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  s: PaintState,
+  topOffset: number,
+  bottomOffset = 0,
+) {
+  const mid = topOffset + (h - topOffset - bottomOffset) / 2;
+  if (s.loadingProgress !== null) {
+    const pct = Math.max(0, Math.min(1, s.loadingProgress));
+    const barW = Math.min(280, w * 0.42);
+    const x0 = (w - barW) / 2;
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = '600 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`ANALYZING WAVEFORM ${Math.round(pct * 100)}%`, w / 2, mid - 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    roundRect(ctx, x0, mid + 2, barW, 5, 3);
+    ctx.fill();
+    const grad = ctx.createLinearGradient(x0, 0, x0 + barW, 0);
+    grad.addColorStop(0, LOW_COLOR);
+    grad.addColorStop(1, MID_COLOR);
+    ctx.fillStyle = grad;
+    roundRect(ctx, x0, mid + 2, Math.max(4, barW * pct), 5, 3);
+    ctx.fill();
+    return;
+  }
+  ctx.fillStyle = 'rgba(230,240,255,0.32)';
+  ctx.font = '600 11px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(s.emptyLabel, w / 2, mid);
+}
+
+function drawCueTag(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  color: string,
+  label: string,
+  yTop: number,
+  height: number,
+) {
+  const tagW = 18;
+  const tagH = 15;
+  const left = Math.max(1, Math.min(ctx.canvas.width, x - tagW / 2));
+  ctx.fillStyle = color;
+  roundRect(ctx, left, yTop, tagW, tagH, 4);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(4,8,14,0.92)';
+  ctx.font = '800 10px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, left + tagW / 2, yTop + tagH / 2 + 0.5);
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x) - 1, yTop, 2, height);
+}
+
+/** Scrolling zoomed waveform: 60 fps, fixed centre playhead, band-coloured smooth shape. */
+export function ScrollWave({
+  peaks,
+  bands = null,
+  pyramid = null,
+  color,
+  progress,
+  duration,
+  overlay,
+  emptyLabel = 'DROP TRACK',
+  onSeek,
+  zoom = 1,
+  title = '',
+  artist = '',
+  artColor = '',
+  loadingProgress = null,
+  height,
+  showGrid = true,
+}: BaseProps) {
+  const durationNow = duration();
+  const fallbackPyramid = useMemo(
+    () => (pyramid ? null : pyramidFromLegacy(peaks, bands, durationNow)),
+    [pyramid, peaks, bands, durationNow],
+  );
+  const state = useRef<PaintState>({
+    peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom, title, artist, artColor, showGrid,
+  });
+  state.current = {
+    peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom, title, artist, artColor, showGrid,
+  };
+  const restartKey = useMemo(
+    () => ({ peaks, bands, pyramid, color, overlay, zoom, title, artist, artColor, loadingProgress, showGrid }),
+    [peaks, bands, pyramid, color, overlay, zoom, title, artist, artColor, loadingProgress, showGrid],
+  );
   const lastFrame = useRef('');
-  const restartKey = useRestartKey(peaks, bands, color, overlay);
 
   const paint = (ctx: CanvasRenderingContext2D, w: number, h: number, ratio: number) => {
     const s = state.current;
-    const full = makeScrollStrip(s, w, h, ratio, strip);
-    if (!full) {
-      const key = `empty:${w}:${h}:${s.emptyLabel}`;
-      if (lastFrame.current === key) return false;
-      lastFrame.current = key;
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = '#05070a';
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      ctx.font = '600 9px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(s.emptyLabel, w / 2, h / 2);
-      return true;
-    }
-    const played = Math.max(0, Math.min(1, s.progress()));
-    const n = s.peaks!.length;
-    const seconds = s.duration();
-    const perSecond = seconds > 0 ? n / seconds : n / 240;
-    const visible = Math.max(24, perSecond * 8);
-    const center = played * n;
-    const frameKey = `${w}:${h}:${ratio}:${played.toFixed(5)}:${full.key}`;
+    const pyr = s.pyramid ?? fallbackPyramid;
+    const playedRaw = s.progress();
+    const played = Math.max(0, Math.min(1, Number.isFinite(playedRaw) ? playedRaw : 0));
+    const seconds = Math.max(0, s.duration());
+    const hasWave = Boolean(pyr && pyr.levels.length > 0 && pyr.levels[0].count > 0);
+    const headerH = s.title ? Math.min(46, Math.max(34, h * 0.28)) : 0;
+    const frameKey = `${w}:${h}:${ratio}:${played.toFixed(5)}:${s.zoom}:${s.color}:${s.artColor}:${s.title}:${s.loadingProgress}:${hasWave ? pyr!.levels[0].count : 0}`;
     if (lastFrame.current === frameKey) return false;
     lastFrame.current = frameKey;
 
-    ctx.fillStyle = '#05070a';
-    ctx.fillRect(0, 0, w, h);
-    // One 1:1 source-rect blit of the cached strip. Copying only the visible columns
-    // keeps the rasteriser fast; the played side is dimmed with one rect.
-    const barCss = w / visible;
-    const stripW = full.bright.width;
-    const stripH = full.bright.height;
-    const sw = Math.min(stripW, Math.round(w * ratio));
-    const rawSx = Math.round((center - visible / 2) * barCss * ratio);
-    const sx = Math.max(0, Math.min(stripW - sw, rawSx));
-    const destX = (sx - rawSx) / ratio;
-    const destW = sw / ratio;
-    if (sw > 0 && stripH > 0) {
-      ctx.drawImage(full.bright, sx, 0, sw, stripH, destX, 0, destW, h);
-      ctx.fillStyle = 'rgba(3,5,9,0.52)';
-      ctx.fillRect(0, 0, Math.round(w / 2) - 1, h);
+    paintBackdrop(ctx, w, h, s);
+    if (s.title) {
+      ctx.fillStyle = s.color;
+      ctx.fillRect(14, 11, 3, 22);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#f4f8ff';
+      ctx.font = '700 13px Inter, sans-serif';
+      const title = s.title.length > 54 ? `${s.title.slice(0, 52)}…` : s.title;
+      ctx.fillText(title, 24, 21);
+      if (s.artist) {
+        ctx.fillStyle = 'rgba(180,200,230,0.78)';
+        ctx.font = '500 11px Inter, sans-serif';
+        ctx.fillText(s.artist, 24, 35);
+      }
     }
 
+    if (!hasWave || seconds <= 0) {
+      paintStatus(ctx, w, h, s, headerH);
+      lastFrame.current = '';
+      return true;
+    }
+
+    const activePyramid = pyr!;
+    const pps = Math.max(12, BASE_PIXELS_PER_SECOND * Math.max(0.2, Math.min(8, s.zoom)));
+    const level: WaveLevel = selectLevel(activePyramid, pps * Math.max(1, ratio));
+    const centerTime = played * seconds;
+    const waveTop = headerH + 4;
+    const waveBottom = h - 4;
+    const mid = (waveTop + waveBottom) / 2;
+    const amp = Math.max(6, (waveBottom - waveTop) / 2 - 2);
+    const columnsPerSecond = level.columnsPerSecond;
+    const at = (x: number) => {
+      const time = xToTime(x, centerTime, pps, w);
+      return interpolateLevel(level, time * columnsPerSecond);
+    };
+    // One interpolation per pixel column, reused by every layer.
+    const n = Math.max(2, Math.ceil(w));
+    const cLow = new Float32Array(n + 1);
+    const cMid = new Float32Array(n + 1);
+    const cHigh = new Float32Array(n + 1);
+    const cRms = new Float32Array(n + 1);
+    const cTop = new Float32Array(n + 1);
+    const cBot = new Float32Array(n + 1);
+    for (let i = 0; i <= n; i += 1) {
+      const v = at((i / n) * w);
+      cLow[i] = v.low;
+      cMid[i] = v.mid;
+      cHigh[i] = v.high;
+      cRms[i] = v.rms;
+      cTop[i] = Math.max(v.max, 0);
+      cBot[i] = Math.max(-v.min, 0);
+    }
+    const idx = (x: number) => Math.max(0, Math.min(n, Math.round(x)));
+
+    // Soft grid backdrop: bar lines are behind the wave.
     const detail = s.overlay?.();
-    if (detail && seconds > 0) {
-      const xForTime = (time: number) => ((time / seconds) * n - (center - visible / 2)) * barCss;
-      if (detail.loop) {
-        const x0 = xForTime(detail.loop.inn);
-        const x1 = xForTime(detail.loop.out);
-        ctx.fillStyle = 'rgba(255, 196, 64, 0.16)';
-        ctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
-        ctx.fillStyle = 'rgba(255, 196, 64, 0.9)';
-        ctx.fillRect(x0, 0, 1, h);
-        ctx.fillRect(x1, 0, 1, h);
-      }
-      if (detail.bpm > 0) {
-        const beat = 60 / detail.bpm;
-        const current = played * seconds;
-        const from = current - 4;
-        const to = current + 4;
-        let k = Math.ceil((from - detail.downbeat) / beat);
-        for (let time = detail.downbeat + k * beat; time <= to; time += beat, k += 1) {
-          const x = xForTime(time);
-          const isBar = k % 4 === 0;
-          ctx.fillStyle = isBar ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.2)';
-          ctx.fillRect(Math.round(x), 0, 1, isBar ? h : h * 0.5);
-        }
-      }
-      detail.cues.forEach((cue) => {
-        const x = xForTime(cue.time);
-        if (x < -4 || x > w + 4) return;
-        ctx.fillStyle = cue.color;
-        ctx.fillRect(Math.round(x), 0, 2, h);
-      });
+    if (s.showGrid && detail) {
+      drawBeatGrid(ctx, w, h, waveTop, waveBottom, detail, centerTime, pps, 0.5, true);
+      drawLoop(ctx, w, h, detail, (time) => timeToX(time, centerTime, pps, w));
+      drawIntroOutro(ctx, w, h, detail, (time) => timeToX(time, centerTime, pps, w));
+    }
+
+    // Subtle envelope glow behind the wave in the deck colour.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = hexToRgba(s.color, 0.1);
+    fillPeaks(ctx, w, mid, amp * 1.04, (x) => cTop[idx(x)], (x) => cBot[idx(x)]);
+    ctx.restore();
+
+    // Frequency layers: sub/low blue, mid orange, high near-white core.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(47,125,255,0.62)';
+    fillEnvelope(ctx, w, mid, amp, (x) => cLow[idx(x)] * 0.96);
+    ctx.fillStyle = 'rgba(255,122,26,0.62)';
+    fillEnvelope(ctx, w, mid, amp, (x) => cMid[idx(x)] * 0.88);
+    ctx.fillStyle = 'rgba(255,241,226,0.52)';
+    fillEnvelope(ctx, w, mid, amp, (x) => cHigh[idx(x)] * 0.72);
+    ctx.globalCompositeOperation = 'source-over';
+    // Crisp transient silhouette on top of the band body.
+    ctx.fillStyle = hexToRgba(s.color, 0.34);
+    fillPeaks(ctx, w, mid, amp, (x) => cTop[idx(x)], (x) => cBot[idx(x)]);
+    // RMS body gives the wave weight in the centre.
+    ctx.fillStyle = 'rgba(6,11,20,0.22)';
+    fillEnvelope(ctx, w, mid, amp * 0.5, (x) => cRms[idx(x)]);
+    ctx.restore();
+
+    // Markers on top of the wave.
+    if (s.showGrid && detail) {
+      drawBeatGrid(ctx, w, h, waveTop, waveBottom, detail, centerTime, pps, 1, false);
+    }
+
+    // Played portion is dimmed; unplayed side stays bright.
+    const px = Math.round(w / 2);
+    ctx.fillStyle = 'rgba(4,8,16,0.58)';
+    ctx.fillRect(0, 0, px, h);
+
+    // Centre playhead with a soft glow.
+    const glow = ctx.createLinearGradient(px - 12, 0, px + 12, 0);
+    glow.addColorStop(0, 'rgba(255,255,255,0)');
+    glow.addColorStop(0.5, 'rgba(255,255,255,0.16)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(px - 12, waveTop, 24, waveBottom - waveTop);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,255,255,0.8)';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(px - 1, waveTop, 2, waveBottom - waveTop);
+    ctx.restore();
+    // Playhead cap.
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(px - 5, waveTop);
+    ctx.lineTo(px + 5, waveTop);
+    ctx.lineTo(px, waveTop + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    if (s.showGrid && detail) {
+      const xForTime = (time: number) => timeToX(time, centerTime, pps, w);
       detail.memory.forEach((time) => {
         const x = xForTime(time);
-        if (x < -2 || x > w + 2) return;
-        ctx.fillStyle = 'rgba(255,255,255,0.65)';
-        ctx.fillRect(Math.round(x), 0, 1, h);
+        if (x < -4 || x > w + 4) return;
+        ctx.fillStyle = 'rgba(230,240,255,0.72)';
+        ctx.fillRect(Math.round(x), waveTop + 2, 1, waveBottom - waveTop - 4);
+        ctx.beginPath();
+        ctx.moveTo(x, waveTop + 2);
+        ctx.lineTo(x + 5, waveTop + 7);
+        ctx.lineTo(x, waveTop + 12);
+        ctx.closePath();
+        ctx.fill();
+      });
+      detail.cues.forEach((cue, index) => {
+        const x = xForTime(cue.time);
+        if (x < -18 || x > w + 18) return;
+        drawCueTag(ctx, x, cue.color, String(index + 1), waveTop, waveBottom - waveTop);
       });
     }
 
-    // Centre playhead.
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(Math.round(w / 2) - 2, 0, 5, h);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(w / 2) - 1, 0, 2, h);
+    if (s.loadingProgress !== null) {
+      const barY = h - 3;
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(0, barY, w, 3);
+      ctx.fillStyle = MID_COLOR;
+      ctx.fillRect(0, barY, w * Math.max(0, Math.min(1, s.loadingProgress)), 3);
+    }
     return true;
   };
 
@@ -296,152 +504,339 @@ export function ScrollWave({ peaks, bands = null, color, progress, duration, ove
     <canvas
       ref={canvas}
       className="dj2-wave-canvas"
+      style={height ? { height } : undefined}
       onClick={(event) => {
         if (!onSeek) return;
         const rect = event.currentTarget.getBoundingClientRect();
-        onSeek((event.clientX - rect.left) / rect.width);
+        const w = rect.width;
+        const seconds = duration();
+        if (seconds > 0) {
+          const pps = BASE_PIXELS_PER_SECOND * Math.max(0.2, Math.min(8, zoom));
+          const played = Math.max(0, Math.min(1, progress()));
+          const time = xToTime(event.clientX - rect.left, played * seconds, pps, w);
+          onSeek(Math.max(0, Math.min(1, time / seconds)));
+        } else {
+          onSeek((event.clientX - rect.left) / Math.max(1, w));
+        }
         wake.current();
       }}
     />
   );
 }
 
-const EMPTY_WAVE: WaveBands = null;
+/** Whole-track overview waveform with beat marks, cues, loop and progress. */
+export function StackWave({
+  peaks,
+  bands = null,
+  pyramid = null,
+  color,
+  progress,
+  duration,
+  overlay,
+  emptyLabel = 'NO TRACK LOADED',
+  onSeek,
+  title = '',
+  artist = '',
+  artColor = '',
+  loadingProgress = null,
+  height,
+  showGrid = true,
+}: BaseProps) {
+  const durationNow = duration();
+  const fallbackPyramid = useMemo(
+    () => (pyramid ? null : pyramidFromLegacy(peaks, bands, durationNow)),
+    [pyramid, peaks, bands, durationNow],
+  );
+  const state = useRef<PaintState>({
+    peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom: 1, title, artist, artColor, showGrid,
+  });
+  state.current = {
+    peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom: 1, title, artist, artColor, showGrid,
+  };
+  const restartKey = useMemo(
+    () => ({ peaks, bands, pyramid, color, overlay, title, artist, artColor, loadingProgress, showGrid }),
+    [peaks, bands, pyramid, color, overlay, title, artist, artColor, loadingProgress, showGrid],
+  );
+  const lastFrame = useRef('');
 
-type StripCache = {
-  current: { key: string; bright: HTMLCanvasElement; ratio: number; barPx: number; height: number } | null;
-};
+  const paint = (ctx: CanvasRenderingContext2D, w: number, h: number, ratio: number) => {
+    const s = state.current;
+    const pyr = s.pyramid ?? fallbackPyramid;
+    const playedRaw = s.progress();
+    const played = Math.max(0, Math.min(1, Number.isFinite(playedRaw) ? playedRaw : 0));
+    const seconds = Math.max(0, s.duration());
+    const hasWave = Boolean(pyr && pyr.levels.length > 0 && pyr.levels[0].count > 0);
+    const frameKey = `${w}:${h}:${ratio}:${played.toFixed(5)}:${s.color}:${s.artColor}:${s.loadingProgress}:${hasWave ? pyr!.levels[0].count : 0}`;
+    if (lastFrame.current === frameKey) return false;
+    lastFrame.current = frameKey;
 
-/** Render the whole zoomed waveform strip once per track/size change. */
-function makeScrollStrip(s: PaintState, w: number, h: number, ratio: number, cache: StripCache) {
-  const peaks = s.peaks;
-  if (!peaks || peaks.length === 0) return null;
-  const n = peaks.length;
-  const seconds = s.duration();
-  const perSecond = seconds > 0 ? n / seconds : n / 240;
-  const visible = Math.max(24, perSecond * 8);
-  const barCss = w / visible;
-  const key = `${n}|${s.color}|${s.bands?.low.length ?? 0}|${w}|${h}|${ratio}|${seconds}`;
-  const cached = cache.current;
-  if (cached && cached.key === key) return cached;
-  const barPx = barCss * ratio;
-  const width = Math.max(1, Math.ceil(n * barPx));
-  const height = Math.round(h * ratio);
-  const bright = makeCanvas(width, height);
-  const bctx = bright.getContext('2d', { alpha: false });
-  if (!bctx) return null;
-  const bands = s.bands ?? EMPTY_WAVE;
-  const draw = (ctx: CanvasRenderingContext2D, waveAlpha: number) => {
-    ctx.fillStyle = '#05070a';
-    ctx.fillRect(0, 0, width, height);
-    const mid = height / 2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-    ctx.beginPath();
-    ctx.moveTo(0, mid + 0.5);
-    ctx.lineTo(width, mid + 0.5);
-    ctx.stroke();
-    const barW = Math.max(1, barPx - 0.5 * ratio);
-    for (let i = 0; i < n; i += 1) {
-      const x = i * barPx;
-      ctx.globalAlpha = waveAlpha;
-      if (!bands) {
-        const amp = peaks[i] || 0;
-        const bar = Math.max(1, amp * (height - 10 * ratio));
-        ctx.fillStyle = s.color;
-        ctx.fillRect(x, mid - bar / 2, barW, bar);
-        continue;
-      }
-      const layers: [number, string, number][] = [
-        [bands.low[i] || 0, '#ff3b4e', 0.95],
-        [bands.mid[i] || 0, '#3d8bff', 0.82],
-        [bands.high[i] || 0, '#35e07a', 0.68],
-      ];
-      layers.forEach(([amp, color, scale]) => {
-        const bar = Math.max(1, amp * (height - 10 * ratio) * scale);
-        ctx.fillStyle = color;
-        ctx.globalAlpha = waveAlpha * 0.92;
-        ctx.fillRect(x, mid - bar / 2, barW, bar);
+    paintBackdrop(ctx, w, h, s);
+    if (!hasWave || seconds <= 0) {
+      paintStatus(ctx, w, h, s, 0);
+      lastFrame.current = '';
+      return true;
+    }
+
+    const activePyramid = pyr!;
+    const mid = h / 2;
+    const amp = Math.max(4, h / 2 - 5);
+    const level = selectLevel(activePyramid, (w / seconds) * Math.max(1, ratio));
+    const colsPerSec = level.columnsPerSecond;
+    const colsPerCss = colsPerSec / (w / seconds);
+
+    const detail = s.overlay?.();
+    if (s.showGrid && detail) {
+      drawBeatGrid(ctx, w, h, 0, h, detail, seconds / 2, w / seconds, 0.45, true, true);
+      drawLoop(ctx, w, h, detail, (time) => (time / seconds) * w);
+      drawIntroOutro(ctx, w, h, detail, (time) => (time / seconds) * w);
+    }
+
+    const n = Math.max(2, Math.ceil(w));
+    const cLow = new Float32Array(n + 1);
+    const cMid = new Float32Array(n + 1);
+    const cHigh = new Float32Array(n + 1);
+    const cRms = new Float32Array(n + 1);
+    const cTop = new Float32Array(n + 1);
+    const cBot = new Float32Array(n + 1);
+    for (let i = 0; i <= n; i += 1) {
+      const v = sampleAt(level, (i / n) * w, w, seconds, colsPerCss);
+      cLow[i] = v.low;
+      cMid[i] = v.mid;
+      cHigh[i] = v.high;
+      cRms[i] = v.rms;
+      cTop[i] = Math.max(-1, Math.min(1, v.max));
+      cBot[i] = Math.max(-1, Math.min(1, -v.min));
+    }
+    const idx = (x: number) => Math.max(0, Math.min(n, Math.round(x)));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = hexToRgba(s.color, 0.14);
+    fillPeaks(ctx, w, mid, amp * 1.04, (x) => cTop[idx(x)], (x) => cBot[idx(x)]);
+    ctx.fillStyle = 'rgba(47,125,255,0.5)';
+    fillEnvelope(ctx, w, mid, amp, (x) => cLow[idx(x)] * 0.95);
+    ctx.fillStyle = 'rgba(255,122,26,0.5)';
+    fillEnvelope(ctx, w, mid, amp, (x) => cMid[idx(x)] * 0.86);
+    ctx.fillStyle = 'rgba(255,241,226,0.42)';
+    fillEnvelope(ctx, w, mid, amp, (x) => cHigh[idx(x)] * 0.68);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = hexToRgba(s.color, 0.42);
+    fillPeaks(ctx, w, mid, amp, (x) => cTop[idx(x)], (x) => cBot[idx(x)]);
+    ctx.fillStyle = 'rgba(6,11,20,0.2)';
+    fillEnvelope(ctx, w, mid, amp * 0.48, (x) => cRms[idx(x)]);
+    ctx.restore();
+
+    if (s.showGrid && detail) {
+      drawBeatGrid(ctx, w, h, 0, h, detail, seconds / 2, w / seconds, 1, false, true);
+      detail.memory.forEach((time) => {
+        const x = (time / seconds) * w;
+        ctx.fillStyle = 'rgba(230,240,255,0.72)';
+        ctx.fillRect(Math.round(x), 0, 1, h);
+      });
+      detail.cues.forEach((cue, index) => {
+        const x = (cue.time / seconds) * w;
+        ctx.fillStyle = cue.color;
+        ctx.fillRect(Math.round(x), 0, 2, h);
+        if (h >= 28) {
+          ctx.beginPath();
+          ctx.moveTo(x - 1, 0);
+          ctx.lineTo(x + 15, 0);
+          ctx.lineTo(x + 15, 9);
+          ctx.lineTo(x - 1, 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = 'rgba(4,8,14,0.92)';
+          ctx.font = '800 8px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(index + 1), Math.min(w - 8, x + 7), 5);
+        }
       });
     }
-    ctx.globalAlpha = 1;
+
+    const px = Math.round(played * w);
+    ctx.fillStyle = 'rgba(4,8,16,0.56)';
+    ctx.fillRect(0, 0, px, h);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,255,255,0.8)';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.max(0, Math.min(w - 2, px - 1)), 0, 2, h);
+    ctx.restore();
+
+    if (s.loadingProgress !== null) {
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(0, h - 2, w, 2);
+      ctx.fillStyle = MID_COLOR;
+      ctx.fillRect(0, h - 2, w * Math.max(0, Math.min(1, s.loadingProgress)), 2);
+    }
+    return true;
   };
-  draw(bctx, 1);
-  cache.current = { key, bright, ratio, barPx, height };
-  return cache.current;
+
+  const { canvas, wake } = useWaveCanvas(paint, restartKey);
+
+  return (
+    <canvas
+      ref={canvas}
+      className="dj2-wave-canvas"
+      style={height ? { height } : undefined}
+      onClick={(event) => {
+        if (!onSeek) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        onSeek((event.clientX - rect.left) / Math.max(1, rect.width));
+        wake.current();
+      }}
+    />
+  );
 }
 
-function paintStackLayer(ctx: CanvasRenderingContext2D, w: number, h: number, s: PaintState, waveAlpha: number) {
-  const mid = h / 2;
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.fillRect(0, 0, w, h);
+function sampleAt(level: WaveLevel, x: number, w: number, seconds: number, colsPerCss: number) {
+  const time = (x / Math.max(1, w)) * seconds;
+  const pos = time * level.columnsPerSecond;
+  const from = pos;
+  const to = pos + Math.max(0.5, colsPerCss);
+  if (to - from > 1.5) return levelRange(level, from, to);
+  return interpolateLevel(level, pos);
+}
 
-  const peaks = s.peaks;
-  if (!peaks || peaks.length === 0) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+function drawLoop(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  detail: WaveOverlay,
+  xForTime: (time: number) => number,
+) {
+  if (!detail.loop) return;
+  const x0 = xForTime(detail.loop.inn);
+  const x1 = xForTime(detail.loop.out);
+  if (x1 < 0 || x0 > w) return;
+  const left = Math.max(0, x0);
+  const right = Math.min(w, x1);
+  ctx.fillStyle = 'rgba(255,170,60,0.16)';
+  ctx.fillRect(left, 0, Math.max(1, right - left), h);
+  ctx.fillStyle = 'rgba(255,170,60,0.9)';
+  ctx.fillRect(Math.round(x0), 0, 2, h);
+  ctx.fillRect(Math.round(x1) - 2, 0, 2, h);
+}
+
+function drawIntroOutro(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  detail: WaveOverlay,
+  xForTime: (time: number) => number,
+) {
+  const marks: [number | undefined, string][] = [
+    [detail.intro, 'INTRO'],
+    [detail.outro, 'OUTRO'],
+  ];
+  marks.forEach(([time, label]) => {
+    if (!time || time <= 0) return;
+    const x = xForTime(time);
+    if (x < -40 || x > w + 40) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(106,174,255,0.85)';
+    ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(0, mid + 0.5);
-    ctx.lineTo(w, mid + 0.5);
+    ctx.moveTo(Math.round(x) + 0.5, 0);
+    ctx.lineTo(Math.round(x) + 0.5, h);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.25)';
-    ctx.font = '600 10px Inter, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(s.emptyLabel, w / 2, mid);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(106,174,255,0.92)';
+    ctx.font = '700 8px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(label, Math.max(2, Math.min(w - 36, x + 4)), h - 12);
+  });
+}
+
+function drawBeatGrid(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  waveTop: number,
+  waveBottom: number,
+  detail: WaveOverlay,
+  centerTime: number,
+  pixelsPerSecond: number,
+  alpha: number,
+  background: boolean,
+  overview = false,
+) {
+  if (!(detail.bpm > 0)) return;
+  const left = overview ? 0 : xToTime(0, centerTime, pixelsPerSecond, w);
+  const right = overview ? Number.MAX_SAFE_INTEGER : xToTime(w, centerTime, pixelsPerSecond, w);
+  const from = overview ? 0 : left - 2;
+  const to = overview ? detail.bpm > 0 && detail.downbeat >= 0 ? trackEndGuess(detail, w, pixelsPerSecond) : right : right + 2;
+  const barPx = (60 / detail.bpm) * 4 * pixelsPerSecond;
+  const beatPx = (60 / detail.bpm) * pixelsPerSecond;
+  const span = to - from;
+
+  if (overview || barPx < 16) {
+    // Overview or far zoom: bar ticks only, and skip bars when they are too dense.
+    let step = 1;
+    if (overview) {
+      const barsTotal = Math.max(1, span / ((60 / detail.bpm) * 4));
+      step = Math.max(1, Math.ceil(64 / barsTotal));
+    } else if (barPx < 4) {
+      step = 8;
+    } else if (barPx < 9) {
+      step = 4;
+    } else if (barPx < 18) {
+      step = 2;
+    }
+    const lines = barLines(from, to, detail.bpm, detail.downbeat).filter((line) => (line.bar - 1) % step === 0);
+    lines.forEach((line) => {
+      const x = timeToX(line.time, centerTime, pixelsPerSecond, w);
+      if (x < -20 || x > w + 20) return;
+      if (!overview) {
+        ctx.fillStyle = `rgba(190,215,255,${0.2 * alpha})`;
+        ctx.fillRect(Math.round(x), waveTop, 1, waveBottom - waveTop);
+        if (step <= 2 && barPx >= 9) {
+          ctx.fillStyle = `rgba(190,215,255,${0.5 * alpha})`;
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(String(line.bar), Math.round(x) + 3, waveTop + 2);
+        }
+      } else {
+        ctx.fillStyle = `rgba(190,215,255,${0.22 * alpha})`;
+        ctx.fillRect(Math.round(x), 0, 1, h);
+      }
+    });
     return;
   }
 
-  const n = peaks.length;
-  const seconds = s.duration();
-  const detail = s.overlay?.();
-  const step = Math.max(1, Math.floor(w / 420));
-
-  ctx.globalAlpha = waveAlpha;
-  ctx.fillStyle = s.color;
-  for (let x = 0; x < w; x += step) {
-    const from = Math.floor((x / w) * n);
-    const to = Math.max(from + 1, Math.floor(((x + step) / w) * n));
-    let amp = 0;
-    for (let i = from; i < to && i < n; i += 1) amp = Math.max(amp, peaks[i] || 0);
-    const bar = Math.max(1, amp * (h - 8));
-    ctx.fillRect(x, mid - bar / 2, Math.max(1, step - 1), bar);
-  }
-  ctx.globalAlpha = 1;
-
-  if (detail && seconds > 0) {
-    if (detail.loop) {
-      const x0 = (detail.loop.inn / seconds) * w;
-      const x1 = (detail.loop.out / seconds) * w;
-      ctx.fillStyle = 'rgba(255, 196, 64, 0.2)';
-      ctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
-    }
-    // Beat grid ticks: full height on each beat, brighter and taller on each bar (downbeat).
-    if (detail.bpm > 0) {
-      const beat = 60 / detail.bpm;
-      const spacing = (beat / seconds) * w;
-      const barBeats = 4;
-      const mult = spacing < 3 ? 8 : spacing < 6 ? 4 : 1;
-      let index = 0;
-      for (let time = detail.downbeat; time <= seconds; time += beat * mult, index += 1) {
-        if (time < 0) continue;
-        const isBar = mult === 1 ? index % barBeats === 0 : true;
-        ctx.fillStyle = isBar ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.11)';
-        ctx.fillRect(Math.round((time / seconds) * w), isBar ? 0 : h * 0.28, 1, isBar ? h : h * 0.44);
+  const lines = beatLines(from, to, detail.bpm, detail.downbeat);
+  lines.forEach((line) => {
+    const x = timeToX(line.time, centerTime, pixelsPerSecond, w);
+    if (x < -20 || x > w + 20) return;
+    if (line.isBar) {
+      ctx.fillStyle = `rgba(200,222,255,${0.24 * alpha})`;
+      ctx.fillRect(Math.round(x), waveTop, 1, waveBottom - waveTop);
+      if (!background && barPx >= 26) {
+        ctx.fillStyle = `rgba(200,222,255,${0.62 * alpha})`;
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(String(line.bar), Math.round(x) + 3, waveTop + 1);
+      }
+    } else {
+      ctx.fillStyle = `rgba(180,205,245,${(background ? 0.1 : 0.16) * alpha})`;
+      ctx.fillRect(Math.round(x), waveTop, 1, waveBottom - waveTop);
+      if (!background && beatPx >= 34) {
+        ctx.fillStyle = `rgba(180,205,245,${0.42 * alpha})`;
+        ctx.font = '600 8px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(String(line.beatInBar), Math.round(x), waveTop + 2);
       }
     }
-    detail.memory.forEach((time) => {
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.fillRect(Math.round((time / seconds) * w), 0, 1, h);
-    });
-    detail.cues.forEach((cue) => {
-      const x = Math.round((cue.time / seconds) * w);
-      ctx.fillStyle = cue.color;
-      ctx.fillRect(x, 0, 2, h * 0.34);
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + 7, 0);
-      ctx.lineTo(x, 7);
-      ctx.fill();
-    });
-  }
+  });
+}
+
+/** Estimate a track end for overview grids: the probe width is always the full track. */
+function trackEndGuess(detail: WaveOverlay, w: number, pixelsPerSecond: number): number {
+  // The caller passes pixelsPerSecond = w / seconds in overview mode.
+  const seconds = pixelsPerSecond > 0 ? w / pixelsPerSecond : 0;
+  return detail.bpm > 0 ? seconds : 0;
 }

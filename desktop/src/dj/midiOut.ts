@@ -2,21 +2,27 @@
  * MIDI output layer: state mirror -> controller lamp / jog display messages.
  * Pure module: no React, no DOM. Safe to test with Node.
  *
- * Message numbers come from public references (see PR notes):
- * - AlphaTheta "DDJ-1000 List of MIDI messages v1.00" (MIDI-OUT table):
- *   deck LED notes, pad colour values, jog display CC 20-23 / notes 66-68, 73, 74,
- *   89-91, beat FX note 0x46 on channel 5.
- * - alexrster/rekordbox-dj src/DDJ-1000.midi.csv: play 0x0B, cue 0x0C, sync 0x58,
- *   master 0x5C, key lock 0x1A, slip 0x40, PFL 0x54, loop 0x10/0x11/0x14/0x4D.
- * - SergioAlexo/ddj1000-mixxx REKORDBOX_LEDS.md: hot cue colour palette
- *   (1, 5, 9, 14, 18, 22, 26, 30, 34, 39, 42, 45, 49, 56, 60, 62) and pad channels
- *   (decks 1-4 = ch 8/10/12/14 zero-based 7/9/11/13; 2-deck units ch 8/9 = 7/8).
- * - Mixxx wiki DDJ-1000 page + Pioneer DDJ controller family for lamp semantics.
+ * Lamp numbers per controller model come from shared/controllerProfiles.ts.
+ * The DDJ-1000 map (jog display, pad colours, beat FX) is kept here unchanged.
+ * Custom Light Learn bindings override the built-in map per port/model.
  */
+
+import {
+  CONTROLLER_PROFILES,
+  GENERIC_PROFILE,
+  HOT_CUE_COLOR_VALUES,
+  detectControllerProfile,
+  lampNote,
+  lampStatus,
+  profileById,
+  type ControllerProfile,
+  type CustomLightMap,
+  type LampKey,
+} from '../../../shared/controllerProfiles.ts';
 
 export type DeckLetter = 'A' | 'B' | 'C' | 'D';
 export type LampMode = 'off' | 'on' | 'blink';
-export type FeedbackModel = 'ddj-1000' | 'ddj-two-deck';
+export type FeedbackModel = 'ddj-1000' | 'ddj-two-deck' | 'ddj-rb' | 'ddj-400' | string;
 
 export type DeckFeedbackState = {
   loaded: boolean;
@@ -45,6 +51,8 @@ export type DeckFeedbackState = {
   keyIndex: number | null;
   /** Channel is audible (fader above zero); drives the jog ring light. */
   channelLive: boolean;
+  /** Channel output level 0..1 for controllers with channel meter LEDs. */
+  meter?: number;
 };
 
 export type FeedbackState = {
@@ -62,9 +70,9 @@ export type OutMessage = {
 };
 
 /** Rekordbox hot cue colour numbers (pad LED value). Index = pad 1..8. */
-export const HOT_CUE_COLORS = [1, 18, 14, 22, 30, 42, 56, 62];
+export const HOT_CUE_COLORS = HOT_CUE_COLOR_VALUES;
 
-/** Deck LED notes on the deck channel (0x90 | deck). */
+/** Deck LED notes on the deck channel (0x90 | deck). DDJ-1000 / legacy family. */
 export const DECK_LEDS = {
   play: 0x0b,
   cue: 0x0c,
@@ -80,16 +88,52 @@ export const DECK_LEDS = {
   master: 0x5c,
 } as const;
 
-export const PAD_CHANNELS: Record<FeedbackModel, number[]> = {
+/** Pad channels by model, for callers that only need the pad channel. */
+export const PAD_CHANNELS: Record<string, number[]> = {
   'ddj-1000': [7, 9, 11, 13],
   'ddj-two-deck': [7, 8],
+  ...Object.fromEntries(CONTROLLER_PROFILES.map((profile) => [profile.id, profile.padChannels])),
+  generic: GENERIC_PROFILE.padChannels,
 };
 
 export const BEAT_FX_ON = { status: 0x94, data1: 0x46 } as const;
 
+/** Legacy two-deck map (older DDJ family notes, pads 7/8, no jog display). */
+const LEGACY_TWO_DECK: ControllerProfile = {
+  ...GENERIC_PROFILE,
+  id: 'ddj-two-deck',
+  name: 'Pioneer DDJ (2-deck family)',
+  decks: 2,
+  lamps: {
+    play: DECK_LEDS.play,
+    cue: DECK_LEDS.cue,
+    keylock: DECK_LEDS.keyLock,
+    slip: DECK_LEDS.slip,
+    sync: DECK_LEDS.sync,
+    master: DECK_LEDS.master,
+    pfl: DECK_LEDS.pfl,
+    quantize: DECK_LEDS.quantize,
+    loopin: DECK_LEDS.loopIn,
+    loopout: DECK_LEDS.loopOut,
+    beatloop: DECK_LEDS.beatLoop,
+    reloop: DECK_LEDS.reloop,
+  },
+  padChannels: [7, 8],
+  padNotes: [0, 1, 2, 3, 4, 5, 6, 7],
+  padStyle: 'color',
+  padColors: HOT_CUE_COLORS,
+  meter: null,
+  source: 'Legacy two-deck DDJ family map.',
+};
+
+/** Pick the output profile for a MIDI port name. */
 export function feedbackModelFor(port: string): FeedbackModel {
-  if (/ddj[-_\s]?(1000|flx10|sx|rx|sz|800)|xdj[-_\s]?(xz|rx)/i.test(port)) return 'ddj-1000';
-  return 'ddj-two-deck';
+  return detectControllerProfile(port).id;
+}
+
+export function profileForModel(model: FeedbackModel): ControllerProfile {
+  if (model === 'ddj-two-deck') return LEGACY_TWO_DECK;
+  return profileById(model) ?? GENERIC_PROFILE;
 }
 
 export function deckIndex(letter: DeckLetter): number {
@@ -98,7 +142,7 @@ export function deckIndex(letter: DeckLetter): number {
 
 export function padChannelFor(model: FeedbackModel, letter: DeckLetter): number | undefined {
   const index = deckIndex(letter);
-  return PAD_CHANNELS[model][index];
+  return profileForModel(model).padChannels[index];
 }
 
 function clamp7(value: number): number {
@@ -111,15 +155,47 @@ function lampValue(mode: LampMode, blinkOn: boolean): number {
   return 0x00;
 }
 
-function beatFxOnMessage(on: boolean): OutMessage {
-  return {
-    key: 'fx:beatfx',
-    status: BEAT_FX_ON.status,
-    data1: BEAT_FX_ON.data1,
-    data2: on ? 0x7f : 0x00,
-    label: 'Beat FX on',
-  };
+function lampModeFor(deck: DeckFeedbackState, key: string): LampMode {
+  switch (key) {
+    case 'play': return deck.playing ? 'on' : 'off';
+    case 'cue': return deck.cuePreview ? 'on' : deck.loaded ? (deck.atCue ? 'on' : 'off') : 'off';
+    case 'key':
+    case 'keylock': return deck.keyLock ? 'on' : 'off';
+    case 'slip': return deck.slip ? 'on' : 'off';
+    case 'sync': return deck.sync ? 'on' : 'off';
+    case 'master': return deck.master ? 'on' : 'off';
+    case 'pfl': return deck.pfl ? 'on' : 'off';
+    case 'quantize': return deck.quantize ? 'on' : 'off';
+    case 'loopin': return deck.loopActive || deck.loopIn ? 'on' : 'off';
+    case 'loopout': return deck.loopActive || deck.loopOut ? 'on' : 'off';
+    case 'beatloop': return deck.loopActive ? 'on' : 'off';
+    case 'reloop': return deck.loopActive ? 'blink' : deck.reloopReady ? 'on' : 'off';
+    default: return 'off';
+  }
 }
+
+/** Output key name for a lamp target (keylock is stored as "key"). */
+function lampKeyName(key: string): string {
+  return key === 'keylock' ? 'key' : key;
+}
+
+const LAMP_LABELS: Record<string, string> = {
+  play: 'play',
+  cue: 'cue',
+  sync: 'sync',
+  master: 'master',
+  pfl: 'PFL',
+  keylock: 'key lock',
+  key: 'key lock',
+  slip: 'slip',
+  quantize: 'quantize',
+  loopin: 'loop in',
+  loopout: 'loop out',
+  reloop: 'reloop',
+  beatloop: '4 beat loop',
+};
+
+const LAMP_KEYS: LampKey[] = ['play', 'cue', 'sync', 'master', 'pfl', 'keylock', 'slip', 'quantize', 'loopin', 'loopout', 'reloop', 'beatloop'];
 
 /** Split a 14-bit value into MSB and LSB CC values (Pioneer jog display uses MSB on CC n, LSB on CC n+0x20). */
 export function split14(value: number): { msb: number; lsb: number } {
@@ -151,55 +227,125 @@ export function speed14(pitchPct: number): number {
   return Math.max(0, Math.min(9999, Math.round((pct + 100) * 50)));
 }
 
-/** Build the full desired output map for a state snapshot. Deterministic for tests. */
-export function buildFeedback(state: FeedbackState, model: FeedbackModel, blinkOn: boolean): Map<string, OutMessage> {
+/**
+ * Build the full desired output map for a state snapshot. Deterministic for tests.
+ * `custom` holds Light Learn bindings keyed as "A:play", "B:pad:0", "A:meter", ...
+ * A learned binding replaces the built-in message for that deck and target.
+ */
+export function buildFeedback(
+  state: FeedbackState,
+  model: FeedbackModel,
+  blinkOn: boolean,
+  custom?: CustomLightMap,
+): Map<string, OutMessage> {
   const out = new Map<string, OutMessage>();
   const put = (message: OutMessage) => out.set(message.key, message);
-  const deckLed = (channel: number, key: string, note: number, mode: LampMode, label: string) => {
-    put({ key: `lamp:${channel}:${key}`, status: 0x90 | channel, data1: note, data2: lampValue(mode, blinkOn), label: `Deck ${channel + 1} ${label}` });
-  };
+  const profile = profileForModel(model);
 
   (Object.keys(state.decks) as DeckLetter[]).forEach((letter) => {
     const deck = state.decks[letter];
     if (!deck) return;
     const ch = deckIndex(letter);
-    const label = `Deck ${letter}`;
+    const label = `Deck ${ch + 1}`;
 
-    // Transport lamps. Play 0x0B / cue 0x0C on the deck channel (alexrster CSV, FREQ input map).
-    deckLed(ch, 'play', DECK_LEDS.play, deck.playing ? 'on' : 'off', 'play');
-    deckLed(ch, 'cue', DECK_LEDS.cue, deck.cuePreview ? 'on' : deck.loaded ? (deck.atCue ? 'on' : 'off') : 'off', 'cue');
-    deckLed(ch, 'key', DECK_LEDS.keyLock, deck.keyLock ? 'on' : 'off', 'key lock');
-    deckLed(ch, 'slip', DECK_LEDS.slip, deck.slip ? 'on' : 'off', 'slip');
-    deckLed(ch, 'sync', DECK_LEDS.sync, deck.sync ? 'on' : 'off', 'sync');
-    deckLed(ch, 'master', DECK_LEDS.master, deck.master ? 'on' : 'off', 'master');
-    deckLed(ch, 'pfl', DECK_LEDS.pfl, deck.pfl ? 'on' : 'off', 'PFL');
-    deckLed(ch, 'quantize', DECK_LEDS.quantize, deck.quantize ? 'on' : 'off', 'quantize');
+    // Deck button lamps, with the note numbers this model uses.
+    LAMP_KEYS.forEach((key) => {
+      const spec = profile.lamps[key];
+      if (spec == null) return;
+      const mode = lampModeFor(deck, key);
+      const outKey = lampKeyName(key);
+      const learned = custom?.[`${letter}:${outKey}`] ?? custom?.[`${letter}:${key}`];
+      if (learned) {
+        put({
+          key: `lamp:${ch}:${outKey}`,
+          status: learned.status,
+          data1: learned.data1,
+          data2: learned.data2 ?? lampValue(mode, blinkOn),
+          label: `${label} ${LAMP_LABELS[key] ?? outKey} (learned)`,
+        });
+        return;
+      }
+      put({
+        key: `lamp:${ch}:${outKey}`,
+        status: lampStatus(spec, ch),
+        data1: lampNote(spec),
+        data2: lampValue(mode, blinkOn),
+        label: `${label} ${LAMP_LABELS[key] ?? outKey}`,
+      });
+    });
 
-    // Loop section: LOOP IN / LOOP OUT light while a loop runs; 4 BEAT / RELOOP shows a loop is ready or running.
-    deckLed(ch, 'loopin', DECK_LEDS.loopIn, deck.loopActive ? 'on' : deck.loopIn ? 'on' : 'off', 'loop in');
-    deckLed(ch, 'loopout', DECK_LEDS.loopOut, deck.loopActive ? 'on' : deck.loopOut ? 'on' : 'off', 'loop out');
-    deckLed(ch, 'beatloop', DECK_LEDS.beatLoop, deck.loopActive ? 'on' : 'off', '4 beat loop');
-    deckLed(ch, 'reloop', DECK_LEDS.reloop, deck.loopActive ? 'blink' : deck.reloopReady ? 'on' : 'off', 'reloop');
-
-    // Hot cue pads: colour number when stored, 0 when empty; blink while that cue plays.
-    const padCh = padChannelFor(model, letter);
+    // Hot cue pads.
+    const padCh = profile.padChannels[ch];
     if (padCh != null) {
       for (let pad = 0; pad < 8; pad += 1) {
         const info = deck.hot[pad];
-        const color = HOT_CUE_COLORS[pad];
-        const value = info?.stored ? (info.playing ? (blinkOn ? color : 0) : color) : 0;
+        const color = profile.padColors?.[pad] ?? HOT_CUE_COLORS[pad];
+        const storedValue = profile.padStyle === 'color' ? color : 0x7f;
+        const active = Boolean(info?.stored);
+        const playing = Boolean(info?.playing);
+        const learned = custom?.[`${letter}:pad:${pad}`];
+        if (learned) {
+          const on = learned.data2 ?? (active ? (playing ? (blinkOn ? storedValue : 0) : storedValue) : 0);
+          put({
+            key: `pad:${padCh}:${pad}`,
+            status: learned.status,
+            data1: learned.data1,
+            data2: on,
+            label: `${label} pad ${pad + 1} (learned)`,
+          });
+          continue;
+        }
+        // Pads with Light Learn disabled? No: pad notes always come from the profile.
+        const note = profile.padNotes[pad] ?? pad;
+        const value = active ? (playing ? (blinkOn ? storedValue : 0) : storedValue) : 0;
         put({
           key: `pad:${padCh}:${pad}`,
           status: 0x90 | padCh,
-          data1: pad,
+          data1: note,
           data2: value,
           label: `${label} hot cue ${pad + 1}`,
         });
       }
     }
 
+    // Channel level meter LEDs: one CC per channel, value from the live deck level.
+    if (profile.meter) {
+      const level = clamp7((deck.meter ?? 0) * 0x7f);
+      const learned = custom?.[`${letter}:meter`];
+      if (learned) {
+        put({
+          key: `meter:${ch}`,
+          status: learned.status,
+          data1: learned.data1,
+          data2: learned.data2 != null ? clamp7(deck.meter != null ? level : learned.data2) : level,
+          label: `${label} channel meter (learned)`,
+        });
+      } else {
+        put({
+          key: `meter:${ch}`,
+          status: (profile.meter.command & 0xf0) | ((profile.meter.command & 0x0f) + ch),
+          data1: profile.meter.cc,
+          data2: level,
+          label: `${label} channel meter`,
+        });
+      }
+    }
+
+    // Per-deck FX ON lamp (DDJ-RB: note 0x47 on channel 5/6).
+    if (profile.fxLamp) {
+      const learned = custom?.[`${letter}:fx`];
+      const status = learned?.status ?? ((profile.fxLamp.command & 0xf0) | ((profile.fxLamp.command & 0x0f) + ch));
+      put({
+        key: `fx:${ch}`,
+        status,
+        data1: learned?.data1 ?? profile.fxLamp.note,
+        data2: learned?.data2 ?? (deck.fxOn ? 0x7f : 0),
+        label: `${label} FX on${learned ? ' (learned)' : ''}`,
+      });
+    }
+
     // Jog display (DDJ-1000 class): position bar, BPM, speed, time, cue marker, key, sync/master icons, ring light.
-    if (model === 'ddj-1000') {
+    if (profile.jogDisplay) {
       const st = 0x90 | ch;
       const cc = (number: number, value: number, name: string) => {
         const { msb, lsb } = split14(value);
@@ -212,7 +358,6 @@ export function buildFeedback(state: FeedbackState, model: FeedbackModel, blinkO
       if (deck.duration > 0 && deck.cueTime >= 0) {
         cc(23, angle14(Math.min(359, (deck.cueTime / deck.duration) * 359)), 'cue');
       } else {
-        // Hide the cue marker: MSB 0x7F, LSB 0x7F.
         put({ key: `jog:${ch}:cue`, status: 0xb0 | ch, data1: 23, data2: 0x7f, label: `${label} jog cue MSB` });
         put({ key: `jog:${ch}:cuel`, status: 0xb0 | ch, data1: 0x37, data2: 0x7f, label: `${label} jog cue LSB` });
       }
@@ -229,7 +374,71 @@ export function buildFeedback(state: FeedbackState, model: FeedbackModel, blinkO
     }
   });
 
-  put(beatFxOnMessage(state.beatFxOn));
+  // Latched beat FX lamp on models that have one (DDJ-1000, DDJ-800).
+  if (profile.beatFxNote) {
+    put({
+      key: 'fx:beatfx',
+      status: profile.beatFxNote.command,
+      data1: profile.beatFxNote.note,
+      data2: state.beatFxOn ? 0x7f : 0x00,
+      label: 'Beat FX on',
+    });
+  }
+
+  // Any extra learned targets for a deck that the profile does not map at all.
+  if (custom) {
+    Object.entries(custom).forEach(([targetKey, binding]) => {
+      const [letter, ...rest] = targetKey.split(':');
+      if (!/^[A-D]$/.test(letter)) return;
+      const target = rest.join(':');
+      const deck = state.decks[letter as DeckLetter];
+      if (!deck) return;
+      const ch = deckIndex(letter as DeckLetter);
+      if (LAMP_KEYS.includes(target as LampKey) || target === 'key') {
+        if (profile.lamps[target as LampKey] != null) return; // already emitted above
+        const mode = lampModeFor(deck, target);
+        put({
+          key: `lamp:${ch}:${lampKeyName(target)}`,
+          status: binding.status,
+          data1: binding.data1,
+          data2: binding.data2 ?? lampValue(mode, blinkOn),
+          label: `Deck ${letter} ${LAMP_LABELS[target] ?? target} (learned)`,
+        });
+        return;
+      }
+      if (target.startsWith('pad:') && profile.padChannels[ch] == null) {
+        const pad = Number(target.slice(4));
+        const info = deck.hot[pad];
+        const active = Boolean(info?.stored);
+        put({
+          key: `pad:learned:${ch}:${pad}`,
+          status: binding.status,
+          data1: binding.data1,
+          data2: binding.data2 ?? (active ? (info?.playing ? (blinkOn ? 0x7f : 0) : 0x7f) : 0),
+          label: `Deck ${letter} pad ${pad + 1} (learned)`,
+        });
+      }
+      if (target === 'meter' && !profile.meter) {
+        put({
+          key: `meter:${ch}`,
+          status: binding.status,
+          data1: binding.data1,
+          data2: clamp7((deck.meter ?? 0) * 0x7f),
+          label: `Deck ${letter} channel meter (learned)`,
+        });
+      }
+      if (target === 'fx' && !profile.fxLamp) {
+        put({
+          key: `fx:${ch}`,
+          status: binding.status,
+          data1: binding.data1,
+          data2: binding.data2 ?? (deck.fxOn ? 0x7f : 0),
+          label: `Deck ${letter} FX on (learned)`,
+        });
+      }
+    });
+  }
+
   return out;
 }
 
@@ -250,6 +459,7 @@ export class FeedbackEngine {
   private sent = new Map<string, string>();
   private recentInput = new Map<string, number>();
   private model: FeedbackModel;
+  private custom: CustomLightMap | undefined;
   private readonly minIntervalMs: number;
   private readonly maxPerBatch: number;
 
@@ -262,6 +472,11 @@ export class FeedbackEngine {
   setModel(model: FeedbackModel) {
     if (model === this.model) return;
     this.model = model;
+    this.sent.clear();
+  }
+
+  setCustom(custom: CustomLightMap | undefined) {
+    this.custom = custom;
     this.sent.clear();
   }
 
@@ -290,7 +505,7 @@ export class FeedbackEngine {
    * and no faster than `minIntervalMs` between batches.
    */
   update(state: FeedbackState, blinkOn: boolean, now: number): FeedbackUpdate {
-    const desired = buildFeedback(state, this.model, blinkOn);
+    const desired = buildFeedback(state, this.model, blinkOn, this.custom);
     // Clear keys that no longer exist (for example a deck was removed).
     for (const key of [...this.sent.keys()]) {
       if (!desired.has(key)) this.sent.delete(key);

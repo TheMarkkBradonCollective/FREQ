@@ -57,7 +57,7 @@ test('DDJ-1000 deck 1 and deck 2 map transport, sync, key lock, loops, and pads'
 test('DDJ-RB uses two-deck pad channels and the same deck messages', () => {
   assert.equal(defaultBindingFor({ type: 'note', channel: 7, number: 0 }, 'DDJ-RB MIDI')?.action, 'hot:A:0');
   assert.equal(defaultBindingFor({ type: 'note', channel: 8, number: 0 }, 'DDJ-RB MIDI')?.action, 'hot:B:0');
-  assert.equal(defaultBindingFor({ type: 'note', channel: 8, number: 7 }, 'DDJ-RB MIDI')?.action, 'hot:B:7');
+  assert.equal(defaultBindingFor({ type: 'note', channel: 8, number: 0x43 }, 'DDJ-RB MIDI')?.action, 'hot:B:7');
   assert.equal(defaultBindingFor({ type: 'note', channel: 1, number: 0x0b }, 'DDJ-RB')?.action, 'play:B');
   assert.equal(defaultBindingFor({ type: 'note', channel: 6, number: 0x46 }, 'DDJ-RB')?.action, 'load:A');
   assert.equal(defaultBindingFor({ type: 'note', channel: 6, number: 0x47 }, 'DDJ-RB')?.action, 'load:B');

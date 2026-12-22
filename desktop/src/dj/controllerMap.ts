@@ -151,12 +151,15 @@ function buildCoreMap(port: string): Map<string, DefaultBinding> {
     add('note', 6, 0x46 + index, `load:${deck}`);
   });
 
-  // Hot cue pads, notes 0x00..0x07.
+  // Hot cue pads. DDJ-RB pads use notes 0x00-0x03 and 0x40-0x43 on its pad
+  // channels (AlphaTheta DDJ-RB MIDI message list; Mixxx DDJ-RB mapping).
+  // Other Pioneer DDJ models use the linear notes 0x00..0x07.
+  const padNotes = /ddj[-_\s]?(rb|sb2?|sb3)\b/i.test(port) ? [0x00, 0x01, 0x02, 0x03, 0x40, 0x41, 0x42, 0x43] : [0, 1, 2, 3, 4, 5, 6, 7];
   padChannelsFor(port).forEach((channel, deckIndex) => {
     const deck = DECK_CHANNELS[deckIndex];
     if (!deck) return;
     for (let pad = 0; pad < 8; pad += 1) {
-      add('note', channel, pad, `hot:${deck}:${pad}`);
+      add('note', channel, padNotes[pad], `hot:${deck}:${pad}`);
     }
   });
 
