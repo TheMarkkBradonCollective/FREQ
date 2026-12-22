@@ -105,7 +105,7 @@ jobs:
           if [[ -z "$CODE" ]]; then
             CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' android/app/build.gradle.kts | head -1)
           fi
-          NAME=$(bash scripts/release-apk-filename.sh "$VER")
+          NAME="FREQ-Listener-${VER}.apk"
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "version_code=$CODE" >> "$GITHUB_OUTPUT"
           echo "apk_name=$NAME" >> "$GITHUB_OUTPUT"
