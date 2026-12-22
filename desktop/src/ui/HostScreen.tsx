@@ -43,8 +43,8 @@ export function HostScreen(props: Props) {
   const setList = (
     <div className="stack">
       <div className="row">
-        <input className="input grow" value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && add()} placeholder="Add a song title to the set list" />
-        <button type="button" className="btn" onClick={add}>Add</button>
+        <input className="input grow" value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && add()} placeholder="Add a song title to the set list" aria-label="Song title" />
+        <button type="button" className="btn" disabled={!titleDraft.trim()} onClick={add}>Add</button>
       </div>
       <ol className="rows numbered">
         {props.playlist.length === 0 && <li className="row-empty">The set list is what listeners see. Add titles here, or queue from the DJ desk when that team is on.</li>}
@@ -52,9 +52,9 @@ export function HostScreen(props: Props) {
           <li key={track.id} className="row-item">
             <span className="num mono">{index + 1}</span>
             <span className="grow">{track.title}</span>
-            <button type="button" className="icon-btn" onClick={() => props.moveTrack(index, -1)} title="Move up">↑</button>
-            <button type="button" className="icon-btn" onClick={() => props.moveTrack(index, 1)} title="Move down">↓</button>
-            <button type="button" className="icon-btn danger" onClick={() => props.removeTrack(track.id)} title="Remove">✕</button>
+            <button type="button" className="icon-btn" disabled={index === 0} onClick={() => props.moveTrack(index, -1)} title="Move up" aria-label={`Move ${track.title} up`}>↑</button>
+            <button type="button" className="icon-btn" disabled={index === props.playlist.length - 1} onClick={() => props.moveTrack(index, 1)} title="Move down" aria-label={`Move ${track.title} down`}>↓</button>
+            <button type="button" className="icon-btn danger" onClick={() => props.removeTrack(track.id)} title="Remove" aria-label={`Remove ${track.title}`}>✕</button>
           </li>
         ))}
       </ol>

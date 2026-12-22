@@ -24,6 +24,9 @@ import WifiShareBar from './components/WifiShareBar';
 import HomeFeed, { type HomeTab } from './components/HomeFeed';
 import TopNav from './components/TopNav';
 import SideRail from './components/SideRail';
+import DesktopPlayerBar from './components/DesktopPlayerBar';
+import TabletPlayerBar from './components/TabletPlayerBar';
+import { useLayout } from './lib/useLayout';
 import { Radio } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
@@ -35,6 +38,7 @@ import { syncNativeListenerUrl } from './lib/nativeHostSync';
 import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
 import { buildListenerHomeCatalog } from './lib/listenerCatalog';
 import { servedByStudioWifi } from './lib/hostBase';
+import { useOnline } from './lib/useOnline';
 
 const bundledListener = isBundledListener();
 const desktopHostShell = isDesktopHost();
@@ -81,9 +85,24 @@ const App: React.FC = () => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [liveStations, setLiveStations] = useState<Station[]>([]);
 
+  const online = useOnline();
+  const layout = useLayout();
   const hasStation = user?.hasStation ?? false;
   const localNetworkStation = useLocalNetworkStation(bundledListener);
   const listenerStations = buildListenerHomeCatalog(localNetworkStation, liveStations);
+
+  // Shareable station links: /?station=<id> opens that station straight away.
+  const deepLinkDone = useRef(false);
+  useEffect(() => {
+    if (deepLinkDone.current) return;
+    const wanted = new URLSearchParams(window.location.search).get('station');
+    if (!wanted || listenerStations.length === 0) return;
+    const match = listenerStations.find((station) => station.id === wanted || station.host === wanted);
+    if (!match) return;
+    deepLinkDone.current = true;
+    setActiveStation(match);
+    setCurrentView(AppView.LISTEN);
+  }, [listenerStations]);
 
   useEffect(() => {
     let stop = false;
@@ -124,9 +143,19 @@ const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  const openAuth = useCallback((mode: 'signin' | 'signup' = 'signin') => {
-    setAuthMode(mode);
-    setCurrentView(AppView.AUTH);
+  const authReturnView = useRef<AppView>(AppView.HOME);
+  const openAuth = useCallback(
+    (mode: 'signin' | 'signup' = 'signin') => {
+      if (currentView !== AppView.AUTH) authReturnView.current = currentView;
+      setAuthMode(mode);
+      setCurrentView(AppView.AUTH);
+    },
+    [currentView],
+  );
+
+  // After login, sign-up, or "back", return to the page the listener came from.
+  const closeAuth = useCallback(() => {
+    setCurrentView(authReturnView.current === AppView.AUTH ? AppView.HOME : authReturnView.current);
   }, []);
 
   const guardCreatorView = useCallback(
@@ -181,10 +210,19 @@ const App: React.FC = () => {
     setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
   };
 
+  const hostReturnView = useRef<AppView>(AppView.HOME);
   const openLocalHost = useCallback(() => {
-    setNavMode('CREATOR');
+    if (currentView !== AppView.HOST_APPS) hostReturnView.current = currentView;
+    // The web Go on air page is a download guide, so keep the listener tabs underneath.
+    if (isDesktopHost()) setNavMode('CREATOR');
     setCurrentView(localHostEntryView());
-  }, []);
+  }, [currentView]);
+
+  // Back from the Go on air page returns to the page the listener came from.
+  const closeHostApps = useCallback(() => {
+    const back = hostReturnView.current;
+    setCurrentView(back !== AppView.HOST_APPS && back !== AppView.STUDIO && back !== AppView.AUTH ? back : hasStation ? AppView.DASHBOARD : AppView.HOME);
+  }, [hasStation]);
 
   const handleNavigation = (view: AppView) => {
     if (view === AppView.STUDIO) {
@@ -210,14 +248,7 @@ const App: React.FC = () => {
   };
 
   const unread = user ? notifications.filter((n) => !n.read).length : 0;
-  const twitchView =
-    !bundledListener &&
-    [AppView.HOME, AppView.LISTEN, AppView.PROFILE, AppView.NOTIFICATIONS, AppView.AUTH, AppView.ACCOUNT].includes(currentView);
-
-  useEffect(() => {
-    if (twitchView) document.documentElement.dataset.ui = 'twitch';
-    else delete document.documentElement.dataset.ui;
-  }, [twitchView]);
+  const playerStation = activeStation ?? listenerStations.find((station) => station.isLive) ?? listenerStations[0] ?? null;
 
   if (showSplash) {
     return <SplashScreen />;
@@ -225,8 +256,14 @@ const App: React.FC = () => {
 
   return (
     <div
-      className={`h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col ${bundledListener ? 'selection:bg-freq-neon selection:text-black' : 'selection:bg-tw-purple selection:text-white'}`}
+      className="h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col selection:bg-freq-neon selection:text-black"
     >
+      <div className="freq-aurora" aria-hidden="true" />
+      {!online && (
+        <div className="freq-offline relative z-20 px-4 py-2 text-center text-xs font-bold">
+          You are offline — showing saved stations. Listening and your page come back when the network does.
+        </div>
+      )}
       {!isBackendConfigured() && !bundledListener && (
         <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
           Accounts, billing, and stream settings need the FREQ API. Set DATABASE_URL and JWT_SECRET as Cloudflare secrets (see docs/CLOUDFLARE.md), then redeploy.
@@ -253,11 +290,11 @@ const App: React.FC = () => {
         onHostWifi={bundledListener ? undefined : openLocalHost}
       />
 
-      <div className="flex flex-1 min-h-0">
+      <div className="relative z-10 flex flex-1 min-h-0">
       {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
         <SideRail stations={listenerStations} activeId={activeStation?.id} onSelect={handleTuneIn} />
       )}
-      <main className="tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 lg:pb-0">
+      <main className="tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 md:pb-0">
         {currentView === AppView.HOME && (
           <HomeFeed
             stations={listenerStations}
@@ -284,7 +321,7 @@ const App: React.FC = () => {
           <StationListenerView station={activeStation} onNeedSignIn={() => openAuth('signin')} />
         )}
         {currentView === AppView.AUTH && (
-          <AuthView onClose={() => setCurrentView(AppView.HOME)} initialMode={authMode} />
+          <AuthView onClose={closeAuth} initialMode={authMode} />
         )}
         {currentView === AppView.ACCOUNT && user && (
           <AccountSettingsView onBack={() => setCurrentView(AppView.PROFILE)} />
@@ -293,7 +330,7 @@ const App: React.FC = () => {
           <BillingView onBack={() => setCurrentView(AppView.PROFILE)} onNavigate={handleNavigation} />
         )}
         {currentView === AppView.HOST_APPS && (
-          <HostAppsGate onBack={() => setCurrentView(hasStation ? AppView.DASHBOARD : AppView.HOME)} />
+          <HostAppsGate onBack={closeHostApps} />
         )}
         {currentView === AppView.CREATE_STATION && (
           <CreateStationWizard onComplete={handleStationCreated} onCancel={() => setCurrentView(AppView.HOME)} />
@@ -334,6 +371,14 @@ const App: React.FC = () => {
         )}
       </main>
       </div>
+
+      {currentView === AppView.HOME && layout === 'desktop' && (
+        <DesktopPlayerBar station={playerStation} onOpen={handleTuneIn} onBrowse={() => goHomeTab('BROWSE')} />
+      )}
+
+      {currentView === AppView.HOME && layout === 'tablet' && (
+        <TabletPlayerBar station={playerStation} onOpen={handleTuneIn} onBrowse={() => goHomeTab('BROWSE')} />
+      )}
 
       {currentView !== AppView.AUTH && (
         <BottomNavigation

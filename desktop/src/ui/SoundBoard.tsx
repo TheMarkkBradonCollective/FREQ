@@ -80,13 +80,7 @@ export function SoundBoard(props: Props) {
             <option value={320}>320 kbps</option>
           </select>
         </label>
-        <label className="field">
-          <span>Format</span>
-          <select className="input select" value={sound.board.format} onChange={(event) => sound.setFormat({ format: event.target.value === 'aac' ? 'aac' : 'mp3' })}>
-            <option value="mp3">MP3</option>
-            <option value="aac">AAC</option>
-          </select>
-        </label>
+
       </div>
       {missing.length > 0 && <p className="diff-red">Digital board {missing.join(', ')} is not connected. The strips stay where they are.</p>}
       {midi.error && <p className="hint">{midi.error}</p>}
@@ -108,8 +102,8 @@ export function SoundBoard(props: Props) {
             <div className="strip-name" title={strip.deviceName || strip.name}>{strip.name}</div>
             <input className="hslider pan" type="range" min={-1} max={1} step={0.01} value={strip.pan} aria-label={`${strip.name} pan`} onChange={(event) => sound.setStrip(strip.id, { pan: Number(event.target.value) })} />
             <div className="row">
-              <button type="button" className={`btn btn-sm ${strip.mute ? 'btn-on' : ''}`} onClick={() => sound.setStrip(strip.id, { mute: !strip.mute })}>M</button>
-              <button type="button" className={`btn btn-sm ${strip.solo ? 'btn-on' : ''}`} onClick={() => sound.setStrip(strip.id, { solo: !strip.solo })}>S</button>
+              <button type="button" className={`btn btn-sm ${strip.mute ? 'btn-on' : ''}`} title={strip.mute ? 'Unmute this strip' : 'Mute this strip'} aria-label={`Mute ${strip.name}`} onClick={() => sound.setStrip(strip.id, { mute: !strip.mute })}>M</button>
+              <button type="button" className={`btn btn-sm ${strip.solo ? 'btn-on' : ''}`} title={strip.solo ? 'Stop solo' : 'Solo this strip'} aria-label={`Solo ${strip.name}`} onClick={() => sound.setStrip(strip.id, { solo: !strip.solo })}>S</button>
             </div>
           </article>
         ))}

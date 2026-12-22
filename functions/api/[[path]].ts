@@ -6,13 +6,16 @@
  * Optional var: CORS_ORIGIN (default *).
  */
 import { neon } from '@neondatabase/serverless';
+import { SESSION_REVOKED_BY_NEW_LOGIN, sessionRejection } from '../../shared/activeSession';
 
 interface Env { DATABASE_URL: string; JWT_SECRET: string; CORS_ORIGIN?: string }
 type Ctx = { request: Request; env: Env };
 type Sql = ReturnType<typeof neon<false, false>>;
 type Row = Record<string, any>;
 
-class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+class HttpError extends Error {
+  constructor(public status: number, msg: string, public code?: string) { super(msg); }
+}
 
 const PLAN_LABELS: Record<string, string> = { free: 'Free Listener', creator: 'Creator', pro: 'Pro' };
 const RANK: Record<string, number> = { support: 1, moderator: 2, admin: 3, manager: 4, director: 5, founder: 6 };
@@ -49,21 +52,71 @@ async function hmacKey(secret: string) {
   if (!secret || secret.length < 32) throw new HttpError(500, 'Server is missing JWT_SECRET.');
   return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
-async function signJwt(env: Env, sub: string, email: string) {
+async function sha256Hex(value: string) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(value)));
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function signJwt(env: Env, sub: string, email: string, sid: string) {
   const now = Math.floor(Date.now() / 1000);
   const head = b64u(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
-  const body = b64u(enc.encode(JSON.stringify({ sub, email, iat: now, exp: now + 60 * 60 * 24 * 30 })));
+  const body = b64u(enc.encode(JSON.stringify({ sub, email, sid, iat: now, exp: now + 60 * 60 * 24 * 30 })));
   const sig = await crypto.subtle.sign('HMAC', await hmacKey(env.JWT_SECRET), enc.encode(`${head}.${body}`));
   return `${head}.${body}.${b64u(sig)}`;
 }
-async function sessionUser(req: Request, env: Env): Promise<string> {
+
+/** Revoke every older active session for the account, then create the new token. */
+async function createSession(sql: Sql, env: Env, userId: string, email: string) {
+  const sid = crypto.randomUUID();
+  const token = await signJwt(env, userId, email, sid);
+  const tokenHash = await sha256Hex(token);
+  const expiresAt = new Date(Date.now() + 60 * 60 * 24 * 30 * 1000).toISOString();
+  await sql`
+    with revoked as (
+      update sessions set revoked_at = now(), revoked_reason = ${SESSION_REVOKED_BY_NEW_LOGIN}
+      where user_id = ${userId} and revoked_at is null
+      returning id
+    )
+    insert into sessions (id, user_id, token_hash, expires_at)
+    values (${sid}, ${userId}, ${tokenHash}, ${expiresAt}::timestamptz)`;
+  return token;
+}
+
+async function sessionUser(sql: Sql, req: Request, env: Env): Promise<string> {
   const auth = req.headers.get('Authorization') || '';
   const [head, body, sig] = auth.startsWith('Bearer ') ? auth.slice(7).split('.') : [];
-  if (!head || !body || !sig) throw new HttpError(401, 'Not signed in');
+  if (!head || !body || !sig) throw new HttpError(401, 'Not signed in', 'not_signed_in');
   const ok = await crypto.subtle.verify('HMAC', await hmacKey(env.JWT_SECRET), unb64u(sig), enc.encode(`${head}.${body}`));
-  if (!ok) throw new HttpError(401, 'Invalid session');
-  const claims = JSON.parse(new TextDecoder().decode(unb64u(body))) as { sub?: string; exp?: number };
-  if (!claims.sub || !claims.exp || claims.exp < Date.now() / 1000) throw new HttpError(401, 'Session expired');
+  if (!ok) throw new HttpError(401, 'Invalid session', 'session_revoked');
+  const claims = JSON.parse(new TextDecoder().decode(unb64u(body))) as { sub?: string; exp?: number; sid?: string };
+  if (!claims.sub || !claims.exp || claims.exp < Date.now() / 1000) throw new HttpError(401, 'Session expired. Sign in again.', 'session_expired');
+  if (!claims.sid) throw new HttpError(401, 'Session is no longer active. Sign in again.', 'session_revoked');
+  const rows = (await sql`
+    select s.id, s.user_id, s.created_at, s.revoked_at, s.revoked_reason, s.expires_at,
+      (select n.id from sessions n
+        where n.user_id = s.user_id and n.revoked_at is null
+          and (n.created_at > s.created_at or (n.created_at = s.created_at and n.id > s.id))
+        order by n.created_at desc, n.id desc limit 1) as newer_active_id
+    from sessions s
+    where s.id = ${claims.sid} and s.user_id = ${claims.sub}`) as Row[];
+  const row = rows[0];
+  const record = row
+    ? {
+        id: String(row.id),
+        userId: String(row.user_id),
+        createdAt: new Date(row.created_at).getTime(),
+        expiresAt: new Date(row.expires_at).getTime(),
+        revokedAt: row.revoked_at ? new Date(row.revoked_at).getTime() : null,
+        revokedReason: row.revoked_reason ?? null,
+      }
+    : null;
+  const newestActiveId = row ? (row.newer_active_id ?? row.id) : null;
+  const rejection = sessionRejection(record, newestActiveId, Date.now());
+  if (rejection) {
+    if (rejection.code === 'session_replaced' && row && !row.revoked_at) {
+      await sql`update sessions set revoked_at = now(), revoked_reason = ${SESSION_REVOKED_BY_NEW_LOGIN} where id = ${row.id} and revoked_at is null`;
+    }
+    throw new HttpError(401, rejection.message, rejection.code);
+  }
   return claims.sub;
 }
 
@@ -145,7 +198,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       if (String(e).includes('duplicate')) throw new HttpError(409, 'An account with that email already exists.');
       throw e;
     }
-    return json({ token: await signJwt(env, id, email), user: await readAccount(sql, id) });
+    return json({ token: await createSession(sql, env, id, email), user: await readAccount(sql, id) });
   }
 
   if (path === '/auth/signin' && m === 'POST') {
@@ -155,7 +208,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     if (!rows[0] || !(await verifyPassword(b.password ?? '', rows[0].password_hash))) {
       throw new HttpError(401, 'Wrong email or password.');
     }
-    return json({ token: await signJwt(env, rows[0].id, email), user: await readAccount(sql, rows[0].id) });
+    return json({ token: await createSession(sql, env, rows[0].id, email), user: await readAccount(sql, rows[0].id) });
   }
 
   if (path === '/stations' && m === 'GET') {
@@ -165,8 +218,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json({ stations });
   }
 
-  // Everything below needs a session.
-  const uid = await sessionUser(req, env);
+  // Everything below needs a session (only the newest active session row is valid).
+  const uid = await sessionUser(sql, req, env);
 
   if (path === '/account' && m === 'GET') return json({ user: await readAccount(sql, uid) });
 
@@ -303,8 +356,9 @@ export const onRequest = async ({ request, env }: Ctx): Promise<Response> => {
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     const message = e instanceof HttpError ? e.message : 'Server error';
+    const code = e instanceof HttpError ? e.code : undefined;
     if (!(e instanceof HttpError)) console.error('api error', e instanceof Error ? e.message : 'unknown');
-    res = json({ error: message }, status);
+    res = json(code ? { error: message, code } : { error: message }, status);
   }
   for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
   return res;

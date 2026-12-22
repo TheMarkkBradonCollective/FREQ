@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { BROADCAST } from '../shared/broadcastLanguage';
 import { Station } from '../types';
 import { stationThumb } from '../lib/stationArt';
@@ -10,53 +10,80 @@ interface StationCardProps {
 }
 
 const StationCard: React.FC<StationCardProps> = ({ station, onClick }) => {
-  const tags = station.genre.split('/').map((tag) => tag.trim());
+  const tags = station.genre.split('/').map((tag) => tag.trim()).filter(Boolean);
+  const ref = useRef<HTMLButtonElement>(null);
+
+  const tilt = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const node = ref.current;
+    if (!node || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = node.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width - 0.5;
+    const py = (event.clientY - rect.top) / rect.height - 0.5;
+    node.style.transform = `perspective(900px) rotateX(${(-py * 6).toFixed(2)}deg) rotateY(${(px * 9).toFixed(2)}deg) translateY(-4px)`;
+  };
+  const resetTilt = () => {
+    if (ref.current) ref.current.style.transform = '';
+  };
 
   return (
-    <button type="button" onClick={onClick} className="group block w-full text-left focus:outline-none">
-      <div className="rounded-md bg-transparent transition-colors group-hover:bg-tw-purple group-focus-visible:bg-tw-purple">
-        <div className="relative aspect-video overflow-hidden rounded-md bg-tw-card transition-transform duration-150 group-hover:-translate-x-1 group-hover:-translate-y-1 group-focus-visible:-translate-x-1 group-focus-visible:-translate-y-1">
+    <button
+      ref={ref}
+      type="button"
+      onClick={onClick}
+      onMouseMove={tilt}
+      onMouseLeave={resetTilt}
+      className="freq-tilt group block w-full text-left focus:outline-none"
+    >
+      <div className="freq-glass overflow-hidden rounded-2xl">
+        <div className="relative aspect-video overflow-hidden bg-tw-card">
           <img
             src={stationThumb(station.name)}
             alt=""
-            className={`h-full w-full object-cover ${station.isLive ? '' : 'opacity-50 grayscale'}`}
+            className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${station.isLive ? '' : 'opacity-45 grayscale'}`}
             draggable={false}
           />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
           {station.isLive ? (
-            <span className="absolute left-2 top-2 rounded bg-tw-live px-1.5 py-0.5 text-[11px] font-bold uppercase leading-none tracking-wide text-white">
-              {BROADCAST.onAir}
+            <span className="freq-live-badge absolute left-3 top-3">
+              <i className="h-1.5 w-1.5 rounded-full bg-white" /> {BROADCAST.onAir}
             </span>
           ) : station.phase === 'pre-stream' ? (
-            <span className="absolute left-2 top-2 rounded bg-tw-purple px-1.5 py-0.5 text-[11px] font-bold uppercase leading-none tracking-wide text-white">
+            <span className="absolute left-3 top-3 rounded-full bg-freq-electric px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-black">
               {BROADCAST.preStream}
             </span>
           ) : (
-            <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-bold uppercase leading-none tracking-wide text-tw-muted">
+            <span className="absolute left-3 top-3 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-tw-muted">
               {BROADCAST.offAirChannel}
             </span>
           )}
           {station.isLive && (
-            <span className="absolute bottom-2 left-2 rounded bg-black/75 px-1.5 py-0.5 text-xs font-medium text-white">
+            <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">
+              <i className="freq-live-dot" />
               {viewers(station.listeners)}
             </span>
           )}
+          <span className="absolute bottom-3 right-3 grid h-9 w-9 place-items-center rounded-full freq-orb text-black transition duration-300 group-hover:scale-110" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="ml-0.5 h-4 w-4 fill-current"><path d="M8 5v14l11-7z" /></svg>
+          </span>
         </div>
-      </div>
-
-      <div className="mt-2.5 flex gap-3">
-        <img src={station.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" draggable={false} />
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-semibold leading-5 text-tw-text group-hover:text-tw-purple-l">
-            {station.isLive && station.currentTrack ? station.currentTrack : station.description}
-          </h3>
-          <p className="truncate text-[13px] leading-5 text-tw-muted">{station.name}</p>
-          <p className="truncate text-[13px] leading-5 text-tw-muted">@{station.host}</p>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {tags.map((tag) => (
-              <span key={tag} className="rounded-full bg-tw-border px-2 py-0.5 text-[11px] font-semibold text-tw-muted">
-                {tag}
-              </span>
-            ))}
+        <div className="flex gap-3 p-3.5">
+          <img src={station.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-freq-neon/60" draggable={false} />
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-sm font-bold leading-5 text-white group-hover:text-freq-neon">
+              {station.name}
+            </h3>
+            <p className="truncate text-[12.5px] leading-5 text-tw-muted">
+              @{station.host}{station.isLive && station.currentTrack ? ` · ${station.currentTrack}` : station.description ? ` · ${station.description}` : ''}
+            </p>
+            {tags.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {tags.slice(0, 3).map((tag) => (
+                  <span key={tag} className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] font-semibold text-tw-muted">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

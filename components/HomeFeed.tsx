@@ -3,6 +3,11 @@ import { Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
 import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
+import FreqHero from './FreqHero';
+import DesktopHome from './DesktopHome';
+import TabletHome from './TabletHome';
+import { useLayout } from '../lib/useLayout';
+import { followedStations } from '../lib/follows';
 import { categoryArt, stationThumb } from '../lib/stationArt';
 import { compact, viewers } from '../lib/format';
 import { isBundledListener } from '../lib/clientMode';
@@ -46,7 +51,7 @@ interface HomeFeedProps {
 const Section: React.FC<{ title: string; children: React.ReactNode; action?: React.ReactNode }> = ({ title, children, action }) => (
   <section className="mb-8">
     <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="text-xl font-bold text-tw-text">{title}</h2>
+      <h2 className="text-xl font-extrabold tracking-tight text-white">{title}</h2>
       {action}
     </div>
     {children}
@@ -112,28 +117,56 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   onOpenProfile,
   onHostWifi,
 }) => {
+  const layout = useLayout();
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
   const liveLocal = useMemo(() => live.filter(isLocalNetworkStation), [live]);
   const liveOnline = useMemo(() => live.filter((s) => !isLocalNetworkStation(s)), [live]);
   const featured = liveLocal[0] ?? liveOnline[0];
+  const followed = useMemo(() => followedStations(stations), [stations, tab, signedIn]);
 
   const filtered = useMemo(() => {
     if (!category) return live;
     const match = CATEGORIES.find((c) => c.name === category)?.match;
-    return match ? live.filter((s) => match.test(s.genre)) : live;
+    return match ? live.filter((s) => match.test(`${s.genre} ${s.name}`)) : live;
   }, [live, category]);
+
+  // Wide screens and tablets use their own layouts. Phones keep the layout below.
+  if (layout === 'desktop' || layout === 'tablet') {
+    const Shared = layout === 'desktop' ? DesktopHome : TabletHome;
+    return (
+      <Shared
+        stations={stations}
+        tab={tab}
+        query={query}
+        category={category}
+        signedIn={signedIn}
+        onCategory={onCategory}
+        onTuneIn={onTuneIn}
+        onBrowse={onBrowse}
+        onSignIn={onSignIn}
+        onSignUp={onSignUp}
+        onHostWifi={onHostWifi}
+      />
+    );
+  }
 
   if (tab === 'SEARCH') {
     const q = query.trim().toLowerCase();
-    const results = stations.filter((s) => [s.name, s.host, s.genre, s.description].some((field) => field.toLowerCase().includes(q)));
+    const results = q ? stations.filter((s) => [s.name, s.host, s.genre, s.description].some((field) => field.toLowerCase().includes(q))) : [];
     return (
       <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
         <h1 className="mb-4 text-2xl font-bold text-tw-text">
-          Results for <span className="text-tw-purple-l">“{query.trim()}”</span>
+          {q ? <>Results for <span className="text-tw-purple-l">“{query.trim()}”</span></> : 'Search stations'}
         </h1>
-        {results.length === 0 ? (
-          <Empty icon={SearchX} title="No stations found" body="Check the spelling or try a genre like house, lofi, or talk." />
+        {!q ? (
+          <Empty icon={SearchX} title="Find your next station" body="Type a station name, host, or genre in the search box at the top.">
+            <PrimaryButton onClick={onBrowse}>Browse all stations</PrimaryButton>
+          </Empty>
+        ) : results.length === 0 ? (
+          <Empty icon={SearchX} title="No stations found" body="Check the spelling or try a genre like house, lofi, or talk.">
+            <SecondaryButton onClick={onBrowse}>Browse all stations</SecondaryButton>
+          </Empty>
         ) : (
           <Grid stations={results} onTuneIn={onTuneIn} />
         )}
@@ -144,21 +177,27 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   if (tab === 'FOLLOWING') {
     return (
       <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
-        <h1 className="mb-2 text-2xl font-bold text-tw-text">Following</h1>
+        <h1 className="mb-1 text-2xl font-bold text-tw-text">Following</h1>
+        <p className="mb-4 text-sm text-tw-muted">Stations you follow show up here, live first.</p>
         {!signedIn ? (
           <Empty icon={Heart} title="Follow your favorite stations" body={CATALOG.followAlertOnAir} >
             <PrimaryButton onClick={onSignIn}>Log in</PrimaryButton>
             <SecondaryButton onClick={onSignUp}>Sign up</SecondaryButton>
           </Empty>
+        ) : followed.length === 0 ? (
+          <Empty icon={Heart} title="You are not following any stations yet" body="Open a station and press Follow. It will show up here.">
+            <PrimaryButton onClick={onBrowse}>Browse all stations</PrimaryButton>
+          </Empty>
         ) : (
           <>
-            <Empty icon={Heart} title="You are not following anyone yet" body={CATALOG.followingWhenOnAir}>
-              <PrimaryButton onClick={onBrowse}>Browse channels</PrimaryButton>
-            </Empty>
-            {live.length > 0 && (
-              <Section title={CATALOG.stationsOnAirForYou}>
-                <Grid stations={live} onTuneIn={onTuneIn} />
-              </Section>
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-tw-card px-3 py-1.5 text-xs font-bold text-tw-muted">
+              <i className="freq-live-dot" /> {followed.filter((s) => s.isLive).length} of {followed.length} live now
+            </p>
+            <Grid stations={followed} onTuneIn={onTuneIn} />
+            {followed.every((s) => !s.isLive) && (
+              <p className="mt-4 rounded-xl border border-tw-border bg-tw-card px-4 py-3 text-sm text-tw-muted">
+                None of your stations are on air right now. Follow more stations or check back soon.
+              </p>
             )}
           </>
         )}
@@ -167,20 +206,35 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   }
 
   if (tab === 'BROWSE') {
+    const pickCategory = (name: string | null) => {
+      onCategory(name);
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        window.setTimeout(() => document.getElementById('browse-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      }
+    };
     return (
       <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
-        <h1 className="mb-4 text-3xl font-bold text-tw-text">Browse</h1>
-        <CategoryGrid active={category} stations={stations} onPick={onCategory} />
-        <div className="mt-8">
-          <Section title={category ? CATALOG.onAirIn(category) : CATALOG.allStationsOnAir}>
-            {filtered.length === 0 ? (
-              <Empty icon={Compass} title={category ? CATALOG.nobodyOnAirIn(category) : 'Nobody is on air'} body="Try another category or check back later." >
-                <SecondaryButton onClick={() => onCategory(null)}>Clear filter</SecondaryButton>
-              </Empty>
-            ) : (
-              <Grid stations={filtered} onTuneIn={onTuneIn} />
+        <h1 className="text-3xl font-bold text-tw-text">Browse stations</h1>
+        <p className="mb-4 mt-1 text-sm text-tw-muted">Pick a genre, then open a station and listen.</p>
+        <CategoryGrid active={category} stations={stations} onPick={pickCategory} />
+        <div id="browse-results" className="mt-8 scroll-mt-4">
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h2 className="text-xl font-extrabold tracking-tight text-white">
+              {category ? CATALOG.onAirIn(category) : CATALOG.allStationsOnAir}
+            </h2>
+            {category && (
+              <button type="button" onClick={() => onCategory(null)} className="text-sm font-semibold text-tw-purple-l hover:underline">
+                Clear filter
+              </button>
             )}
-          </Section>
+          </div>
+          {filtered.length === 0 ? (
+            <Empty icon={Compass} title={category ? CATALOG.nobodyOnAirIn(category) : 'Nobody is on air'} body="Try another genre or check back later." >
+              <SecondaryButton onClick={() => onCategory(null)}>{category ? 'Show all stations' : 'Browse all stations'}</SecondaryButton>
+            </Empty>
+          ) : (
+            <Grid stations={filtered} onTuneIn={onTuneIn} />
+          )}
         </div>
       </div>
     );
@@ -188,8 +242,17 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   return (
     <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
+      <FreqHero
+        stations={stations}
+        signedIn={signedIn}
+        onBrowse={onBrowse}
+        onTuneIn={onTuneIn}
+        onSignIn={onSignIn}
+        onSignUp={onSignUp}
+        onHostWifi={onHostWifi}
+      />
       {featured && (
-        <section className="mb-8 grid gap-0 overflow-hidden rounded-lg bg-tw-card lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className="freq-glass mb-9 grid gap-0 overflow-hidden rounded-3xl lg:grid-cols-[minmax(0,1fr)_340px]">
           <button type="button" onClick={() => onTuneIn(featured)} className="group relative block aspect-video w-full overflow-hidden bg-black text-left">
             <img src={stationThumb(featured.name)} alt="" className="h-full w-full object-cover" draggable={false} />
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
@@ -203,7 +266,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           </button>
           <div className="flex flex-col justify-center gap-3 p-5">
             <div className="flex items-center gap-3">
-              <img src={featured.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover ring-2 ring-tw-live" />
+              <img src={featured.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover ring-2 ring-freq-neon" />
               <div className="min-w-0">
                 <p className="truncate text-lg font-bold text-tw-text">{featured.name}</p>
                 <p className="truncate text-sm text-tw-muted">@{featured.host}</p>
@@ -216,7 +279,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
                 <span key={tag} className="rounded-full bg-tw-border px-2.5 py-0.5 text-xs font-semibold text-tw-muted">{tag.trim()}</span>
               ))}
             </div>
-            <PrimaryButton className="mt-1 h-10 w-full" onClick={() => onTuneIn(featured)}>
+            <PrimaryButton className="mt-1 h-11 w-full !rounded-full" onClick={() => onTuneIn(featured)}>
               Listen now
             </PrimaryButton>
           </div>
@@ -231,7 +294,9 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
       <Section title={bundledShell ? CATALOG.onAirOnline : CATALOG.stationsOnAirForYou}>
         {(bundledShell ? liveOnline : live).length === 0 ? (
-          <Empty icon={Radio} title="Nobody is on air" body="Stations appear here when a producer goes on air." />
+          <Empty icon={Radio} title="Nobody is on air right now" body="Stations show up here when a host goes live. Check back soon, or go on air from FREQ Studio.">
+            {onHostWifi && <PrimaryButton onClick={onHostWifi}>Go on air</PrimaryButton>}
+          </Empty>
         ) : (
           <Grid stations={bundledShell ? liveOnline : live} onTuneIn={onTuneIn} />
         )}

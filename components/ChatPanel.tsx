@@ -48,8 +48,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
 
   return (
     <div className={`flex min-h-0 flex-col bg-tw-card ${className}`}>
-      <div className={`${compact ? 'hidden' : 'flex'} h-[50px] shrink-0 items-center justify-center border-b border-tw-border text-[13px] font-bold uppercase tracking-wide text-tw-text`}>
-        Stream chat
+      <div className={`${compact ? 'hidden' : 'flex'} h-[50px] shrink-0 items-center justify-center gap-2 border-b border-tw-border text-[13px] font-bold uppercase tracking-[0.16em] text-white`}>
+        <span className="freq-live-dot" /> Station chat
       </div>
 
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto py-2">
@@ -71,13 +71,26 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
             </div>
           ),
         )}
-        <div className="px-3 py-3 text-center text-xs text-tw-muted">Welcome to the chat room!</div>
+        {messages.length === 0 && (
+          <div className="px-4 py-6 text-center text-xs leading-relaxed text-tw-muted">
+            {user || guestChat ? 'No messages yet. Say hello to the room.' : 'No messages yet. Log in to join the chat. You can listen without an account.'}
+          </div>
+        )}
         <div ref={end} />
       </div>
 
       {pinned && <div className="shrink-0 border-t border-tw-border p-3">{pinned}</div>}
 
       <div className="shrink-0 border-t border-tw-border p-3">
+        {!user && !guestChat && (
+          <button
+            type="button"
+            onClick={onNeedSignIn}
+            className="mb-2 flex w-full items-center justify-between rounded-lg border border-tw-purple/40 bg-tw-purple/10 px-3 py-2 text-xs font-semibold text-tw-text transition hover:border-freq-neon"
+          >
+            Log in to chat and react <span className="text-tw-purple-l">Log in →</span>
+          </button>
+        )}
         <div className={`flex items-center gap-1 rounded-md border-2 bg-tw-border/60 pl-2 pr-1 ${requestMode ? 'border-tw-purple' : 'border-transparent focus-within:border-tw-purple'}`}>
           {requestMode && (
             <span className="flex shrink-0 items-center gap-1 rounded bg-tw-purple/25 px-1.5 py-0.5 text-[11px] font-bold uppercase text-tw-purple-l">
@@ -124,7 +137,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
             ))}
           </div>
           <button type="button" onClick={submit} className="flex h-8 items-center gap-1.5 rounded-md bg-tw-purple px-4 text-sm font-semibold text-white hover:bg-tw-purple-hover">
-            <Send className="h-3.5 w-3.5" /> Chat
+            <Send className="h-3.5 w-3.5" /> Send
           </button>
         </div>
       </div>

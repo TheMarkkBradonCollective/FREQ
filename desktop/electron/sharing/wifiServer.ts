@@ -5,7 +5,7 @@ import path from 'path';
 import { app } from 'electron';
 import { addLanListener, isLanAudioLive } from './lanAudio';
 import { applyLiveAction, ingestCallerPcm, ingestDeskPcm, publicLiveShow } from '../live/session';
-import { hasDesk, joinDesk, leaveDesk, listDesks, clearDesks, listChat, postChat, readCrewDesk, readMicDesk, readMix, readShowLine, readStationCard, readAirState, roleOfDesk, touchDesk, writeCrewDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, writeAirState, type DeskRole } from './deskLink';
+import { deleteChat, hasDesk, joinDesk, leaveDesk, listDesks, clearDesks, listChat, postChat, readCrewDesk, readMicDesk, readMix, readShowLine, readStationCard, readAirState, roleOfDesk, touchDesk, writeCrewDesk, writeMicDesk, writeMix, writeShowLine, writeStationCard, writeAirState, type DeskRole } from './deskLink';
 import { joinAllowed } from '../../../shared/broadcastSession';
 
 const MIME: Record<string, string> = {
@@ -377,14 +377,22 @@ function serve(root: string, req: http.IncomingMessage, res: http.ServerResponse
     return;
   }
 
-  if (decoded === '/api/chat') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204).end();
-      return;
-    }
-    if (req.method === 'GET') {
+      if (decoded === '/api/chat') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204).end();
+        return;
+      }
+      if (req.method === 'DELETE') {
+        const id = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('id') ?? '';
+        const ok = deleteChat(id);
+        res.writeHead(ok ? 200 : 404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ ok }));
+        return;
+      }
+      if (req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ messages: listChat() }));
       return;

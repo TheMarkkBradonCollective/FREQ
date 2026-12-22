@@ -10,6 +10,17 @@ create table if not exists users (
   created_at timestamptz not null default now()
 );
 
+create table if not exists sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  token_hash text not null unique,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  revoked_reason text
+);
+create index if not exists sessions_user_active_idx on sessions(user_id, created_at desc) where revoked_at is null;
+
 create table if not exists profiles (
   id uuid primary key references users(id) on delete cascade,
   email text not null,

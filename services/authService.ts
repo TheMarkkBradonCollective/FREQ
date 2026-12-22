@@ -1,6 +1,6 @@
 import type { BillingSummary, StreamIngestSettings, UserAccount } from '../types/user';
 import { publishOwnedStation } from './catalogService';
-import { api, ApiError, getSessionToken, isBackendConfigured, setSessionToken } from './apiClient';
+import { api, getSessionToken, isBackendConfigured, resetSessionEndedGuard, setSessionToken } from './apiClient';
 
 export class EmailConfirmationRequired extends Error {
   constructor() {
@@ -18,14 +18,10 @@ const PLAN_LABELS: Record<BillingSummary['planId'], string> = {
 type AccountResponse = { user: UserAccount };
 type SessionResponse = { token: string; user: UserAccount };
 
+/** Load the account for the current token. Returns null when the session is dead (a newer login won). */
 export async function loadCurrentUser(): Promise<UserAccount | null> {
   if (!isBackendConfigured() || !getSessionToken()) return null;
-  try {
-    return (await api<AccountResponse>('/account')).user;
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return null;
-    throw error;
-  }
+  return (await api<AccountResponse>('/account')).user;
 }
 
 export async function signUp(input: {
@@ -38,6 +34,7 @@ export async function signUp(input: {
     auth: false,
     body: { email: input.email.trim(), password: input.password, displayName: input.displayName.trim() },
   });
+  resetSessionEndedGuard();
   setSessionToken(data.token);
   return data.user;
 }
@@ -48,11 +45,12 @@ export async function signIn(input: { email: string; password: string }): Promis
     auth: false,
     body: { email: input.email.trim(), password: input.password },
   });
+  resetSessionEndedGuard();
   setSessionToken(data.token);
   return data.user;
 }
 
-/** Sessions are stateless JWTs; signing out drops the token on this device. */
+/** Signing out drops the token on this device. */
 export async function signOut(): Promise<void> {
   setSessionToken(null);
 }

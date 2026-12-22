@@ -1,8 +1,6 @@
 import React from 'react';
 import { Bell, Calendar, Compass, Heart, Home, LayoutDashboard, Mic, BarChart2, User } from 'lucide-react';
 import { AppView } from '../types';
-import { isDesktopHost } from '../lib/desktopHost';
-import { isBundledListener } from '../lib/clientMode';
 
 type HomeTab = 'HOME' | 'BROWSE' | 'FOLLOWING' | 'SEARCH';
 
@@ -33,10 +31,9 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
     </button>
   );
 
-  const shell = `safe-bottom fixed inset-x-0 bottom-0 z-50 border-t border-black bg-tw-card ${alwaysVisible ? '' : 'lg:hidden'}`;
+  // Listener tabs live in the phone bottom bar only. Tablets and desktops use top tabs.
+  const shell = `safe-bottom fixed inset-x-0 bottom-0 z-50 border-t border-black bg-tw-card ${alwaysVisible ? '' : 'md:hidden'}`;
   const inHome = currentView === AppView.HOME;
-
-  const showListenerHostTab = !isBundledListener() && !isDesktopHost();
 
   if (mode === 'LISTENER') {
     return (
@@ -44,16 +41,7 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
         <div className="mx-auto flex h-14 max-w-xl items-stretch">
           <Item icon={Home} label="Home" active={inHome && (homeTab === 'HOME' || homeTab === 'SEARCH')} onClick={() => onHomeTab('HOME')} />
           <Item icon={Compass} label="Browse" active={inHome && homeTab === 'BROWSE'} onClick={() => onHomeTab('BROWSE')} />
-          {showListenerHostTab ? (
-            <Item
-              icon={Mic}
-              label="Host"
-              active={currentView === AppView.HOST_APPS}
-              onClick={() => onNavigate(AppView.STUDIO)}
-            />
-          ) : (
-            <Item icon={Heart} label="Following" active={inHome && homeTab === 'FOLLOWING'} onClick={() => onHomeTab('FOLLOWING')} />
-          )}
+          <Item icon={Heart} label="Following" active={inHome && homeTab === 'FOLLOWING'} onClick={() => onHomeTab('FOLLOWING')} />
           <Item icon={Bell} label="Alerts" badge={unread} active={currentView === AppView.NOTIFICATIONS} onClick={() => onNavigate(AppView.NOTIFICATIONS)} />
           <Item icon={User} label="You" active={currentView === AppView.PROFILE} onClick={() => onNavigate(AppView.PROFILE)} />
         </div>
@@ -64,9 +52,9 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
   return (
     <nav className={shell} aria-label="Creator">
       <div className="mx-auto flex h-14 max-w-xl items-stretch">
-        <Item icon={LayoutDashboard} label="Dash" active={currentView === AppView.DASHBOARD} onClick={() => onNavigate(AppView.DASHBOARD)} />
-        <Item icon={Calendar} label="Plan" active={currentView === AppView.SCHEDULE} onClick={() => onNavigate(AppView.SCHEDULE)} />
-        <Item icon={Mic} label="Studio" active={currentView === AppView.STUDIO || currentView === AppView.HOST_APPS} onClick={() => onNavigate(AppView.STUDIO)} />
+        <Item icon={LayoutDashboard} label="Home" active={currentView === AppView.DASHBOARD} onClick={() => onNavigate(AppView.DASHBOARD)} />
+        <Item icon={Calendar} label="Schedule" active={currentView === AppView.SCHEDULE} onClick={() => onNavigate(AppView.SCHEDULE)} />
+        <Item icon={Mic} label="Go live" active={currentView === AppView.STUDIO || currentView === AppView.HOST_APPS} onClick={() => onNavigate(AppView.STUDIO)} />
         <Item icon={BarChart2} label="Stats" active={currentView === AppView.ANALYTICS} onClick={() => onNavigate(AppView.ANALYTICS)} />
         <Item icon={User} label="You" active={currentView === AppView.PROFILE} onClick={() => onNavigate(AppView.PROFILE)} />
       </div>
