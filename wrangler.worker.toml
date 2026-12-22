@@ -1,0 +1,15 @@
+# Cloudflare Worker for FREQ: static site from dist/ + the /api handler in worker/index.ts.
+# This is the deployment that answers at https://freq.<your-subdomain>.workers.dev.
+# The Pages config stays in wrangler.toml.
+# Secrets are NOT stored here. Set them on the Worker:
+#   npx wrangler secret put DATABASE_URL --config wrangler.worker.toml
+#   npx wrangler secret put JWT_SECRET   --config wrangler.worker.toml
+name = "freq"
+main = "worker/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"

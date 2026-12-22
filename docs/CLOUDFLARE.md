@@ -18,6 +18,20 @@ npx wrangler pages secret put DATABASE_URL --project-name freq
 npx wrangler pages secret put JWT_SECRET   --project-name freq
 ```
 
+## Deploy the Worker (freq.<subdomain>.workers.dev)
+
+The static-only Worker does not run the API, so sign-up and sign-in return 404.
+Use the Worker entry in `worker/index.ts`; it serves `dist/` and sends `/api/*`
+to the same handler the Pages Function uses.
+
+```bash
+npx wrangler secret put DATABASE_URL --config wrangler.worker.toml
+npx wrangler secret put JWT_SECRET   --config wrangler.worker.toml
+npm run deploy:worker
+```
+
+Or with a token in the environment: `CLOUDFLARE_API_TOKEN=... npm run deploy:worker`.
+
 ## Deploy a preview
 
 ```bash
