@@ -1,8 +1,17 @@
-# Cloudflare Pages project for FREQ: static site from dist/ + API in functions/api.
-# Secrets are NOT stored here. Set them per environment:
-#   npx wrangler pages secret put DATABASE_URL --project-name freq
-#   npx wrangler pages secret put JWT_SECRET   --project-name freq
+# Cloudflare Worker for FREQ: static site from dist/ + the /api handler in worker/index.ts.
+# This is the deployment that answers at https://freq.<your-subdomain>.workers.dev.
+# It is the default Wrangler config, so an automatic deploy from main (Cloudflare
+# Workers Builds or `wrangler deploy`) always includes the /api routes.
+# Pages settings live in wrangler.pages.toml.
+# Secrets are NOT stored here. Set them on the Worker:
+#   npx wrangler secret put DATABASE_URL
+#   npx wrangler secret put JWT_SECRET
 name = "freq"
-pages_build_output_dir = "dist"
+main = "worker/index.ts"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"

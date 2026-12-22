@@ -1,0 +1,10 @@
+# Cloudflare Pages project for FREQ: static site from dist/ + API in functions/api.
+# Only use this config for `wrangler pages ... --config wrangler.pages.toml`.
+# Production lives on the Worker configured in wrangler.toml.
+# Secrets are NOT stored here. Set them per environment:
+#   npx wrangler pages secret put DATABASE_URL --project-name freq --config wrangler.pages.toml
+#   npx wrangler pages secret put JWT_SECRET   --project-name freq --config wrangler.pages.toml
+name = "freq"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]

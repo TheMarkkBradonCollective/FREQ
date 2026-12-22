@@ -24,9 +24,14 @@ The static-only Worker does not run the API, so sign-up and sign-in return 404.
 Use the Worker entry in `worker/index.ts`; it serves `dist/` and sends `/api/*`
 to the same handler the Pages Function uses.
 
+`wrangler.toml` at the repo root is the Worker config (`main = "worker/index.ts"`
+plus static assets from `dist/`). Any automatic deploy from `main` therefore
+keeps the API. Do not put a `pages_build_output_dir` config in `wrangler.toml`;
+that makes the deploy static-only and brings back the `/api/*` 404s.
+
 ```bash
-npx wrangler secret put DATABASE_URL --config wrangler.worker.toml
-npx wrangler secret put JWT_SECRET   --config wrangler.worker.toml
+npx wrangler secret put DATABASE_URL
+npx wrangler secret put JWT_SECRET
 npm run deploy:worker
 ```
 
@@ -36,7 +41,7 @@ Or with a token in the environment: `CLOUDFLARE_API_TOKEN=... npm run deploy:wor
 
 ```bash
 npm ci && npm run build
-npx wrangler pages deploy dist --project-name freq --branch neon-cloudflare   # preview URL, not production
+npx wrangler pages deploy dist --project-name freq --branch neon-cloudflare --config wrangler.pages.toml   # preview URL, not production
 ```
 
 ## Android listener / Studio
