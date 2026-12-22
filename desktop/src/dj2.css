@@ -2234,3 +2234,95 @@
 .dj2-wave-canvas {
   contain: strict;
 }
+
+
+/* ---- Music folder bar in the Library tab ---- */
+.lib2-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 8px;
+  margin: 0 0 4px;
+  border: 1px solid var(--dj2-line, #1e2530);
+  border-radius: 5px;
+  background: linear-gradient(180deg, #121821 0%, #0b1017 100%);
+  font-size: 9px;
+  color: var(--dj2-dim, #8b96a6);
+}
+.lib2-folder-offer {
+  border-color: rgba(255, 122, 26, 0.55);
+  background: linear-gradient(180deg, #1c1710 0%, #120e0a 100%);
+}
+.lib2-folder-err {
+  border-color: rgba(255, 90, 70, 0.6);
+}
+.lib2-folder-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4b5462;
+}
+.lib2-folder-dot.on {
+  background: #19d36b;
+  box-shadow: 0 0 6px rgba(25, 211, 107, 0.7);
+}
+.lib2-folder-badge {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--dj2-orange, #ff7a1a);
+  color: #0a0a0a;
+  font-weight: 700;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+}
+.lib2-folder-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.lib2-folder-text b {
+  font-size: 10px;
+  font-weight: 600;
+  color: #e8edf4;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+.lib2-folder-text small {
+  font-size: 9px;
+  color: #8b96a6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib2-folder-text .lib2-folder-note {
+  color: #7ee2a8;
+  flex-basis: 100%;
+  white-space: normal;
+}
+.lib2-folder-text .lib2-folder-note.err {
+  color: #ff8a7a;
+}
+.lib2-folder-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.lib2-btn-go {
+  border-color: rgba(25, 211, 107, 0.6);
+  color: #7ee2a8;
+}
+.lib2-folder .lib2-btn[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}

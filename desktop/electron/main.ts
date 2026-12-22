@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, session } from 'electron';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { resolveBinaryPath } from './binaries';
@@ -20,6 +20,13 @@ import {
 } from './streaming/ffmpegStreamer';
 import { startWifiShare, stopWifiShare, wifiShareStatus } from './sharing/wifiServer';
 import { applyLiveAction, onCallerAudio, publicLiveShow } from './live/session';
+import {
+  openFolderAt,
+  readAudioFile,
+  reconnectLibrary,
+  rescanFolderAt,
+  writeLibrarySafe,
+} from './portableStore';
 
 onCallerAudio((pcm, rate, bus) => {
   const payload = { pcm: new Uint8Array(pcm), rate, bus };
@@ -143,6 +150,34 @@ ipcMain.handle('freq:get-devices', async () => {
     platform: process.platform,
     ffmpegPath: ffmpegPath(),
   };
+});
+
+ipcMain.handle('freq:lib-pick-folder', async () => {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  const picked = win
+    ? await dialog.showOpenDialog(win, {
+        title: 'Choose the folder that holds your songs',
+        buttonLabel: 'Use this folder',
+        properties: ['openDirectory'],
+      })
+    : await dialog.showOpenDialog({
+        title: 'Choose the folder that holds your songs',
+        buttonLabel: 'Use this folder',
+        properties: ['openDirectory'],
+      });
+  if (picked.canceled || !picked.filePaths[0]) return { canceled: true as const };
+  const opened = openFolderAt(picked.filePaths[0]);
+  return { canceled: false as const, opened };
+});
+
+ipcMain.handle('freq:lib-open-folder', (_evt, folder: string) => openFolderAt(String(folder || '')));
+ipcMain.handle('freq:lib-rescan', (_evt, folder: string) => rescanFolderAt(String(folder || '')));
+ipcMain.handle('freq:lib-reconnect', (_evt, folder: string | null) => reconnectLibrary(typeof folder === 'string' && folder ? folder : null));
+ipcMain.handle('freq:lib-write', (_evt, folder: string, library: unknown) => writeLibrarySafe(String(folder || ''), library));
+ipcMain.handle('freq:lib-read-file', (_evt, folder: string, relPath: string) => {
+  const result = readAudioFile(String(folder || ''), String(relPath || ''));
+  if ('error' in result) return result;
+  return { data: new Uint8Array(result.data) };
 });
 
 ipcMain.handle('freq:get-stream-status', () => getStreamStatus());

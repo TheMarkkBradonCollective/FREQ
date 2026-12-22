@@ -2,6 +2,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'r
 import { compatibleKeys, formatDuration } from '../dj/theory';
 import { readCachedCatalog } from '../liveCatalog';
 import { useOnline } from '../offline';
+import { savedTimeLabel } from '../dj/musicFolder';
 import type { Desk, Track } from './Desk';
 import type { DeckId } from '../studioEngine';
 
@@ -51,10 +52,18 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
   const [crateName, setCrateName] = useState('');
   const [window, setWindow] = useState({ start: 0, end: 80 });
   const input = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const scrollRaf = useRef(0);
   const online = useOnline();
   const stations = useMemo(() => readCachedCatalog()?.stations ?? [], [online]);
+  const canPickFolder = Boolean((globalThis as unknown as { freqStream?: Window['freqStream'] }).freqStream?.freqLibrary?.pickFolder);
+  const folder = desk.folder;
+  const offer = desk.folderOffer;
+  const chooseFolder = () => {
+    if (canPickFolder) void desk.pickMusicFolder();
+    else folderInput.current?.click();
+  };
 
   const inPrepare = (track: Track) => desk.prepare.includes(track.id);
 
@@ -228,6 +237,68 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
         onDragLeave={() => setOver(false)}
         onDrop={(event) => { event.preventDefault(); setOver(false); desk.addFiles(event.dataTransfer.files); }}
       >
+        <div className={`lib2-folder ${folder.error ? 'lib2-folder-err' : ''} ${offer ? 'lib2-folder-offer' : ''}`}>
+          {offer ? (
+            <>
+              <span className="lib2-folder-badge">FOUND</span>
+              <span className="lib2-folder-text">
+                <b>“{offer.name}” already has a FREQ library</b>
+                <small>{offer.trackCount} song{offer.trackCount === 1 ? '' : 's'}, saved {savedTimeLabel(offer.updatedAt)}. Load it, or merge it with what is on this computer.</small>
+              </span>
+              <span className="lib2-folder-actions">
+                <button type="button" className="lib2-btn lib2-btn-go" onClick={() => desk.acceptFolderOffer('load')}>Load library</button>
+                <button type="button" className="lib2-btn" onClick={() => desk.acceptFolderOffer('merge')}>Merge with this computer</button>
+                <button type="button" className="lib2-btn" onClick={desk.cancelFolderOffer}>Cancel</button>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className={`lib2-folder-dot ${folder.active ? 'on' : ''}`} />
+              <span className="lib2-folder-text" title={folder.folder || undefined}>
+                {folder.active ? (
+                  <>
+                    <b>{folder.name}</b>
+                    <small>
+                      {folder.trackCount} song{folder.trackCount === 1 ? '' : 's'}
+                      {' · '}
+                      {folder.portable ? 'Saved with your music' : 'Saved on this computer'}
+                      {folder.savedAt ? ` · saved ${savedTimeLabel(folder.savedAt)}` : ''}
+                    </small>
+                  </>
+                ) : (
+                  <>
+                    <b>Music folder</b>
+                    <small>{folder.notice || folder.error || (canPickFolder ? 'Choose the folder that holds your songs. FREQ keeps playlists, cues and ratings in it.' : 'Choose the folder that holds your songs. Songs are saved on this computer in the browser preview.')}</small>
+                  </>
+                )}
+                {folder.active && folder.notice && <small className="lib2-folder-note">{folder.notice}</small>}
+                {folder.active && folder.error && <small className="lib2-folder-note err">{folder.error}</small>}
+              </span>
+              <span className="lib2-folder-actions">
+                <button type="button" className="lib2-btn" disabled={folder.busy} onClick={chooseFolder}>
+                  {folder.busy ? 'Working…' : folder.active ? 'Change folder' : 'Choose folder'}
+                </button>
+                {folder.active && folder.portable && (
+                  <button type="button" className="lib2-btn" disabled={folder.busy} onClick={() => void desk.rescanMusicFolder()} title="Look for new songs in this folder">Rescan</button>
+                )}
+              </span>
+            </>
+          )}
+        </div>
+        <input
+          ref={(el) => {
+            folderInput.current = el;
+            if (el) el.setAttribute('webkitdirectory', '');
+          }}
+          className="lib2-file"
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            desk.importFolderFiles(event.target.files);
+            event.target.value = '';
+          }}
+        />
         <div className="lib2-toolbar lib-toolbar">
           <div className="lib2-search-wrap">
             <input className="lib2-search" placeholder="Search title, artist, BPM, key" aria-label="Search library" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -289,7 +360,7 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
             {rows.length === 0 && (
               <div className="lib2-empty">
                 {desk.library.length === 0
-                  ? 'Drop audio files here or use + Add tracks. BPM, key and waveform are read on this computer.'
+                  ? 'No songs yet. Choose your music folder above, or drop audio files here.'
                   : deferredQuery.trim() ? `No tracks match “${deferredQuery.trim()}”.` : 'Nothing in this source yet.'}
               </div>
             )}

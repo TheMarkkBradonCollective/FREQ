@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld('freqStream', {
   liveState: () => ipcRenderer.invoke('freq:live-state'),
   liveAction: (action: Record<string, unknown>) => ipcRenderer.invoke('freq:live-action', action),
   openView: (view?: string) => ipcRenderer.invoke('freq:open-view', view),
+  freqLibrary: {
+    pickFolder: () => ipcRenderer.invoke('freq:lib-pick-folder'),
+    openFolder: (folder: string) => ipcRenderer.invoke('freq:lib-open-folder', folder),
+    rescan: (folder: string) => ipcRenderer.invoke('freq:lib-rescan', folder),
+    reconnect: (folder: string | null) => ipcRenderer.invoke('freq:lib-reconnect', folder),
+    write: (folder: string, library: unknown) => ipcRenderer.invoke('freq:lib-write', folder, library),
+    readFile: (folder: string, relPath: string) => ipcRenderer.invoke('freq:lib-read-file', folder, relPath),
+  },
   onCallerPcm: (cb: (payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'production' }) => void) => {
     const handler = (_: unknown, payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'production' }) => cb(payload);
     ipcRenderer.on('freq:caller-pcm', handler);

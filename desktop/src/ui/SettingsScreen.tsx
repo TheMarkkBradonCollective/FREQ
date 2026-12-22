@@ -4,6 +4,7 @@ import { readHostBase } from '../deskLink';
 import { writeExtended } from '../license/extended';
 import { readStudioAccount, signOutStudioAccount, STUDIO_SESSION_ENDED_EVENT } from '../liveCatalog';
 import { useOnline } from '../offline';
+import { savedTimeLabel, type FolderState } from '../dj/musicFolder';
 import { Dock, Switch } from './Dock';
 import { ShareLinks } from './ShareLinks';
 
@@ -14,6 +15,10 @@ type Props = {
   /** DJ and Sound send their mix. */
   onLink?: (deskId: string | null) => void;
   note?: string;
+  folder?: FolderState;
+  onPickFolder?: () => void;
+  onRescanFolder?: () => void;
+  canPickFolder?: boolean;
 };
 
 const SITE = 'https://freq.themarkkbrandoncollective.workers.dev';
@@ -62,6 +67,40 @@ export function SettingsScreen(props: Props) {
               ))}
             </div>
             {props.note && <p className="dim">{props.note}</p>}
+          </div>
+        </Dock>
+        <Dock title="Music folder">
+          <div className="stack">
+            {props.folder?.active ? (
+              <div className="stack">
+                <div className="row">
+                  <span className="grow mono" title={props.folder.folder}>{props.folder.name}</span>
+                  <span className="hint">{props.folder.trackCount} song{props.folder.trackCount === 1 ? '' : 's'}</span>
+                </div>
+                <p className="hint">
+                  {props.folder.portable
+                    ? `Saved with your music in .freq/library.json${props.folder.savedAt ? ` · last saved ${savedTimeLabel(props.folder.savedAt)}` : ''}. Move the drive to another computer and FREQ finds it again.`
+                    : 'Saved on this computer. The portable library file needs the FREQ Studio desktop app.'}
+                </p>
+              </div>
+            ) : (
+              <p className="hint">
+                {props.folder?.notice || props.folder?.error || 'No music folder chosen yet. Pick the folder that holds your songs once, and FREQ loads them every time it starts.'}
+              </p>
+            )}
+            {props.folder?.active && props.folder.error && <p className="hint">{props.folder.error}</p>}
+            {props.canPickFolder ? (
+              <div className="row">
+                <button type="button" className="btn btn-on" disabled={props.folder?.busy} onClick={props.onPickFolder}>
+                  {props.folder?.active ? 'Change folder' : 'Choose folder'}
+                </button>
+                {props.folder?.active && props.folder.portable && (
+                  <button type="button" className="btn" disabled={props.folder.busy} onClick={props.onRescanFolder}>Rescan for new songs</button>
+                )}
+              </div>
+            ) : (
+              <p className="hint">Choose the folder in the DJ tab’s Library. The folder picker button here works in the FREQ Studio desktop app.</p>
+            )}
           </div>
         </Dock>
         <Dock title="FREQ account">

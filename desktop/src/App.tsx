@@ -850,6 +850,10 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
             role={role}
             extended={extended}
             setExtended={setExtended}
+            folder={desk.folder}
+            onPickFolder={() => void desk.pickMusicFolder()}
+            onRescanFolder={() => void desk.rescanMusicFolder()}
+            canPickFolder={Boolean(window.freqStream?.freqLibrary?.pickFolder)}
             onLink={(id) => {
               linkStop.current?.();
               linkStop.current = null;

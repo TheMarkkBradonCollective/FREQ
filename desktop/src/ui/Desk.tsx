@@ -17,6 +17,26 @@ import {
   writeOfflinePrepare,
   type OfflineTrackMeta,
 } from '../dj/offlineLibrary';
+import {
+  applyScan,
+  emptyPortable,
+  mergeLibraries,
+  packWave,
+  unpackWave,
+  type PortableLibrary,
+  type PortableTrack,
+} from '../../../shared/libraryFile';
+import {
+  EMPTY_FOLDER_STATE,
+  folderBridge,
+  folderLabel,
+  plainMimeFor,
+  readSavedMusicFolder,
+  writeSavedMusicFolder,
+  type FolderOffer,
+  type FolderState,
+  type OpenedFolderPayload,
+} from '../dj/musicFolder';
 import type { CrossCurve, DeckId, FxType, StudioEngine, XfAssign } from '../studioEngine';
 
 export type { DeckId };
@@ -47,6 +67,10 @@ export type Track = {
   rating: number;
   /** Read/play error for this file, if any. */
   error?: string;
+  /** Relative path inside the chosen music folder, when the song comes from it. */
+  relPath?: string;
+  /** File size in bytes, when the music folder scan gave it to us. */
+  size?: number;
 };
 export type LoopSpan = { inn: number; out: number; beats: number | null };
 export type HistoryEntry = { id: string; trackId: string; title: string; deck: DeckId; at: number };
@@ -166,6 +190,17 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const [prepare, setPrepare] = useState<string[]>(readOfflinePrepare);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [browserTrackId, setBrowserTrackId] = useState<string | null>(null);
+  const [folder, setFolder] = useState<FolderState>(EMPTY_FOLDER_STATE);
+  const folderStateRef = useRef<FolderState>(EMPTY_FOLDER_STATE);
+  const [folderOffer, setFolderOffer] = useState<FolderOffer | null>(null);
+  const folderOfferRef = useRef<FolderOffer | null>(null);
+  folderOfferRef.current = folderOffer;
+  const folderUrls = useRef<Map<string, string>>(new Map());
+  const folderIgnored = useRef<string[]>([]);
+  const folderWriteTimer = useRef(0);
+  const folderWriting = useRef(false);
+  const analysisQueue = useRef<string[]>([]);
+  const analysisRunning = useRef(0);
 
   const decksRef = useRef(decks);
   decksRef.current = decks;
@@ -173,6 +208,12 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   browserTrackIdRef.current = browserTrackId;
   const libraryRef = useRef(library);
   libraryRef.current = library;
+  const cratesRef = useRef(crates);
+  cratesRef.current = crates;
+  const prepareRef = useRef(prepare);
+  prepareRef.current = prepare;
+  const historyRef = useRef(history);
+  historyRef.current = history;
   const pitchRef = useRef(pitch);
   pitchRef.current = pitch;
   const masterRef = useRef(masterDeck);
@@ -195,6 +236,325 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const seekGuard = useRef(0);
   const pitchRangeRef = useRef(pitchRange);
   pitchRangeRef.current = pitchRange;
+
+
+  // ---- Music folder + portable library (.freq/library.json) ----
+
+  const updateFolder = (next: FolderState) => {
+    folderStateRef.current = next;
+    setFolder(next);
+  };
+
+  const portableFromTrack = (track: Track, path: string): PortableTrack => ({
+    path,
+    name: track.name,
+    artist: track.artist,
+    title: track.title,
+    bpm: track.bpm,
+    key: track.key,
+    keyName: track.keyName,
+    duration: track.duration,
+    downbeat: track.downbeat,
+    hotCues: track.hotCues.map((cue) => (cue ? { time: cue.time, color: cue.color } : null)),
+    memory: track.memory.slice(),
+    rating: track.rating,
+    peaks: packWave(track.peaks),
+    low: packWave(track.low),
+    mid: packWave(track.mid),
+    high: packWave(track.high),
+    updatedAt: Date.now(),
+  });
+
+  const trackFromPortable = (stored: PortableTrack, url: string): Track => {
+    const wave = (value: number[] | null | undefined): Float32Array | null => {
+      const list = unpackWave(value);
+      return list ? Float32Array.from(list) : null;
+    };
+    const peaks = wave(stored.peaks);
+    return {
+      id: stored.path,
+      relPath: stored.path,
+      size: stored.size,
+      name: stored.name,
+      url,
+      artist: stored.artist,
+      title: stored.title,
+      bpm: stored.bpm,
+      key: stored.key,
+      keyName: stored.keyName,
+      duration: stored.duration,
+      downbeat: stored.downbeat,
+      analyzing: !peaks,
+      low: wave(stored.low),
+      mid: wave(stored.mid),
+      high: wave(stored.high),
+      peaks,
+      hotCues: Array.from({ length: 8 }, (_, index) => {
+        const cue = stored.hotCues[index];
+        return cue && typeof cue.time === 'number' ? { time: cue.time, color: cue.color || HOT_COLORS[index] } : null;
+      }),
+      memory: stored.memory.slice(),
+      rating: stored.rating || 0,
+    };
+  };
+
+  const buildCurrentPortable = (): PortableLibrary => {
+    const tracks: PortableTrack[] = [];
+    for (const track of libraryRef.current) {
+      if (track.relPath) tracks.push(portableFromTrack(track, track.relPath));
+    }
+    return {
+      schema: 'freq.library',
+      version: 1,
+      updatedAt: Date.now(),
+      tracks,
+      crates: cratesRef.current.map((crate) => ({ id: crate.id, name: crate.name, trackIds: crate.trackIds.slice() })),
+      prepare: prepareRef.current.slice(),
+      history: historyRef.current.map((entry) => ({ id: entry.id, trackId: entry.trackId, title: entry.title, deck: entry.deck, at: entry.at })),
+      ignored: folderIgnored.current.slice(),
+    };
+  };
+
+  const schedulePortableWrite = () => {
+    const current = folderStateRef.current;
+    if (!current.portable || !current.folder) return;
+    if (folderWriteTimer.current) window.clearTimeout(folderWriteTimer.current);
+    folderWriteTimer.current = window.setTimeout(() => {
+      folderWriteTimer.current = 0;
+      void flushPortable();
+    }, 700);
+  };
+
+  const flushPortable = async () => {
+    const current = folderStateRef.current;
+    const bridge = folderBridge();
+    if (!current.portable || !current.folder || !bridge) return;
+    if (folderWriting.current) {
+      schedulePortableWrite();
+      return;
+    }
+    folderWriting.current = true;
+    const doc = buildCurrentPortable();
+    try {
+      const result = await bridge.write(current.folder, doc);
+      if (folderStateRef.current.folder !== current.folder) return;
+      if (result.ok) updateFolder({ ...folderStateRef.current, savedAt: doc.updatedAt, error: '' });
+      else updateFolder({ ...folderStateRef.current, error: result.error || 'FREQ could not save the library file. Check that the drive is connected.' });
+    } catch {
+      if (folderStateRef.current.folder === current.folder) updateFolder({ ...folderStateRef.current, error: 'FREQ could not save the library file. Check that the drive is connected.' });
+    } finally {
+      folderWriting.current = false;
+    }
+  };
+
+  const ensureFolderUrl = async (track: Track): Promise<string> => {
+    const cached = folderUrls.current.get(track.id);
+    if (cached) return cached;
+    const current = folderStateRef.current;
+    const bridge = folderBridge();
+    if (!track.relPath || !current.folder || !bridge) return '';
+    try {
+      const result = await bridge.readFile(current.folder, track.relPath);
+      if (!result || !('data' in result) || !result.data) return '';
+      const blob = new Blob([result.data as unknown as BlobPart], { type: plainMimeFor(track.name) });
+      const url = URL.createObjectURL(blob);
+      folderUrls.current.set(track.id, url);
+      setLibrary((items) => items.map((item) => (item.id === track.id && !item.url ? { ...item, url } : item)));
+      return url;
+    } catch {
+      return '';
+    }
+  };
+
+  const pumpAnalysis = () => {
+    const current = folderStateRef.current;
+    const bridge = folderBridge();
+    if (!current.portable || !current.folder || !bridge) return;
+    while (analysisRunning.current < 2 && analysisQueue.current.length) {
+      const id = analysisQueue.current.shift();
+      if (!id) break;
+      const track = libraryRef.current.find((item) => item.id === id);
+      if (!track || !track.relPath || track.peaks) continue;
+      analysisRunning.current += 1;
+      void (async () => {
+        try {
+          const url = await ensureFolderUrl(track);
+          if (!url) throw new Error('missing');
+          const result = await engine.analyze(url);
+          const patch = {
+            analyzing: false,
+            bpm: result.bpm || null,
+            key: result.key || null,
+            keyName: result.keyName || null,
+            duration: result.duration,
+            downbeat: result.downbeat,
+            low: result.low,
+            mid: result.mid,
+            high: result.high,
+            peaks: result.peaks,
+            error: undefined,
+          };
+          setLibrary((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+          setDecks((state) => {
+            const next = { ...state };
+            DECKS.forEach((deckId) => {
+              if (next[deckId].trackId === id) next[deckId] = { ...next[deckId], loading: false, bpm: result.bpm, downbeat: result.downbeat, key: result.key, keyName: result.keyName, peaks: result.peaks, low: result.low, mid: result.mid, high: result.high };
+            });
+            return next;
+          });
+        } catch {
+          setLibrary((items) => items.map((item) => (item.id === id ? { ...item, analyzing: false, error: 'Could not read this song from the music folder. Check that the file is still there and that its format is supported.' } : item)));
+        } finally {
+          analysisRunning.current -= 1;
+          pumpAnalysis();
+        }
+      })();
+    }
+  };
+
+  const applyFolderData = (folderPath: string, storedLibrary: PortableLibrary, files: { path: string; size?: number; mtimeMs?: number }[], notice: string, savePath = true) => {
+    const fileMap = new Map(files.map((file) => [file.path, file]));
+    // The main process scans before sending, but scanning here too keeps the
+    // renderer correct for any caller that only passes the file list.
+    const scanned = applyScan(storedLibrary, files.map((file) => ({
+      path: file.path,
+      name: (file as { name?: string }).name || file.path.split('/').pop() || file.path,
+      size: file.size ?? 0,
+      mtimeMs: file.mtimeMs ?? 0,
+    })));
+    const activeLibrary = scanned.library;
+    const tracks: Track[] = [];
+    for (const stored of activeLibrary.tracks) {
+      const file = fileMap.get(stored.path);
+      if (!file) continue;
+      tracks.push(trackFromPortable(stored, folderUrls.current.get(stored.path) || ''));
+    }
+    folderIgnored.current = activeLibrary.ignored.slice();
+    if (savePath) writeSavedMusicFolder(folderPath);
+    updateFolder({
+      active: true,
+      folder: folderPath,
+      name: folderLabel(folderPath),
+      portable: true,
+      trackCount: tracks.length,
+      savedAt: storedLibrary.updatedAt || Date.now(),
+      notice,
+      error: '',
+      busy: false,
+    });
+    setFolderOffer(null);
+    setLibrary(tracks);
+    setCrates(storedLibrary.crates.map((crate) => ({ id: crate.id, name: crate.name, trackIds: crate.trackIds.slice() })));
+    setPrepare(storedLibrary.prepare.slice());
+    setHistory(storedLibrary.history.filter((entry) => DECKS.includes(entry.deck as DeckId)).map((entry) => ({ id: entry.id, trackId: entry.trackId, title: entry.title, deck: entry.deck as DeckId, at: entry.at })));
+    analysisQueue.current = tracks.filter((track) => !track.peaks && track.relPath).map((track) => track.id);
+    // Let React flush the new library into libraryRef before the analysis queue reads it.
+    window.setTimeout(pumpAnalysis, 0);
+  };
+
+  const handleOpenedFolder = (opened: OpenedFolderPayload | { error: string }) => {
+    if ('error' in opened) {
+      updateFolder({ ...folderStateRef.current, busy: false, error: opened.error || 'FREQ could not open that folder.' });
+      return;
+    }
+    if (opened.hasLibrary && opened.library.tracks.length > 0) {
+      // The drive already has a FREQ library: offer to load it before replacing anything.
+      setFolderOffer({
+        folder: opened.folder,
+        name: folderLabel(opened.folder),
+        library: opened.library,
+        files: opened.files,
+        trackCount: opened.library.tracks.length,
+        updatedAt: opened.library.updatedAt,
+      });
+      updateFolder({ ...folderStateRef.current, busy: false, error: '', notice: '' });
+      return;
+    }
+    applyFolderData(opened.folder, opened.library, opened.files, opened.created ? `New library file created in “${folderLabel(opened.folder)}”.` : '');
+  };
+
+  const pickMusicFolder = async () => {
+    const bridge = folderBridge();
+    if (!bridge || folderStateRef.current.busy) return;
+    updateFolder({ ...folderStateRef.current, busy: true, error: '', notice: '' });
+    try {
+      const picked = await bridge.pickFolder();
+      if (picked.canceled) {
+        updateFolder({ ...folderStateRef.current, busy: false });
+        return;
+      }
+      handleOpenedFolder(picked.opened);
+    } catch {
+      updateFolder({ ...folderStateRef.current, busy: false, error: 'FREQ could not open the folder picker. Try again.' });
+    }
+  };
+
+  const rescanMusicFolder = async () => {
+    const bridge = folderBridge();
+    const current = folderStateRef.current;
+    if (!bridge || !current.folder || !current.portable) return;
+    updateFolder({ ...current, busy: true, error: '', notice: '' });
+    try {
+      const result = await bridge.rescan(current.folder);
+      if ('error' in result) {
+        updateFolder({ ...folderStateRef.current, busy: false, error: result.error });
+        return;
+      }
+      const extra = result.added.length ? ` Found ${result.added.length} new song${result.added.length === 1 ? '' : 's'}.` : '';
+      const gone = result.missing.length ? ` ${result.missing.length} saved song${result.missing.length === 1 ? ' is' : 's are'} not on this drive right now.` : '';
+      applyFolderData(result.folder, result.library, result.files, `Rescan done.${extra}${gone}`);
+    } catch {
+      updateFolder({ ...folderStateRef.current, busy: false, error: 'FREQ could not rescan the music folder. Check that the drive is connected.' });
+    }
+  };
+
+  const acceptFolderOffer = (mode: 'load' | 'merge') => {
+    const offer = folderOfferRef.current;
+    if (!offer) return;
+    if (mode === 'load') {
+      applyFolderData(offer.folder, offer.library, offer.files, `Loaded the library saved in “${offer.name}”.`);
+      return;
+    }
+    const byName = new Map(offer.files.map((file) => [file.name.toLowerCase(), file]));
+    const currentTracks: PortableTrack[] = [];
+    for (const track of libraryRef.current) {
+      const file = byName.get(track.name.toLowerCase());
+      if (file) currentTracks.push(portableFromTrack(track, file.path));
+    }
+    const local: PortableLibrary = {
+      ...emptyPortable(),
+      tracks: currentTracks,
+      crates: cratesRef.current.map((crate) => ({ id: crate.id, name: crate.name, trackIds: crate.trackIds.slice() })),
+      prepare: prepareRef.current.slice(),
+      history: historyRef.current.map((entry) => ({ id: entry.id, trackId: entry.trackId, title: entry.title, deck: entry.deck, at: entry.at })),
+    };
+    const merged = mergeLibraries(offer.library, local);
+    applyFolderData(offer.folder, { ...merged, updatedAt: Date.now() }, offer.files, `Merged this computer’s library with “${offer.name}”.`);
+  };
+
+  const cancelFolderOffer = () => {
+    setFolderOffer(null);
+    updateFolder({ ...folderStateRef.current, busy: false });
+  };
+
+  /** Browser preview fallback: pick a folder with a directory input (no portable file). */
+  const importFolderFiles = (files: FileList | null) => {
+    if (!files || !files.length) return;
+    const root = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath?.split('/')[0] || 'Music folder';
+    const before = libraryRef.current.length;
+    const added = addFiles(files);
+    updateFolder({
+      active: true,
+      folder: root,
+      name: root,
+      portable: false,
+      trackCount: before + added.length,
+      savedAt: Date.now(),
+      notice: 'Saved on this computer. The portable library file (saved with your songs) needs the FREQ desktop app.',
+      error: '',
+      busy: false,
+    });
+  };
 
   useEffect(() => {
     engine.start();
@@ -227,11 +587,9 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     writeOfflinePrepare(prepare);
   }, [prepare]);
 
-  // Restore the local collection (audio blobs, analysis, cues) from this computer.
-  useEffect(() => {
-    let dead = false;
-    void loadOfflineTracks().then((rows) => {
-      if (dead || !rows.length) return;
+  const loadLegacy = (isDead: () => boolean) =>
+    loadOfflineTracks().then((rows) => {
+      if (isDead() || !rows.length) return;
       const restored: Track[] = rows.map(({ meta, blob }) => {
         const cues = Array.isArray(meta.hotCues) && meta.hotCues.length
           ? Array.from({ length: 8 }, (_, index) => {
@@ -265,8 +623,58 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         return [...current, ...restored.filter((track) => !have.has(track.id))];
       });
     });
+
+  // On launch: reconnect the saved music folder (portable library), or restore
+  // the old computer-only collection when no folder is chosen.
+  useEffect(() => {
+    let dead = false;
+    const isDead = () => dead;
+    const bridge = folderBridge();
+    const saved = readSavedMusicFolder();
+    if (bridge && saved) {
+      void (async () => {
+        try {
+          const result = await bridge.reconnect(saved);
+          if (dead) return;
+          if (result.folder && result.library) {
+            if (result.folder !== saved) writeSavedMusicFolder(result.folder);
+            applyFolderData(result.folder, result.library, result.files, result.notice || '');
+          } else {
+            // Keep the saved path so the next launch searches the drives again.
+            updateFolder({ ...EMPTY_FOLDER_STATE, notice: result.notice || 'Your saved music folder is not connected. Plug the drive in, then choose the folder again.' });
+            void loadLegacy(isDead);
+          }
+        } catch {
+          if (dead) return;
+          updateFolder({ ...EMPTY_FOLDER_STATE, notice: 'FREQ could not check your music folder. Choose it again in Library.' });
+          void loadLegacy(isDead);
+        }
+      })();
+    } else {
+      void loadLegacy(isDead);
+    }
     return () => {
       dead = true;
+    };
+  }, []);
+
+  // Any library, crate, prepare or history change is saved into the music folder.
+  useEffect(() => {
+    if (folderStateRef.current.portable) schedulePortableWrite();
+  }, [library, crates, prepare, history]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (folderWriteTimer.current) {
+        window.clearTimeout(folderWriteTimer.current);
+        folderWriteTimer.current = 0;
+      }
+      if (folderStateRef.current.portable) void flushPortable();
+    };
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      if (folderWriteTimer.current) window.clearTimeout(folderWriteTimer.current);
     };
   }, []);
 
@@ -446,9 +854,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     return unique;
   };
 
-  const loadDeck = (deck: DeckId, track: Track) => {
-    setBrowserTrackId(track.id);
-    engine.load(deck, track.url);
+  const applyLoad = (deck: DeckId, track: Track, url: string) => {
+    engine.load(deck, url);
     if ((deck === 'C' || deck === 'D')) setFader((current) => (current[deck] === 0 ? { ...current, [deck]: 0.85 } : current));
     const cues = track.hotCues.map((cue) => (cue ? { ...cue } : null));
     setHotCues((current) => ({ ...current, [deck]: cues }));
@@ -460,7 +867,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       ...current,
       [deck]: {
         title: track.title,
-        url: track.url,
+        url,
         trackId: track.id,
         peaks: track.peaks,
         low: track.low,
@@ -474,6 +881,24 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         error: '',
       },
     }));
+  };
+
+  const loadDeck = (deck: DeckId, track: Track) => {
+    setBrowserTrackId(track.id);
+    if (track.url || !track.relPath || !folderStateRef.current.portable) {
+      applyLoad(deck, track, track.url);
+      return;
+    }
+    // Songs from the music folder are read from disk only when needed.
+    setDecks((current) => ({ ...current, [deck]: { ...EMPTY_DECK, title: track.title, trackId: track.id, loading: true } }));
+    void (async () => {
+      const url = await ensureFolderUrl(track);
+      if (!url) {
+        setDecks((current) => ({ ...current, [deck]: { ...EMPTY_DECK, title: track.title, trackId: track.id, error: 'Could not open this song from the music folder. Check that the drive is connected, then try again.' } }));
+        return;
+      }
+      applyLoad(deck, track, url);
+    })();
   };
 
   const setRating = (trackId: string, rating: number) => {
@@ -495,6 +920,15 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const removeTrack = (id: string) => {
     const track = libraryRef.current.find((item) => item.id === id);
     if (track) URL.revokeObjectURL(track.url);
+    if (track?.relPath) {
+      // Removed from the collection only: the file stays in the music folder and is not re-added by a rescan.
+      folderIgnored.current = Array.from(new Set([...folderIgnored.current, track.relPath]));
+      const cached = folderUrls.current.get(track.id);
+      if (cached) {
+        URL.revokeObjectURL(cached);
+        folderUrls.current.delete(track.id);
+      }
+    }
     void deleteOfflineTrack(id);
     setLibrary((current) => current.filter((item) => item.id !== id));
     setPrepare((current) => current.filter((item) => item !== id));
@@ -893,6 +1327,13 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     library,
     addFiles,
     removeTrack,
+    folder,
+    folderOffer,
+    pickMusicFolder,
+    rescanMusicFolder,
+    acceptFolderOffer,
+    cancelFolderOffer,
+    importFolderFiles,
     decks,
     loadDeck,
     loadTrackById,
