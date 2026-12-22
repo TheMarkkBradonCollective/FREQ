@@ -32,18 +32,16 @@ declare global {
       stopWifiShare?: () => Promise<{ running: boolean; port: number; urls: string[] }>;
       liveState?: () => Promise<PublicLiveShow>;
       liveAction?: (action: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; show?: PublicLiveShow }>;
-      onCallerPcm?: (cb: (payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'video' | 'production' }) => void) => () => void;
+      onCallerPcm?: (cb: (payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'production' }) => void) => () => void;
       openView?: (view?: string) => Promise<void>;
     };
   }
-}
-
-interface ImportMetaEnv {
-  readonly VITE_FREQ_API_BASE?: string;
-}
-
-interface ImportMeta {
-  readonly env: ImportMetaEnv;
+  interface ImportMetaEnv {
+    readonly VITE_FREQ_API_BASE?: string;
+  }
+  interface ImportMeta {
+    readonly env: ImportMetaEnv;
+  }
 }
 
 export {};

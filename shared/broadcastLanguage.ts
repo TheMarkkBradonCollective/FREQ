@@ -1,9 +1,9 @@
 /** Words people see on the website, in FREQ Listener, and in every studio app. */
 
 export const BROADCAST = {
-  /** Producer Studio is open. The team rehearses. Listeners get static and fuzzy video. */
+  /** Producer Studio is open. The team rehearses. Listeners get static. */
   preStream: 'Pre-stream',
-  /** The producer has gone on air. Listeners hear and see the real stream. */
+  /** The producer has gone on air. Listeners hear the real stream. */
   onAir: 'On air',
   /** The public stream has stopped. The station returns to pre-stream. */
   offAir: 'Off air',
@@ -12,8 +12,6 @@ export const BROADCAST = {
   goOffAir: 'Go off air',
   /** Station exists and is not on air. */
   offAirChannel: 'Off air',
-  /** Video desk: the scene the producer is building before Transition. */
-  preview: 'Preview',
   ready: 'Ready',
   /** Station is hidden from listeners and team join is blocked. */
   closedForDay: 'Closed for the day',
@@ -43,11 +41,11 @@ export const CATALOG = {
   followAlertOnAir: 'Log in to follow stations and get an alert the moment they go on air. You can keep listening without an account.',
   followingWhenOnAir: 'Follow a station from its page and it will show up here when it is on air.',
   producerGoOnAirWifi:
-    'People with this station link can watch pre-stream. They hear the real stream when the producer goes on air from FREQ Producer Studio.',
+    'People with this station link can open the pre-stream page. They hear the real stream when the producer goes on air from FREQ Producer Studio.',
   noAudioUntilOnAir: 'Pre-stream is on. You hear static until the producer goes on air.',
   noAudioProducerMustGoOnAir: 'No audio yet. The producer has to go on air from FREQ Producer Studio.',
   preStreamStandby: 'Pre-stream — static until the producer goes on air',
   preStreamHint:
-    'The team is rehearsing. You can watch this station. Registered listeners can comment. There is no alert for pre-stream comments.',
+    'The team is rehearsing. Registered listeners can comment. There is no alert for pre-stream comments.',
   closedForDay: 'This station is closed for the day.',
 } as const;

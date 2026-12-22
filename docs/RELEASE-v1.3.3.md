@@ -1,8 +1,20 @@
 ## FREQ 1.3.3
 
-Version 1.3.3 is a FREQ Listener (Android) release. The website API, the Neon
-schema and FREQ Studio keep the same contract, so Studio 1.3.2 and the 1.3.3
-listener work against the same catalog and accounts.
+Version 1.3.3 ships FREQ Listener (Android) and a rebuilt FREQ Studio (Windows).
+The website API and the Neon schema are the same for both, so they share one
+catalog and one set of accounts.
+
+### FREQ Studio (Windows) 1.3.3
+
+- **New backend.** Studio now signs in and publishes its station through the
+  FREQ API (`VITE_FREQ_API_BASE`, `/api/auth/signin`, `/api/stations`) instead of
+  Supabase. `VITE_FREQ_API_BASE` is baked in at build time; the release workflow
+  passes it from the `FREQ_API_BASE` repository variable.
+- **Radio only.** The video desk and the whole video studio are removed: no
+  video tab, no scenes or sources, no camera capture, no video master fader.
+  Extended now adds Broadcast and Digital only. Old saved stations that contain
+  video data still open; the video data is ignored.
+- New Studio app id: `com.tmbcworks.freq.studio`.
 
 ### Android listener
 
@@ -44,7 +56,7 @@ listener work against the same catalog and accounts.
 | File | Description |
 | --- | --- |
 | `FREQ-ANDROID-1.3.3.apk` | FREQ Listener for Android 10+ |
-| `FREQ-Studio-1.3.2-Setup.exe` / `-Portable.exe` | FREQ Studio (unchanged) |
+| `FREQ-Studio-1.3.3-Setup.exe` / `-Portable.exe` | FREQ Studio (radio only, Neon + Cloudflare backend) |
 
 SHA-256: `1c5a15ea55f4e2df78662b4394899c6f921452b1fd491880c263c441e871885d`
 

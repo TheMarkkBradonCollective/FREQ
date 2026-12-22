@@ -112,24 +112,6 @@ html[data-ui='twitch'] .border-freq-neon\/50 {
   scrollbar-width: none;
 }
 
-.freq-preview-fuzz {
-  filter: contrast(1.35) grayscale(0.55) blur(1px);
-}
-
-.freq-preview-static {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.45;
-  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.18) 0 1px, transparent 1px 3px);
-  mix-blend-mode: overlay;
-  animation: freq-static 0.18s steps(2) infinite;
-}
-
-@keyframes freq-static {
-  50% { transform: translateY(1px); }
-}
-
 html,
 body,
 #root {

@@ -2,7 +2,7 @@
 
 Live radio for DJs and listeners: **website** (listen, accounts, billing), **FREQ Studio** (Windows), and **FREQ Listener** (Android).
 
-**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Studio** is one Windows app. Sign in on Station as Producer, Host, DJ, Sound, Video, Broadcast, Digital, or Moderation. The producer opens the station; everyone else joins with the station ID and connect key. Sound is the mix desk. Video is Preview, then Transition. **Pop out** follows the open tab. See [desktop/README.md](desktop/README.md).
+**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Studio** is one Windows app. Sign in on Station as Producer, Host, DJ, Sound, Broadcast, Digital, or Moderation. The producer opens the station; everyone else joins with the station ID and connect key. Sound is the mix desk. FREQ is radio only: there is no video desk. **Pop out** follows the open tab. See [desktop/README.md](desktop/README.md).
 
 ## Run locally (WiFi)
 
@@ -27,14 +27,14 @@ FREQ Studio serves listeners on the LAN when the producer starts the station (Wi
 
 ## Downloads
 
-**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.3.3** is the current release: **FREQ Listener** (APK) with native background playback and Android Auto media browsing. See [v1.3.3 notes](docs/RELEASE-v1.3.3.md). Cut locally with [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md). Deploy the site on [Cloudflare Pages](docs/CLOUDFLARE.md).
+**[GitHub Releases (latest)](https://github.com/TheMarkkBradonCollective/FREQ/releases/latest)** — **1.3.3** is the current release: **FREQ Listener** (APK) with native background playback and Android Auto media browsing, and **FREQ Studio** rebuilt for the Neon + Cloudflare backend with the video desk removed (radio only). See [v1.3.3 notes](docs/RELEASE-v1.3.3.md). Cut locally with [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md). Deploy the site on [Cloudflare Pages](docs/CLOUDFLARE.md).
 
 | Artifact | Description |
 | --- | --- |
 | `FREQ-ANDROID-{version}.apk` | Android listener |
 | `FREQ-Studio-{version}-Setup.exe` / `-Portable.exe` | FREQ Studio (all desks) |
 
-Ships **FREQ-ANDROID-1.3.3.apk** and **FREQ-Studio-1.3.2** Setup + Portable. Studio 1.3.2 stays compatible with the 1.3.3 listener: same API, same accounts, same catalog.
+Ships **FREQ-ANDROID-1.3.3.apk** and **FREQ-Studio-1.3.3** Setup + Portable. Both use the same API, accounts, and catalog.
 
 ### Build Studio (Windows)
 
@@ -65,6 +65,6 @@ Details: [android/README.md](android/README.md).
 | Neon + Cloudflare | [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) |
 | Staff roles | [docs/STAFF.md](docs/STAFF.md) |
 | SQL schema | [db/schema.sql](db/schema.sql) |
-| Studio / DJ / Video | [desktop/README.md](desktop/README.md) |
+| Studio / DJ / Sound | [desktop/README.md](desktop/README.md) |
 | Android listener | [android/README.md](android/README.md) |
 | **Ship all artifacts** | [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md) |

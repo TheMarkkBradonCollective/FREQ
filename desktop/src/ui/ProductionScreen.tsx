@@ -22,8 +22,6 @@ type Props = {
   refreshInputs: () => void;
   djMaster: number;
   setDjMaster: (value: number) => void;
-  videoMaster: number;
-  setVideoMaster: (value: number) => void;
   streamMaster: number;
   setStreamMaster: (value: number) => void;
   micGain: number;
@@ -52,7 +50,7 @@ export function ProductionScreen(props: Props) {
   const streamTab = (
     <div className="stack">
       <div className="notice">
-        Production is the mix people hear. DJ audio, video audio, and every microphone meet here. The DJ desk plays the records. The video desk chooses the picture. A capture card is only a fallback.
+        Production is the mix people hear. DJ audio and every microphone meet here. The DJ desk plays the records. A capture card is only a fallback.
       </div>
       {props.separateDj ? (
         <div className="notice">Separate DJ is on. The on-air mix is the DJ capture plus your mic.</div>
@@ -105,7 +103,7 @@ export function ProductionScreen(props: Props) {
                 </select>
                 <button type="button" className="btn" onClick={props.refreshInputs}>Find inputs</button>
               </div>
-              <p className="hint">The DJ level sits on the stream mix, with video and the master.</p>
+              <p className="hint">The DJ level sits on the stream mix, with the master.</p>
             </div>
           </Dock>
         ) : (
@@ -147,14 +145,10 @@ export function ProductionScreen(props: Props) {
               <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.djMaster} onChange={(event) => props.setDjMaster(Number(event.target.value))} />
             </label>
             <label className="field">
-              <span>Video {Math.round(props.videoMaster * 100)}%</span>
-              <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.videoMaster} onChange={(event) => props.setVideoMaster(Number(event.target.value))} />
-            </label>
-            <label className="field">
               <span>Master {Math.round(props.streamMaster * 100)}%</span>
               <input className="hslider" type="range" min={0} max={1.5} step={0.01} value={props.streamMaster} onChange={(event) => props.setStreamMaster(Number(event.target.value))} />
             </label>
-            <p className="hint">DJ is the records and the DJ microphones. Video is the picture audio and the video microphones. Master is everything listeners hear.</p>
+            <p className="hint">DJ is the records and the DJ microphones. Master is everything listeners hear.</p>
           </div>
         </Dock>
         <Dock title="Microphones">
@@ -181,7 +175,6 @@ export function ProductionScreen(props: Props) {
             return readLevel(props.engine, props.levels, 'MASTER')();
           }}
           onDjMaster={props.setDjMaster}
-          onVideoMaster={props.setVideoMaster}
           onMixMaster={props.setStreamMaster}
         />
         <Dock title="Path to the encoder">
@@ -265,8 +258,6 @@ export function MirrorProduction() {
           refreshInputs={() => publishCommand({ type: 'refreshInputs' })}
           djMaster={snap.djMaster}
           setDjMaster={(value) => publishCommand({ type: 'setDjMaster', value })}
-          videoMaster={snap.videoMaster}
-          setVideoMaster={(value) => publishCommand({ type: 'setVideoMaster', value })}
           streamMaster={snap.streamMaster}
           setStreamMaster={(value) => publishCommand({ type: 'setStreamMaster', value })}
           micGain={snap.micGain}

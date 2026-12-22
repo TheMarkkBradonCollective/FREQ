@@ -34,19 +34,12 @@ interface StationListenerViewProps {
   onNeedSignIn: () => void;
 }
 
-type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'VIDEOS' | 'ABOUT';
+type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'ABOUT';
 
 const SCHEDULE = [
   { day: 'Today', time: '10:00 PM', title: 'Late Night Lo-Fi', active: true },
   { day: 'Wed', time: '9:00 PM', title: 'Guest Mix: DJ Sol', active: false },
   { day: 'Fri', time: '11:00 PM', title: 'Weekend Warmup', active: false },
-];
-
-const VIDEOS = [
-  { id: 1, title: 'Midnight City Vibes Vol. 4', when: '2 days ago', length: '1:45:00', views: 1240 },
-  { id: 2, title: 'Interview with Gunship', when: '5 days ago', length: '55:12', views: 3500 },
-  { id: 3, title: 'Analog Dreams Sunday', when: '1 week ago', length: '2:10:41', views: 980 },
-  { id: 4, title: 'The Drop that Changed Everything', when: '2 weeks ago', length: '2:30', views: 540 },
 ];
 
 const USER_COLORS = ['#9147ff', '#00b2ff', '#ff7a1a', '#19d36b', '#ff2f6d', '#ffb800'];
@@ -309,7 +302,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     if (id === 'CHAT') return shown.chat;
     if (id === 'ABOUT') return shown.about;
     if (id === 'SCHEDULE') return shown.schedule;
-    if (id === 'VIDEOS') return shown.videos;
     return true;
   };
 
@@ -318,7 +310,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     { id: 'LIVE', label: SHOW_TERMS.show, dot: studioShow },
     { id: 'ABOUT', label: 'About' },
     { id: 'SCHEDULE', label: 'Schedule' },
-    { id: 'VIDEOS', label: 'Videos' },
   ];
   const tabs = allTabs.filter((item) => showTab(item.id));
 
@@ -330,8 +321,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
         <div className="shrink-0 bg-black">
           <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">
             {streamUrl && listenerOnAir && !nativePlayer && <audio ref={audioRef} src={streamUrl} preload="none" />}
-            <img src={stationThumb(station.name)} alt="" className={`absolute inset-0 h-full w-full object-cover ${preStream && station.videoEnabled ? 'freq-preview-fuzz' : ''}`} draggable={false} />
-            {preStream && station.videoEnabled && <div className="freq-preview-static" aria-hidden />}
+            <img src={stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
             {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
             <div className="absolute inset-0 bg-black/35" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-70">
@@ -350,10 +340,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 {compact(station.listeners)}
               </span>
             </div>
-            {station.premiumStream && (
-              <span className="absolute right-3 top-3 rounded bg-tw-purple px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">On-air video</span>
-            )}
-
             <button
               type="button"
               onClick={togglePlayback}
@@ -553,33 +539,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 </li>
               ))}
             </ul>
-          )}
-
-          {activeTab === 'VIDEOS' && station.clips && (
-            <div className="space-y-3 p-4">
-              {station.clips.length === 0 && <p className="text-sm text-tw-muted">No clips published for this show yet.</p>}
-              {station.clips.map((clip) => (
-                <div key={clip.id} className="rounded-lg border border-tw-border bg-tw-card p-4">
-                  <p className="font-semibold text-tw-text">{clip.title}</p>
-                  {clip.note && <p className="mt-1 text-sm text-tw-muted">{clip.note}</p>}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {activeTab === 'VIDEOS' && !station.clips && (
-            <div className="grid grid-cols-1 gap-x-4 gap-y-6 p-4 sm:grid-cols-2 xl:grid-cols-3">
-              {VIDEOS.map((video) => (
-                <button key={video.id} type="button" className="group text-left" onClick={() => interact()}>
-                  <div className="relative aspect-video overflow-hidden rounded-md bg-tw-card">
-                    <img src={stationThumb(video.title)} alt="" className="h-full w-full object-cover transition group-hover:scale-105" draggable={false} />
-                    <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium text-white">{video.length}</span>
-                  </div>
-                  <p className="mt-2 truncate text-sm font-semibold text-tw-text group-hover:text-tw-purple-l">{video.title}</p>
-                  <p className="text-xs text-tw-muted">{compact(video.views)} views · {video.when}</p>
-                </button>
-              ))}
-            </div>
           )}
         </div>
       </div>

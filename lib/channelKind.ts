@@ -40,7 +40,7 @@ export const CHANNEL_SPECS: Record<
     audience: 'Anyone with the station link, on the web or in FREQ Listener',
     host: `FREQ Producer Studio — the producer goes on air; the station link is served from that computer`,
     audio: 'Static in pre-stream. The real stream (`/live.mp3`) after the producer goes on air.',
-    interactions: 'Anyone can watch. Registered listeners can comment. Pre-stream comments are not pushed.',
+    interactions: 'Anyone can listen. Registered listeners can comment. Pre-stream comments are not pushed.',
     persistence: 'The show is saved on the producer’s station. Pre-stream comments stay on the station page.',
   },
   satellite: {
@@ -49,7 +49,7 @@ export const CHANNEL_SPECS: Record<
     audience: 'Anyone on the public FREQ website or FREQ Listener',
     host: `Producers with a station page. They go on air from FREQ Producer Studio.`,
     audio: 'Internet stream from the producer’s mount after they go on air. Pre-stream is static.',
-    interactions: 'Anyone can watch. Registered listeners can comment.',
+    interactions: 'Anyone can listen. Registered listeners can comment.',
     persistence: 'Follows, billing, and station metadata stored for the station.',
   },
 };

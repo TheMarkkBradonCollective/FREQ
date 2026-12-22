@@ -13,14 +13,12 @@ export function createLocalNetworkStation(partial?: Partial<Station>): Station {
     genre: partial?.genre ?? 'Local station',
     isLive: partial?.isLive ?? false,
     phase: partial?.phase,
-    videoEnabled: partial?.videoEnabled,
     avatarUrl: partial?.avatarUrl ?? stationThumb('Local Network'),
     description:
       partial?.description ??
-      `Watch this station from FREQ Producer Studio. Pre-stream is static until the producer goes on air.`,
+      `Listen to this station from FREQ Producer Studio. Pre-stream is static until the producer goes on air.`,
     currentTrack: partial?.currentTrack,
     crew: partial?.crew,
     shown: partial?.shown,
-    clips: partial?.clips,
   };
 }

@@ -18,7 +18,7 @@ Accounts, billing, and stream settings are stored in **Neon Postgres** (`profile
 ## Broadcast clients
 
 - **FREQ Producer Studio (Windows `.exe`)** — opens this producer’s station in pre-stream and is the only app that goes on air. The Station tab picks the show, assigns the team, and drives the encoder.
-- **FREQ Host Studio, FREQ DJ Studio, FREQ Sound Studio, FREQ Video Studio, FREQ Broadcast Studio, FREQ Digital Studio, FREQ Moderation Studio** — join a station that Producer Studio already has open. They do not create a second station. Host Studio does not own Go on air.
+- **FREQ Host Studio, FREQ DJ Studio, FREQ Sound Studio, FREQ Broadcast Studio, FREQ Digital Studio, FREQ Moderation Studio** — join a station that Producer Studio already has open. They do not create a second station. Host Studio does not own Go on air. FREQ is radio only: there is no video studio.
 - **FREQ Listener (Android APK)** — listen on phone / in-dash; not a broadcaster.
 
 ## Listener apps
@@ -27,7 +27,7 @@ Listening and browsing stations work **without** an account on web and in the li
 
 On the **public website**, sign-in is required to follow, chat, react, vote, request songs, join voice lines, and other interactions.
 
-On a **FREQ Producer Studio** station link, anyone can watch pre-stream (static and fuzzy video). Registered listeners can comment. Those comments are not pushed. The real stream starts when the producer goes on air.
+On a **FREQ Producer Studio** station link, anyone can open the pre-stream page (static until on air). Registered listeners can comment. Those comments are not pushed. The real stream starts when the producer goes on air.
 
 ### What talks to the public website?
 

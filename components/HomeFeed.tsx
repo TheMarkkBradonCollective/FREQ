@@ -217,7 +217,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
               ))}
             </div>
             <PrimaryButton className="mt-1 h-10 w-full" onClick={() => onTuneIn(featured)}>
-              Watch now
+              Listen now
             </PrimaryButton>
           </div>
         </section>

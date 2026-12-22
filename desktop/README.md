@@ -1,10 +1,10 @@
 # FREQ Studio (Windows)
 
-**FREQ Studio** is the one Windows app for every desk: Producer, Host, DJ, Sound, Video, Broadcast, Digital, and Moderation.
+**FREQ Studio** is the one Windows app for every radio desk: Producer, Host, DJ, Sound, Broadcast, Digital, and Moderation.
 
 Sign in on the **Station** tab, pick your desk, then open the station (Producer) or join with the station ID, FREQ username, and connect key (everyone else). **Pop out** follows the open tab. Audio stays in the main window.
 
-The **Sound** tab is the mix desk. **Video** is Preview and Program. The producer goes on air from Station. Other desks do not start a second station.
+The **Sound** tab is the mix desk. The producer goes on air from Station. Other desks do not start a second station. FREQ is radio only: there is no video desk or video studio.
 
 ## Build
 
