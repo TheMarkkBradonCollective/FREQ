@@ -36,6 +36,11 @@ export function studioAccountReady(): boolean {
   return Boolean(apiBase());
 }
 
+/** Public site / Worker origin used for listener links and the live relay. */
+export function publicSiteBase(): string {
+  return apiBase() || 'https://freq.themarkkbrandoncollective.workers.dev';
+}
+
 export function readStudioAccount(): SavedSession | null {
   try {
     const parsed = JSON.parse(localStorage.getItem(TOKEN_KEY) || '') as SavedSession;

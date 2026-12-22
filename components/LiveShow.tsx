@@ -64,6 +64,13 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
   };
 
   useEffect(() => {
+    // The live show panel reads the Studio on this computer (WiFi page or saved host).
+    // The public HTTPS site has no local show endpoint, so do not poll for one.
+    if (!isLocalStudioSession()) {
+      setShow(null);
+      onAvailability?.(false);
+      return;
+    }
     void refresh();
     const timer = setInterval(() => void refresh(), 1000);
     return () => clearInterval(timer);

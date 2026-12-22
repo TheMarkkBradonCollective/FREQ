@@ -3,7 +3,8 @@ import { ArrowRight, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import type { Station } from '../types';
 import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
-import { getStoredHost, hostAvailable } from '../lib/hostBase';
+import { getStoredHost, isLocalStudioSession } from '../lib/hostBase';
+import { describePlayError, localStreamUrl, resolveStreamUrl } from '../shared/listenState';
 import { BROADCAST } from '../shared/broadcastLanguage';
 import ShareSheet from './ShareSheet';
 
@@ -22,7 +23,8 @@ const DesktopPlayerBar: React.FC<DesktopPlayerBarProps> = ({ station, onOpen, on
   const [error, setError] = useState('');
 
   const host = typeof window !== 'undefined' ? getStoredHost() : '';
-  const streamUrl = station?.listenUrl || (host ? `${host}/live.mp3` : hostAvailable() ? `${window.location.origin}/live.mp3` : '');
+  const streamContext = { origin: typeof window !== 'undefined' ? window.location.origin : '', localSession: isLocalStudioSession(), localHost: host };
+  const streamUrl = resolveStreamUrl(station?.listenUrl, streamContext) || resolveStreamUrl(localStreamUrl(streamContext), streamContext);
   const onAir = Boolean(station && (station.isLive || station.phase === 'on-air'));
 
   useEffect(() => {
@@ -58,9 +60,9 @@ const DesktopPlayerBar: React.FC<DesktopPlayerBarProps> = ({ station, onOpen, on
     void audio
       .play()
       .then(() => setPlaying(true))
-      .catch(() => {
+      .catch((err: { name?: string; message?: string }) => {
         setPlaying(false);
-        setError('Could not tune in. Try again or open the station.');
+        setError(describePlayError(err));
       });
   };
 

@@ -29,6 +29,15 @@ import {
   resetEphemeralGuest,
 } from '../lib/localBetaSession';
 import { BROADCAST, CATALOG, SHOW_TERMS } from '../shared/broadcastLanguage';
+import {
+  LISTEN_IDLE,
+  describePlayError,
+  listenStatusText,
+  localStreamUrl,
+  nextListenState,
+  resolveStreamUrl,
+  type ListenState,
+} from '../shared/listenState';
 
 const bundled = isBundledListener();
 
@@ -61,15 +70,23 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
   const [hostDraft, setHostDraft] = useState('');
   const [editingHost, setEditingHost] = useState(false);
-  const streamUrl = station.listenUrl || (host ? `${host}/live.mp3` : hostAvailable() ? `${window.location.origin}/live.mp3` : '');
+  const streamContext = {
+    origin: typeof window !== 'undefined' ? window.location.origin : '',
+    localSession: localStudio,
+    localHost: host,
+  };
+  // Never use an http or LAN link on the public HTTPS site: the browser would block it
+  // or ask the listener for local network access. The public relay link is HTTPS.
+  const streamUrl = resolveStreamUrl(station.listenUrl, streamContext) || resolveStreamUrl(localStreamUrl(streamContext), streamContext);
   const preStream = station.phase === 'pre-stream';
   const closed = station.phase === 'day-closed';
   const listenerOnAir = station.isLive || station.phase === 'on-air';
   const canHear = listenerOnAir || preStream;
   const nativePlayer = useMemo(() => nativePlaybackAvailable(), []);
   const [nativeState, setNativeState] = useState(currentNativePlayback);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [listenError, setListenError] = useState('');
+  const [listen, setListen] = useState<ListenState>(LISTEN_IDLE);
+  const isPlaying = listen.phase === 'live' || listen.phase === 'buffering';
+  const listenError = listen.phase === 'error' ? listen.error || 'The stream could not play.' : '';
   const [volume, setVolume] = useState(80);
   const [muted, setMuted] = useState(false);
   const [studioShow, setStudioShow] = useState(false);
@@ -122,8 +139,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   useEffect(() => {
     if (!nativePlayer) return;
     const ownsStation = !nativeState.stationId || nativeState.stationId === station.id;
-    setIsPlaying(nativeState.playing && ownsStation);
-    if (nativeState.error) setListenError(nativeState.error);
+    setListen((s) => (nativeState.playing && ownsStation ? nextListenState(s, { type: 'playing' }) : nextListenState(s, { type: 'pause' })));
+    if (nativeState.error) setListen((s) => nextListenState(s, { type: 'error', message: nativeState.error }));
   }, [nativeState, nativePlayer, station.id]);
 
   useEffect(() => {
@@ -155,40 +172,42 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   const togglePlayback = () => {
     if (closed) {
-      setListenError(CATALOG.closedForDay);
+      setListen({ phase: 'error', error: CATALOG.closedForDay });
       return;
     }
     if (preStream) {
-      setListenError('');
-      setIsPlaying((playing) => !playing);
+      setListen((s) => (s.phase === 'live' ? LISTEN_IDLE : { phase: 'live' }));
       return;
     }
     if (nativePlayer) {
-      setListenError('');
+      setListen(LISTEN_IDLE);
       if (isPlaying) {
         pauseInNative();
       } else if (!playInNative(station, streamUrl)) {
-        setListenError(CATALOG.noAudioProducerMustGoOnAir);
+        setListen({ phase: 'error', error: CATALOG.noAudioProducerMustGoOnAir });
       }
       return;
     }
     const audio = audioRef.current;
     if (!audio || !streamUrl || !listenerOnAir) {
-      setListenError('No audio yet.');
+      setListen({
+        phase: 'error',
+        error: listenerOnAir ? 'No stream link yet. The host has not published a stream link.' : CATALOG.noAudioProducerMustGoOnAir,
+      });
       return;
     }
     if (isPlaying) {
       audio.pause();
-      setIsPlaying(false);
+      setListen(LISTEN_IDLE);
       return;
     }
-    setListenError('');
+    setListen({ phase: 'connecting' });
+    if (audio.error) audio.load();
     void audio
       .play()
-      .then(() => setIsPlaying(true))
-      .catch(() => {
-        setIsPlaying(false);
-        setListenError(CATALOG.noAudioProducerMustGoOnAir);
+      .then(() => setListen((s) => nextListenState(s, { type: 'playing' })))
+      .catch((error: { name?: string; message?: string }) => {
+        setListen({ phase: 'error', error: describePlayError(error) });
       });
   };
 
@@ -329,7 +348,22 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       <div className="tw-scroll flex min-h-0 min-w-0 flex-1 flex-col md:overflow-y-auto">
         <div className="shrink-0 bg-black">
           <div className="group relative aspect-video w-full overflow-hidden bg-black lg:max-h-[66vh]">
-            {streamUrl && listenerOnAir && !nativePlayer && <audio ref={audioRef} src={streamUrl} preload="none" />}
+            {streamUrl && listenerOnAir && !nativePlayer && (
+              <audio
+                ref={audioRef}
+                src={streamUrl}
+                preload="none"
+                onPlaying={() => setListen((s) => nextListenState(s, { type: 'playing' }))}
+                onWaiting={() => setListen((s) => nextListenState(s, { type: 'waiting' }))}
+                onStalled={() => setListen((s) => nextListenState(s, { type: 'waiting' }))}
+                onEnded={() => setListen((s) => nextListenState(s, { type: 'ended' }))}
+                onPause={() => setListen((s) => (s.phase === 'error' ? s : nextListenState(s, { type: 'pause' })))}
+                onError={() => {
+                  const mediaError = audioRef.current?.error;
+                  setListen((s) => nextListenState(s, { type: 'error', code: mediaError?.code ?? null, message: mediaError?.message }));
+                }}
+              />
+            )}
             <img src={stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
             {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
             <div className="absolute inset-0 bg-black/35" />
@@ -357,12 +391,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             <button
               type="button"
               onClick={togglePlayback}
-              aria-label={isPlaying ? 'Pause' : nativeState.buffering ? 'Loading' : 'Play'}
+              aria-label={isPlaying ? 'Pause' : listen.phase === 'connecting' || listen.phase === 'buffering' ? 'Loading' : 'Play'}
               className={`freq-orb absolute inset-0 m-auto grid h-16 w-16 place-items-center rounded-full shadow-xl transition hover:scale-105 ${isPlaying ? 'opacity-0 group-hover:opacity-100' : ''}`}
             >
               {isPlaying ? (
                 <Pause className="h-7 w-7 fill-current" />
-              ) : nativePlayer && nativeState.buffering ? (
+              ) : (nativePlayer && nativeState.buffering) || listen.phase === 'connecting' || listen.phase === 'buffering' ? (
                 <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/40 border-t-white" />
               ) : (
                 <Play className="ml-1 h-7 w-7 fill-current" />
@@ -433,14 +467,22 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               )}
             </div>
           )}
-          {(listenError || (nativePlayer && nativeState.buffering) || (streamUrl && !isPlaying)) && (
-            <p className={`px-3 py-1.5 text-xs ${listenError ? 'bg-tw-live/15 text-[#ff8f8f]' : 'bg-tw-card text-tw-muted'}`}>
-              {listenError ||
-                (nativePlayer && nativeState.buffering
-                  ? 'Tuning in…'
+          {(listen.phase !== 'idle' || (nativePlayer && nativeState.buffering) || (streamUrl && !isPlaying)) && (
+            <p
+              role={listen.phase === 'error' ? 'alert' : 'status'}
+              className={`px-3 py-1.5 text-xs ${listen.phase === 'error' ? 'bg-tw-live/15 text-[#ff8f8f]' : listen.phase === 'live' ? 'bg-tw-card text-[#19d36b]' : 'bg-tw-card text-tw-muted'}`}
+            >
+              {listen.phase !== 'idle'
+                ? listenStatusText(listen)
+                : nativePlayer && nativeState.buffering
+                  ? listenStatusText({ phase: 'connecting' })
                   : preStream
                     ? CATALOG.noAudioUntilOnAir
-                    : 'Press play to hear this station.')}
+                    : streamUrl
+                      ? 'Press play to hear this station.'
+                      : listenerOnAir
+                        ? 'No stream link yet. The host has not published a stream link.'
+                        : CATALOG.noAudioProducerMustGoOnAir}
             </p>
           )}
         </div>

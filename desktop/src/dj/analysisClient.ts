@@ -19,6 +19,23 @@ class AnalysisClient {
   private failed = false;
   private sequence = 0;
   private pending = new Map<number, Pending>();
+  private paused = false;
+  private waiting: Array<() => void> = [];
+
+  /** Hold new analysis work while a show is live so the encoder gets the CPU. */
+  setPaused(paused: boolean) {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (!paused) {
+      const queued = this.waiting;
+      this.waiting = [];
+      queued.forEach((run) => run());
+    }
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
 
   private ensureWorker(): Worker | null {
     if (this.failed || typeof Worker === 'undefined') return null;
@@ -55,21 +72,31 @@ class AnalysisClient {
   }
 
   analyze(channels: Float32Array[], sampleRate: number, duration: number, buckets = 1800): Promise<TrackAnalysis> {
-    const worker = this.ensureWorker();
-    if (!worker) {
-      return Promise.resolve().then(() => analyzePcm(channels, sampleRate, duration, buckets));
-    }
-    const id = ++this.sequence;
     return new Promise<TrackAnalysis>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, channels, sampleRate, duration, buckets });
-      // Transfer the channel copies to the worker (zero-copy out of the main thread).
-      const transfer = channels.map((channel) => channel.buffer).filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
-      worker.postMessage({ id, channels, sampleRate, duration, buckets }, transfer);
+      const run = () => {
+        const worker = this.ensureWorker();
+        if (!worker) {
+          Promise.resolve().then(() => analyzePcm(channels, sampleRate, duration, buckets)).then(resolve, reject);
+          return;
+        }
+        const id = ++this.sequence;
+        this.pending.set(id, { resolve, reject, channels, sampleRate, duration, buckets });
+        // Transfer the channel copies to the worker (zero-copy out of the main thread).
+        const transfer = channels.map((channel) => channel.buffer).filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
+        worker.postMessage({ id, channels, sampleRate, duration, buckets }, transfer);
+      };
+      if (this.paused) this.waiting.push(run);
+      else run();
     });
   }
 }
 
 const client = new AnalysisClient();
+
+/** Pause or resume new analysis work (used while a show is live). */
+export function setAnalysisPaused(paused: boolean) {
+  client.setPaused(paused);
+}
 
 /** Extract channel copies from a decoded AudioBuffer and analyze them in the worker. */
 export function analyzeInWorker(buffer: AudioBuffer, buckets = 1800): Promise<TrackAnalysis> {
