@@ -2,11 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ROLE_LABEL } from '../../../shared/stationDetails';
 import {
   canSwitchShow,
-  formatHandle,
   normalizeHandle,
   readyBlock,
   sessionChanges,
-  type CrewSeat,
 } from '../../../shared/broadcastSession';
 import { captureAirSnapshot } from '../airSnapshot';
 import { BROADCAST, SHOW_TERMS } from '../../../shared/broadcastLanguage';
@@ -30,16 +28,14 @@ import {
   parkShow,
   readActiveId,
   saveLastSession,
-  saveShowSeats,
   startStation,
   type SavedStation,
 } from '../stationLibrary';
 import { Dock, Switch } from './Dock';
 import { JoinDesk } from './JoinDesk';
 import { StudioAccount } from './StudioAccount';
-import { StudioSignIn } from './StudioSignIn';
 import { ShareLinks } from './ShareLinks';
-import { onStudioRoleChange, studioRoleChosen } from '../appRole';
+import { TeamPanel } from './TeamPanel';
 import { readStudioAccount, studioAccountReady } from '../liveCatalog';
 import { readStationDetails, writeStationDetails } from '../stationDetails';
 
@@ -55,15 +51,6 @@ type Props = {
   onLink?: (deskId: string | null) => void;
   stationSince?: number | null;
 };
-
-const ASSIGNABLE: { id: string; label: string; extendedOnly: boolean }[] = [
-  { id: 'host', label: 'Host', extendedOnly: false },
-  { id: 'dj', label: 'DJ', extendedOnly: false },
-  { id: 'production', label: 'Sound', extendedOnly: false },
-  { id: 'moderation', label: 'Moderation', extendedOnly: false },
-  { id: 'broadcast', label: 'Broadcast', extendedOnly: true },
-  { id: 'digital', label: 'Digital', extendedOnly: true },
-];
 
 const PUBLIC_SITE = 'https://freq.themarkkbrandoncollective.workers.dev';
 
@@ -88,14 +75,13 @@ export function StationScreen(props: Props) {
   const [draft, setDraft] = useState('');
   const [handleDraft, setHandleDraft] = useState(() => readBroadcast().handle);
   const [nameDraft, setNameDraft] = useState(() => readBroadcast().stationName);
-  const [username, setUsername] = useState('');
-  const [seatRole, setSeatRole] = useState('host');
   const [desks, setDesks] = useState<LinkedDesk[]>([]);
   const [chat, setChat] = useState<{ id: string; user: string; text: string; from: string }[]>([]);
   const [reply, setReply] = useState('');
   const [notice, setNotice] = useState('');
   const [midiPorts, setMidiPorts] = useState<string[]>([]);
   const [clock, setClock] = useState(() => airClock(props.stationSince));
+  const [account, setAccount] = useState(readStudioAccount);
 
   useEffect(() => {
     if (!props.live) return;
@@ -169,7 +155,6 @@ export function StationScreen(props: Props) {
   }, [producer]);
 
   const open = shows.find((item) => item.id === activeId) ?? currentStation();
-  const seats = open?.seats ?? session.crew;
   const labels = useMemo(() => {
     const map: Record<string, string> = {};
     for (const desk of desks) {
@@ -193,17 +178,21 @@ export function StationScreen(props: Props) {
   const visibleShows = props.extended ? shows : shows.filter((item) => item.id === (activeId || shows[0]?.id)).slice(0, 1);
 
   /** One-time simple setup: name the station, name the show, done. */
-  const quickSetup = () => {
+  const quickSetup = (andGo: boolean) => {
     setNotice('');
     const name = nameDraft.trim() || session.stationName.trim() || 'My Station';
     const title = draft.trim() || name;
     const handle = normalizeHandle(handleDraft) || normalizeHandle(name) || normalizeHandle(session.handle) || 'station';
+    const current = readBroadcast();
+    patchBroadcast({ stationName: name.slice(0, 80), handle, extended: props.extended });
     setHandle(handle);
-    patchBroadcast({ stationName: name, handle, extended: props.extended });
     setHandleDraft(handle);
     setNameDraft(name);
-    if (session.showId && open) {
-      setNotice('Setup saved. Press Go on air when you are ready.');
+    if (current.showId && currentStation()) {
+      writeStationDetails({ ...readStationDetails(), name: name.slice(0, 80), at: Date.now() });
+      setSession(readBroadcast());
+      if (andGo) props.onGoOnAir();
+      else setNotice('Station name saved. Press Go on air when you are ready.');
       return;
     }
     const saved = startStation(title, props.extended);
@@ -216,14 +205,19 @@ export function StationScreen(props: Props) {
     setShows(listStations());
     setActiveId(saved.id);
     setSession(readBroadcast());
-    setNotice('Setup saved. You can go on air now.');
+    if (andGo) props.onGoOnAir();
+    else setNotice('Setup saved. Press Go on air when you are ready.');
   };
 
   const saveIdentity = () => {
     const handle = normalizeHandle(handleDraft);
-    if (!handle) return;
+    if (!handle) {
+      setNotice('Type a station name first. FREQ makes the link from it.');
+      return;
+    }
     setSession(setHandle(handle));
     setSession(patchBroadcast({ stationName: nameDraft.trim().slice(0, 80), handle, extended: props.extended }));
+    setNotice('Station name saved.');
   };
 
   const createShow = () => {
@@ -237,6 +231,7 @@ export function StationScreen(props: Props) {
     setShows(listStations());
     setActiveId(saved.id);
     setSession(readBroadcast());
+    setNotice('Show saved. Press Go on air when you are ready.');
   };
 
   const chooseShow = (id: string) => {
@@ -248,26 +243,7 @@ export function StationScreen(props: Props) {
     }
     setActiveId(saved.id);
     setSession(readBroadcast());
-  };
-
-  const addSeat = () => {
-    if (!producer || !open) return;
-    const name = normalizeHandle(username);
-    if (!name) return;
-    const role = ASSIGNABLE.find((item) => item.id === seatRole);
-    if (!role || (role.extendedOnly && !props.extended)) return;
-    const next = seats.filter((seat) => !(seat.username === name && seat.role === role.id));
-    next.push({ username: name, role: role.id });
-    saveShowSeats(next);
-    setSession(patchBroadcast({ crew: next }));
-    setUsername('');
-  };
-
-  const removeSeat = (seat: CrewSeat) => {
-    if (!producer) return;
-    const next = seats.filter((item) => !(item.username === seat.username && item.role === seat.role));
-    saveShowSeats(next);
-    setSession(patchBroadcast({ crew: next }));
+    setNotice(`Show "${showTitle(saved)}" is open.`);
   };
 
   const sendReply = () => {
@@ -277,7 +253,11 @@ export function StationScreen(props: Props) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user: 'Producer', text, from: 'producer' }),
-    }).then(() => setReply('')).catch(() => undefined);
+    }).then((response) => {
+      if (!response.ok) throw new Error('send failed');
+      setReply('');
+      setNotice('Reply sent to the station comments.');
+    }).catch(() => setNotice('Could not send the reply. Check that the station is open on this computer.'));
   };
 
   const goOff = () => {
@@ -291,12 +271,10 @@ export function StationScreen(props: Props) {
     parkShow();
     setSession(backOut());
     setActiveId('');
+    setNotice('Show saved. Set up a show when you are ready to go back on air.');
   };
 
-  const [signedIn, setSignedIn] = useState(studioRoleChosen);
-  const [account, setAccount] = useState(readStudioAccount);
   const accountReady = studioAccountReady();
-  useEffect(() => onStudioRoleChange(() => setSignedIn(studioRoleChosen())), []);
 
   if (!producer) {
     return (
@@ -306,12 +284,10 @@ export function StationScreen(props: Props) {
             <div>
               <p className="page-kicker">Team desk · {ROLE_LABEL[props.role as keyof typeof ROLE_LABEL] || props.role}</p>
               <h1>Join the show</h1>
-              <p className="page-lede">Enter the station ID, your FREQ username and the connect key from your producer.</p>
+              <p className="page-lede">Your station is found on this computer. One click joins you — no IDs or keys to type.</p>
             </div>
           </div>
-          <StudioSignIn chosen={signedIn} />
-          {signedIn && <StudioAccount />}
-          {signedIn && <JoinDesk role={props.role} onLink={props.onLink} />}
+          <JoinDesk role={props.role} onLink={props.onLink} />
         </div>
       </div>
     );
@@ -352,10 +328,10 @@ export function StationScreen(props: Props) {
                   type="button"
                   className="btn-air"
                   disabled={props.stopping || session.phase === 'day-closed'}
-                  onClick={() => (hasShow ? props.onGoOnAir() : quickSetup())}
+                  onClick={() => (hasShow ? props.onGoOnAir() : quickSetup(true))}
                 >
                   <span className="btn-air-ring" aria-hidden="true" />
-                  <b>{hasShow ? BROADCAST.goOnAir : 'Set up and go live'}</b>
+                  <b>{hasShow ? BROADCAST.goOnAir : 'Set up and go on air'}</b>
                   <small>{hasShow ? 'Listeners hear you right away' : 'Takes 10 seconds'}</small>
                 </button>
               ) : (
@@ -394,12 +370,12 @@ export function StationScreen(props: Props) {
                 </label>
                 <label className="field grow">
                   <span>First show name</span>
-                  <input className="input" value={draft} placeholder="Tonight with me" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') quickSetup(); }} />
+                  <input className="input" value={draft} placeholder="Tonight with me" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') quickSetup(false); }} />
                 </label>
-                <button type="button" className="btn btn-go" disabled={!nameDraft.trim() && !session.stationName.trim()} onClick={quickSetup}>Save setup</button>
+                <button type="button" className="btn btn-go" disabled={!nameDraft.trim() && !session.stationName.trim()} onClick={() => quickSetup(false)}>Save setup</button>
               </div>
             )}
-            {notice && <p className="air-note">{notice}</p>}
+            {notice && <p className="air-note" role="status">{notice}</p>}
           </div>
 
           <div className="air-visual" aria-hidden="true">
@@ -433,39 +409,35 @@ export function StationScreen(props: Props) {
           <StudioAccount onAccountChange={setAccount} />
         </div>
 
+        <Dock title="Your team">
+          <TeamPanel extended={props.extended} />
+        </Dock>
+
         <details className="advanced-drawer">
           <summary>
             <span>Advanced setup</span>
-            <small>Station ID, team, Ready, comments and off-air controls</small>
+            <small>Shows, station name, Ready, comments and off-air controls</small>
           </summary>
           <div className="advanced-body">
             <Dock title={SHOW_TERMS.station}>
               <div className="stack">
                 <p className="hint">
-                  One producer owns this station. People type the station ID. The team joins with that ID and the connect key for this setup.
+                  Your station ID and link are made automatically from the station name. Your team finds this station on its own — nothing to copy or paste.
                 </p>
                 <div className="row">
                   <label className="field grow">
-                    <span>Station ID</span>
-                    <input className="input mono" value={handleDraft} disabled={!producer || session.phase === 'on-air'} placeholder="station-id" onChange={(event) => setHandleDraft(event.target.value)} />
-                  </label>
-                  <label className="field grow">
                     <span>Station name</span>
-                    <input className="input" value={nameDraft} disabled={!producer} onChange={(event) => setNameDraft(event.target.value)} />
+                    <input className="input" value={nameDraft} disabled={!producer} placeholder="Night Drive Radio" onChange={(event) => { setNameDraft(event.target.value); if (!handleDraft) setHandleDraft(normalizeHandle(event.target.value)); }} />
                   </label>
-                  {producer && (
-                    <button type="button" className="btn" disabled={!normalizeHandle(handleDraft)} onClick={saveIdentity}>Save station</button>
-                  )}
+                  <button type="button" className="btn" disabled={!nameDraft.trim() && !session.stationName.trim()} onClick={saveIdentity}>Save station</button>
                 </div>
                 <div className="kv">
-                  <span>Station ID</span>
-                  <b className="mono">{formatHandle(session.handle) || 'Set a station ID'}</b>
+                  <span>Station link name</span>
+                  <b className="mono">{session.handle ? `@${session.handle}` : 'Made from the station name'}</b>
                   <span>Phase</span>
                   <b>{phaseLabel}</b>
-                  <span>Join</span>
-                  <b>{session.joinOpen ? 'Open in pre-stream' : 'Closed'}</b>
-                  <span>{SHOW_TERMS.connectKey}</span>
-                  <b className="mono">{session.showId ? session.connectKey : '—'}</b>
+                  <span>Team join</span>
+                  <b>{session.joinOpen ? 'Open' : onAir ? 'Closed while on air' : 'Closed'}</b>
                 </div>
                 {producer && (
                   <Switch
@@ -480,7 +452,7 @@ export function StationScreen(props: Props) {
                 )}
                 <p className="hint">
                   {props.extended
-                    ? 'Extended is on. This station can keep more than one show. Broadcast and Digital can connect, and you can add someone on those desks.'
+                    ? 'Extended is on. This station can keep more than one show. Broadcast and Digital can join.'
                     : 'Extended is off. This station keeps one show. Setting up another show replaces it.'}
                 </p>
               </div>
@@ -522,30 +494,6 @@ export function StationScreen(props: Props) {
                       );
                     })}
                   </ul>
-                  {open && (
-                    <div className="stack">
-                      <p className="hint">Add each person by their FREQ account username and role. Only the producer adds people. They sign in on FREQ Studio and join with this station ID and connect key.</p>
-                      <div className="row">
-                        <input className="input grow" value={username} placeholder="username" onChange={(event) => setUsername(event.target.value)} />
-                        <select className="input select" value={seatRole} onChange={(event) => setSeatRole(event.target.value)} aria-label="Role">
-                          {ASSIGNABLE.filter((item) => props.extended || !item.extendedOnly).map((item) => (
-                            <option key={item.id} value={item.id}>{item.label}</option>
-                          ))}
-                        </select>
-                        <button type="button" className="btn" disabled={!normalizeHandle(username)} onClick={addSeat}>Add someone</button>
-                      </div>
-                      <ul className="rows">
-                        {seats.length === 0 && <li className="row-empty">No one assigned yet. You can go on air solo.</li>}
-                        {seats.map((seat) => (
-                          <li key={`${seat.role}:${seat.username}`} className="row-item">
-                            <b className="mono">{seat.username}</b>
-                            <span className="grow">{ROLE_LABEL[seat.role as keyof typeof ROLE_LABEL] || seat.role}</span>
-                            <button type="button" className="btn btn-sm" onClick={() => removeSeat(seat)}>Remove</button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
                 </div>
               </Dock>
             )}
@@ -596,8 +544,8 @@ export function StationScreen(props: Props) {
                     ))}
                   </ul>
                   <div className="row">
-                    <input className="input grow" value={reply} placeholder="Reply" onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') sendReply(); }} />
-                    <button type="button" className="btn" disabled={!reply.trim()} onClick={sendReply}>Reply</button>
+                    <input className="input grow" value={reply} placeholder="Reply to listeners" onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') sendReply(); }} />
+                    <button type="button" className="btn" disabled={!reply.trim()} onClick={sendReply}>Send reply</button>
                   </div>
                 </div>
               </Dock>
@@ -617,7 +565,7 @@ export function StationScreen(props: Props) {
                   {session.phase !== 'on-air' && (
                     <div className="row">
                       <button type="button" className="btn" onClick={leaveShow}>Back out</button>
-                      <button type="button" className="btn" onClick={() => setSession(closeForDay())}>Close for the day</button>
+                      <button type="button" className="btn" onClick={() => { setSession(closeForDay()); setNotice('Station closed for the day. It stays saved.'); }}>Close for the day</button>
                     </div>
                   )}
                   <p className="hint">Back out saves this show and lets you pick another. Close for the day hides the station from listeners. The station stays saved.</p>

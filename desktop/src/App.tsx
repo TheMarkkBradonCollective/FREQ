@@ -16,7 +16,7 @@ import { markOffAir, markOnAir, openProducerLobby, readBroadcast, writeBroadcast
 import { publishStudioAir, readStudioAccount } from './liveCatalog';
 import { useOnline } from './offline';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
-import { readExtended } from './license/extended';
+import { readExtended, writeExtended } from './license/extended';
 import { readStationDetails, STATION_EVENT, useRemoteStation } from './stationDetails';
 import { currentStation, LIBRARY_EVENT, notePlaylist, prepareStations, readActiveId, readActivePlaylist, saveLastSession } from './stationLibrary';
 import { useEngineMics } from './mics';
@@ -315,6 +315,10 @@ function StudioApp() {
     setError('');
     if (role !== 'producer') {
       setError('Go on air from the Producer desk on Station.');
+      return;
+    }
+    if (!window.freqStream?.startStream || !window.freqStream?.stopStream) {
+      setError('Go on air works in the FREQ Studio desktop app. Your setup is saved here.');
       return;
     }
     if (live) {
@@ -799,7 +803,7 @@ function StudioApp() {
         {screen === 'moderation' && showModeration && <ModerationScreen />}
         {screen === 'broadcast' && showBroadcast && (
           <BroadcastScreen
-            onHost={isHost}
+            onHost={producerHere}
             live={live}
             status={status}
             error={errorText}
@@ -814,7 +818,13 @@ function StudioApp() {
         )}
         {screen === 'digital' && showDigital && <DigitalScreen />}
         {screen === 'producer' && showProducer && (
-          <ProducerScreen extended={extended} />
+          <ProducerScreen
+            extended={extended}
+            onExtended={(on) => {
+              writeExtended(on);
+              setExtended(on);
+            }}
+          />
         )}
         {screen === 'settings' && (
           <SettingsScreen

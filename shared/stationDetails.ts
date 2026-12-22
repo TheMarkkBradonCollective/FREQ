@@ -262,21 +262,25 @@ export function buildCrew(
   details: StationDetails,
   extended: boolean,
   linked: { role: string; name: string; note?: string }[],
+  seats: { username: string; role: string }[] = [],
 ): StationCrewMember[] {
   if (!shouldListCrew(details, extended)) return [];
   const producer = details.producerName.trim() || 'Producer';
   const crew: StationCrewMember[] = [{ role: 'producer', name: producer, where: 'here', note: '' }];
   for (const role of ASSIGN_ROLES) {
     if (!extended && EXTENDED_DESKS.has(role)) continue;
-    const handedOff = extended && details.modes[role] === 'someone';
-    if (!handedOff) {
-      crew.push({ role, name: producer, where: 'here', note: '' });
-      continue;
-    }
+    const assigned = seats.filter((seat) => seat.role === role && seat.username.trim());
     if (role === 'moderation') {
       const named = details.moderators.map((seat) => seat.name.trim()).filter(Boolean);
       const seen = new Set(named.map((name) => name.toLowerCase()));
-      const people = named.length ? [...named] : ['Moderator'];
+      const people = named.length ? [...named] : [];
+      for (const seat of assigned) {
+        const name = seat.username.trim();
+        if (name && !seen.has(name.toLowerCase())) {
+          seen.add(name.toLowerCase());
+          people.push(name);
+        }
+      }
       for (const desk of linked.filter((item) => item.role === 'moderator')) {
         const name = desk.name.trim();
         if (name && !seen.has(name.toLowerCase())) {
@@ -284,11 +288,25 @@ export function buildCrew(
           people.push(name);
         }
       }
+      if (!people.length && details.modes.moderation === 'someone') people.push('Moderator');
       for (const name of people) crew.push({ role, name: name.slice(0, 60), where: 'app', note: '' });
       continue;
     }
     const desk = linked.find((item) => item.role === role);
+    if (assigned.length) {
+      for (const seat of assigned) {
+        crew.push({
+          role,
+          name: seat.username.trim().slice(0, 60),
+          where: 'app',
+          note: (desk?.note ?? '').slice(0, 160),
+        });
+      }
+      continue;
+    }
+    const handedOff = extended && details.modes[role] === 'someone';
     const credit = details.credits[role].trim();
+    if (!handedOff && !credit && !desk) continue;
     crew.push({
       role,
       name: (credit || desk?.name?.trim() || ROLE_LABEL[role]).slice(0, 60),

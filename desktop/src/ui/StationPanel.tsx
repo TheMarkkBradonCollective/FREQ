@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { buildCrew, formatCrew, type StationDetails, type StationShown } from '../../../shared/stationDetails';
 import { fetchHost, type LinkedDesk } from '../deskLink';
+import { BROADCAST_EVENT, readBroadcast } from '../broadcastSession';
+import { LIBRARY_EVENT, currentStation } from '../stationLibrary';
 import { publishStation, readStationDetails, STATION_EVENT } from '../stationDetails';
 import { readShowBug, subscribeShowBug } from '../showBug';
 import { Switch } from './Dock';
@@ -23,15 +25,25 @@ const SHOWN: { key: keyof StationShown; label: string; hint: string }[] = [
 
 export function StationPanel(props: Props) {
   const [details, setDetails] = useState(readStationDetails);
+  const [seats, setSeats] = useState(() => currentStation()?.seats ?? readBroadcast().crew);
   const [desks, setDesks] = useState<LinkedDesk[]>([]);
   const [bugTitle, setBugTitle] = useState(() => readShowBug().title.trim() || 'My Station');
 
   useEffect(() => subscribeShowBug((bug) => setBugTitle(bug.title.trim() || 'My Station')), []);
 
   useEffect(() => {
-    const onStation = () => setDetails(readStationDetails());
+    const onStation = () => {
+      setDetails(readStationDetails());
+      setSeats(currentStation()?.seats ?? readBroadcast().crew);
+    };
     window.addEventListener(STATION_EVENT, onStation);
-    return () => window.removeEventListener(STATION_EVENT, onStation);
+    window.addEventListener(BROADCAST_EVENT, onStation);
+    window.addEventListener(LIBRARY_EVENT, onStation);
+    return () => {
+      window.removeEventListener(STATION_EVENT, onStation);
+      window.removeEventListener(BROADCAST_EVENT, onStation);
+      window.removeEventListener(LIBRARY_EVENT, onStation);
+    };
   }, []);
 
   useEffect(() => {
@@ -48,25 +60,24 @@ export function StationPanel(props: Props) {
   const linked = desks.map((desk) => ({ role: desk.role, name: desk.name, note: desk.note }));
 
   useEffect(() => {
-    publishStation(details, buildCrew(details, props.extended, linked));
-  }, [bugTitle, details, desks, props.extended]);
+    publishStation(details, buildCrew(details, props.extended, linked, seats));
+  }, [bugTitle, details, desks, props.extended, seats]);
 
   const commit = (next: StationDetails) => {
     const stamped = { ...next, at: Date.now() };
     setDetails(stamped);
-    publishStation(stamped, buildCrew(stamped, props.extended, linked));
+    publishStation(stamped, buildCrew(stamped, props.extended, linked, seats));
   };
 
   const patchShown = (key: keyof StationShown, on: boolean) => commit({ ...details, shown: { ...details.shown, [key]: on } });
 
-  const previewCrew = details.shown.crew ? formatCrew(buildCrew(details, props.extended, linked)) : '';
+  const previewCrew = details.shown.crew ? formatCrew(buildCrew(details, props.extended, linked, seats)) : '';
 
   return (
     <div className="stack">
       <p className="hint">
-        Set the {SHOW_TERMS.show.toLowerCase()} before you go on air. Listeners see this name, description, and who is on the show.
-        The producer assigns each person. Until someone is added, the producer is listed for that role.
-        The title stays on the {BROADCAST.onAir} card.
+        What listeners see on your station page. Add each person under Your team on On air. Until someone is added, you cover that desk.
+        The show title stays on the {BROADCAST.onAir} card.
       </p>
       <div className="station-preview">
         <strong>{details.name.trim() || bugTitle}</strong>
