@@ -15,7 +15,6 @@ const TEAM_LABEL: Record<MicTeam, string> = {
   host: 'Host',
   cohost: 'Co-host',
   dj: 'DJ',
-  video: 'Video',
   production: 'Production',
 };
 
@@ -82,18 +81,14 @@ export function MicRack(props: Props) {
     <div className="mic-rack stack">
       {props.control && (
         <>
-          <p className="hint">Each microphone has its own level. Host, co-host, and production each have a master over their microphones. The DJ and Video faders in the stream mix cover those teams, microphones included.</p>
+          <p className="hint">Each microphone has its own level. Host, co-host, and production each have a master over their microphones. The DJ fader in the stream mix covers that team, microphones included.</p>
           {master('host', 'Host master')}
           {master('cohost', 'Co-host master')}
           {master('production', 'Production master')}
         </>
       )}
       {!props.control && (
-        <p className="hint">
-          {teams.includes('video')
-            ? 'Add the video microphone if this desk needs one. Production has the master level.'
-            : 'Connect a microphone on this desk. Production sets how loud it is on the stream, and can still be moved from here.'}
-        </p>
+        <p className="hint">Connect a microphone on this desk. Production sets how loud it is on the stream, and can still be moved from here.</p>
       )}
       <div className="row">
         {props.pickTeam && (
@@ -117,7 +112,7 @@ export function MicRack(props: Props) {
           <li key={mic.id} className="row-item mic-line">
             <span className="grow">
               <b>{mic.name}</b>
-              <span className="dim"> {TEAM_LABEL[mic.team]} · {mic.deviceLabel}{mic.team === 'video' && !mic.inScene ? ' · off scene' : ''}</span>
+              <span className="dim"> {TEAM_LABEL[mic.team]} · {mic.deviceLabel}</span>
             </span>
             {props.control || mic.desk === props.desk ? (
               <label className="field mic-level">

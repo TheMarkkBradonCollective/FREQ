@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { StudioEngine } from './studioEngine';
 
-export type MicTeam = 'host' | 'cohost' | 'dj' | 'video' | 'production';
-export type MicOwner = 'host' | 'dj' | 'video' | 'production';
+export type MicTeam = 'host' | 'cohost' | 'dj' | 'production';
+export type MicOwner = 'host' | 'dj' | 'production';
 
 export type ShowMic = {
   id: string;
@@ -14,8 +14,6 @@ export type ShowMic = {
   deviceLabel: string;
   /** 0–1.5. Production rides this. The desk that added it can move it too. */
   gain: number;
-  /** Video microphones are heard only while they sit in the active scene. */
-  inScene: boolean;
 };
 
 export type MicMasters = {
@@ -32,8 +30,8 @@ export type MicState = {
 
 const KEY = 'freq.mics';
 const bus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('freq-mics') : null;
-const TEAMS: MicTeam[] = ['host', 'cohost', 'dj', 'video', 'production'];
-const OWNERS: MicOwner[] = ['host', 'dj', 'video', 'production'];
+const TEAMS: MicTeam[] = ['host', 'cohost', 'dj', 'production'];
+const OWNERS: MicOwner[] = ['host', 'dj', 'production'];
 
 const empty = (): MicState => ({
   mics: [],
@@ -62,7 +60,6 @@ export function normalizeMics(raw: unknown): MicState {
       deviceId: (mic.deviceId || '').toString().slice(0, 200),
       deviceLabel: (mic.deviceLabel || 'Microphone').toString().slice(0, 80),
       gain: clamp(mic.gain ?? 0.8, 0.8),
-      inScene: mic.inScene !== false,
     }];
   }).slice(0, 24);
   const masters = record.masters ?? base.masters;
@@ -141,7 +138,7 @@ function update(patch: (state: MicState) => MicState) {
   writeMics(patch(readMics()));
 }
 
-export function addShowMic(mic: Omit<ShowMic, 'id' | 'gain' | 'inScene'> & { id?: string; gain?: number; inScene?: boolean }) {
+export function addShowMic(mic: Omit<ShowMic, 'id' | 'gain'> & { id?: string; gain?: number }) {
   const id = mic.id || `mic-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   update((state) => ({
     ...state,
@@ -153,7 +150,6 @@ export function addShowMic(mic: Omit<ShowMic, 'id' | 'gain' | 'inScene'> & { id?
       deviceId: mic.deviceId,
       deviceLabel: mic.deviceLabel,
       gain: mic.gain ?? 0.8,
-      inScene: mic.inScene !== false,
     }],
   }));
   return id;
@@ -172,18 +168,6 @@ export function setMicLevel(id: string, gain: number) {
 
 export function setMicMaster(team: keyof MicMasters, gain: number) {
   update((state) => ({ ...state, masters: { ...state.masters, [team]: clamp(gain) } }));
-}
-
-/** Video microphones stay up for production. They are not scene sources. */
-export function syncVideoMicScenes() {
-  const state = readMics();
-  let changed = false;
-  const mics = state.mics.map((mic) => {
-    if (mic.team !== 'video' || mic.inScene) return mic;
-    changed = true;
-    return { ...mic, inScene: true };
-  });
-  if (changed) writeMics({ ...state, mics });
 }
 
 /** Open the microphones this desk owns and apply production's levels. */

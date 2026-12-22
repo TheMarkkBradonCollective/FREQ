@@ -17,14 +17,9 @@ export interface Station {
     about: boolean;
     chat: boolean;
     schedule: boolean;
-    videos: boolean;
   };
-  /** Clips the digital desk marked to publish. Missing means the catalog placeholders. */
-  clips?: { id: string; title: string; note: string }[];
   phase?: 'pre-stream' | 'on-air' | 'day-closed';
-  /** Fuzzy picture while the station is in pre-stream and video is enabled. */
-  videoEnabled?: boolean;
-  /** Video and custom station look. Audio stays available to every listener. */
+  /** Custom station look. Audio stays available to every listener. */
   premiumStream?: boolean;
 }
 

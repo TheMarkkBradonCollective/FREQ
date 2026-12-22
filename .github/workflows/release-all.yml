@@ -182,6 +182,8 @@ jobs:
     needs: [resolve, bump]
     if: always() && needs.resolve.result == 'success' && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
     runs-on: windows-latest
+    env:
+      VITE_FREQ_API_BASE: ${{ vars.FREQ_API_BASE }}
     steps:
       - uses: actions/checkout@v4
         with:

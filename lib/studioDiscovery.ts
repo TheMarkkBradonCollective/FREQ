@@ -9,7 +9,6 @@ export type StudioInfo = {
   purpose: 'testing';
   live: boolean;
   phase?: 'pre-stream' | 'on-air' | 'day-closed';
-  videoEnabled?: boolean;
   joinOpen?: boolean;
   handle?: string;
   hidden?: boolean;
@@ -21,7 +20,6 @@ export type StudioInfo = {
   currentTrack?: string;
   crew?: StationCrewMember[];
   shown?: StationShown;
-  clips?: { id: string; title: string; note: string }[];
 };
 
 export async function fetchStudioInfo(base?: string): Promise<StudioInfo | null> {
@@ -49,7 +47,6 @@ export function localStationFromStudio(info: StudioInfo | null): Station | null 
     genre: info.genre,
     isLive: phase === 'on-air' && info.live,
     phase,
-    videoEnabled: Boolean(info.videoEnabled),
     description: written || fallback,
     currentTrack: info.currentTrack || undefined,
     crew: info.shown?.crew === false ? undefined : formatCrew(info.crew) || undefined,
@@ -58,9 +55,7 @@ export function localStationFromStudio(info: StudioInfo | null): Station | null 
           about: info.shown.about,
           chat: info.shown.chat,
           schedule: info.shown.schedule,
-          videos: info.shown.videos,
         }
       : undefined,
-    clips: Array.isArray(info.clips) ? info.clips : undefined,
   });
 }

@@ -15,7 +15,6 @@ const DESK_KEY = 'freq.joinedDesk';
 const ROLE_NAME: Record<string, string> = {
   host: 'Host',
   dj: 'DJ',
-  video: 'Video',
   production: 'Sound',
   broadcast: 'Broadcast',
   digital: 'Digital',

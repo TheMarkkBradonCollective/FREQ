@@ -89,7 +89,7 @@ export function HostScreen(props: Props) {
         </Dock>
         <Dock title="On the air">
           <div className="stack">
-            <p className="hint">The host sets the title and the line under it. A short line stays put. A long line scrolls like a news ticker. Video shows this on the program.</p>
+            <p className="hint">The host sets the title and the line under it. A short line stays put. A long line scrolls like a news ticker.</p>
             <label className="field">
               <span>Title</span>
               <input className="input" value={bug.title} onChange={(event) => setBugField({ title: event.target.value })} />

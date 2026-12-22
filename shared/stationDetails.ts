@@ -1,7 +1,7 @@
 import type { NowDisplay } from './liveShow';
 
 /** Departments the producer can cover or hand to someone else. */
-export const ASSIGN_ROLES = ['host', 'dj', 'video', 'production', 'moderation', 'broadcast', 'digital'] as const;
+export const ASSIGN_ROLES = ['host', 'dj', 'production', 'moderation', 'broadcast', 'digital'] as const;
 
 export type AssignRole = (typeof ASSIGN_ROLES)[number];
 
@@ -20,7 +20,6 @@ export type StationShown = {
   about: boolean;
   chat: boolean;
   schedule: boolean;
-  videos: boolean;
   setList: boolean;
   voice: boolean;
   poll: boolean;
@@ -75,7 +74,6 @@ export const ROLE_LABEL: Record<CrewRole, string> = {
   producer: 'Producer',
   host: 'Host',
   dj: 'DJ',
-  video: 'Video',
   production: 'Sound',
   moderation: 'Moderation',
   broadcast: 'Broadcast',
@@ -86,7 +84,6 @@ export const ROLE_APP: Record<CrewRole, string> = {
   producer: 'FREQ Studio',
   host: 'FREQ Studio',
   dj: 'FREQ Studio',
-  video: 'FREQ Studio',
   production: 'FREQ Studio',
   moderation: 'FREQ Studio',
   broadcast: 'FREQ Studio',
@@ -97,7 +94,6 @@ export function defaultModes(): Record<AssignRole, AssignMode> {
   return {
     host: 'me',
     dj: 'me',
-    video: 'me',
     production: 'me',
     moderation: 'me',
     broadcast: 'me',
@@ -110,7 +106,6 @@ export function defaultShown(): StationShown {
     about: true,
     chat: true,
     schedule: false,
-    videos: false,
     setList: true,
     voice: true,
     poll: true,
@@ -132,7 +127,7 @@ export function defaultStationDetails(): StationDetails {
     at: 0,
     producerName: '',
     modes: defaultModes(),
-    credits: { host: '', dj: '', video: '', production: '', broadcast: '', digital: '' },
+    credits: { host: '', dj: '', production: '', broadcast: '', digital: '' },
     moderators: [],
   };
 }
@@ -186,7 +181,6 @@ export function normalizeStationDetails(raw: unknown): StationDetails {
       about: flag(shown.about, base.shown.about),
       chat: flag(shown.chat, base.shown.chat),
       schedule: flag(shown.schedule, base.shown.schedule),
-      videos: flag(shown.videos, base.shown.videos),
       setList: flag(shown.setList, base.shown.setList),
       voice: flag(shown.voice, base.shown.voice),
       poll: flag(shown.poll, base.shown.poll),
@@ -198,7 +192,6 @@ export function normalizeStationDetails(raw: unknown): StationDetails {
     modes: {
       host: modeOf(modes.host, base.modes.host),
       dj: modeOf(modes.dj, base.modes.dj),
-      video: modeOf(modes.video, base.modes.video),
       production: modeOf(modes.production, base.modes.production),
       moderation: modeOf(modes.moderation, base.modes.moderation),
       broadcast: modeOf(modes.broadcast, base.modes.broadcast),
@@ -207,7 +200,6 @@ export function normalizeStationDetails(raw: unknown): StationDetails {
     credits: {
       host: text(credits.host, 60),
       dj: text(credits.dj, 60),
-      video: text(credits.video, 60),
       production: text(credits.production, 60),
       broadcast: text(credits.broadcast, 60),
       digital: text(credits.digital, 60),
@@ -258,7 +250,7 @@ export function normalizePublished(raw: unknown, fallbackName = 'My Station'): P
   };
 }
 
-const EXTENDED_DESKS = new Set<AssignRole>(['video', 'broadcast', 'digital']);
+const EXTENDED_DESKS = new Set<AssignRole>(['broadcast', 'digital']);
 
 export function shouldListCrew(details: StationDetails, extended: boolean) {
   if (details.producerName.trim()) return true;

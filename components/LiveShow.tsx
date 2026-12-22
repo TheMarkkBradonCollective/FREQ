@@ -391,7 +391,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
               </button>
             </form>
           ) : (
-            <p className="text-xs text-tw-muted font-mono">Sign in to send song requests. You can still listen and watch the set list.</p>
+            <p className="text-xs text-tw-muted font-mono">Sign in to send song requests. You can still listen and follow the set list.</p>
           ))}
 
         {!show.requestsOpen && (show.display === 'next' || show.display === 'both' || show.display === 'channels') && (

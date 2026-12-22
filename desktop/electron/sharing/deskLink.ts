@@ -23,7 +23,7 @@ export function postChat(user: string, text: string, from: 'listener' | 'produce
 }
 import { normalizePublished, type PublishedStation } from '../../../shared/stationDetails';
 
-export type DeskRole = 'host' | 'dj' | 'video' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
+export type DeskRole = 'host' | 'dj' | 'production' | 'broadcast' | 'digital' | 'producer' | 'moderator';
 
 export type LinkedDesk = {
   id: string;
@@ -82,9 +82,9 @@ export function roleOfDesk(id: string): DeskRole | null {
   return desks.get(id)?.role ?? null;
 }
 
-export type MixLevels = { dj: number; video: number; master: number; at: number };
+export type MixLevels = { dj: number; master: number; at: number };
 
-let mix: MixLevels = { dj: 1, video: 1, master: 1, at: 0 };
+let mix: MixLevels = { dj: 1, master: 1, at: 0 };
 
 function clampLevel(value: number, fallback: number) {
   return Number.isFinite(value) ? Math.max(0, Math.min(1.5, value)) : fallback;
@@ -164,10 +164,9 @@ export function writeAirState(body: unknown): BroadcastState {
   return airState;
 }
 
-export function writeMix(patch: Partial<Pick<MixLevels, 'dj' | 'video' | 'master'>>): MixLevels {
+export function writeMix(patch: Partial<Pick<MixLevels, 'dj' | 'master'>>): MixLevels {
   mix = {
     dj: patch.dj === undefined ? mix.dj : clampLevel(patch.dj, mix.dj),
-    video: patch.video === undefined ? mix.video : clampLevel(patch.video, mix.video),
     master: patch.master === undefined ? mix.master : clampLevel(patch.master, mix.master),
     at: Date.now(),
   };

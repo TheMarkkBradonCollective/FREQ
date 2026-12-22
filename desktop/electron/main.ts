@@ -108,7 +108,7 @@ app.whenReady().then(() => {
   // Web MIDI is denied unless this check returns true, so a DDJ never appears.
   session.defaultSession.setPermissionCheckHandler(() => true);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(['media', 'audioCapture', 'videoCapture', 'midi', 'midiSysex', 'display-capture'].includes(String(permission)));
+    callback(['media', 'audioCapture', 'midi', 'midiSysex'].includes(String(permission)));
   });
   createWindow();
   app.on('activate', () => {

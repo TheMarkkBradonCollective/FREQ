@@ -234,7 +234,7 @@ export function applyLiveAction(action: Action, fromHost: boolean): { ok: boolea
   }
 }
 
-export type AudioBus = 'caller' | 'dj' | 'video' | 'production';
+export type AudioBus = 'caller' | 'dj' | 'production';
 type CallerAudio = (pcm: Buffer, sampleRate: number, bus: AudioBus) => void;
 let onAudio: CallerAudio | null = null;
 

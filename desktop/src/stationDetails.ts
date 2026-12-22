@@ -22,7 +22,6 @@ function legacyModes(): Record<AssignRole, AssignMode> {
   return {
     host: mode('host'),
     dj: mode('dj'),
-    video: mode('video'),
     production: mode('production'),
     moderation: mode('moderation'),
     broadcast: mode('broadcast'),
