@@ -73,6 +73,20 @@ response and cache it for offline browsing; they never carry a separate catalog.
 | `GET` / `PATCH /api/account` | session | profile, stream, billing |
 | `GET /api/stations` / `POST` | – / session | live list / upsert own station |
 | `GET/POST/DELETE /api/staff` | staff rank | roster, assign, revoke, `?handle=` lookup |
+| `GET /api/relay/stream?station=<handle>` | – | live MP3 stream for listeners (HTTPS, same origin) |
+| `POST /api/relay/ingest?station=<handle>` | session | Studio posts its MP3 stream here |
+| `GET /api/relay/status?station=<handle>` | – | listener count and live flag |
+
+## Live audio relay
+
+The Worker has one Durable Object per station handle (`LIVE_RELAY`, class `LiveRelay`, see
+`wrangler.toml`). Studio posts MP3 chunks to `/api/relay/ingest` with its account token;
+listeners GET `/api/relay/stream?station=<handle>` and get a normal chunked `audio/mpeg`
+response. Each new listener gets the start of the stream (ID3 tag and first frames) first,
+so the browser can decode it at once. Studio publishes that HTTPS link in the station
+catalog, never a LAN link (`http://192.168.x.x:8787/live.mp3`), so the public site never
+asks a listener for local network access. Deploy with `npm run deploy:worker` (needs a
+Cloudflare API token) or through Cloudflare Workers Builds on `main`.
 
 ## Auth tradeoffs (replaces Supabase Auth)
 

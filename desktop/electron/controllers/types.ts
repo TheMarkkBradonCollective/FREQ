@@ -45,7 +45,13 @@ export interface StreamConfig {
   password: string;
   username: string;
   bitrateKbps: number;
+  /** Output sample rate setting (44100 or 48000). */
   sampleRate: number;
+  /** Sample rate of the PCM the renderer sends (AudioContext rate). Defaults to sampleRate. */
+  captureRate?: number;
+  /** Public relay ingest URL on the FREQ Worker, when signed in. */
+  relayUrl?: string;
+  relayToken?: string;
 }
 
 export interface StreamStatus {

@@ -1,5 +1,5 @@
 import type { TrackAnalysis } from './dj/analyze';
-import { analyzeInWorker } from './dj/analysisClient';
+import { analyzeInWorker, setAnalysisPaused } from './dj/analysisClient';
 import type { MicTeam } from './mics';
 
 export type DeckId = 'A' | 'B' | 'C' | 'D';
@@ -10,6 +10,39 @@ export type CrossCurve = 'smooth' | 'linear' | 'cut';
 export type XfAssign = 'A' | 'THRU' | 'B';
 
 const DECKS: DeckId[] = ['A', 'B', 'C', 'D'];
+
+/** Stereo s16le PCM capture on the audio thread. Posts 2048-frame chunks when full. */
+const PCM_CAPTURE_WORKLET = `
+class FreqPcmCapture extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.buf = new Int16Array(4096);
+    this.fill = 0;
+  }
+  process(inputs) {
+    const input = inputs[0];
+    if (!input || !input[0] || input[0].length === 0) return true;
+    const left = input[0];
+    const right = input[1] || input[0];
+    for (let i = 0; i < left.length; i += 1) {
+      let l = left[i];
+      let r = right[i];
+      if (l > 1) l = 1; else if (l < -1) l = -1;
+      if (r > 1) r = 1; else if (r < -1) r = -1;
+      this.buf[this.fill++] = l < 0 ? l * 0x8000 : l * 0x7fff;
+      this.buf[this.fill++] = r < 0 ? r * 0x8000 : r * 0x7fff;
+      if (this.fill >= 4096) {
+        const out = this.buf.buffer;
+        this.port.postMessage(out, [out]);
+        this.buf = new Int16Array(4096);
+        this.fill = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('freq-pcm-capture', FreqPcmCapture);
+`;
 
 type SlipAnchor = { time: number; at: number; rate: number };
 
@@ -155,6 +188,12 @@ export class StudioEngine {
   linkTap = false;
   onLinkPcm: ((mono: Int16Array, sampleRate: number) => void) | null = null;
   private streaming = false;
+  private captureNode: AudioWorkletNode | null = null;
+  private captureFallback: ScriptProcessorNode | null = null;
+  private captureSilent: GainNode | null = null;
+  private captureReady: Promise<void> | null = null;
+  private captureConnected = false;
+  private readonly streamingListeners = new Set<(live: boolean) => void>();
   private decksLive = true;
   private readonly micInputs = new Map<string, { stream: MediaStream; source: MediaStreamAudioSourceNode; gain: GainNode; team: MicTeam }>();
   private readonly micPending = new Set<string>();
@@ -314,33 +353,21 @@ export class StudioEngine {
     this.stereoMeters.leftBuf = new Float32Array(left.fftSize);
     this.stereoMeters.rightBuf = new Float32Array(right.fftSize);
 
-    const processor = this.ctx.createScriptProcessor(4096, 2, 2);
-    const silent = this.ctx.createGain();
-    silent.gain.value = 0;
-    this.master.connect(processor);
-    processor.connect(silent);
-    silent.connect(this.ctx.destination);
-    processor.onaudioprocess = (event) => {
+    // Mono tap for linked team desks (host link). Does nothing unless a desk is linked.
+    const tapProcessor = this.ctx.createScriptProcessor(4096, 2, 2);
+    tapProcessor.onaudioprocess = (event) => {
+      if (!this.linkTap || !this.onLinkPcm) return;
       const left = event.inputBuffer.getChannelData(0);
-      const right = event.inputBuffer.getChannelData(1);
-      if (this.linkTap && this.onLinkPcm) {
-        const mono = new Int16Array(left.length);
-        for (let i = 0; i < left.length; i += 1) {
-          const sample = Math.max(-1, Math.min(1, (left[i] + (right[i] ?? left[i])) / 2));
-          mono[i] = sample * 0x7fff;
-        }
-        this.onLinkPcm(mono, this.ctx.sampleRate);
-      }
-      if (!this.streaming || !window.freqStream?.pushPcm) return;
-      const pcm = new Int16Array(left.length * 2);
+      const right = event.inputBuffer.numberOfChannels > 1 ? event.inputBuffer.getChannelData(1) : left;
+      const mono = new Int16Array(left.length);
       for (let i = 0; i < left.length; i += 1) {
-        const l = Math.max(-1, Math.min(1, left[i]));
-        const r = Math.max(-1, Math.min(1, right[i] ?? left[i]));
-        pcm[i * 2] = l * 0x7fff;
-        pcm[i * 2 + 1] = r * 0x7fff;
+        const sample = Math.max(-1, Math.min(1, (left[i] + right[i]) / 2));
+        mono[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
       }
-      window.freqStream.pushPcm(pcm.buffer);
+      this.onLinkPcm(mono, this.ctx.sampleRate);
     };
+    this.master.connect(tapProcessor);
+    tapProcessor.connect(this.ctx.destination);
 
     this.applyMix();
     this.applyFilter('A', 0);
@@ -985,8 +1012,109 @@ export class StudioEngine {
     this.playheads[bus] += buffer.duration;
   }
 
+  /** Sample rate of the PCM sent to FFmpeg (the AudioContext rate). */
+  captureRate(): number {
+    return this.ctx.sampleRate;
+  }
+
+  isStreaming(): boolean {
+    return this.streaming;
+  }
+
+  /** Other screens can pause background work (analysis) while a show is live. */
+  onStreamingChange(listener: (live: boolean) => void): () => void {
+    this.streamingListeners.add(listener);
+    return () => this.streamingListeners.delete(listener);
+  }
+
   setStreaming(on: boolean) {
+    if (this.streaming === on) return;
     this.streaming = on;
+    if (on) {
+      void this.ensureCapture().then(() => {
+        if (this.streaming) this.connectCapture();
+      });
+    } else {
+      this.disconnectCapture();
+    }
+    // Background analysis waits until the show ends. Explicit track loads still work.
+    setAnalysisPaused(on);
+    this.streamingListeners.forEach((fn) => fn(on));
+  }
+
+  /** Build the PCM capture once. AudioWorklet keeps the conversion off the UI thread. */
+  private ensureCapture(): Promise<void> {
+    if (this.captureReady) return this.captureReady;
+    this.captureReady = (async () => {
+      const silent = this.ctx.createGain();
+      silent.gain.value = 0;
+      silent.connect(this.ctx.destination);
+      this.captureSilent = silent;
+      try {
+        if (this.ctx.audioWorklet) {
+          const url = URL.createObjectURL(new Blob([PCM_CAPTURE_WORKLET], { type: 'application/javascript' }));
+          try {
+            await this.ctx.audioWorklet.addModule(url);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+          const node = new AudioWorkletNode(this.ctx, 'freq-pcm-capture', {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [2],
+            channelCount: 2,
+            channelCountMode: 'explicit',
+            channelInterpretation: 'speakers',
+          });
+          node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+            if (this.streaming && window.freqStream?.pushPcm) window.freqStream.pushPcm(event.data);
+          };
+          node.connect(silent);
+          this.captureNode = node;
+          return;
+        }
+      } catch (err) {
+        console.error('[engine] AudioWorklet capture unavailable, using fallback:', err);
+      }
+      // Fallback for engines without AudioWorklet.
+      const processor = this.ctx.createScriptProcessor(2048, 2, 2);
+      processor.onaudioprocess = (event) => {
+        if (!this.streaming) return;
+        const left = event.inputBuffer.getChannelData(0);
+        const right = event.inputBuffer.numberOfChannels > 1 ? event.inputBuffer.getChannelData(1) : left;
+        if (!window.freqStream?.pushPcm) return;
+        const pcm = new Int16Array(left.length * 2);
+        for (let i = 0; i < left.length; i += 1) {
+          const l = Math.max(-1, Math.min(1, left[i]));
+          const r = Math.max(-1, Math.min(1, right[i]));
+          pcm[i * 2] = l < 0 ? l * 0x8000 : l * 0x7fff;
+          pcm[i * 2 + 1] = r < 0 ? r * 0x8000 : r * 0x7fff;
+        }
+        window.freqStream.pushPcm(pcm.buffer);
+      };
+      processor.connect(silent);
+      this.captureFallback = processor;
+    })();
+    return this.captureReady;
+  }
+
+  private connectCapture() {
+    if (this.captureConnected) return;
+    const node = this.captureNode ?? this.captureFallback;
+    if (!node) return;
+    this.master.connect(node);
+    this.captureConnected = true;
+  }
+
+  private disconnectCapture() {
+    if (!this.captureConnected) return;
+    const node = this.captureNode ?? this.captureFallback;
+    try {
+      this.master.disconnect(node as AudioNode);
+    } catch {
+      /* not connected */
+    }
+    this.captureConnected = false;
   }
 
   level(id: MeterId): number {

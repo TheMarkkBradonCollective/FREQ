@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  LISTEN_IDLE,
+  describeMediaError,
+  describePlayError,
+  listenStatusText,
+  localStreamUrl,
+  nextListenState,
+  relayIngestUrl,
+  relayStreamUrl,
+  resolveStreamUrl,
+} from './listenState.ts';
+
+test('listener state goes connecting -> live on one tap', () => {
+  const connecting = nextListenState(LISTEN_IDLE, { type: 'play' });
+  assert.equal(connecting.phase, 'connecting');
+  assert.equal(listenStatusText(connecting), 'Connecting to the stream…');
+  const live = nextListenState(connecting, { type: 'playing' });
+  assert.equal(live.phase, 'live');
+  assert.equal(listenStatusText(live), 'Live');
+});
+
+test('listener state shows buffering without losing the stream', () => {
+  const live = { phase: 'live' as const };
+  const waiting = nextListenState(live, { type: 'waiting' });
+  assert.equal(waiting.phase, 'buffering');
+  assert.equal(waiting.error, undefined);
+  assert.equal(nextListenState(waiting, { type: 'waiting' }).phase, 'buffering');
+  assert.equal(nextListenState(waiting, { type: 'playing' }).phase, 'live');
+});
+
+test('idle listener ignores waiting before play', () => {
+  assert.deepEqual(nextListenState(LISTEN_IDLE, { type: 'waiting' }), LISTEN_IDLE);
+});
+
+test('listener error states carry a real reason', () => {
+  const network = nextListenState({ phase: 'connecting' }, { type: 'error', code: 2 });
+  assert.equal(network.phase, 'error');
+  assert.match(network.error ?? '', /stream link did not answer/);
+  const missing = nextListenState({ phase: 'connecting' }, { type: 'error', code: 4 });
+  assert.match(missing.error ?? '', /host may be off air/);
+  const decode = nextListenState({ phase: 'live' }, { type: 'error', code: 3 });
+  assert.match(decode.error ?? '', /could not be decoded/);
+  const detail = nextListenState({ phase: 'live' }, { type: 'error', code: 2, detail: 'HTTP 503' });
+  assert.match(detail.error ?? '', /HTTP 503/);
+  const ended = nextListenState({ phase: 'live' }, { type: 'ended' });
+  assert.equal(ended.phase, 'error');
+  assert.match(ended.error ?? '', /stream ended/i);
+});
+
+test('play error text explains blocked autoplay', () => {
+  assert.match(describePlayError({ name: 'NotAllowedError' }), /Tap Play again/);
+  assert.match(describePlayError({ name: 'NotSupportedError' }), /cannot play this stream format/);
+  assert.match(describeMediaError(1), /stopped/);
+});
+
+test('pause returns to idle and clears the error', () => {
+  assert.deepEqual(nextListenState({ phase: 'error', error: 'x' }, { type: 'pause' }), LISTEN_IDLE);
+});
+
+test('public site never resolves a LAN or http stream link', () => {
+  const origin = 'https://freq.themarkkbrandoncollective.workers.dev';
+  const ctx = { origin, localSession: false };
+  assert.equal(resolveStreamUrl('http://192.168.1.10:8787/live.mp3', ctx), '');
+  assert.equal(resolveStreamUrl('http://10.85.223.53:8787/live.mp3', ctx), '');
+  assert.equal(resolveStreamUrl('http://localhost:8787/live.mp3', ctx), '');
+  assert.equal(resolveStreamUrl('http://studio.local/live.mp3', ctx), '');
+  assert.equal(resolveStreamUrl('http://freq.example/live.mp3', ctx), '');
+  const relay = relayStreamUrl(origin, 'Night Drive');
+  assert.equal(resolveStreamUrl(relay, ctx), relay);
+});
+
+test('Studio WiFi page may play its own LAN stream', () => {
+  const ctx = { origin: 'http://192.168.1.10:8787', localSession: true };
+  assert.equal(resolveStreamUrl('/live.mp3', ctx), 'http://192.168.1.10:8787/live.mp3');
+  assert.equal(resolveStreamUrl('http://192.168.1.10:8787/live.mp3', ctx), 'http://192.168.1.10:8787/live.mp3');
+  assert.equal(localStreamUrl(ctx), 'http://192.168.1.10:8787/live.mp3');
+  assert.equal(localStreamUrl({ origin: 'https://freq.example', localSession: false }), '');
+});
+
+test('relay URLs use the station handle', () => {
+  assert.equal(relayStreamUrl('https://freq.example/', 'Night Drive'), 'https://freq.example/api/relay/stream?station=night%20drive');
+  assert.equal(relayIngestUrl('https://freq.example', ' Station '), 'https://freq.example/api/relay/ingest?station=station');
+  assert.equal(relayIngestUrl('https://freq.example/', 'station'), 'https://freq.example/api/relay/ingest?station=station');
+});

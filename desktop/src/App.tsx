@@ -13,10 +13,11 @@ import { currentCatalog, readBoard, reconcileBoard, writeBoard, writeGearNames }
 import { requestConnectPanel } from './gear/access';
 import { GEAR_SCAN_EVENT, type GearScan } from './gear/scan';
 import { BROADCAST } from '../../shared/broadcastLanguage';
-import { readyBlock } from '../../shared/broadcastSession';
+import { normalizeHandle, readyBlock } from '../../shared/broadcastSession';
+import { relayIngestUrl, relayStreamUrl } from '../../shared/listenState';
 import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, readBroadcast, writeBroadcast } from './broadcastSession';
-import { publishStudioAir, readStudioAccount } from './liveCatalog';
+import { publicSiteBase, publishStudioAir, readStudioAccount } from './liveCatalog';
 import { useOnline } from './offline';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended, writeExtended } from './license/extended';
@@ -204,12 +205,15 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         markOnAir(snapshot);
         saveLastSession(snapshot);
         const air = readBroadcast();
-        const base = wifiUrlsRef.current[0];
+        const stationKey = normalizeHandle(air.handle || air.stationName) || 'station';
+        const base = publicSiteBase();
+        // Publish the public HTTPS relay link, never a LAN address. A LAN link
+        // makes the listener browser ask for local network access and fails off WiFi.
         void publishStudioAir({
           name: air.stationName || 'Station',
-          host: air.handle,
+          host: stationKey,
           isLive: true,
-          listenUrl: base ? `${base}/live.mp3` : '',
+          listenUrl: base ? relayStreamUrl(base, stationKey) : '',
         }).catch(() => {
           if (!readStudioAccount()) setError('Sign in with your FREQ account on Station.');
         });
@@ -219,12 +223,15 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         markOffAir();
         void publishStudioAir({
           name: air.stationName || 'Station',
-          host: air.handle,
+          host: normalizeHandle(air.handle || air.stationName) || 'station',
           isLive: false,
           listenUrl: '',
         }).catch(() => undefined);
       }
-      if (next.error) setError(next.error);
+      if (next.error) {
+        console.error('[studio] Stream error:', next.error);
+        setError(next.error);
+      }
     });
     return () => {
       window.removeEventListener(GEAR_SCAN_EVENT, onGear);
@@ -313,77 +320,99 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const playlistRef = useRef(playlist);
   playlistRef.current = playlist;
 
+  const goBusy = useRef(false);
   const goLive = async () => {
-    setError('');
-    if (role !== 'producer') {
-      setError('Go on air from the Producer desk on Station.');
-      return;
-    }
-    if (!window.freqStream?.startStream || !window.freqStream?.stopStream) {
-      setError('Go on air works in the FREQ Studio desktop app. Your setup is saved here.');
-      return;
-    }
-    if (live) {
-      if (stopping) return;
-      const seconds = readBroadcast().offAirCountdownSec;
-      if (seconds > 0) {
-        setStopping(true);
-        setStatus('stopping');
-        await new Promise((resolve) => window.setTimeout(resolve, seconds * 1000));
-        setStopping(false);
-      }
-      engine.setStreaming(false);
-      await window.freqStream.stopStream();
-      setLive(false);
-      setLiveSince(null);
-      markOffAir();
-      return;
-    }
-    const session = readBroadcast();
-    const linked = await fetchHost('http://127.0.0.1:8787').catch(() => ({ desks: [] as { id: string; name: string; role: string }[] }));
-    const deskLabels: Record<string, string> = {};
-    for (const desk of linked.desks) deskLabels[desk.id] = desk.name || desk.role;
-    const reason = readyBlock(session, linked.desks.map((desk) => desk.id), deskLabels);
-    if (reason) {
-      setError(reason);
-      setScreen('station');
-      return;
-    }
-    const liveSource = separateDj ? 'studio' : source;
-    if (liveSource === 'device' && !audioDevice) {
-      setError('Pick the controller audio device on the Sound desk.');
-      setScreen('production');
-      return;
-    }
-    await engine.resume();
-    const board = readBoard();
-    let started;
+    if (goBusy.current) return;
+    goBusy.current = true;
     try {
-      started = await window.freqStream.startStream({
-        source: liveSource,
-        audioDeviceName: audioDevice,
-        icecastHost: 'ingest.freq.radio',
-        icecastPort: 8000,
-        mount: '/live.mp3',
-        username: 'source',
-        password: '',
-        bitrateKbps: board.bitrate,
-        sampleRate: board.sampleRate,
-      });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      setError(`Go Live failed: ${detail || 'FFmpeg did not start.'}`);
-      setStatus('error');
-      engine.setStreaming(false);
-      return;
+      setError('');
+      if (role !== 'producer') {
+        setError('Go on air from the Producer desk on Station.');
+        return;
+      }
+      if (!window.freqStream?.startStream || !window.freqStream?.stopStream) {
+        setError('Go on air works in the FREQ Studio desktop app. Your setup is saved here.');
+        return;
+      }
+      const current = await window.freqStream.getStreamStatus?.().catch(() => ({ state: status }));
+      const onAirNow = current?.state === 'starting' || current?.state === 'live' || status === 'starting' || status === 'live' || live;
+      if (onAirNow) {
+        if (stopping) return;
+        const seconds = readBroadcast().offAirCountdownSec;
+        if (seconds > 0) {
+          setStopping(true);
+          setStatus('stopping');
+          await new Promise((resolve) => window.setTimeout(resolve, seconds * 1000));
+          setStopping(false);
+        }
+        // Stop the encoder first, then stop the PCM feed. This is a real stop, not an error.
+        await window.freqStream.stopStream();
+        engine.setStreaming(false);
+        setLive(false);
+        setLiveSince(null);
+        setStatus('idle');
+        markOffAir();
+        return;
+      }
+      const session = readBroadcast();
+      const linked = await fetchHost('http://127.0.0.1:8787').catch(() => ({ desks: [] as { id: string; name: string; role: string }[] }));
+      const deskLabels: Record<string, string> = {};
+      for (const desk of linked.desks) deskLabels[desk.id] = desk.name || desk.role;
+      const reason = readyBlock(session, linked.desks.map((desk) => desk.id), deskLabels);
+      if (reason) {
+        setError(reason);
+        setScreen('station');
+        return;
+      }
+      const liveSource = separateDj ? 'studio' : source;
+      if (liveSource === 'device' && !audioDevice) {
+        setError('Pick the controller audio device on the Sound desk.');
+        setScreen('production');
+        return;
+      }
+      await engine.resume();
+      const board = readBoard();
+      const stationKey = normalizeHandle(session.handle || session.stationName) || 'station';
+      const base = publicSiteBase();
+      const account = readStudioAccount();
+      const relayUrl = account && base ? relayIngestUrl(base, stationKey) : undefined;
+      let started;
+      try {
+        started = await window.freqStream.startStream({
+          source: liveSource,
+          audioDeviceName: audioDevice,
+          icecastHost: 'ingest.freq.radio',
+          icecastPort: 8000,
+          mount: '/live.mp3',
+          username: 'source',
+          password: '',
+          bitrateKbps: board.bitrate,
+          sampleRate: board.sampleRate,
+          captureRate: engine.captureRate(),
+          relayUrl,
+          relayToken: account?.access_token,
+        });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        setError(`Go Live failed: ${detail || 'FFmpeg did not start.'}`);
+        setStatus('error');
+        setLive(false);
+        setLiveSince(null);
+        engine.setStreaming(false);
+        return;
+      }
+      if (started?.state === 'error') {
+        setError(started.error || 'Go Live failed: FFmpeg did not start.');
+        setStatus('error');
+        setLive(false);
+        setLiveSince(null);
+        engine.setStreaming(false);
+        return;
+      }
+      engine.setStreaming(liveSource === 'studio');
+    } finally {
+      goBusy.current = false;
     }
-    if (started?.state === 'error') {
-      setError(started.error || 'Go Live failed: FFmpeg did not start.');
-      setStatus('error');
-      engine.setStreaming(false);
-      return;
-    }
-    engine.setStreaming(liveSource === 'studio');
   };
 
   const refreshInputs = async () => {

@@ -1,7 +1,8 @@
-# Cloudflare Worker for FREQ: static site from dist/ + the /api handler in worker/index.ts.
+# Cloudflare Worker for FREQ: static site from dist/ + the /api handler in worker/index.ts
+# + the live audio relay (Durable Object) for public listener playback.
 # This is the deployment that answers at https://freq.<your-subdomain>.workers.dev.
 # It is the default Wrangler config, so an automatic deploy from main (Cloudflare
-# Workers Builds or `wrangler deploy`) always includes the /api routes.
+# Workers Builds or `wrangler deploy`) always includes the /api routes and the relay.
 # Pages settings live in wrangler.pages.toml.
 # Secrets are NOT stored here. Set them on the Worker:
 #   npx wrangler secret put DATABASE_URL
@@ -15,3 +16,12 @@ compatibility_flags = ["nodejs_compat"]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
+
+# One LiveRelay object per station handle. Ingests MP3 from Studio, fans out to listeners.
+[[durable_objects.bindings]]
+name = "LIVE_RELAY"
+class_name = "LiveRelay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveRelay"]

@@ -367,6 +367,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   };
 
   const pumpAnalysis = () => {
+    // Background folder analysis waits while a show is live so the encoder keeps the CPU.
+    if (engine.isStreaming()) return;
     const current = folderStateRef.current;
     const bridge = folderBridge();
     if (!current.portable || !current.folder || !bridge) return;
@@ -411,6 +413,12 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       })();
     }
   };
+
+  const pumpAnalysisRef = useRef(pumpAnalysis);
+  pumpAnalysisRef.current = pumpAnalysis;
+  useEffect(() => engine.onStreamingChange((streaming) => {
+    if (!streaming) window.setTimeout(() => pumpAnalysisRef.current(), 0);
+  }), [engine]);
 
   const applyFolderData = (folderPath: string, storedLibrary: PortableLibrary, files: { path: string; size?: number; mtimeMs?: number }[], notice: string, savePath = true) => {
     const fileMap = new Map(files.map((file) => [file.path, file]));
