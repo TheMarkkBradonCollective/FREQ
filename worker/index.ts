@@ -53,9 +53,43 @@ async function readWithTimeout<T>(reader: ReadableStreamDefaultReader<T>, ms: nu
   }
 }
 
+// ------------------------------------------------------------------ ingest token
+// Short-lived signed token scoped to one station handle. Studio asks for it
+// once on Go on air, then sends small chunk uploads without a database check
+// on every chunk. Cloudflare buffers one long streaming POST until it ends,
+// so chunk uploads are the reliable path on the edge.
+const enc = new TextEncoder();
+const b64u = (buf: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function hmacKey(secret: string) {
+  return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+async function signIngestToken(secret: string, station: string): Promise<string> {
+  const body = b64u(enc.encode(JSON.stringify({ k: 'relay-ingest', s: station, exp: Date.now() + 12 * 60 * 60 * 1000 })));
+  const sig = b64u(await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(body)));
+  return `${body}.${sig}`;
+}
+
+async function verifyIngestToken(secret: string, token: string, station: string): Promise<boolean> {
+  const [body, sig] = token.split('.');
+  if (!body || !sig || !secret) return false;
+  try {
+    const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), unb64u(sig), enc.encode(body));
+    if (!ok) return false;
+    const payload = JSON.parse(new TextDecoder().decode(unb64u(body))) as { k?: string; s?: string; exp?: number };
+    return payload.k === 'relay-ingest' && payload.s === station && typeof payload.exp === 'number' && payload.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 /**
- * One Durable Object per station handle. Studio posts MP3 chunks to /ingest;
- * every listener GET /listen holds a chunked MP3 response open.
+ * One Durable Object per station handle. Studio posts MP3 chunks to /chunk
+ * (or a streaming body to the legacy /ingest); every listener GET /listen
+ * holds a chunked MP3 response open.
  */
 export class LiveRelay {
   private listeners = new Map<number, ReadableStreamDefaultController<Uint8Array>>();
@@ -63,21 +97,51 @@ export class LiveRelay {
   /** First bytes of the current stream (ID3 tag + first MP3 frames). Sent to each new listener. */
   private primer: Uint8Array[] = [];
   private primerBytes = 0;
-  /** Changes on each ingest so a stale upload cannot write into a new show. */
-  private ingestToken = 0;
+  /** Changes on each new show so a stale upload cannot write into a new show. */
+  private generation = 0;
   private lastChunkAt = 0;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly maxPrimerBytes = 16_384;
 
   constructor(_state: DurableObjectState, _env: unknown) {}
 
   private isLiveNow(): boolean {
-    return this.ingestToken > 0 && Date.now() - this.lastChunkAt < INGEST_IDLE_MS;
+    return this.generation > 0 && this.lastChunkAt > 0 && Date.now() - this.lastChunkAt < INGEST_IDLE_MS;
+  }
+
+  private touch() {
+    this.lastChunkAt = Date.now();
+    if (!this.idleTimer) this.scheduleIdleCheck();
+  }
+
+  /** Close listeners when no audio arrived in time (Studio crashed or closed). */
+  private scheduleIdleCheck() {
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.isLiveNow()) {
+        this.scheduleIdleCheck();
+        return;
+      }
+      this.endAll();
+    }, INGEST_IDLE_MS + 500);
   }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/listen' && request.method === 'GET') {
       return this.listen(request);
+    }
+    if (url.pathname === '/reset' && request.method === 'POST') {
+      this.endAll();
+      this.generation += 1;
+      return json({ ok: true });
+    }
+    if (url.pathname === '/chunk' && request.method === 'POST') {
+      return this.chunk(request);
+    }
+    if (url.pathname === '/end' && request.method === 'POST') {
+      this.endAll();
+      return json({ ok: true });
     }
     if (url.pathname === '/ingest' && request.method === 'POST') {
       return this.ingest(request);
@@ -108,16 +172,24 @@ export class LiveRelay {
     return new Response(stream, { status: 200, headers });
   }
 
+  private async chunk(request: Request): Promise<Response> {
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (!bytes.byteLength) return json({ ok: true });
+    if (this.generation === 0) this.generation = 1;
+    this.touch();
+    this.send(bytes);
+    return json({ ok: true });
+  }
+
   private async ingest(request: Request): Promise<Response> {
     const body = request.body;
     if (!body) return json({ error: 'Missing audio body' }, 400);
-    const token = ++this.ingestToken;
+    const gen = ++this.generation;
     this.primer = [];
     this.primerBytes = 0;
-    this.lastChunkAt = Date.now();
     const reader = body.getReader();
     try {
-      while (this.ingestToken === token) {
+      while (this.generation === gen) {
         const result = await readWithTimeout(reader, INGEST_IDLE_MS);
         if (result === 'timeout') {
           console.error('[relay] ingest idle timeout');
@@ -125,8 +197,8 @@ export class LiveRelay {
         }
         const { done, value } = result;
         if (done) break;
-        if (value && value.byteLength && this.ingestToken === token) {
-          this.lastChunkAt = Date.now();
+        if (value && value.byteLength && this.generation === gen) {
+          this.touch();
           this.send(value);
         }
       }
@@ -138,7 +210,7 @@ export class LiveRelay {
       } catch {
         /* already closed */
       }
-      if (this.ingestToken === token) this.endAll();
+      if (this.generation === gen) this.endAll();
     }
     return json({ ok: true });
   }
@@ -160,7 +232,12 @@ export class LiveRelay {
   }
 
   private endAll() {
-    this.ingestToken = 0;
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+    this.generation = 0;
+    this.lastChunkAt = 0;
     this.primer = [];
     this.primerBytes = 0;
     for (const [id, controller] of [...this.listeners]) {
@@ -171,6 +248,22 @@ export class LiveRelay {
         /* already closed */
       }
     }
+  }
+}
+
+async function accountAllowsIngest(request: Request, env: WorkerEnv, url: URL): Promise<boolean> {
+  if (env.RELAY_DEV === '1') return true;
+  const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!token) return false;
+  try {
+    const check = new Request(new URL('/api/account', url).toString(), {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const res = await onRequest({ request: check, env });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
@@ -206,22 +299,43 @@ async function handleRelay(request: Request, env: WorkerEnv, url: URL): Promise<
     return new Response(res.body, { status: res.status, headers });
   }
 
-  if (url.pathname === '/api/relay/ingest' && request.method === 'POST') {
-    let allowed = env.RELAY_DEV === '1';
-    const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
-    if (!allowed && token) {
-      try {
-        const check = new Request(new URL('/api/account', url).toString(), {
-          method: 'GET',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const res = await onRequest({ request: check, env });
-        allowed = res.ok;
-      } catch {
-        allowed = false;
-      }
+  // New Studio path: start, then small chunk uploads, then end. Each request
+  // has a complete body, so Cloudflare edge buffering does not stall the show.
+  if (url.pathname === '/api/relay/ingest/start' && request.method === 'POST') {
+    if (!(await accountAllowsIngest(request, env, url))) {
+      return json({ error: 'Sign in to FREQ Studio to go live on the web.' }, 401);
     }
-    if (!allowed) {
+    await stub.fetch('https://relay.internal/reset', { method: 'POST' });
+    const ingestToken = await signIngestToken(env.JWT_SECRET, station);
+    return json({ ingestToken });
+  }
+
+  if (url.pathname === '/api/relay/ingest/chunk' && request.method === 'POST') {
+    const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+    if (!(await verifyIngestToken(env.JWT_SECRET, token, station))) {
+      return json({ error: 'Ingest token is not valid. Go on air from Studio again.' }, 401);
+    }
+    const body = await request.arrayBuffer();
+    if (body.byteLength > 256 * 1024) return json({ error: 'Chunk too large.' }, 413);
+    if (!body.byteLength) return json({ ok: true });
+    return stub.fetch('https://relay.internal/chunk', {
+      method: 'POST',
+      body,
+      headers: { 'Content-Type': 'audio/mpeg' },
+    });
+  }
+
+  if (url.pathname === '/api/relay/ingest/end' && request.method === 'POST') {
+    const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+    if (!(await verifyIngestToken(env.JWT_SECRET, token, station))) {
+      return json({ error: 'Ingest token is not valid.' }, 401);
+    }
+    return stub.fetch('https://relay.internal/end', { method: 'POST' });
+  }
+
+  // Legacy streaming ingest. Works in local dev; useful for tools and tests.
+  if (url.pathname === '/api/relay/ingest' && request.method === 'POST') {
+    if (!(await accountAllowsIngest(request, env, url))) {
       return json({ error: 'Sign in to FREQ Studio to go live on the web.' }, 401);
     }
     return stub.fetch(`https://relay.internal/ingest?station=${encodeURIComponent(station)}`, {

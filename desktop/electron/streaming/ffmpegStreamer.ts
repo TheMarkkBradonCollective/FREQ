@@ -97,47 +97,167 @@ function clearPcmQueue() {
   pcmWriting = false;
 }
 
-function startRelay(url: string, token: string) {
+/** Chunked relay upload: small complete POSTs. Cloudflare buffers one long streaming POST. */
+type RelayUploader = { write(chunk: Buffer): void; close(): void };
+
+const RELAY_CHUNK_BYTES = 8192;
+const RELAY_FLUSH_MS = 250;
+const MAX_RELAY_QUEUE_BYTES = 512 * 1024;
+
+function relayEndpoint(url: string, action: 'start' | 'chunk' | 'end'): string {
+  const target = new URL(url);
+  target.pathname = target.pathname.replace(/\/ingest\/?$/, `/ingest/${action}`);
+  return target.toString();
+}
+
+function relayPost(url: string, token: string, body: Buffer | null): Promise<{ status: number; text: string }> {
+  return new Promise((resolve) => {
+    try {
+      const target = new URL(url);
+      const client = target.protocol === 'http:' ? http : https;
+      const req = client.request(
+        target,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'audio/mpeg',
+            'Content-Length': body ? body.length : 0,
+          },
+        },
+        (res) => {
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (part: string) => {
+            if (text.length < 400) text += part;
+          });
+          res.on('end', () => resolve({ status: res.statusCode || 0, text }));
+          res.on('error', () => resolve({ status: res.statusCode || 0, text }));
+        },
+      );
+      req.on('error', (err) => resolve({ status: 0, text: err.message }));
+      req.end(body ?? undefined);
+    } catch (err) {
+      resolve({ status: 0, text: err instanceof Error ? err.message : String(err) });
+    }
+  });
+}
+
+function startRelay(url: string, token: string): RelayUploader | null {
   try {
-    const target = new URL(url);
-    const client = target.protocol === 'http:' ? http : https;
-    const req = client.request(target, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'audio/mpeg',
-        'Transfer-Encoding': 'chunked',
-      },
-    });
-    req.on('response', (res) => {
-      if (res.statusCode && res.statusCode >= 400) {
-        console.error('[stream] Relay rejected the stream: HTTP', res.statusCode);
+    const startUrl = relayEndpoint(url, 'start');
+    const chunkUrl = relayEndpoint(url, 'chunk');
+    const endUrl = relayEndpoint(url, 'end');
+    let ingestToken = '';
+    let ready = false;
+    let failed = false;
+    let closed = false;
+    let ended = false;
+    let pumping = false;
+    let timer: NodeJS.Timeout | null = null;
+    let pending: Buffer[] = [];
+    let pendingBytes = 0;
+
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
       }
-      res.resume();
+    };
+
+    const startPromise = relayPost(startUrl, token, null).then((res) => {
+      if (res.status < 200 || res.status >= 300) {
+        failed = true;
+        console.error('[stream] Relay start rejected: HTTP', res.status, res.text.trim());
+        return;
+      }
+      try {
+        ingestToken = (JSON.parse(res.text) as { ingestToken?: string }).ingestToken || '';
+      } catch {
+        ingestToken = '';
+      }
+      if (!ingestToken) {
+        failed = true;
+        console.error('[stream] Relay start returned no ingest token.');
+        return;
+      }
+      ready = true;
+      pump();
     });
-    req.on('error', (err) => {
-      console.error('[stream] Relay upload failed:', err.message);
-      if (relay?.req === req) relay = null;
-    });
-    req.write('');
-    return req;
+
+    const pump = () => {
+      if (pumping) return;
+      pumping = true;
+      void (async () => {
+        try {
+          await startPromise;
+          while (!failed && ready) {
+            if (pending.length) {
+              const body = Buffer.concat(pending);
+              pending = [];
+              pendingBytes = 0;
+              const res = await relayPost(chunkUrl, ingestToken, body);
+              if (res.status < 200 || res.status >= 300) {
+                console.error('[stream] Relay chunk failed: HTTP', res.status, res.text.trim());
+                if (res.status === 401 || res.status === 404) failed = true;
+              }
+              continue;
+            }
+            if (closed && !ended) {
+              clearTimer();
+              ended = true;
+              const res = await relayPost(endUrl, ingestToken, null);
+              if (res.status < 200 || res.status >= 300) {
+                console.error('[stream] Relay end failed: HTTP', res.status, res.text.trim());
+              }
+              return;
+            }
+            return;
+          }
+        } finally {
+          pumping = false;
+          if (!failed && ready && pending.length) pump();
+        }
+      })();
+    };
+
+    return {
+      write(chunk: Buffer) {
+        if (failed || closed || !chunk.length) return;
+        pending.push(chunk);
+        pendingBytes += chunk.length;
+        while (pendingBytes > MAX_RELAY_QUEUE_BYTES && pending.length > 1) {
+          const dropped = pending.shift();
+          if (dropped) pendingBytes -= dropped.length;
+        }
+        if (pendingBytes >= RELAY_CHUNK_BYTES) {
+          clearTimer();
+          pump();
+        } else if (!timer) {
+          timer = setTimeout(() => {
+            timer = null;
+            pump();
+          }, RELAY_FLUSH_MS);
+        }
+      },
+      close() {
+        if (closed) return;
+        closed = true;
+        clearTimer();
+        pump();
+      },
+    };
   } catch (err) {
     console.error('[stream] Relay URL is not valid:', err instanceof Error ? err.message : String(err));
     return null;
   }
 }
 
-type RelayUploader = { req: http.ClientRequest };
-
 function closeRelay() {
   const current = relay;
   relay = null;
   if (!current) return;
-  try {
-    current.req.end();
-  } catch {
-    /* already closed */
-  }
+  current.close();
 }
 
 function markLiveIfStarting() {
@@ -187,8 +307,7 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
 
   // Both Studio mix and controller/sound-card capture write MP3 to stdout, so both go to the public relay.
   if (config.relayUrl && config.relayToken) {
-    const req = startRelay(config.relayUrl, config.relayToken);
-    relay = req ? { req } : null;
+    relay = startRelay(config.relayUrl, config.relayToken);
   }
 
   if (child.stdin) {
@@ -202,7 +321,7 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
     pushLanAudio(chunk);
     if (relay) {
       try {
-        relay.req.write(chunk);
+        relay.write(chunk);
       } catch (err) {
         console.error('[stream] Relay write failed:', err instanceof Error ? err.message : String(err));
         closeRelay();
