@@ -16,8 +16,10 @@ import { BROADCAST } from '../../shared/broadcastLanguage';
 import { normalizeHandle, readyBlock } from '../../shared/broadcastSession';
 import { relayIngestUrl, relayStreamUrl } from '../../shared/listenState';
 import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
-import { markOffAir, markOnAir, openProducerLobby, readBroadcast, writeBroadcast } from './broadcastSession';
+import { markOffAir, markOnAir, openProducerLobby, patchBroadcast, readBroadcast, writeBroadcast } from './broadcastSession';
 import { publicSiteBase, publishStudioAir, readStudioAccount } from './liveCatalog';
+import { readShowBug } from './showBug';
+import { resolveStationIdentity } from '../../shared/stationIdentity';
 import { useOnline } from './offline';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended, writeExtended } from './license/extended';
@@ -48,6 +50,33 @@ function parseScreenId(value: string | null): ScreenId | null {
 
 function homeScreen(): ScreenId {
   return 'station';
+}
+
+/** What Studio publishes to the public station page when it goes on air or sends a heartbeat. */
+function currentAirPublish() {
+  const air = readBroadcast();
+  const details = readStationDetails();
+  const bug = readShowBug();
+  const account = readStudioAccount();
+  const identity = resolveStationIdentity({
+    name: details.name,
+    showTitle: bug.title,
+    sessionName: air.stationName,
+    sessionHandle: air.handle,
+    accountHandle: account?.handle,
+    accountStationName: account?.stationName,
+    displayName: account?.displayName,
+    email: account?.email,
+  });
+  const showTitle = bug.title.trim() && !/^my station$/i.test(bug.title.trim()) ? bug.title.trim() : identity.name;
+  return {
+    name: identity.name,
+    host: identity.host,
+    genre: details.genre.trim(),
+    description: details.description.trim() || bug.subtitle.trim(),
+    showTitle: showTitle.slice(0, 120),
+    showDescription: bug.subtitle.trim().slice(0, 600),
+  };
 }
 
 function timer(ms: number) {
@@ -184,6 +213,9 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     };
   }, []);
 
+  // True after Studio published the show as live, until the off-air publish succeeds.
+  const wasLiveRef = useRef(false);
+
   useEffect(() => {
     if (role === 'producer') openProducerLobby();
     const onGear = (event: Event) => {
@@ -206,48 +238,60 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     if (role === 'producer') {
       window.freqStream.startWifiShare?.().then((share) => setWifiUrls(share.urls));
     }
+    // Publish the public HTTPS relay link, never a LAN address. A LAN link
+    // makes the listener browser ask for local network access and fails off WiFi.
+    const publishLive = () => {
+      const payload = currentAirPublish();
+      const base = publicSiteBase();
+      return publishStudioAir({
+        ...payload,
+        isLive: true,
+        listenUrl: base ? relayStreamUrl(base, payload.host) : '',
+      });
+    };
     const stopStatus = window.freqStream.subscribeStreamStatus?.((next) => {
       setStatus(next.state);
       const on = next.state === 'live' || next.state === 'starting';
       setLive(on);
       setLiveSince((since) => (on ? since ?? Date.now() : null));
-      if (next.state === 'live' && readBroadcast().phase !== 'on-air') {
-        const snapshot = captureAirSnapshot({
-          playlistTitles: playlistRef.current.map((item) => item.title),
-        });
-        markOnAir(snapshot);
-        saveLastSession(snapshot);
-        const air = readBroadcast();
-        const stationKey = normalizeHandle(air.handle || air.stationName) || 'station';
-        const base = publicSiteBase();
-        // Publish the public HTTPS relay link, never a LAN address. A LAN link
-        // makes the listener browser ask for local network access and fails off WiFi.
-        void publishStudioAir({
-          name: air.stationName || 'Station',
-          host: stationKey,
-          isLive: true,
-          listenUrl: base ? relayStreamUrl(base, stationKey) : '',
-        }).catch(() => {
+      if (next.state === 'live') {
+        if (readBroadcast().phase !== 'on-air') {
+          const snapshot = captureAirSnapshot({
+            playlistTitles: playlistRef.current.map((item) => item.title),
+          });
+          markOnAir(snapshot);
+          saveLastSession(snapshot);
+        }
+        wasLiveRef.current = true;
+        void publishLive().catch(() => {
           if (!readStudioAccount()) setError('Sign in with your FREQ account on Station.');
         });
       }
-      if (next.state === 'idle' && readBroadcast().phase === 'on-air') {
-        const air = readBroadcast();
-        markOffAir();
-        void publishStudioAir({
-          name: air.stationName || 'Station',
-          host: normalizeHandle(air.handle || air.stationName) || 'station',
-          isLive: false,
-          listenUrl: '',
-        }).catch(() => undefined);
+      if (next.state === 'idle' || next.state === 'error') {
+        if (readBroadcast().phase === 'on-air') markOffAir();
+        // Publish off air even when Go off air already cleared the local phase.
+        if (wasLiveRef.current) {
+          wasLiveRef.current = false;
+          void publishStudioAir({
+            ...currentAirPublish(),
+            isLive: false,
+            listenUrl: '',
+          }).catch(() => undefined);
+        }
       }
       if (next.error) {
         console.error('[studio] Stream error:', next.error);
         setError(next.error);
       }
     });
+    // Heartbeat while on air: keeps the station live and refreshes show info.
+    const heartbeat = window.setInterval(() => {
+      if (!wasLiveRef.current) return;
+      void publishLive().catch(() => undefined);
+    }, 15_000);
     return () => {
       window.removeEventListener(GEAR_SCAN_EVENT, onGear);
+      window.clearInterval(heartbeat);
       stopStatus?.();
     };
   }, []);
@@ -365,6 +409,15 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         setLiveSince(null);
         setStatus('idle');
         markOffAir();
+        // Clear the public live state at once; the stream idle event also confirms it.
+        if (wasLiveRef.current) {
+          wasLiveRef.current = false;
+          void publishStudioAir({
+            ...currentAirPublish(),
+            isLive: false,
+            listenUrl: '',
+          }).catch(() => undefined);
+        }
         return;
       }
       const session = readBroadcast();
@@ -385,7 +438,11 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       }
       await engine.resume();
       const board = readBoard();
-      const stationKey = normalizeHandle(session.handle || session.stationName) || 'station';
+      const air = currentAirPublish();
+      const stationKey = air.host;
+      if (readBroadcast().handle !== stationKey || readBroadcast().stationName !== air.name) {
+        patchBroadcast({ handle: stationKey, stationName: air.name });
+      }
       const base = publicSiteBase();
       const account = readStudioAccount();
       const relayUrl = account && base ? relayIngestUrl(base, stationKey) : undefined;

@@ -35,6 +35,7 @@ import {
   listenStatusText,
   localStreamUrl,
   nextListenState,
+  relayStreamUrl,
   resolveStreamUrl,
   type ListenState,
 } from '../shared/listenState';
@@ -75,12 +76,19 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     localSession: localStudio,
     localHost: host,
   };
-  // Never use an http or LAN link on the public HTTPS site: the browser would block it
-  // or ask the listener for local network access. The public relay link is HTTPS.
-  const streamUrl = resolveStreamUrl(station.listenUrl, streamContext) || resolveStreamUrl(localStreamUrl(streamContext), streamContext);
   const preStream = station.phase === 'pre-stream';
   const closed = station.phase === 'day-closed';
   const listenerOnAir = station.isLive || station.phase === 'on-air';
+  // Never use an http or LAN link on the public HTTPS site: the browser would block it
+  // or ask the listener for local network access. The public relay link is HTTPS.
+  // If an old live row has no link yet, build the relay link from the station handle.
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const relayFallback =
+    listenerOnAir && !localStudio && origin.startsWith('http') && station.host ? relayStreamUrl(origin, station.host) : '';
+  const streamUrl =
+    resolveStreamUrl(station.listenUrl, streamContext) ||
+    resolveStreamUrl(relayFallback, streamContext) ||
+    resolveStreamUrl(localStreamUrl(streamContext), streamContext);
   const canHear = listenerOnAir || preStream;
   const nativePlayer = useMemo(() => nativePlaybackAvailable(), []);
   const [nativeState, setNativeState] = useState(currentNativePlayback);
@@ -128,6 +136,26 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       audioRef.current.muted = muted;
     }
   }, [volume, muted]);
+
+  // Never spin on Buffering forever: if the stream does not start in time, stop and say why.
+  useEffect(() => {
+    if (listen.phase !== 'connecting' && listen.phase !== 'buffering') return;
+    const timer = window.setTimeout(() => {
+      if (audioRef.current) audioRef.current.pause();
+      setListen({
+        phase: 'error',
+        error: 'The stream did not start. The host may be off air, or your connection is slow. Tap Play to try again.',
+      });
+    }, 12000);
+    return () => window.clearTimeout(timer);
+  }, [listen.phase]);
+
+  // The show ended: stop audio and clear the player state.
+  useEffect(() => {
+    if (listenerOnAir) return;
+    if (audioRef.current) audioRef.current.pause();
+    setListen((s) => (s.phase === 'idle' ? s : LISTEN_IDLE));
+  }, [listenerOnAir]);
 
   // Native playback (APK) is the source of truth for play/pause and errors.
   useEffect(() => {
@@ -364,7 +392,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 }}
               />
             )}
-            <img src={stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+            <img src={station.artworkUrl || stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
             {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
             <div className="absolute inset-0 bg-black/35" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-80">
@@ -450,7 +478,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                     event.preventDefault();
                     setHost(saveHost(hostDraft));
                     setEditingHost(false);
-                    setListenError('');
+                    setListen((s) => (s.phase === 'error' ? LISTEN_IDLE : s));
                   }}
                 >
                   <span className="shrink-0">Station link</span>
@@ -481,7 +509,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                     : streamUrl
                       ? 'Press play to hear this station.'
                       : listenerOnAir
-                        ? 'No stream link yet. The host has not published a stream link.'
+                        ? 'The stream link is not ready yet. Try again in a moment.'
                         : CATALOG.noAudioProducerMustGoOnAir}
             </p>
           )}
@@ -492,7 +520,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             <img src={station.avatarUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-tw-live ring-offset-2 ring-offset-tw-bg sm:h-14 sm:w-14 lg:h-16 lg:w-16" />
             <div className="min-w-0">
               <h1 className="truncate text-lg font-bold leading-6 text-tw-text md:text-xl lg:text-2xl lg:font-black lg:tracking-tight">{station.name}</h1>
-              <p className="truncate text-sm font-semibold leading-5 text-tw-text lg:text-[15px]">{station.currentTrack ? `Now playing: ${station.currentTrack}` : station.description || 'Live radio station on FREQ.'}</p>
+              <p className="truncate text-sm font-semibold leading-5 text-tw-text lg:text-[15px]">{station.currentTrack ? `Now playing: ${station.currentTrack}` : station.description || (station.showTitle ? `On air: ${station.showTitle}` : 'Live radio station on FREQ.')}</p>
               <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">@{station.host}</p>
               {station.crew && <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">{station.crew}</p>}
               <div className="mt-1.5 hidden flex-wrap gap-1.5 sm:flex">
@@ -551,7 +579,17 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
           <div className={activeTab === 'LIVE' ? '' : 'hidden'}>
             <LiveShow key={liveResetKey} onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user) || localStudio} />
-            {!studioShow && (
+            {!studioShow && (station.showTitle || station.showDescription) && (
+              <div className="mx-auto max-w-2xl px-6 py-8">
+                <p className="text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">On air</p>
+                <h3 className="mt-1 text-xl font-black text-white">{station.showTitle || station.name}</h3>
+                {station.showDescription && <p className="mt-2 text-sm leading-relaxed text-tw-text">{station.showDescription}</p>}
+                <p className="mt-3 text-sm text-tw-muted">
+                  {listenerOnAir ? 'Press play above to listen.' : 'This show is not on air right now.'}
+                </p>
+              </div>
+            )}
+            {!studioShow && !station.showTitle && !station.showDescription && (
               <div className="mx-auto flex max-w-md flex-col items-center px-6 py-12 text-center">
                 <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-tw-side">
                   <Users className="h-7 w-7 text-tw-purple-l" />

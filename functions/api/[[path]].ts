@@ -213,8 +213,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
 
   if (path === '/stations' && m === 'GET') {
     const stations = await sql`
-      select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url
-      from stations where is_live order by listeners desc`;
+      select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
+             show_title, show_description, artwork_url, updated_at
+      from stations
+      where is_live and updated_at > now() - interval '60 seconds'
+      order by listeners desc`;
     return json({ stations });
   }
 
@@ -270,19 +273,30 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const b = await readBody<Row>(req);
     const has = (k: string) => k in b;
     await sql`
-      insert into stations (owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url, updated_at)
+      insert into stations (owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
+                            show_title, show_description, artwork_url, updated_at)
       values (${uid}, ${String(b.name ?? '').trim() || 'Station'}, ${String(b.host ?? '').trim()}, ${b.genre ?? ''},
-              ${b.description ?? ''}, ${Boolean(b.isLive)}, ${Number(b.listeners) || 0}, ${b.currentTrack ?? null}, ${b.listenUrl ?? null}, now())
+              ${b.description ?? ''}, ${Boolean(b.isLive)}, ${Number(b.listeners) || 0}, ${b.currentTrack ?? null}, ${b.listenUrl ?? null},
+              ${b.showTitle ?? null}, ${b.showDescription ?? null}, ${b.artworkUrl ?? null}, now())
       on conflict (owner_id) do update set
         name = excluded.name,
         host_name = excluded.host_name,
         genre = case when ${has('genre')} then excluded.genre else stations.genre end,
         description = case when ${has('description')} then excluded.description else stations.description end,
         is_live = excluded.is_live,
-        listeners = case when ${has('listeners')} then excluded.listeners else stations.listeners end,
+        listeners = case when ${has('listeners')} then excluded.listeners when not excluded.is_live then 0 else stations.listeners end,
         current_track = case when ${has('currentTrack')} then excluded.current_track else stations.current_track end,
         listen_url = case when ${has('listenUrl')} then excluded.listen_url else stations.listen_url end,
+        show_title = case when ${has('showTitle')} then excluded.show_title else stations.show_title end,
+        show_description = case when ${has('showDescription')} then excluded.show_description else stations.show_description end,
+        artwork_url = case when ${has('artworkUrl')} then excluded.artwork_url else stations.artwork_url end,
         updated_at = now()`;
+    return json({ ok: true });
+  }
+
+  // Studio heartbeat while on air. Keeps the station live in GET /stations.
+  if (path === '/stations/heartbeat' && m === 'POST') {
+    await sql`update stations set updated_at = now(), is_live = true where owner_id = ${uid} and listen_url is not null`;
     return json({ ok: true });
   }
 

@@ -9,7 +9,14 @@ const CATALOG_CACHE = 'studio.catalog';
 const PENDING_CACHE = 'studio.pendingAir';
 const LAST_AIR_CACHE = 'studio.lastAir';
 
-export type SavedSession = { access_token: string; user_id: string; email: string };
+export type SavedSession = {
+  access_token: string;
+  user_id: string;
+  email: string;
+  handle?: string;
+  displayName?: string;
+  stationName?: string;
+};
 
 export type StudioStation = {
   id?: string;
@@ -96,14 +103,17 @@ export async function refreshStudioCatalog(): Promise<StudioCatalogCache> {
         : [];
     const stations: StudioStation[] = list.flatMap((item) => {
       if (!item || typeof item !== 'object') return [];
-      const raw = item as Partial<StudioStation>;
+      // The public API returns snake_case columns; older callers used camelCase.
+      const raw = item as Partial<StudioStation> & { host_name?: unknown; is_live?: unknown; listen_url?: unknown };
       if (typeof raw.name !== 'string') return [];
+      const host = typeof raw.host === 'string' ? raw.host : typeof raw.host_name === 'string' ? raw.host_name : '';
+      const listenUrl = typeof raw.listenUrl === 'string' ? raw.listenUrl : typeof raw.listen_url === 'string' ? raw.listen_url : null;
       return [{
         id: typeof raw.id === 'string' ? raw.id : undefined,
         name: raw.name.slice(0, 120),
-        host: typeof raw.host === 'string' ? raw.host.slice(0, 80) : '',
-        isLive: Boolean(raw.isLive),
-        listenUrl: typeof raw.listenUrl === 'string' ? raw.listenUrl : null,
+        host: host.slice(0, 80),
+        isLive: Boolean(raw.isLive ?? raw.is_live),
+        listenUrl,
       }];
     });
     writeCache(CATALOG_CACHE, stations);
@@ -131,9 +141,20 @@ export async function signInStudioAccount(email: string, password: string): Prom
     if (isNetworkError(error)) throw new Error('You are offline. Sign in needs internet.');
     throw error;
   }
-  const body = (await response.json().catch(() => ({}))) as { token?: string; user?: { id?: string; email?: string }; error?: string };
+  const body = (await response.json().catch(() => ({}))) as {
+    token?: string;
+    user?: { id?: string; email?: string; handle?: string; displayName?: string; stationName?: string };
+    error?: string;
+  };
   if (!response.ok || !body.token || !body.user?.id) throw new Error(body.error || 'Sign in failed.');
-  const session: SavedSession = { access_token: body.token, user_id: body.user.id, email: body.user.email || email.trim() };
+  const session: SavedSession = {
+    access_token: body.token,
+    user_id: body.user.id,
+    email: body.user.email || email.trim(),
+    handle: body.user.handle || undefined,
+    displayName: body.user.displayName || undefined,
+    stationName: body.user.stationName || undefined,
+  };
   localStorage.setItem(TOKEN_KEY, JSON.stringify(session));
   return session;
 }
@@ -193,7 +214,19 @@ export function pendingAirCount(): number {
   return readCache<PendingAir[]>(PENDING_CACHE)?.value?.length ?? 0;
 }
 
-async function sendStudioAir(input: Parameters<typeof publishStudioAir>[0]): Promise<void> {
+export type StudioAirInput = {
+  name: string;
+  host: string;
+  isLive: boolean;
+  listenUrl: string;
+  genre?: string;
+  description?: string;
+  showTitle?: string;
+  showDescription?: string;
+  artworkUrl?: string;
+};
+
+async function sendStudioAir(input: StudioAirInput): Promise<void> {
   const base = apiBase();
   const session = readStudioAccount();
   if (!base) return;
@@ -206,6 +239,11 @@ async function sendStudioAir(input: Parameters<typeof publishStudioAir>[0]): Pro
       host: input.host.trim(),
       isLive: input.isLive,
       listenUrl: input.listenUrl || null,
+      ...(input.genre !== undefined ? { genre: input.genre.trim() } : {}),
+      ...(input.description !== undefined ? { description: input.description.trim() } : {}),
+      ...(input.showTitle !== undefined ? { showTitle: input.showTitle.trim() } : {}),
+      ...(input.showDescription !== undefined ? { showDescription: input.showDescription.trim() } : {}),
+      ...(input.artworkUrl !== undefined ? { artworkUrl: input.artworkUrl.trim() } : {}),
     }),
   });
   if (!response.ok) {
@@ -246,12 +284,7 @@ export async function flushPendingAir(): Promise<void> {
 }
 
 /** Puts this station on the same catalog the website and FREQ Listener read. */
-export async function publishStudioAir(input: {
-  name: string;
-  host: string;
-  isLive: boolean;
-  listenUrl: string;
-}): Promise<void> {
+export async function publishStudioAir(input: StudioAirInput): Promise<void> {
   const base = apiBase();
   if (!base) return;
   rememberStation(input);

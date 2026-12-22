@@ -10,6 +10,11 @@ export interface Station {
   currentTrack?: string;
   /** Playable stream published by FREQ Studio. */
   listenUrl?: string;
+  /** Show on air now, published by Studio. */
+  showTitle?: string;
+  showDescription?: string;
+  /** Optional station artwork URL. Falls back to generated name art. */
+  artworkUrl?: string;
   /** Listener-facing crew line from the host's station card. */
   crew?: string;
   /** Which listener tabs the host left on. Missing means show the catalog tabs. */

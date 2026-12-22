@@ -37,7 +37,7 @@ const StationCard: React.FC<StationCardProps> = ({ station, onClick }) => {
       <div className="freq-glass overflow-hidden rounded-2xl">
         <div className="relative aspect-video overflow-hidden bg-tw-card">
           <img
-            src={stationThumb(station.name)}
+            src={station.artworkUrl || stationThumb(station.name)}
             alt=""
             className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${station.isLive ? '' : 'opacity-45 grayscale'}`}
             draggable={false}
