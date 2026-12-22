@@ -3,6 +3,8 @@ import { STUDIO_SIGN_IN_ROLES, studioRoleChosen, writeStudioRole, type AppRole }
 import { readHostBase } from '../deskLink';
 import { writeExtended } from '../license/extended';
 import { readStudioAccount, signOutStudioAccount, STUDIO_SESSION_ENDED_EVENT } from '../liveCatalog';
+import { lastCheckLabel, UPDATE_READY_ON_AIR } from '../../../shared/updateState';
+import { useUpdater } from '../updater';
 import { useOnline } from '../offline';
 import { savedTimeLabel, type FolderState } from '../dj/musicFolder';
 import { Dock, Switch } from './Dock';
@@ -26,6 +28,8 @@ const SITE = 'https://freq.themarkkbrandoncollective.workers.dev';
 export function SettingsScreen(props: Props) {
   const online = useOnline();
   const [account, setAccount] = useState(readStudioAccount);
+  const updater = useUpdater();
+  const busy = updater.state.phase === 'checking' || updater.state.phase === 'downloading';
 
   useEffect(() => {
     const refresh = () => setAccount(readStudioAccount());
@@ -138,6 +142,41 @@ export function SettingsScreen(props: Props) {
             <b>{online ? 'Online' : 'Offline mode (local use works)'}</b>
             <span>Producer on this computer</span>
             <b className="mono">{readHostBase()}</b>
+          </div>
+        </Dock>
+        <Dock title="App updates">
+          <div className="stack">
+            <div className="kv">
+              <span>Current version</span>
+              <b className="mono">v{updater.state.currentVersion}</b>
+              <span>Last check</span>
+              <b>{lastCheckLabel(updater.state)}</b>
+            </div>
+            {updater.state.phase === 'ready' && updater.state.version && (
+              <p className="hint">{updater.state.onAir ? UPDATE_READY_ON_AIR : `Version ${updater.state.version} is ready. Restart to update, or it installs on the next normal restart.`}</p>
+            )}
+            {updater.state.phase === 'error' && updater.state.error && (
+              <p className="hint">FREQ keeps working. It will try again later.</p>
+            )}
+            <div className="row">
+              <button type="button" className="btn btn-sm" disabled={!updater.available || busy} onClick={updater.check}>
+                {updater.state.phase === 'checking' ? 'Checking…' : 'Check for updates now'}
+              </button>
+              {updater.state.phase === 'ready' && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={!updater.decision.allowed}
+                  onClick={() => void updater.install()}
+                >
+                  Restart and update
+                </button>
+              )}
+              <button type="button" className="btn btn-sm btn-ghost" onClick={updater.openRelease}>Release notes on GitHub</button>
+            </div>
+            {!updater.available && (
+              <p className="hint">Auto-update works in FREQ Studio for Windows. This is the web preview, version {__APP_VERSION__}.</p>
+            )}
           </div>
         </Dock>
         </div>

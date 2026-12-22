@@ -35,6 +35,7 @@ import { Landing } from './ui/Landing';
 import { ShareLinks } from './ui/ShareLinks';
 import { Popout } from './ui/Popout';
 import { ProductionScreen } from './ui/ProductionScreen';
+import { useUpdater } from './updater';
 
 type LiveSource = 'studio' | 'device';
 type ScreenId = 'station' | 'host' | 'dj' | 'production' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
@@ -734,6 +735,12 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     else if (screen === 'moderation' && !showModeration) setScreen(fallback);
   }, [role, screen, showBroadcast, showDigital, showDj, showHost, showModeration, showProducer, showProduction]);
 
+  const updater = useUpdater();
+  const onAir = live || air.phase === 'on-air';
+  useEffect(() => {
+    window.freqUpdater?.setOnAir(onAir);
+  }, [onAir]);
+
   if (!signedIn) {
     return (
       <Landing
@@ -818,6 +825,33 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       {!online && (
         <div className="offline-bar" role="status">
           <b>Offline mode.</b> Local playback, decks and controllers still work. The public station page and sign-in need the network.
+        </div>
+      )}
+      {updater.notice && (
+        <div className="upd-banner" role="status" aria-live="polite">
+          <div className="upd-banner-text">
+            <b>{updater.notice.title}</b>
+            <span>{updater.notice.detail}</span>
+            <small className="mono">Version {updater.notice.version}</small>
+          </div>
+          <div className="upd-banner-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={!updater.notice.canRestart}
+              title={updater.notice.canRestart ? 'Restart FREQ Studio and install the update' : 'You can update after you go off air'}
+              onClick={() => void updater.install()}
+            >
+              Restart and update
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={updater.dismiss}>Later</button>
+          </div>
+        </div>
+      )}
+      {updater.failureNotice && (
+        <div className="upd-banner upd-banner-quiet" role="status">
+          <span>{updater.failureNotice}</span>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={updater.dismissFailure}>Close</button>
         </div>
       )}
 

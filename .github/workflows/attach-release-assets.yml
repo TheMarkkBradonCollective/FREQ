@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.3.9)'
+        description: 'Release tag (e.g. v1.4.0)'
         required: true
-        default: 'v1.3.9'
+        default: 'v1.4.0'
   push:
     branches: [main]
     paths:
@@ -25,10 +25,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ inputs.tag || 'v1.3.9' }}"
+          TAG="${{ inputs.tag || 'v1.4.0' }}"
           VER="${TAG#v}"
-          gh release upload "$TAG" \
-            "releases/FREQ-Studio-${VER}-Setup.exe" \
-            "releases/FREQ-Studio-${VER}-Portable.exe" \
-            --clobber
+          shopt -s nullglob
+          FILES=(
+            "releases/FREQ-Studio-${VER}-Setup.exe"
+            "releases/FREQ-Studio-${VER}-Portable.exe"
+            "releases/latest.yml"
+            "releases/FREQ-Studio-${VER}-Setup.exe.blockmap"
+            "releases/FREQ-Studio-${VER}-Portable.exe.blockmap"
+          )
+          if [[ ${#FILES[@]} -eq 0 ]]; then
+            echo "::error::No release files for ${VER} in releases/"
+            exit 1
+          fi
+          printf 'Uploading %s\n' "${FILES[@]}"
+          gh release upload "$TAG" "${FILES[@]}" --clobber
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes \(.url)"'
