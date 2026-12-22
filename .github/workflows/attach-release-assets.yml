@@ -1,13 +1,13 @@
 name: Attach release assets
 
-# One-shot helper: attach the installers committed in releases/ to the v1.3.3 release.
+# Attach the FREQ Studio installers committed in releases/ to a GitHub Release.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag'
+        description: 'Release tag (e.g. v1.3.4)'
         required: true
-        default: 'v1.3.3'
+        default: 'v1.3.4'
   push:
     branches: [main]
     paths:
@@ -25,9 +25,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ inputs.tag || 'v1.3.3' }}"
+          TAG="${{ inputs.tag || 'v1.3.4' }}"
+          VER="${TAG#v}"
           gh release upload "$TAG" \
-            releases/FREQ-Studio-1.3.3-Setup.exe \
-            releases/FREQ-Studio-1.3.3-Portable.exe \
+            "releases/FREQ-Studio-${VER}-Setup.exe" \
+            "releases/FREQ-Studio-${VER}-Portable.exe" \
             --clobber
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes \(.url)"'
