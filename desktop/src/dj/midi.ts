@@ -28,6 +28,16 @@ export type MidiMonitorRow = {
 const STORAGE = 'freq.midiMap';
 const MAX_ROWS = 16;
 
+let incomingHook: ((status: number, data1: number, data2: number) => void) | null = null;
+
+/** Lets the MIDI output layer suppress echoes of messages that just arrived. */
+export function onMidiIncoming(hook: (status: number, data1: number, data2: number) => void) {
+  incomingHook = hook;
+  return () => {
+    if (incomingHook === hook) incomingHook = null;
+  };
+}
+
 function loadBindings(): Binding[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE) || '[]') as Binding[];
@@ -112,6 +122,7 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
       if (dead) return;
       const data = event.data;
       if (!data || !data.length) return;
+      if (data.length >= 2) incomingHook?.(Number(data[0]) & 0xff, Number(data[1]) & 0x7f, Number(data[2] ?? 0) & 0x7f);
       const parsed = decodeMidi(data);
       const cleanPort = port || portRef.current || 'MIDI input';
       if (port) portRef.current = port;

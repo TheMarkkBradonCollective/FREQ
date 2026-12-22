@@ -43,6 +43,10 @@ export type Track = {
   peaks: Float32Array | null;
   hotCues: HotCue[];
   memory: number[];
+  /** User rating 0..5, stored with the local track metadata. */
+  rating: number;
+  /** Read/play error for this file, if any. */
+  error?: string;
 };
 export type LoopSpan = { inn: number; out: number; beats: number | null };
 export type HistoryEntry = { id: string; trackId: string; title: string; deck: DeckId; at: number };
@@ -61,6 +65,7 @@ type DeckState = {
   downbeat: number;
   key: string;
   keyName: string;
+  error: string;
 };
 
 const EMPTY_DECK: DeckState = {
@@ -76,6 +81,7 @@ const EMPTY_DECK: DeckState = {
   downbeat: 0,
   key: '',
   keyName: '',
+  error: '',
 };
 
 function blankCues(): HotCue[] {
@@ -101,6 +107,7 @@ function toOfflineMeta(track: Track): OfflineTrackMeta {
     high: track.high ? Array.from(track.high) : null,
     hotCues: track.hotCues.map((cue) => (cue ? { time: cue.time, color: cue.color } : null)),
     memory: track.memory.slice(),
+    rating: track.rating,
     updatedAt: Date.now(),
   };
 }
@@ -194,6 +201,21 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     return () => engine.stop();
   }, [engine]);
 
+  // Report files that fail to load or play instead of failing silently.
+  useEffect(() => {
+    const offs = DECKS.map((id) => {
+      const audio = engine.decks[id];
+      const onError = () => {
+        const current = decksRef.current[id];
+        if (!current.url) return;
+        setDecks((state) => (state[id].url === current.url ? { ...state, [id]: { ...state[id], loading: false, error: 'This file could not be played. It may be missing, or the format is not supported.' } } : state));
+      };
+      audio.addEventListener('error', onError);
+      return () => audio.removeEventListener('error', onError);
+    });
+    return () => offs.forEach((off) => off());
+  }, [engine]);
+
   // Crates and the prepare list stay on this computer and work offline.
   useEffect(() => {
     writeOfflineCrates(crates);
@@ -235,6 +257,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           peaks: meta.peaks ? Float32Array.from(meta.peaks) : null,
           hotCues: cues,
           memory: Array.isArray(meta.memory) ? meta.memory.slice() : [],
+          rating: typeof meta.rating === 'number' ? Math.max(0, Math.min(5, Math.round(meta.rating))) : 0,
         };
       });
       setLibrary((current) => {
@@ -372,6 +395,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           peaks: null,
           hotCues: blankCues(),
           memory: [],
+          rating: 0,
         },
       });
     });
@@ -409,7 +433,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           return next;
         });
       }).catch(() => {
-        setLibrary((current) => current.map((item) => (item.id === track.id ? { ...item, analyzing: false } : item)));
+        setLibrary((current) => current.map((item) => (item.id === track.id ? { ...item, analyzing: false, error: 'Could not read this audio file. Check that the file is complete and in a supported format.' } : item)));
         setDecks((current) => {
           const next = { ...current };
           DECKS.forEach((id) => {
@@ -447,8 +471,17 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         downbeat: track.downbeat,
         key: track.key ?? '',
         keyName: track.keyName ?? '',
+        error: '',
       },
     }));
+  };
+
+  const setRating = (trackId: string, rating: number) => {
+    const value = Math.max(0, Math.min(5, Math.round(rating)));
+    const found = libraryRef.current.find((track) => track.id === trackId);
+    if (!found) return;
+    void saveOfflineMeta(toOfflineMeta({ ...found, rating: value }));
+    setLibrary((current) => current.map((track) => (track.id === trackId ? { ...track, rating: value } : track)));
   };
 
   const eject = (deck: DeckId) => {
@@ -924,6 +957,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     prepare,
     setPrepare,
     history,
+    setRating,
     play,
     cueDown,
     cueUp,

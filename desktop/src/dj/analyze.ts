@@ -1,4 +1,4 @@
-import { CAMELOT_MAJOR, CAMELOT_MINOR, pitchClassName } from './theory';
+import { CAMELOT_MAJOR, CAMELOT_MINOR, pitchClassName } from './theory.ts';
 
 export type TrackAnalysis = {
   bpm: number;
@@ -114,11 +114,13 @@ function shape(arr: Float32Array) {
   for (let i = 0; i < arr.length; i += 1) arr[i] = Math.pow(Math.min(1, arr[i] / max), 0.62);
 }
 
-/** BPM, Camelot key, and low/mid/high waveform from a decoded buffer. */
-export function analyzeBuffer(buffer: AudioBuffer, buckets = 1800): TrackAnalysis {
-  const sampleRate = buffer.sampleRate;
-  const data = buffer.getChannelData(0);
-  const other = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+/**
+ * BPM, Camelot key, and low/mid/high waveform from plain PCM channels.
+ * Pure numeric code so it can run in a Web Worker (and in Node tests).
+ */
+export function analyzePcm(channels: Float32Array[], sampleRate: number, duration: number, buckets = 1800): TrackAnalysis {
+  const data = channels[0] ?? new Float32Array(0);
+  const other = channels.length > 1 ? channels[1] : null;
   const low = new Float32Array(buckets);
   const mid = new Float32Array(buckets);
   const high = new Float32Array(buckets);
@@ -184,10 +186,17 @@ export function analyzeBuffer(buffer: AudioBuffer, buckets = 1800): TrackAnalysi
     downbeat: tempo.downbeat,
     key: key.key,
     keyName: key.keyName,
-    duration: buffer.duration,
+    duration,
     peaks,
     low,
     mid,
     high,
   };
+}
+
+/** BPM, Camelot key, and low/mid/high waveform from a decoded buffer. */
+export function analyzeBuffer(buffer: AudioBuffer, buckets = 1800): TrackAnalysis {
+  const channels: Float32Array[] = [];
+  for (let i = 0; i < Math.min(2, buffer.numberOfChannels); i += 1) channels.push(buffer.getChannelData(i));
+  return analyzePcm(channels, buffer.sampleRate, buffer.duration, buckets);
 }

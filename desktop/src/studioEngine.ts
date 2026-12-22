@@ -1,4 +1,5 @@
-import { analyzeBuffer, type TrackAnalysis } from './dj/analyze';
+import type { TrackAnalysis } from './dj/analyze';
+import { analyzeInWorker } from './dj/analysisClient';
 import type { MicTeam } from './mics';
 
 export type DeckId = 'A' | 'B' | 'C' | 'D';
@@ -233,6 +234,7 @@ export class StudioEngine {
     const mix = this.ctx.createGain();
     DECKS.forEach((id) => {
       this.decks[id].preservesPitch = true;
+      this.decks[id].preload = 'auto';
       this.cues[id].gain.value = 0;
       this.sends[id].gain.value = 0;
       this.ctx.createMediaElementSource(this.decks[id]).connect(this.shifters[id].input);
@@ -1130,7 +1132,7 @@ export class StudioEngine {
     const cached = this.analysisCache.get(url);
     if (cached) return cached;
     const decoded = await this.ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
-    const result = analyzeBuffer(decoded);
+    const result = await analyzeInWorker(decoded);
     this.analysisCache.set(url, result);
     this.peakCache.set(url, result.peaks);
     return result;

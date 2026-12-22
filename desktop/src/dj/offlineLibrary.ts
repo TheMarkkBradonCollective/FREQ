@@ -28,6 +28,7 @@ export type OfflineTrackMeta = {
   high: number[] | null;
   hotCues: OfflineCue[];
   memory: number[];
+  rating?: number;
   updatedAt: number;
 };
 

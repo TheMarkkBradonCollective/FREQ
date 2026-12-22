@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useMidi } from '../dj/midi';
+import { useMidiFeedback } from '../dj/midiFeedback';
+import { midiOutSnapshot, subscribeMidiOutLog, type MidiOutRow } from '../dj/midiOutLog';
 import { readAppRole } from '../appRole';
 import { connectMics, onConnectOpen, takeConnectRequest } from '../gear/access';
 import { useControllerLink } from '../gear/autoConnect';
@@ -120,6 +122,8 @@ function DeckPanel({
   const [playing, setPlaying] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const [cueing, setCueing] = useState(false);
+  const scrubbingRef = useRef(false);
+  scrubbingRef.current = scrubbing;
   const elapsed = useRef<HTMLSpanElement>(null);
   const remain = useRef<HTMLSpanElement>(null);
   const total = useRef<HTMLSpanElement>(null);
@@ -140,34 +144,62 @@ function DeckPanel({
   const pct = (engine.currentRate(id) - 1) * 100;
 
   useEffect(() => {
+    if (!loaded) {
+      setPlaying(false);
+      return;
+    }
     let raf = 0;
     let last = false;
-    const tick = () => {
-      const pos = engine.position(id);
-      if (elapsed.current) elapsed.current.textContent = formatClock(pos.time);
-      if (remain.current) remain.current.textContent = pos.duration ? `-${formatClock(Math.max(0, pos.duration - pos.time))}` : '-0:00.0';
-      if (total.current) total.current.textContent = pos.duration ? formatDuration(pos.duration) : '0:00';
-      if (remainTop.current) remainTop.current.textContent = pos.duration ? formatDuration(Math.max(0, pos.duration - pos.time)) : '0:00';
-      if (totalTop.current) totalTop.current.textContent = pos.duration ? formatDuration(pos.duration) : '0:00';
-      const frac = pos.duration ? Math.min(1, Math.max(0, pos.time / pos.duration)) : 0;
-      if (ring.current) ring.current.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - frac));
-      if (disc.current) disc.current.style.transform = `rotate(${(pos.time * 80) % 360}deg)`;
-      const ratePct = (engine.currentRate(id) - 1) * 100;
-      if (pctText.current) pctText.current.textContent = `${ratePct >= 0 ? '+' : ''}${ratePct.toFixed(2)}%`;
-      if (needle.current) {
-        const range = rangeRef.current || 1;
-        const at = Math.min(1, Math.max(0, (ratePct + range) / (range * 2)));
-        needle.current.style.bottom = `${at * 100}%`;
-      }
-      if (pos.playing !== last) {
-        last = pos.playing;
-        setPlaying(pos.playing);
+    let lastAt = 0;
+    const FRAME_MS = 32;
+    const tick = (now: number) => {
+      raf = 0;
+      if (document.hidden) return;
+      if (now - lastAt >= FRAME_MS) {
+        lastAt = now;
+        const pos = engine.position(id);
+        if (elapsed.current) elapsed.current.textContent = formatClock(pos.time);
+        if (remain.current) remain.current.textContent = pos.duration ? `-${formatClock(Math.max(0, pos.duration - pos.time))}` : '-0:00.0';
+        if (total.current) total.current.textContent = pos.duration ? formatDuration(pos.duration) : '0:00';
+        if (remainTop.current) remainTop.current.textContent = pos.duration ? formatDuration(Math.max(0, pos.duration - pos.time)) : '0:00';
+        if (totalTop.current) totalTop.current.textContent = pos.duration ? formatDuration(pos.duration) : '0:00';
+        const frac = pos.duration ? Math.min(1, Math.max(0, pos.time / pos.duration)) : 0;
+        if (ring.current) ring.current.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - frac));
+        if (disc.current) disc.current.style.transform = `rotate(${(pos.time * 80) % 360}deg)`;
+        const ratePct = (engine.currentRate(id) - 1) * 100;
+        if (pctText.current) pctText.current.textContent = `${ratePct >= 0 ? '+' : ''}${ratePct.toFixed(2)}%`;
+        if (needle.current) {
+          const range = rangeRef.current || 1;
+          const at = Math.min(1, Math.max(0, (ratePct + range) / (range * 2)));
+          needle.current.style.bottom = `${at * 100}%`;
+        }
+        if (pos.playing !== last) {
+          last = pos.playing;
+          setPlaying(pos.playing);
+        }
+        // Stop the loop when the deck is at rest; it restarts on play, drag, or load.
+        if (!pos.playing && !scrubbingRef.current) return;
       }
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [engine, id]);
+    const start = () => {
+      if (!raf && !document.hidden) raf = requestAnimationFrame(tick);
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+      } else {
+        start();
+      }
+    };
+    start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [engine, id, loaded, playing, scrubbing]);
 
   const progress = () => {
     const pos = engine.position(id);
@@ -326,16 +358,18 @@ function DeckPanel({
         <div className="dj2-id">
           <div className="dj2-id-top">
             <span className="dj2-deck-badge">{id}</span>
-            <span className={`dj2-state ${playing ? 'dj2-state-playing' : loaded ? 'dj2-state-loaded' : ''}`}>
-              {playing ? 'PLAYING' : loaded ? 'NOW LOADED' : 'EMPTY'}
+            <span className={`dj2-state ${state.error ? 'dj2-state-error' : playing ? 'dj2-state-playing' : loaded ? 'dj2-state-loaded' : ''}`}>
+              {state.error ? 'LOAD ERROR' : playing ? 'PLAYING' : loaded ? 'NOW LOADED' : 'EMPTY'}
             </span>
             {state.loading && <span className="dj2-state">ANALYZING…</span>}
           </div>
           <b title={state.title}>{loaded ? state.title : 'Load a track'}</b>
-          <small title={artist}>
-            {loaded
-              ? `${artist || 'Unknown artist'}${state.keyName ? ` · ${state.keyName}` : ''}`
-              : 'Drag a track here or double-click the library'}
+          <small title={state.error || artist} className={state.error ? 'dj2-id-error' : ''}>
+            {state.error
+              ? state.error
+              : loaded
+                ? `${artist || 'Unknown artist'}${state.keyName ? ` · ${state.keyName}` : ''}`
+                : 'Drop a track here or double-click the library'}
           </small>
         </div>
         <button type="button" className="dj2-eject" disabled={!loaded} onClick={() => desk.eject(id)} title="Eject track">⏏</button>
@@ -360,9 +394,9 @@ function DeckPanel({
           <span>BPM</span>
           <b>{shownBpm ? shownBpm.toFixed(1) : '—.—'}</b>
         </div>
-        <div className="dj2-ro dj2-ro-key">
+        <div className="dj2-ro dj2-ro-key" title={state.keyName ? `${state.key} · ${state.keyName}` : state.key}>
           <span>KEY</span>
-          <b>{state.key || '—'}</b>
+          <b>{state.key || '—'}{state.keyName && <i>{state.keyName}</i>}</b>
         </div>
         <div className="dj2-ro dj2-ro-pitch">
           <span>PITCH</span>
@@ -739,6 +773,47 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
   );
 }
 
+function MidiOutPanel({ feedback }: { feedback: ReturnType<typeof useMidiFeedback> }) {
+  const log = useSyncExternalStore(subscribeMidiOutLog, midiOutSnapshot);
+  return (
+    <section className="djv-midi-monitor djv-midi-out" aria-label="Outgoing MIDI messages">
+      <header className="djv-midi-mon-head">
+        <b>MIDI OUTPUT</b>
+        <span>{feedback.outputs.length ? `${feedback.outputs.join(' · ')}${feedback.sentPort ? ` · sending to ${feedback.sentPort}` : ''}` : 'No output port'}</span>
+        <button
+          type="button"
+          className={`djv-chip ${feedback.enabled ? 'on' : ''}`}
+          onClick={() => feedback.setEnabled(!feedback.enabled)}
+          title="Send lamp and jog display state to the controller. Turn off if a device misbehaves."
+        >
+          {feedback.enabled ? 'FEEDBACK ON' : 'FEEDBACK OFF'}
+        </button>
+      </header>
+      <div className="djv-midi-msgs">
+        {!feedback.enabled && (
+          <div className="djv-midi-empty">Feedback is off. Turn it on to send lamp and jog display state to the controller.</div>
+        )}
+        {feedback.enabled && !feedback.outputs.length && (
+          <div className="djv-midi-empty">No MIDI output port yet. Connect the controller. FREQ opens its output port on its own.</div>
+        )}
+        {feedback.enabled && feedback.outputs.length > 0 && log.total === 0 && (
+          <div className="djv-midi-empty">
+            No outgoing messages yet. Play a track, load one, or press SYNC. FREQ sends each lamp or display value only when the app state changes.
+          </div>
+        )}
+        {feedback.enabled && log.rows.map((row: MidiOutRow) => (
+          <div key={row.id} className="djv-midi-msg mapped">
+            <span className="djv-midi-time">{new Date(row.at).toLocaleTimeString([], { hour12: false })}</span>
+            <code>{row.raw}</code>
+            <span className="djv-midi-desc">{row.text}</span>
+            <span className="djv-midi-map on">{row.label}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 const MIDI_ROWS: { id: string; label: string }[] = [
   { id: 'cross', label: 'Crossfader' },
   { id: 'fxwet', label: 'FX depth' },
@@ -790,6 +865,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   const online = useOnline();
   const link = useControllerLink(desk);
   const midi = useMidi((action, value, edge, raw) => desk.midi(action, value, edge, raw));
+  const feedback = useMidiFeedback(desk, engine, midi.inputs[0] || '');
   const deskRef = useRef(desk);
   deskRef.current = desk;
   const noteHardware = desk.noteHardware;
@@ -1065,6 +1141,8 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
                 ))}
               </div>
             </section>
+
+            <MidiOutPanel feedback={feedback} />
 
             <p className="djv-modal-tip">
               {midi.armed

@@ -120,7 +120,13 @@ export function readGearNames(): string[] {
 }
 
 export function writeGearNames(names: string[]) {
-  localStorage.setItem(GEAR_STORAGE, JSON.stringify(names.slice(0, 12)));
+  const text = JSON.stringify(names.slice(0, 12));
+  try {
+    if (localStorage.getItem(GEAR_STORAGE) === text) return;
+    localStorage.setItem(GEAR_STORAGE, text);
+  } catch {
+    /* private mode */
+  }
 }
 
 export function catalogFrom(input: {

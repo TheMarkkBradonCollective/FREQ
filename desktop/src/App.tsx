@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatClock } from './dj/theory';
 import { publishPopout, publishSnapshot, subscribeStudio, type StudioSnapshot } from './studioBus';
-import { StudioEngine } from './studioEngine';
+import type { StudioEngine } from './studioEngine';
 import { useDesk, type Track } from './ui/Desk';
-import { DjWorkspace } from './ui/DjScreen';
+
+// Lazy: the DJ desk (waveforms, controller layer, library) loads only when the DJ tab opens.
+const DjWorkspace = React.lazy(() => import('./ui/DjScreen').then((module) => ({ default: module.DjWorkspace })));
+const DjFallback = <div className="dj-boot">Loading DJ desk…</div>;
 import { Meter } from './ui/Meter';
 import { captureAirSnapshot } from './airSnapshot';
 import { currentCatalog, readBoard, reconcileBoard, writeBoard, writeGearNames } from './sound/board';
@@ -57,11 +60,10 @@ function session_handle(handle: string) {
   return handle.trim().replace(/[^a-z0-9_]/gi, '').length > 0;
 }
 
-function StudioApp() {
+function StudioApp({ engine }: { engine: StudioEngine }) {
   const [role, setRole] = useState(readAppRole);
   const [signedIn, setSignedIn] = useState(studioRoleChosen);
   const online = useOnline();
-  const engine = useMemo(() => new StudioEngine(), []);
   useEngineMics(engine, role === 'dj' ? 'dj' : role === 'production' ? 'production' : 'host');
 
   useEffect(() => onStudioRoleChange(() => {
@@ -768,7 +770,9 @@ function StudioApp() {
             <p>DJ is in the popped-out window. Close that window to mix here again.</p>
           </div>
         ) : (
-          <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />
+          <React.Suspense fallback={DjFallback}>
+            <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />
+          </React.Suspense>
         ))}
         {screen === 'production' && showProduction && (
           <ProductionScreen
@@ -873,8 +877,33 @@ function parsePopoutScreen(value: string | null): StudioSnapshot['screen'] | nul
   return null;
 }
 
+/**
+ * Loads the audio engine module and builds the engine after the first paint,
+ * so the studio shell opens fast. A small splash shows while the module loads.
+ */
+function EngineHost() {
+  const [engine, setEngine] = useState<StudioEngine | null>(null);
+  useEffect(() => {
+    let dead = false;
+    void import('./studioEngine')
+      .then((module) => {
+        if (!dead) setEngine(new module.StudioEngine());
+      })
+      .catch(() => undefined);
+    // Opening straight onto the DJ tab: fetch its chunk while the engine chunk loads.
+    if (new URLSearchParams(window.location.search).get('screen') === 'dj') {
+      void import('./ui/DjScreen').catch(() => undefined);
+    }
+    return () => {
+      dead = true;
+    };
+  }, []);
+  if (!engine) return <div className="boot-splash"><b>FREQ STUDIO</b><span>Starting audio engine…</span></div>;
+  return <StudioApp engine={engine} />;
+}
+
 export default function App() {
   const params = new URLSearchParams(window.location.search);
   if (params.get('mirror') === '1') return <Popout initialScreen={parsePopoutScreen(params.get('screen'))} />;
-  return <StudioApp />;
+  return <EngineHost />;
 }

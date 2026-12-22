@@ -10,7 +10,8 @@ import { ProducerScreen } from './ProducerScreen';
 import { SettingsScreen } from './SettingsScreen';
 import { readAppRole } from '../appRole';
 import { StationScreen } from './StationScreen';
-import { PopoutDjTab } from './PopoutDjTab';
+const PopoutDjTab = React.lazy(() => import('./PopoutDjTab').then((module) => ({ default: module.PopoutDjTab })));
+const DjFallback = <div className="desk-popout-placeholder">Loading DJ desk…</div>;
 
 const TITLE: Record<StudioSnapshot['screen'], string> = {
   station: 'Station',
@@ -45,7 +46,7 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
 
 function CurrentTab({ snap }: { snap: StudioSnapshot }) {
   if (snap.screen === 'production') return <MirrorProduction />;
-  if (snap.screen === 'dj') return <PopoutDjTab />;
+  if (snap.screen === 'dj') return <React.Suspense fallback={DjFallback}><PopoutDjTab /></React.Suspense>;
   if (snap.screen === 'host') {
     return (
       <Frame title="Host">
@@ -152,7 +153,7 @@ export function Popout(props: Props) {
   }, [screen]);
 
   if (props.initialScreen === 'dj' && !snap) {
-    return <PopoutDjTab />;
+    return <React.Suspense fallback={DjFallback}><PopoutDjTab /></React.Suspense>;
   }
 
   if (!snap || now - seen > 2500) {
