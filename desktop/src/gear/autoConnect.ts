@@ -51,6 +51,11 @@ function describe(device: GearDevice): string {
   return parts.join(' · ');
 }
 
+/** A device is really connected only when Web MIDI has a live input port for it. */
+function isReceiving(device: GearDevice): boolean {
+  return device.midiLive === true;
+}
+
 /**
  * Seamless controller link for the DJ desk.
  * Finds controllers on launch, remembers the last one, reconnects when it is replugged,
@@ -89,15 +94,15 @@ export function useControllerLink(desk: Desk): ControllerLink {
     midiErrorRef.current = scan.midiError;
     const last = readLast();
     if (last.name) setRemembered(last.name);
-    const live = list.filter((device) => device.live);
+    const live = list.filter((device) => isReceiving(device));
     const wantedId = forceId || selectedIdRef.current || last.id;
     const rememberedDevice = last.name ? list.find((device) => device.id === last.id || sameController(device.name, last.name)) : undefined;
 
-    let target = wantedId ? list.find((device) => device.id === wantedId) : undefined;
-    if (!target && rememberedDevice?.live) target = rememberedDevice;
+    let target = wantedId ? list.find((device) => device.id === wantedId && isReceiving(device)) : undefined;
+    if (!target && rememberedDevice && isReceiving(rememberedDevice)) target = rememberedDevice;
     if (!target && live.length > 0) target = live[0];
 
-    if (target?.live) {
+    if (target && isReceiving(target)) {
       selectedIdRef.current = target.id;
       setSelected(target);
       writeLast(target);
@@ -105,19 +110,19 @@ export function useControllerLink(desk: Desk): ControllerLink {
       reportHardware(target, scan);
       setState('connected');
       setTitle(target.name);
-      setDetail(`${describe(target)} · Connected automatically.`);
+      setDetail(`${describe(target)} · MIDI input open · Connected automatically.`);
       return;
     }
 
-    // Nothing live. Explain clearly why and what to try.
-    const plugged = rememberedDevice ?? list.find((device) => !device.live) ?? list[0];
+    // Nothing is receiving MIDI. A USB/driver match alone is not a connection.
+    const plugged = list.find((device) => device.id === wantedId) ?? rememberedDevice ?? list[0];
     if (plugged) {
       selectedIdRef.current = plugged.id;
       setSelected(plugged);
       reportHardware(null, scan);
       setState('needs-port');
       setTitle(plugged.name);
-      setDetail('Plugged in, but no MIDI port is open. Try another USB port, close other DJ apps, then Rescan.');
+      setDetail(scan.midiError || 'USB seen, but FREQ has no MIDI input from it. Close other DJ apps, try another USB port, then Rescan.');
       return;
     }
 
@@ -154,12 +159,12 @@ export function useControllerLink(desk: Desk): ControllerLink {
   }, [run]);
 
   const select = useCallback((device: GearDevice) => {
-    if (!device.live) {
+    if (!isReceiving(device)) {
       selectedIdRef.current = device.id;
       setSelected(device);
       setState('needs-port');
       setTitle(device.name);
-      setDetail('Plugged in, but no MIDI port is open. Try another USB port, close other DJ apps, then Rescan.');
+      setDetail('USB seen, but FREQ has no MIDI input from it. Close other DJ apps, try another USB port, then Rescan.');
       return;
     }
     selectedIdRef.current = device.id;

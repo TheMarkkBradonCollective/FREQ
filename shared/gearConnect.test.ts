@@ -123,6 +123,28 @@ test('a plugged-in USB controller with no MIDI port is detected but not live', (
   const devices = detectGearDevices({ midi: [], devices: ['DDJ-RB'] });
   assert.equal(devices.length, 1);
   assert.equal(devices[0].live, false);
+  assert.equal(devices[0].midiLive, false);
+});
+
+test('a powered DDJ with a driver and USB audio but no Web MIDI port is not MIDI-live', () => {
+  const devices = detectGearDevices({
+    midi: [],
+    devices: ['DDJ-RB', 'Speakers (DDJ-RB)'],
+    drivers: driversFromLines(['DDJ-RB Driver\t1.300\tPioneer DJ Corporation']),
+  });
+  assert.equal(devices.length, 1);
+  assert.equal(devices[0].live, true);
+  assert.equal(devices[0].midiLive, false);
+});
+
+test('a DDJ with an open Web MIDI input is MIDI-live', () => {
+  const devices = detectGearDevices({
+    midi: ['DDJ-1000 MIDI'],
+    devices: ['DDJ-1000'],
+    drivers: driversFromLines(['DDJ-1000 Driver\t1.110\tAlphaTheta Corporation']),
+  });
+  assert.equal(devices.length, 1);
+  assert.equal(devices[0].midiLive, true);
 });
 
 test('other common brands are detected', () => {

@@ -166,6 +166,8 @@ export type GearDevice = {
   decks: number | null;
   /** True when a live MIDI port or USB audio device is present for it. */
   live: boolean;
+  /** True only when Web MIDI has a live input port for it. This is what actually receives controls. */
+  midiLive?: boolean;
   /** Raw live names matched for deck detection and audio hints. */
   names: string[];
   /** Installed driver label when the device was found through a driver package. */
@@ -251,6 +253,7 @@ export function detectGearDevices(input: {
       kind,
       decks: decksOf(display, kind),
       live: opts.live,
+      midiLive: false,
       names: uniqueStrings(names.length ? names : [display]),
       driver: opts.driver,
     });
@@ -282,8 +285,11 @@ export function detectGearDevices(input: {
   }
 
   // A live MIDI port marks a device ready even when the USB row arrived first.
+  // midiLive is separate: a USB audio device or driver alone does not mean Web MIDI can read controls.
   for (const device of out) {
-    if (!device.live) device.live = midi.some((port) => sameController(port, device.name) || device.names.some((name) => sameController(port, name)));
+    const hasMidi = midi.some((port) => sameController(port, device.name) || device.names.some((name) => sameController(port, name)));
+    device.midiLive = hasMidi;
+    if (!device.live && hasMidi) device.live = true;
   }
 
   out.sort((a, b) => {

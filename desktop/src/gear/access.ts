@@ -29,10 +29,18 @@ function publish() {
 function wireInputs() {
   if (!access) return;
   access.inputs.forEach((input) => {
+    if (input.state === 'disconnected') return;
     const port = input.name || 'MIDI input';
     input.onmidimessage = (event) => {
       listeners.forEach((listener) => listener(event, port));
     };
+    // Assigning onmidimessage opens the port in Web MIDI. Open explicitly too so a
+    // port that arrived on hot-plug starts receiving before the next control moves.
+    try {
+      void input.open?.().catch(() => undefined);
+    } catch {
+      /* no open method or already open */
+    }
   });
 }
 

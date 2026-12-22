@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { decksForCount, describeHardware, readSavedDeckCount, writeSavedDeckCount } from '../dj/decks';
 import type { MidiEdge } from '../dj/midi';
+import { relativeDelta } from '../dj/controllerMap';
 import { compatibleKeys, formatDuration, jumpBeats, quantizeTime, splitName } from '../dj/theory';
 import { readMics, setMicLevel } from '../mics';
 import {
@@ -157,9 +158,12 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const [crateId, setCrateId] = useState<string>(readOfflineCrateId);
   const [prepare, setPrepare] = useState<string[]>(readOfflinePrepare);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [browserTrackId, setBrowserTrackId] = useState<string | null>(null);
 
   const decksRef = useRef(decks);
   decksRef.current = decks;
+  const browserTrackIdRef = useRef<string | null>(browserTrackId);
+  browserTrackIdRef.current = browserTrackId;
   const libraryRef = useRef(library);
   libraryRef.current = library;
   const pitchRef = useRef(pitch);
@@ -419,6 +423,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   };
 
   const loadDeck = (deck: DeckId, track: Track) => {
+    setBrowserTrackId(track.id);
     engine.load(deck, track.url);
     if ((deck === 'C' || deck === 'D')) setFader((current) => (current[deck] === 0 ? { ...current, [deck]: 0.85 } : current));
     const cues = track.hotCues.map((cue) => (cue ? { ...cue } : null));
@@ -690,9 +695,30 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     if (track) loadDeck(deck, track);
   };
 
-  const midi = (action: string, value: number, edge: MidiEdge) => {
+  const browse = (step: number) => {
+    const list = libraryRef.current;
+    if (!list.length || !step) return;
+    const current = browserTrackIdRef.current;
+    let index = current ? list.findIndex((track) => track.id === current) : -1;
+    if (index < 0) index = step > 0 ? 0 : list.length - 1;
+    else index = (index + (step > 0 ? 1 : -1) + list.length) % list.length;
+    const next = list[index].id;
+    browserTrackIdRef.current = next;
+    setBrowserTrackId(next);
+  };
+
+  const midi = (action: string, value: number, edge: MidiEdge, raw = Math.round(value * 127)) => {
     const [kind, a, b] = action.split(':');
     const deck = a as DeckId;
+    if (kind === 'browse' && edge === 'cc') {
+      const delta = relativeDelta(raw);
+      if (delta) browse(delta > 0 ? 1 : -1);
+      return;
+    }
+    if (kind === 'quantize' && edge === 'note-on') {
+      setQuantize((on) => !on);
+      return;
+    }
     if (kind === 'cross' && edge === 'cc') {
       setCross(value);
       return;
@@ -715,6 +741,19 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     }
     if (!DECKS.includes(deck)) return;
     if (edge === 'cc') {
+      if (kind === 'jog') {
+        const delta = relativeDelta(raw);
+        if (!delta) return;
+        if (b === 'side') {
+          engine.nudge(deck, delta > 0 ? 1.025 : 0.975);
+          window.setTimeout(() => engine.nudge(deck, 1), 110);
+        } else {
+          const pos = engine.position(deck);
+          const max = pos.duration ? Math.max(0, pos.duration - 0.05) : 1e9;
+          engine.seekSeconds(deck, Math.max(0, Math.min(max, pos.time + delta * 0.015)));
+        }
+        return;
+      }
       if (kind === 'fader') setFader((current) => ({ ...current, [deck]: value }));
       if (kind === 'pitch') setPitch((current) => ({ ...current, [deck]: (value * 2 - 1) * pitchRangeRef.current }));
       if (kind === 'filter') setFilter((current) => ({ ...current, [deck]: value * 2 - 1 }));
@@ -728,6 +767,40 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       if (kind === 'cue') cueUp(deck);
       if (kind === 'hot') hotUp(deck, Number(b));
       if (kind === 'bend') engine.nudge(deck, 1);
+      return;
+    }
+    if (kind === 'load') {
+      const track = libraryRef.current.find((item) => item.id === browserTrackIdRef.current) ?? libraryRef.current[0];
+      if (track) loadDeck(deck, track);
+      return;
+    }
+    if (kind === 'loopin') {
+      markLoopIn(deck);
+      return;
+    }
+    if (kind === 'loopout') {
+      markLoopOut(deck);
+      return;
+    }
+    if (kind === 'reloop') {
+      if (loops[deck]) exitLoop(deck);
+      else reloop(deck);
+      return;
+    }
+    if (kind === 'beatloop') {
+      setLoopBeats(deck, 4);
+      return;
+    }
+    if (kind === 'loophalf') {
+      if (loops[deck]) scaleLoop(deck, 0.5);
+      return;
+    }
+    if (kind === 'loopdouble') {
+      if (loops[deck]) scaleLoop(deck, 2);
+      return;
+    }
+    if (kind === 'assign') {
+      if (b === 'A' || b === 'THRU' || b === 'B') setAssign((current) => ({ ...current, [deck]: b }));
       return;
     }
     if (kind === 'play') void play(deck);
@@ -874,6 +947,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     addMemory,
     midi,
     channels,
+    browserTrackId,
+    setBrowserTrackId,
   };
 }
 
@@ -888,6 +963,11 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'title', dir: 1 });
   const [crateName, setCrateName] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const selectedRow = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    selectedRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [desk.browserTrackId]);
 
   const rows = useMemo(() => {
     let list = desk.library;
@@ -1003,8 +1083,10 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
                 {rows.map((track, index) => (
                   <div
                     key={track.id}
-                    className="lib-row"
+                    className={`lib-row ${desk.browserTrackId === track.id ? 'lib-row-sel' : ''}`}
+                    ref={desk.browserTrackId === track.id ? selectedRow : undefined}
                     draggable
+                    onClick={() => desk.setBrowserTrackId(track.id)}
                     onDragStart={(event) => {
                       event.dataTransfer.setData('application/x-freq-track', track.id);
                       event.dataTransfer.effectAllowed = 'copy';
