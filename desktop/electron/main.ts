@@ -27,6 +27,7 @@ import {
   rescanFolderAt,
   writeLibrarySafe,
 } from './portableStore';
+import { startUpdater, stopUpdater } from './updater/updater';
 
 onCallerAudio((pcm, rate, bus) => {
   const payload = { pcm: new Uint8Array(pcm), rate, bus };
@@ -122,12 +123,16 @@ app.whenReady().then(() => {
     callback(['media', 'audioCapture', 'midi', 'midiSysex'].includes(String(permission)));
   });
   createWindow();
+  // Auto-update checks after the window is ready and again every 3 hours.
+  // This never blocks start and stays quiet when there is no network.
+  startUpdater();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on('window-all-closed', () => {
+  stopUpdater();
   stopStream();
   stopWifiShare();
   if (process.platform !== 'darwin') app.quit();

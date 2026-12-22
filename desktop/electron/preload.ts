@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { StreamConfig, StreamStatus } from './controllers/types';
+import type { UpdateState } from '../../shared/updateState';
 
 contextBridge.exposeInMainWorld('freqStream', {
   getDevices: () => ipcRenderer.invoke('freq:get-devices'),
@@ -31,5 +32,19 @@ contextBridge.exposeInMainWorld('freqStream', {
     const handler = (_: unknown, payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'production' }) => cb(payload);
     ipcRenderer.on('freq:caller-pcm', handler);
     return () => ipcRenderer.removeListener('freq:caller-pcm', handler);
+  },
+  freqUpdater: {
+    getState: () => ipcRenderer.invoke('freq:updater-get-state'),
+    check: () => ipcRenderer.invoke('freq:updater-check'),
+    install: () => ipcRenderer.invoke('freq:updater-install'),
+    dismiss: () => ipcRenderer.invoke('freq:updater-dismiss'),
+    dismissFailure: () => ipcRenderer.invoke('freq:updater-dismiss-failure'),
+    setOnAir: (onAir: boolean) => ipcRenderer.send('freq:updater-on-air', Boolean(onAir)),
+    openRelease: () => ipcRenderer.invoke('freq:updater-open-release'),
+    subscribe: (cb: (state: UpdateState) => void) => {
+      const handler = (_: unknown, state: UpdateState) => cb(state);
+      ipcRenderer.on('freq:update-state', handler);
+      return () => ipcRenderer.removeListener('freq:update-state', handler);
+    },
   },
 });

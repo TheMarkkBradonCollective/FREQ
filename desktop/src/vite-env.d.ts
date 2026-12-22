@@ -1,6 +1,9 @@
 import type { StreamConfig, StreamStatus } from '../electron/controllers/types';
 import type { PublicLiveShow } from '../../shared/liveShow';
 import type { PortableLibrary } from '../../shared/libraryFile';
+import type { UpdateState } from '../../shared/updateState';
+
+type UpdateInstallResult = { installed: boolean; blocked?: boolean; message?: string };
 
 type MusicFolderOpened = {
   folder: string;
@@ -66,6 +69,16 @@ declare global {
         write: (folder: string, library: PortableLibrary) => Promise<MusicFolderWrite>;
         readFile: (folder: string, relPath: string) => Promise<MusicFolderRead>;
       };
+    };
+    freqUpdater?: {
+      getState: () => Promise<UpdateState>;
+      check: () => Promise<UpdateState>;
+      install: () => Promise<UpdateInstallResult>;
+      dismiss: () => Promise<UpdateState>;
+      dismissFailure: () => Promise<UpdateState>;
+      setOnAir: (onAir: boolean) => void;
+      openRelease: () => Promise<void>;
+      subscribe: (cb: (state: UpdateState) => void) => () => void;
     };
   }
   interface ImportMetaEnv {
