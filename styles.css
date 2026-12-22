@@ -335,3 +335,103 @@ body,
     animation: none !important;
   }
 }
+
+/* ---- Desktop web console (1024px and up). Phones keep the mobile layout above. ---- */
+@media (min-width: 1024px) {
+  .desktop-side {
+    background-image:
+      radial-gradient(420px 240px at 0% 0%, rgba(184, 255, 60, 0.07), transparent 70%),
+      linear-gradient(180deg, rgba(10, 15, 26, 0.86), rgba(5, 7, 12, 0.94));
+  }
+  .desktop-player {
+    position: relative;
+    z-index: 30;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 22px;
+    background: linear-gradient(180deg, rgba(12, 18, 30, 0.92), rgba(5, 7, 12, 0.97));
+    border-top: 1px solid rgba(160, 190, 230, 0.16);
+    box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+  .desktop-player input[type='range'] {
+    accent-color: #b8ff3c;
+  }
+  .desktop-hero {
+    background:
+      radial-gradient(680px 320px at 12% 0%, rgba(184, 255, 60, 0.08), transparent 70%),
+      linear-gradient(160deg, rgba(20, 30, 48, 0.8), rgba(8, 12, 20, 0.84));
+  }
+  .desk-wall-stage {
+    position: relative;
+    perspective: 900px;
+    padding: 6px 4px;
+  }
+  .desk-wall {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    transform-style: preserve-3d;
+    transform: rotateX(8deg) rotateY(-12deg);
+    animation: float-cover 12s ease-in-out infinite alternate;
+  }
+  .desk-cover {
+    position: relative;
+    padding: 8px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: linear-gradient(160deg, rgba(24, 35, 55, 0.92), rgba(8, 12, 20, 0.94));
+    box-shadow: 0 22px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transform-style: preserve-3d;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease;
+    animation: card-bob 6s ease-in-out infinite alternate;
+  }
+  .desk-cover:nth-child(2n) {
+    animation-duration: 7.5s;
+  }
+  .desk-cover:nth-child(odd) {
+    transform: translateZ(34px) rotateY(5deg);
+  }
+  .desk-cover:nth-child(even) {
+    transform: translateZ(8px) rotateY(-6deg);
+  }
+  .desk-cover:hover {
+    transform: translateZ(58px) rotateY(0deg) translateY(-4px);
+    box-shadow: 0 30px 54px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(184, 255, 60, 0.28);
+  }
+  .desk-cover-art {
+    position: relative;
+    height: 82px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    font-weight: 900;
+    font-size: 34px;
+    color: #05100a;
+  }
+  .desk-cover-art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.22) 0 2px, transparent 2px 12px);
+    opacity: 0.35;
+  }
+  .freq-share-pop {
+    width: 380px;
+    padding: 16px;
+  }
+  .freq-wall-stage {
+    display: none;
+  }
+  .desktop-side .tw-scroll {
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  .desk-wall, .desk-cover {
+    animation: none !important;
+  }
+}

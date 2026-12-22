@@ -4,6 +4,8 @@ import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
 import FreqHero from './FreqHero';
+import DesktopHome from './DesktopHome';
+import { useIsDesktop } from '../lib/useIsDesktop';
 import { categoryArt, stationThumb } from '../lib/stationArt';
 import { compact, viewers } from '../lib/format';
 import { isBundledListener } from '../lib/clientMode';
@@ -113,6 +115,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   onOpenProfile,
   onHostWifi,
 }) => {
+  const isDesktop = useIsDesktop();
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
   const liveLocal = useMemo(() => live.filter(isLocalNetworkStation), [live]);
@@ -124,6 +127,25 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
     const match = CATEGORIES.find((c) => c.name === category)?.match;
     return match ? live.filter((s) => match.test(s.genre)) : live;
   }, [live, category]);
+
+  // Wide screens use their own desktop radio console. Phones keep the layout below.
+  if (isDesktop) {
+    return (
+      <DesktopHome
+        stations={stations}
+        tab={tab}
+        query={query}
+        category={category}
+        signedIn={signedIn}
+        onCategory={onCategory}
+        onTuneIn={onTuneIn}
+        onBrowse={onBrowse}
+        onSignIn={onSignIn}
+        onSignUp={onSignUp}
+        onHostWifi={onHostWifi}
+      />
+    );
+  }
 
   if (tab === 'SEARCH') {
     const q = query.trim().toLowerCase();

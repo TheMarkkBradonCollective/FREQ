@@ -24,6 +24,7 @@ import WifiShareBar from './components/WifiShareBar';
 import HomeFeed, { type HomeTab } from './components/HomeFeed';
 import TopNav from './components/TopNav';
 import SideRail from './components/SideRail';
+import DesktopPlayerBar from './components/DesktopPlayerBar';
 import { Radio } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { markStationCreated } from './services/authService';
@@ -225,6 +226,7 @@ const App: React.FC = () => {
   };
 
   const unread = user ? notifications.filter((n) => !n.read).length : 0;
+  const playerStation = activeStation ?? listenerStations.find((station) => station.isLive) ?? listenerStations[0] ?? null;
 
   if (showSplash) {
     return <SplashScreen />;
@@ -347,6 +349,10 @@ const App: React.FC = () => {
         )}
       </main>
       </div>
+
+      {currentView === AppView.HOME && (
+        <DesktopPlayerBar station={playerStation} onOpen={handleTuneIn} />
+      )}
 
       {currentView !== AppView.AUTH && (
         <BottomNavigation
