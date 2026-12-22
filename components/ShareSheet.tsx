@@ -81,8 +81,8 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ stationId, title, text, classNa
             </button>
           </div>
           <p className="mb-2 truncate font-mono text-[11px] text-tw-muted">{link}</p>
-          <div className="grid grid-cols-2 gap-1.5">
-            <button type="button" onClick={copy} className="freq-share-chip col-span-2">
+          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-3 lg:gap-2">
+            <button type="button" onClick={copy} className="freq-share-chip col-span-2 lg:col-span-3">
               {copied ? <Check className="h-3.5 w-3.5 text-freq-neon" /> : <Link2 className="h-3.5 w-3.5" />}
               {copied ? 'Link copied' : 'Copy link'}
             </button>
@@ -90,7 +90,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ stationId, title, text, classNa
             <a className="freq-share-chip" href={`https://wa.me/?text=${encodedText}`} target="_blank" rel="noreferrer">WhatsApp</a>
             <a className="freq-share-chip" href={`https://t.me/share/url?url=${encoded}&text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">Telegram</a>
             <a className="freq-share-chip" href={`https://www.facebook.com/sharer/sharer.php?u=${encoded}`} target="_blank" rel="noreferrer">Facebook</a>
-            <a className="freq-share-chip col-span-2" href={`https://www.reddit.com/submit?url=${encoded}&title=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">Reddit</a>
+            <a className="freq-share-chip col-span-2 lg:col-span-3" href={`https://www.reddit.com/submit?url=${encoded}&title=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">Reddit</a>
           </div>
         </div>
       )}

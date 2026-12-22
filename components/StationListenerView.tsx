@@ -463,12 +463,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-2 pt-3 sm:px-4 sm:pb-3 sm:pt-4">
-          <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
-            <img src={station.avatarUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-tw-live ring-offset-2 ring-offset-tw-bg sm:h-14 sm:w-14" />
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-2 pt-3 sm:px-4 sm:pb-3 sm:pt-4 lg:items-center lg:gap-6 lg:px-7 lg:py-5">
+          <div className="flex min-w-0 flex-1 basis-64 items-start gap-3 lg:items-center lg:gap-4">
+            <img src={station.avatarUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-tw-live ring-offset-2 ring-offset-tw-bg sm:h-14 sm:w-14 lg:h-16 lg:w-16" />
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold leading-6 text-tw-text">{station.name}</h1>
-              <p className="truncate text-sm font-semibold leading-5 text-tw-text">{station.currentTrack ? `Now playing: ${station.currentTrack}` : station.description}</p>
+              <h1 className="truncate text-lg font-bold leading-6 text-tw-text lg:text-2xl lg:font-black lg:tracking-tight">{station.name}</h1>
+              <p className="truncate text-sm font-semibold leading-5 text-tw-text lg:text-[15px]">{station.currentTrack ? `Now playing: ${station.currentTrack}` : station.description}</p>
               <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">@{station.host}</p>
               {station.crew && <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">{station.crew}</p>}
               <div className="mt-1.5 hidden flex-wrap gap-1.5 sm:flex">
@@ -511,7 +511,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           </div>
         </div>
 
-        <div className="tw-scroll flex shrink-0 overflow-x-auto border-b border-tw-border px-2">
+        <div className="tw-scroll flex shrink-0 overflow-x-auto border-b border-tw-border px-2 lg:gap-1 lg:px-6">
           {tabs.map((item) => (
             <button
               key={item.id}
@@ -548,27 +548,42 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           </div>
 
           {activeTab === 'ABOUT' && (
-            <div className="space-y-5 p-4">
-              <div className="freq-glass rounded-2xl p-4">
-                <h2 className="text-base font-black text-white">About {station.name}</h2>
-                <p className="mt-1 text-sm text-tw-muted">{compact(station.listeners)} listeners tuned in</p>
-                <p className="mt-3 text-sm leading-relaxed text-tw-text">{station.description}</p>
-                {station.crew && <p className="mt-3 text-sm leading-relaxed text-tw-muted">{station.crew}</p>}
-              </div>
-              <div className="freq-glass rounded-2xl p-4">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h2 className="text-base font-black text-white">Highlights</h2>
-                  <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-freq-neon">Radio clips</span>
+            <div className="space-y-5 p-4 lg:space-y-6 lg:p-7">
+              <div className="freq-glass rounded-2xl p-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:gap-8 lg:rounded-3xl lg:p-7">
+                <div>
+                  <p className="mb-1 text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">Station</p>
+                  <h2 className="text-base font-black text-white lg:text-2xl lg:tracking-tight">About {station.name}</h2>
+                  <p className="mt-1 text-sm text-tw-muted">{compact(station.listeners)} listeners tuned in</p>
                 </div>
-                <ul className="space-y-2">
+                <div>
+                  <p className="mt-3 text-sm leading-relaxed text-tw-text lg:mt-0 lg:text-[15px]">{station.description}</p>
+                  {station.crew && <p className="mt-3 text-sm leading-relaxed text-tw-muted">{station.crew}</p>}
+                </div>
+              </div>
+              <div className="freq-glass rounded-2xl p-4 lg:rounded-3xl lg:p-7">
+                <div className="mb-3 flex items-center justify-between gap-2 lg:mb-5">
+                  <div>
+                    <p className="mb-1 text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">Radio clips</p>
+                    <h2 className="text-base font-black text-white lg:text-xl lg:tracking-tight">Highlights</h2>
+                  </div>
+                  <span className="hidden text-[10.5px] font-bold uppercase tracking-[0.16em] text-tw-muted lg:inline">Share any moment</span>
+                </div>
+                <ul className="space-y-2 lg:grid lg:grid-cols-3 lg:gap-4 lg:space-y-0">
                   {HIGHLIGHTS.map((clip) => (
-                    <li key={clip.title} className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full freq-orb text-[11px] font-black">{clip.time}</span>
+                    <li key={clip.title} className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3 lg:flex-col lg:items-stretch lg:gap-3 lg:rounded-2xl lg:p-4">
+                      <div className="flex items-center gap-2 lg:justify-between">
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full freq-orb text-[11px] font-black">{clip.time}</span>
+                        <span className="hidden lg:inline-flex">
+                          <ShareSheet stationId={station.id} title={`${clip.title} — ${station.name}`} text={`${clip.title} on ${station.name}, live on FREQ`} compact />
+                        </span>
+                      </div>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold text-white">{clip.title}</span>
-                        <span className="block truncate text-xs text-tw-muted">{clip.note}</span>
+                        <span className="block truncate text-sm font-bold text-white lg:whitespace-normal">{clip.title}</span>
+                        <span className="block truncate text-xs text-tw-muted lg:whitespace-normal lg:leading-relaxed">{clip.note}</span>
                       </span>
-                      <ShareSheet stationId={station.id} title={`${clip.title} — ${station.name}`} text={`${clip.title} on ${station.name}, live on FREQ`} compact />
+                      <span className="lg:hidden">
+                        <ShareSheet stationId={station.id} title={`${clip.title} — ${station.name}`} text={`${clip.title} on ${station.name}, live on FREQ`} compact />
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -596,7 +611,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       </div>
 
       {station.shown?.chat !== false && (
-      <aside className="hidden h-full w-[340px] shrink-0 border-l border-black lg:flex">
+      <aside className="hidden h-full w-[300px] shrink-0 border-l border-black lg:flex xl:w-[340px]">
         <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" />
       </aside>
       )}
