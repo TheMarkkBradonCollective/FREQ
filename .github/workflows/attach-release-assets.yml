@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.3.4)'
+        description: 'Release tag (e.g. v1.3.5)'
         required: true
-        default: 'v1.3.4'
+        default: 'v1.3.5'
   push:
     branches: [main]
     paths:
@@ -25,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ inputs.tag || 'v1.3.4' }}"
+          TAG="${{ inputs.tag || 'v1.3.5' }}"
           VER="${TAG#v}"
           gh release upload "$TAG" \
             "releases/FREQ-Studio-${VER}-Setup.exe" \
