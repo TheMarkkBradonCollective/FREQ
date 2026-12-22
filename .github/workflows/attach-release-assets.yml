@@ -1,0 +1,33 @@
+name: Attach release assets
+
+# One-shot helper: attach the installers committed in releases/ to the v1.3.3 release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag'
+        required: true
+        default: 'v1.3.3'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/attach-release-assets.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload installers to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.tag || 'v1.3.3' }}"
+          gh release upload "$TAG" \
+            releases/FREQ-Studio-1.3.3-Setup.exe \
+            releases/FREQ-Studio-1.3.3-Portable.exe \
+            --clobber
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes \(.url)"'
