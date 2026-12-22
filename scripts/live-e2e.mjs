@@ -113,18 +113,18 @@ const pub = await fetch(`${BASE}/api/stations`, {
 });
 console.log('publish live:', pub.status);
 
-const stations = await fetch(`${BASE}/api/stations`).then((r) => r.json());
-const row = stations.stations?.find((s) => s.host_name === handle);
-console.log('station JSON while live:', JSON.stringify(row));
-relayStatus = await fetch(`${BASE}/api/relay/status?station=${handle}`).then((r) => r.json());
-console.log('relay status while live:', JSON.stringify(relayStatus));
-
 const listenStart = Date.now();
 let resolveListen;
 const listenDone = new Promise((resolve) => { resolveListen = resolve; });
 let firstChunkAt = 0;
 const collect = await fetch(`${BASE}/api/relay/stream?station=${handle}`);
 console.log('stream response:', collect.status, collect.headers.get('content-type'), 'cors:', collect.headers.get('access-control-allow-origin'));
+await sleep(300);
+const stations = await fetch(`${BASE}/api/stations`).then((r) => r.json());
+const row = stations.stations?.find((s) => s.host_name === handle);
+console.log('station JSON while live:', JSON.stringify(row));
+relayStatus = await fetch(`${BASE}/api/relay/status?station=${handle}`).then((r) => r.json());
+console.log('relay status while live:', JSON.stringify(relayStatus));
 if (collect.ok && collect.body) {
   const out = fs.createWriteStream(outFile);
   let got = 0;
