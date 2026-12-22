@@ -257,7 +257,7 @@ const App: React.FC = () => {
       {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
         <SideRail stations={listenerStations} activeId={activeStation?.id} onSelect={handleTuneIn} />
       )}
-      <main className="flex-1 min-w-0 min-h-0 flex flex-col relative overflow-hidden pb-14 lg:pb-0">
+      <main className="tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 lg:pb-0">
         {currentView === AppView.HOME && (
           <HomeFeed
             stations={listenerStations}

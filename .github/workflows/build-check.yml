@@ -16,3 +16,13 @@ jobs:
       - run: npm run build
       - name: Type-check and bundle Pages Functions
         run: npx tsc -p functions/tsconfig.json && npx wrangler pages functions build --outdir /tmp/fn-out
+      - name: Guard the Worker deploy config
+        run: |
+          grep -q '^main = "worker/index.ts"' wrangler.toml
+          grep -q '^\[assets\]' wrangler.toml
+          grep -q 'directory = "./dist"' wrangler.toml
+          if grep -q 'pages_build_output_dir' wrangler.toml; then
+            echo 'wrangler.toml must stay a Worker config; put Pages settings in wrangler.pages.toml'
+            exit 1
+          fi
+          grep -q "startsWith('/api/')" worker/index.ts

@@ -2,7 +2,7 @@
  * FREQ Cloudflare Worker: serves the built site from ./dist and routes /api/* to
  * the same handler that Pages Functions use (functions/api/[[path]].ts).
  *
- * Deploy: npx wrangler deploy --config wrangler.worker.toml
+ * Deploy: npx wrangler deploy (uses wrangler.toml at the repo root)
  * Secrets (Worker settings): DATABASE_URL, JWT_SECRET. Optional var: CORS_ORIGIN.
  */
 import { onRequest } from '../functions/api/[[path]]';
