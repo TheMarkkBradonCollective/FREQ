@@ -5,7 +5,7 @@ const CATALOG_CACHE = 'studio.catalog';
 const PENDING_CACHE = 'studio.pendingAir';
 const LAST_AIR_CACHE = 'studio.lastAir';
 
-type SavedSession = { access_token: string; user_id: string; email: string };
+export type SavedSession = { access_token: string; user_id: string; email: string };
 
 export type StudioStation = {
   id?: string;

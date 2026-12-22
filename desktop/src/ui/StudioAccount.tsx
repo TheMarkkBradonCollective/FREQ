@@ -7,12 +7,13 @@ import {
   signInStudioAccount,
   signOutStudioAccount,
   studioAccountReady,
+  type SavedSession,
   type StudioCatalogCache,
 } from '../liveCatalog';
 import { useOnline } from '../offline';
 import { Dock } from './Dock';
 
-export function StudioAccount() {
+export function StudioAccount({ onAccountChange }: { onAccountChange?: (account: SavedSession | null) => void } = {}) {
   const [account, setAccount] = useState(readStudioAccount);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -53,6 +54,7 @@ export function StudioAccount() {
               onClick={() => {
                 signOutStudioAccount();
                 setAccount(null);
+                onAccountChange?.(null);
               }}
             >
               Sign out
@@ -72,6 +74,7 @@ export function StudioAccount() {
                   .then((next) => {
                     setAccount(next);
                     setPassword('');
+                    onAccountChange?.(next);
                   })
                   .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Sign in failed.'));
               }}

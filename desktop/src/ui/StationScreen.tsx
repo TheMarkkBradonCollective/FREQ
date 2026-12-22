@@ -40,6 +40,8 @@ import { StudioAccount } from './StudioAccount';
 import { StudioSignIn } from './StudioSignIn';
 import { ShareLinks } from './ShareLinks';
 import { onStudioRoleChange, studioRoleChosen } from '../appRole';
+import { readStudioAccount, studioAccountReady } from '../liveCatalog';
+import { readStationDetails, writeStationDetails } from '../stationDetails';
 
 type Props = {
   role: AppRole;
@@ -209,6 +211,7 @@ export function StationScreen(props: Props) {
       setNotice(canSwitchShow(readBroadcast()) || 'Could not save the show. Try again.');
       return;
     }
+    writeStationDetails({ ...readStationDetails(), name: name.slice(0, 80), at: Date.now() });
     setDraft('');
     setShows(listStations());
     setActiveId(saved.id);
@@ -291,6 +294,8 @@ export function StationScreen(props: Props) {
   };
 
   const [signedIn, setSignedIn] = useState(studioRoleChosen);
+  const [account, setAccount] = useState(readStudioAccount);
+  const accountReady = studioAccountReady();
   useEffect(() => onStudioRoleChange(() => setSignedIn(studioRoleChosen())), []);
 
   if (!producer) {
@@ -318,9 +323,9 @@ export function StationScreen(props: Props) {
     ? `${PUBLIC_SITE}/?station=${normalizeHandle(handleDraft)}`
     : PUBLIC_SITE;
   const ready = [
-    { label: 'Account', done: true },
+    { label: accountReady ? (account ? 'Account signed in' : 'Sign in to publish') : 'Account', done: !accountReady || Boolean(account) },
     { label: 'Station setup', done: hasShow },
-    { label: 'Team ready', done: !block || block.startsWith('Waiting') ? !block : false },
+    { label: 'Team ready', done: !block },
   ];
 
   return (
@@ -424,13 +429,16 @@ export function StationScreen(props: Props) {
           )}
         </div>
 
+        <div className="go-account">
+          <StudioAccount onAccountChange={setAccount} />
+        </div>
+
         <details className="advanced-drawer">
           <summary>
             <span>Advanced setup</span>
             <small>Station ID, team, Ready, comments and off-air controls</small>
           </summary>
           <div className="advanced-body">
-            <StudioAccount />
             <Dock title={SHOW_TERMS.station}>
               <div className="stack">
                 <p className="hint">

@@ -822,6 +822,8 @@ textarea.input { padding: 9px 11px; }
 }
 
 .go-checklist { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.go-account { margin-top: 10px; }
+.go-account .dock { background: var(--glass); backdrop-filter: blur(14px); }
 .go-check {
   display: inline-flex;
   align-items: center;
