@@ -3,12 +3,31 @@ import type { MidiPortInfo } from '../controllers/types';
 
 const MIDI_SCRIPT = `
 $names = New-Object System.Collections.Generic.List[string]
-$match = 'MIDI|DDJ|Pioneer|Denon|Numark|Traktor|Hercules|Rane|Xone|DJ Controller|DJControl|CDJ|XDJ|AlphaTheta|Rekordbox'
-Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match $match } | ForEach-Object { if ($_.Name) { $names.Add([string]$_.Name) } }
+$match = 'MIDI|DDJ|Pioneer|Denon|Numark|Traktor|Kontrol|Hercules|Rane|Xone|Allen|DJ Controller|DJControl|CDJ|XDJ|AlphaTheta|Rekordbox|Serato|Reloop|Roland|Korg|Akai|Vestax|Gemini|Stanton|inMusic|Prime|SC Live|Mixon|Omnis|VCI|Inpulse|Beatpad|Beatmix'
+# USB vendor IDs for common DJ brands: Pioneer DJ, AlphaTheta, Native Instruments, Denon/inMusic,
+# Numark, Hercules, Rane, Allen & Heath, Reloop, Roland, Akai, Vestax, Gemini, Stanton, Korg, M-Audio.
+$vids = 'VID_08E4|VID_2B73|VID_17CC|VID_154E|VID_06F8|VID_0B63|VID_1397|VID_2667|VID_0582|VID_09E8|VID_0B49|VID_13E5|VID_12F2|VID_0944|VID_0763'
+$vendorNames = @{
+  'VID_08E4' = 'Pioneer DJ controller'
+  'VID_2B73' = 'AlphaTheta DJ controller'
+  'VID_17CC' = 'Native Instruments controller'
+  'VID_154E' = 'Denon or Numark DJ controller'
+  'VID_06F8' = 'Hercules DJ controller'
+  'VID_0B63' = 'Rane DJ controller'
+  'VID_1397' = 'Allen & Heath DJ mixer'
+  'VID_2667' = 'Reloop DJ controller'
+  'VID_0582' = 'Roland DJ controller'
+  'VID_09E8' = 'Akai DJ controller'
+  'VID_0944' = 'Korg DJ controller'
+}
+Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match $match -or $_.PNPDeviceID -match $vids } | ForEach-Object { if ($_.Name) { $names.Add([string]$_.Name) } }
 try {
-  Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -match $match -or $_.InstanceId -match 'VID_08E4|VID_2B73' } | ForEach-Object {
+  Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -match $match -or $_.InstanceId -match $vids } | ForEach-Object {
     $n = [string]$_.FriendlyName
-    if ($n -match '^(USB Composite Device|USB Device|Unknown Device)$' -and $_.InstanceId -match 'VID_08E4|VID_2B73') { $n = 'Pioneer DJ controller' }
+    $vid = ([regex]::Match([string]$_.InstanceId, 'VID_[0-9A-Fa-f]{4}')).Value.ToUpperInvariant()
+    if (($n -match '^(USB Composite Device|USB Device|Unknown Device|USB Input Device|HID-compliant vendor-defined device)$' -or -not $n) -and $vendorNames.ContainsKey($vid)) {
+      $n = $vendorNames[$vid]
+    }
     if ($n) { $names.Add($n) }
   }
 } catch {}

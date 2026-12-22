@@ -3,9 +3,12 @@ import test from 'node:test';
 import {
   connectStatus,
   controllerFromDriver,
+  detectGearDevices,
   driverIsLive,
   driversFromLines,
+  gearKey,
   looksLikeController,
+  sameController,
   visibleGearNames,
 } from './gearConnect.ts';
 
@@ -81,6 +84,63 @@ test('a plugged-in DDJ-RB connects through the installed driver', () => {
     connectStatus({ midi: ['DDJ-RB MIDI'], devices: [], error: '', drivers }),
     'DDJ-RB connected through the DDJ-RB Driver.',
   );
+});
+
+test('a live DDJ-RB is detected as one controller with two decks', () => {
+  const devices = detectGearDevices({
+    midi: ['DDJ-RB MIDI'],
+    devices: ['DDJ-RB', 'Speakers (Realtek)'],
+    drivers: driversFromLines(['DDJ-RB Driver\t1.300\tPioneer DJ Corporation']),
+  });
+  assert.equal(devices.length, 1);
+  assert.equal(devices[0].name, 'DDJ-RB');
+  assert.equal(devices[0].kind, 'controller');
+  assert.equal(devices[0].decks, 2);
+  assert.equal(devices[0].live, true);
+  assert.equal(devices[0].driver, 'DDJ-RB Driver');
+});
+
+test('driver, MIDI, and USB spellings merge and four-deck models keep four decks', () => {
+  const devices = detectGearDevices({
+    midi: ['DDJ-1000 MIDI'],
+    devices: ['DDJ-1000', 'Pioneer DJ controller'],
+    drivers: driversFromLines(['DDJ-1000 Driver\t1.110\tAlphaTheta Corporation']),
+  });
+  assert.equal(devices.length, 1);
+  assert.equal(devices[0].decks, 4);
+  assert.match(devices[0].name, /DDJ-1000/i);
+});
+
+test('non-controller audio and generic MIDI names are left out', () => {
+  const devices = detectGearDevices({
+    midi: ['Microsoft GS Wavetable Synth'],
+    devices: ['USB Audio Device', 'Intel Smart Sound Technology'],
+  });
+  assert.deepEqual(devices, []);
+});
+
+test('a plugged-in USB controller with no MIDI port is detected but not live', () => {
+  const devices = detectGearDevices({ midi: [], devices: ['DDJ-RB'] });
+  assert.equal(devices.length, 1);
+  assert.equal(devices[0].live, false);
+});
+
+test('other common brands are detected', () => {
+  const devices = detectGearDevices({
+    midi: ['Denon DJ Prime 4 MIDI', 'Numark Mixtrack Pro MIDI', 'Traktor Kontrol S4'],
+    devices: [],
+  });
+  const names = devices.map((item) => item.name.toLowerCase());
+  assert.ok(names.some((name) => name.includes('prime 4')));
+  assert.ok(names.some((name) => name.includes('mixtrack')));
+  assert.ok(names.some((name) => name.includes('kontrol')));
+  assert.equal(devices.find((item) => /kontrol/i.test(item.name))?.decks, 4);
+});
+
+test('remembered controller matching tolerates spelling differences', () => {
+  assert.equal(gearKey('DDJ-RB MIDI'), 'ddjrbmidi');
+  assert.equal(sameController('DDJ-RB', 'Pioneer DDJ RB'), true);
+  assert.equal(sameController('DDJ-400', 'DDJ-RB'), false);
 });
 
 test('an installed driver with nothing plugged in is not a connection', () => {

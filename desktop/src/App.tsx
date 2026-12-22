@@ -8,12 +8,13 @@ import { Meter } from './ui/Meter';
 import { captureAirSnapshot } from './airSnapshot';
 import { currentCatalog, readBoard, reconcileBoard, writeBoard, writeGearNames } from './sound/board';
 import { requestConnectPanel } from './gear/access';
-import { GEAR_SCAN_EVENT, scanGear, type GearScan } from './gear/scan';
+import { GEAR_SCAN_EVENT, type GearScan } from './gear/scan';
 import { BROADCAST } from '../../shared/broadcastLanguage';
 import { readyBlock } from '../../shared/broadcastSession';
 import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, readBroadcast, writeBroadcast } from './broadcastSession';
 import { publishStudioAir, readStudioAccount } from './liveCatalog';
+import { useOnline } from './offline';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended } from './license/extended';
 import { readStationDetails, STATION_EVENT, useRemoteStation } from './stationDetails';
@@ -102,6 +103,7 @@ function StudioApp() {
   const [channelTitles, setChannelTitles] = useState(['', '', '', '']);
   const [channelOn, setChannelOn] = useState([false, false, false, false]);
   const [popoutDj, setPopoutDj] = useState(false);
+  const online = useOnline();
 
   useEffect(() => {
     writeBroadcast(readBroadcast());
@@ -710,6 +712,11 @@ function StudioApp() {
           <span>OUT</span>
           <Meter horizontal read={() => engine.level('MASTER')} />
         </div>
+        {!online && (
+          <span className="offline-chip offline-chip-off" title="No internet. DJ, local playback, crates, and controllers keep working. Sign in and station publishing resume online.">
+            <i />OFFLINE
+          </span>
+        )}
         <div className={`onair ${live ? 'onair-on' : ''}`}>
           <i />
           <b>{live || air.phase === 'on-air' ? BROADCAST.onAir : air.phase === 'day-closed' ? BROADCAST.closedForDay : BROADCAST.preStream}</b>
@@ -824,7 +831,7 @@ function StudioApp() {
         <span>{errorText || (live ? BROADCAST.onAir : screenLabel)}</span>
         <span className="sb-sep" />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
-        {showDj && <button type="button" className="btn btn-sm" onClick={() => { void scanGear(); setScreen('dj'); requestConnectPanel(); }}>Connect</button>}
+        {showDj && <button type="button" className="btn btn-sm" onClick={() => { setScreen('dj'); requestConnectPanel(); }}>Controllers</button>}
         <div className="spacer" />
         <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 sound' : ''}{showModeration ? ' · Alt+4 moderation' : ''}{showBroadcast ? ' · Alt+5 broadcast' : ''}{showDigital ? ' · Alt+6 digital' : ''}{showProducer ? ' · Alt+7 producer' : ''}</span>
         <span className="sb-sep" />

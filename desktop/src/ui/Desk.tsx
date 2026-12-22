@@ -3,6 +3,19 @@ import { decksForCount, describeHardware, readSavedDeckCount, writeSavedDeckCoun
 import type { MidiEdge } from '../dj/midi';
 import { compatibleKeys, formatDuration, jumpBeats, quantizeTime, splitName } from '../dj/theory';
 import { readMics, setMicLevel } from '../mics';
+import {
+  deleteOfflineTrack,
+  loadOfflineTracks,
+  readOfflineCrateId,
+  readOfflineCrates,
+  readOfflinePrepare,
+  saveOfflineMeta,
+  storeOfflineTrack,
+  writeOfflineCrateId,
+  writeOfflineCrates,
+  writeOfflinePrepare,
+  type OfflineTrackMeta,
+} from '../dj/offlineLibrary';
 import type { CrossCurve, DeckId, FxType, StudioEngine, XfAssign } from '../studioEngine';
 
 export type { DeckId };
@@ -68,6 +81,29 @@ function blankCues(): HotCue[] {
   return Array.from({ length: 8 }, () => null);
 }
 
+/** Metadata saved with the local audio blob for offline use. */
+function toOfflineMeta(track: Track): OfflineTrackMeta {
+  return {
+    id: track.id,
+    name: track.name,
+    artist: track.artist,
+    title: track.title,
+    bpm: track.bpm,
+    key: track.key,
+    keyName: track.keyName,
+    duration: track.duration,
+    downbeat: track.downbeat,
+    analyzing: track.analyzing,
+    peaks: track.peaks ? Array.from(track.peaks) : null,
+    low: track.low ? Array.from(track.low) : null,
+    mid: track.mid ? Array.from(track.mid) : null,
+    high: track.high ? Array.from(track.high) : null,
+    hotCues: track.hotCues.map((cue) => (cue ? { time: cue.time, color: cue.color } : null)),
+    memory: track.memory.slice(),
+    updatedAt: Date.now(),
+  };
+}
+
 function mod(value: number, size: number) {
   return ((value % size) + size) % size;
 }
@@ -117,9 +153,9 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const [fxType, setFxType] = useState<FxType>('echo');
   const [fxBeats, setFxBeats] = useState(1);
   const [fxWet, setFxWet] = useState(0.45);
-  const [crates, setCrates] = useState<Crate[]>([]);
-  const [crateId, setCrateId] = useState<string>('all');
-  const [prepare, setPrepare] = useState<string[]>([]);
+  const [crates, setCrates] = useState<Crate[]>(readOfflineCrates);
+  const [crateId, setCrateId] = useState<string>(readOfflineCrateId);
+  const [prepare, setPrepare] = useState<string[]>(readOfflinePrepare);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
 
   const decksRef = useRef(decks);
@@ -153,6 +189,59 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     engine.start();
     return () => engine.stop();
   }, [engine]);
+
+  // Crates and the prepare list stay on this computer and work offline.
+  useEffect(() => {
+    writeOfflineCrates(crates);
+  }, [crates]);
+  useEffect(() => {
+    writeOfflineCrateId(crateId);
+  }, [crateId]);
+  useEffect(() => {
+    writeOfflinePrepare(prepare);
+  }, [prepare]);
+
+  // Restore the local collection (audio blobs, analysis, cues) from this computer.
+  useEffect(() => {
+    let dead = false;
+    void loadOfflineTracks().then((rows) => {
+      if (dead || !rows.length) return;
+      const restored: Track[] = rows.map(({ meta, blob }) => {
+        const cues = Array.isArray(meta.hotCues) && meta.hotCues.length
+          ? Array.from({ length: 8 }, (_, index) => {
+              const cue = meta.hotCues[index];
+              return cue && typeof cue.time === 'number' ? { time: cue.time, color: cue.color || HOT_COLORS[index] } : null;
+            })
+          : blankCues();
+        return {
+          id: meta.id,
+          name: meta.name,
+          url: URL.createObjectURL(blob),
+          artist: meta.artist || '',
+          title: meta.title || meta.name,
+          bpm: typeof meta.bpm === 'number' ? meta.bpm : null,
+          key: meta.key || null,
+          keyName: meta.keyName || null,
+          duration: typeof meta.duration === 'number' ? meta.duration : null,
+          downbeat: typeof meta.downbeat === 'number' ? meta.downbeat : 0,
+          analyzing: false,
+          low: meta.low ? Float32Array.from(meta.low) : null,
+          mid: meta.mid ? Float32Array.from(meta.mid) : null,
+          high: meta.high ? Float32Array.from(meta.high) : null,
+          peaks: meta.peaks ? Float32Array.from(meta.peaks) : null,
+          hotCues: cues,
+          memory: Array.isArray(meta.memory) ? meta.memory.slice() : [],
+        };
+      });
+      setLibrary((current) => {
+        const have = new Set(current.map((track) => track.id));
+        return [...current, ...restored.filter((track) => !have.has(track.id))];
+      });
+    });
+    return () => {
+      dead = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!decksLive) {
@@ -246,41 +335,53 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const rememberCues = (deck: DeckId, cues: HotCue[]) => {
     const trackId = decksRef.current[deck].trackId;
     if (!trackId) return;
+    const found = libraryRef.current.find((track) => track.id === trackId);
+    if (found) void saveOfflineMeta(toOfflineMeta({ ...found, hotCues: cues }));
     setLibrary((current) => current.map((track) => (track.id === trackId ? { ...track, hotCues: cues } : track)));
   };
 
   const addFiles = (files: FileList | File[] | null) => {
     if (!files) return [];
-    const unique: Track[] = [];
+    const pairs: { track: Track; file: File }[] = [];
     Array.from(files).forEach((file) => {
       if (!file.type.startsWith('audio/') && !AUDIO.test(file.name)) return;
       const id = `${file.name}-${file.size}`;
-      if (libraryRef.current.some((track) => track.id === id) || unique.some((track) => track.id === id)) return;
+      if (libraryRef.current.some((track) => track.id === id) || pairs.some((item) => item.track.id === id)) return;
       const names = splitName(file.name);
-      unique.push({
-        id,
-        name: file.name,
-        url: URL.createObjectURL(file),
-        artist: names.artist,
-        title: names.title,
-        bpm: null,
-        key: null,
-        keyName: null,
-        duration: null,
-        downbeat: 0,
-        analyzing: true,
-        low: null,
-        mid: null,
-        high: null,
-        peaks: null,
-        hotCues: blankCues(),
-        memory: [],
+      pairs.push({
+        file,
+        track: {
+          id,
+          name: file.name,
+          url: URL.createObjectURL(file),
+          artist: names.artist,
+          title: names.title,
+          bpm: null,
+          key: null,
+          keyName: null,
+          duration: null,
+          downbeat: 0,
+          analyzing: true,
+          low: null,
+          mid: null,
+          high: null,
+          peaks: null,
+          hotCues: blankCues(),
+          memory: [],
+        },
       });
     });
+    const unique = pairs.map((pair) => pair.track);
     if (!unique.length) return [];
     setLibrary((current) => [...current, ...unique]);
+    const stored = new Map<string, Promise<void>>();
+    pairs.forEach(({ track, file }) => {
+      // Save the audio blob and starter metadata on this computer for offline use.
+      stored.set(track.id, storeOfflineTrack({ meta: toOfflineMeta(track), blob: file }));
+    });
     unique.forEach((track) => {
-      engine.analyze(track.url).then((result) => {
+      const saved = stored.get(track.id) ?? Promise.resolve();
+      engine.analyze(track.url).then(async (result) => {
         const patch = {
           analyzing: false,
           bpm: result.bpm || null,
@@ -293,6 +394,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           high: result.high,
           peaks: result.peaks,
         };
+        await saved;
+        void saveOfflineMeta(toOfflineMeta({ ...track, ...patch }));
         setLibrary((current) => current.map((item) => (item.id === track.id ? { ...item, ...patch } : item)));
         setDecks((current) => {
           const next = { ...current };
@@ -354,6 +457,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const removeTrack = (id: string) => {
     const track = libraryRef.current.find((item) => item.id === id);
     if (track) URL.revokeObjectURL(track.url);
+    void deleteOfflineTrack(id);
     setLibrary((current) => current.filter((item) => item.id !== id));
     setPrepare((current) => current.filter((item) => item !== id));
     setCrates((current) => current.map((crate) => ({ ...crate, trackIds: crate.trackIds.filter((item) => item !== id) })));
@@ -505,7 +609,11 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     if (bpm < 60 || bpm > 200) return;
     setDecks((current) => ({ ...current, [deck]: { ...current[deck], bpm } }));
     const trackId = decksRef.current[deck].trackId;
-    if (trackId) setLibrary((current) => current.map((track) => (track.id === trackId ? { ...track, bpm } : track)));
+    if (trackId) {
+      const found = libraryRef.current.find((track) => track.id === trackId);
+      if (found) void saveOfflineMeta(toOfflineMeta({ ...found, bpm }));
+      setLibrary((current) => current.map((track) => (track.id === trackId ? { ...track, bpm } : track)));
+    }
   };
 
   const nudgeGrid = (deck: DeckId, seconds: number) => {
@@ -553,7 +661,11 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     const time = quantizeTime(engine.position(deck).time, state.bpm, state.downbeat, quantizeRef.current);
     const next = [...(memory[deck] || []), time].sort((a, b) => a - b).slice(0, 16);
     setMemory((current) => ({ ...current, [deck]: next }));
-    if (state.trackId) setLibrary((current) => current.map((track) => (track.id === state.trackId ? { ...track, memory: next } : track)));
+    if (state.trackId) {
+      const found = libraryRef.current.find((track) => track.id === state.trackId);
+      if (found) void saveOfflineMeta(toOfflineMeta({ ...found, memory: next }));
+      setLibrary((current) => current.map((track) => (track.id === state.trackId ? { ...track, memory: next } : track)));
+    }
   };
 
   const armMic = async () => {
@@ -667,7 +779,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       applyDeckCount(hardware.decks, false);
       return;
     }
-    if (!hardware.label && hadCount) applyDeckCount(laptopCountRef.current, false);
+    // Hardware with no deck count (a single player or a mixer) returns to the laptop deck count.
+    if (hadCount) applyDeckCount(laptopCountRef.current, false);
   }, []);
 
   return {
