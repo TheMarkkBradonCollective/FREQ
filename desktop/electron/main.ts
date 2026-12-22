@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen, session } from 'electron';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
+import { resolveBinaryPath } from './binaries';
 import { listAudioInputDevices } from './devices/audioDevices';
 import { listInstalledDjDrivers } from './devices/djDrivers';
 import { listMidiPorts } from './devices/midiDevices';
@@ -27,9 +28,12 @@ onCallerAudio((pcm, rate, bus) => {
   }
 });
 
+// Packaged apps must run FFmpeg from app.asar.unpacked, not from inside app.asar.
+const FFMPEG_PATH = resolveBinaryPath(ffmpegStatic ?? 'ffmpeg');
+console.log('[freq] FFmpeg path:', FFMPEG_PATH);
+
 function ffmpegPath(): string {
-  if (ffmpegStatic) return ffmpegStatic;
-  return 'ffmpeg';
+  return FFMPEG_PATH;
 }
 
 let popoutWindow: BrowserWindow | null = null;
@@ -144,7 +148,17 @@ ipcMain.handle('freq:get-devices', async () => {
 ipcMain.handle('freq:get-stream-status', () => getStreamStatus());
 
 ipcMain.handle('freq:start-stream', (_evt, config: StreamConfig) => {
-  startStream(ffmpegPath(), config);
+  try {
+    startStream(ffmpegPath(), config);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error('[freq] Go Live failed to start:', detail, err);
+    return {
+      ...getStreamStatus(),
+      state: 'error' as const,
+      error: `Go Live failed: ${detail}`,
+    };
+  }
   return getStreamStatus();
 });
 

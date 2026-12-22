@@ -1,4 +1,5 @@
 import { spawn, ChildProcessWithoutNullFields } from 'child_process';
+import { resolveBinaryPath } from '../binaries';
 import type { StreamConfig, StreamStatus } from '../controllers/types';
 import { resetLiveShow } from '../live/session';
 import { pushLanAudio, setLanAudioLive } from '../sharing/lanAudio';
@@ -105,10 +106,24 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
   setStatus({ state: 'starting' });
   setLanAudioLive(true);
 
-  proc = spawn(ffmpegPath, args, {
-    windowsHide: true,
-    stdio: [config.source === 'studio' ? 'pipe' : 'ignore', 'pipe', 'pipe'],
-  });
+  const resolvedFfmpeg = resolveBinaryPath(ffmpegPath);
+  console.log('[stream] FFmpeg path:', resolvedFfmpeg);
+  let lastStderr = '';
+  try {
+    proc = spawn(resolvedFfmpeg, args, {
+      windowsHide: true,
+      stdio: [config.source === 'studio' ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error('[stream] FFmpeg could not start:', detail, 'path:', resolvedFfmpeg);
+    setLanAudioLive(false);
+    setStatus({
+      state: 'error',
+      error: `Go Live failed: FFmpeg could not start (${detail}). Path: ${resolvedFfmpeg}`,
+    });
+    return;
+  }
 
   if (config.source === 'studio' && proc.stdin) {
     studioStdin = proc.stdin;
@@ -121,8 +136,10 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
   proc.stderr.on('data', (chunk: Buffer) => {
     const line = chunk.toString().trim();
     if (!line) return;
+    lastStderr = line;
+    console.error('[stream] FFmpeg stderr:', line);
     if (line.toLowerCase().includes('error') || line.toLowerCase().includes('failed')) {
-      setStatus({ state: 'error', error: line, ffmpegLine: line });
+      setStatus({ state: 'error', error: `Go Live failed: FFmpeg reported an error. ${line}`, ffmpegLine: line });
       return;
     }
     if (status.state === 'starting') {
@@ -133,9 +150,13 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
   });
 
   proc.on('error', (err) => {
+    console.error('[stream] FFmpeg spawn error:', err.message, 'path:', resolvedFfmpeg);
     setLanAudioLive(false);
     studioStdin = null;
-    setStatus({ state: 'error', error: err.message });
+    setStatus({
+      state: 'error',
+      error: `Go Live failed: FFmpeg could not start (${err.message}). Path: ${resolvedFfmpeg}`,
+    });
     proc = null;
   });
 
@@ -144,10 +165,12 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
     studioStdin = null;
     proc = null;
     if (status.state !== 'error') {
-      setStatus({
-        state: code === 0 ? 'idle' : 'error',
-        error: code === 0 ? undefined : `FFmpeg exited with code ${code}`,
-      });
+      if (code === 0) {
+        setStatus({ state: 'idle' });
+      } else {
+        const reason = lastStderr ? ` ${lastStderr}` : '';
+        setStatus({ state: 'error', error: `Go Live failed: FFmpeg exited with code ${code}.${reason}` });
+      }
     }
   });
 

@@ -357,17 +357,32 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     }
     await engine.resume();
     const board = readBoard();
-    await window.freqStream.startStream({
-      source: liveSource,
-      audioDeviceName: audioDevice,
-      icecastHost: 'ingest.freq.radio',
-      icecastPort: 8000,
-      mount: '/live.mp3',
-      username: 'source',
-      password: '',
-      bitrateKbps: board.bitrate,
-      sampleRate: board.sampleRate,
-    });
+    let started;
+    try {
+      started = await window.freqStream.startStream({
+        source: liveSource,
+        audioDeviceName: audioDevice,
+        icecastHost: 'ingest.freq.radio',
+        icecastPort: 8000,
+        mount: '/live.mp3',
+        username: 'source',
+        password: '',
+        bitrateKbps: board.bitrate,
+        sampleRate: board.sampleRate,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setError(`Go Live failed: ${detail || 'FFmpeg did not start.'}`);
+      setStatus('error');
+      engine.setStreaming(false);
+      return;
+    }
+    if (started?.state === 'error') {
+      setError(started.error || 'Go Live failed: FFmpeg did not start.');
+      setStatus('error');
+      engine.setStreaming(false);
+      return;
+    }
     engine.setStreaming(liveSource === 'studio');
   };
 
