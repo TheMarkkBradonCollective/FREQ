@@ -1,6 +1,10 @@
+import { SESSION_ENDED_MESSAGE } from '../../shared/activeSession';
 import { isNetworkError, isOnline, offlineMessage, readCache, writeCache } from './offline';
 
 const TOKEN_KEY = 'freq.session.studio';
+export const STUDIO_SESSION_ENDED_EVENT = 'freq:studio-session-ended';
+export { SESSION_ENDED_MESSAGE };
+let flushGeneration = 0;
 const CATALOG_CACHE = 'studio.catalog';
 const PENDING_CACHE = 'studio.pendingAir';
 const LAST_AIR_CACHE = 'studio.lastAir';
@@ -129,8 +133,47 @@ export async function signInStudioAccount(email: string, password: string): Prom
   return session;
 }
 
+function clearPendingAir(): void {
+  flushGeneration += 1;
+  try {
+    localStorage.removeItem('freq.cache.' + PENDING_CACHE);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** The session is dead (newer login). Sign out here at once and cancel pending station saves. */
+function handleDeadStudioSession(): void {
+  localStorage.removeItem(TOKEN_KEY);
+  clearPendingAir();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(STUDIO_SESSION_ENDED_EVENT, { detail: { message: SESSION_ENDED_MESSAGE } }));
+  }
+}
+
 export function signOutStudioAccount() {
   localStorage.removeItem(TOKEN_KEY);
+  clearPendingAir();
+}
+
+/** Check the session on focus and on a timer. Returns false when the session is dead. */
+export async function checkStudioSession(): Promise<boolean> {
+  const session = readStudioAccount();
+  const base = apiBase();
+  if (!session || !base || !isOnline()) return Boolean(session);
+  try {
+    const response = await fetch(`${base}/api/account`, {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+      cache: 'no-store',
+    });
+    if (response.status === 401) {
+      handleDeadStudioSession();
+      return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
 }
 
 /** Queue a station publish for when the computer is back online. */
@@ -161,7 +204,12 @@ async function sendStudioAir(input: Parameters<typeof publishStudioAir>[0]): Pro
     }),
   });
   if (!response.ok) {
-    if (response.status === 401) signOutStudioAccount();
+    if (response.status === 401) {
+      handleDeadStudioSession();
+      const ended = new Error(SESSION_ENDED_MESSAGE);
+      ended.name = 'SessionEndedError';
+      throw ended;
+    }
     const text = await response.text();
     throw new Error(text || 'Could not update the live catalog.');
   }
@@ -171,17 +219,23 @@ async function sendStudioAir(input: Parameters<typeof publishStudioAir>[0]): Pro
 /** Retry queued station updates. Runs when the online event fires. */
 export async function flushPendingAir(): Promise<void> {
   if (!isOnline()) return;
+  if (!readStudioAccount()) return;
+  const generation = flushGeneration;
   const cached = readCache<PendingAir[]>(PENDING_CACHE);
   const pending = cached?.value ?? [];
   if (!pending.length) return;
   const remaining: PendingAir[] = [];
   for (const item of pending) {
+    if (generation !== flushGeneration) return;
     try {
       await sendStudioAir(item.input);
     } catch (error) {
+      if (error instanceof Error && error.name === 'SessionEndedError') return;
+      if (generation !== flushGeneration) return;
       if (isNetworkError(error) || /offline/i.test(error instanceof Error ? error.message : '')) remaining.push(item);
     }
   }
+  if (generation !== flushGeneration) return;
   if (remaining.length) writeCache(PENDING_CACHE, remaining);
   else localStorage.removeItem('freq.cache.' + PENDING_CACHE);
 }
@@ -216,4 +270,10 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     void flushPendingAir();
   });
+  window.addEventListener('focus', () => {
+    void checkStudioSession();
+  });
+  window.setInterval(() => {
+    void checkStudioSession();
+  }, 15_000);
 }

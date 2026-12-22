@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  STUDIO_SESSION_ENDED_EVENT,
   pendingAirCount,
   readCachedCatalog,
   readStudioAccount,
@@ -18,8 +19,21 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [catalog, setCatalog] = useState<StudioCatalogCache | null>(readCachedCatalog);
   const online = useOnline();
+
+  useEffect(() => {
+    const onEnded = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      setError('');
+      setNotice(detail?.message || '');
+      setAccount(null);
+      onAccountChange?.(null);
+    };
+    window.addEventListener(STUDIO_SESSION_ENDED_EVENT, onEnded);
+    return () => window.removeEventListener(STUDIO_SESSION_ENDED_EVENT, onEnded);
+  }, [onAccountChange]);
 
   useEffect(() => {
     let dead = false;
@@ -53,6 +67,7 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
               className="btn btn-sm"
               onClick={() => {
                 signOutStudioAccount();
+                setNotice('');
                 setAccount(null);
                 onAccountChange?.(null);
               }}
@@ -70,6 +85,7 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
               disabled={!online}
               onClick={() => {
                 setError('');
+                setNotice('');
                 void signInStudioAccount(email, password)
                   .then((next) => {
                     setAccount(next);
@@ -83,6 +99,7 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
             </button>
           </div>
         )}
+        {notice && <p className="hint" role="alert">{notice}</p>}
         {error && <p className="hint">{error}</p>}
         {pending > 0 && <p className="hint">{pending} station update{pending === 1 ? '' : 's'} waiting for internet.</p>}
         {catalog && (
