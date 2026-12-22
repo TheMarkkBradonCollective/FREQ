@@ -75,6 +75,9 @@ create table if not exists stations (
   listeners integer not null default 0,
   current_track text,
   listen_url text,
+  show_title text,
+  show_description text,
+  artwork_url text,
   updated_at timestamptz not null default now()
 );
 create index if not exists stations_live_idx on stations(is_live, listeners desc);

@@ -185,7 +185,8 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
   }
   proc = child;
 
-  if (config.relayUrl && config.relayToken && config.source === 'studio') {
+  // Both Studio mix and controller/sound-card capture write MP3 to stdout, so both go to the public relay.
+  if (config.relayUrl && config.relayToken) {
     const req = startRelay(config.relayUrl, config.relayToken);
     relay = req ? { req } : null;
   }

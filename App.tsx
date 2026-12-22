@@ -36,7 +36,7 @@ import { isBackendConfigured } from './services/apiClient';
 import { localHostEntryView } from './lib/hostEntry';
 import { syncNativeListenerUrl } from './lib/nativeHostSync';
 import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
-import { buildListenerHomeCatalog } from './lib/listenerCatalog';
+import { buildListenerHomeCatalog, isLocalNetworkStation } from './lib/listenerCatalog';
 import { servedByStudioWifi } from './lib/hostBase';
 import { useOnline } from './lib/useOnline';
 
@@ -116,12 +116,24 @@ const App: React.FC = () => {
         });
     };
     load();
-    const timer = window.setInterval(load, 15000);
+    const timer = window.setInterval(load, 5000);
     return () => {
       stop = true;
       window.clearInterval(timer);
     };
   }, []);
+
+  // Keep the open station page in sync with the live catalog: new name, show
+  // info, stream link, listener count, and off-air clear without a reload.
+  useEffect(() => {
+    setActiveStation((current) => {
+      if (!current || isLocalNetworkStation(current)) return current;
+      const match = liveStations.find((station) => station.id === current.id || (current.host && station.host === current.host));
+      if (match) return match;
+      if (!current.isLive && !current.listenUrl) return current;
+      return { ...current, isLive: false, phase: undefined, listeners: 0, listenUrl: undefined, showTitle: undefined, showDescription: undefined };
+    });
+  }, [liveStations]);
   const autoOpenedLocalListen = useRef(false);
 
   useEffect(() => {

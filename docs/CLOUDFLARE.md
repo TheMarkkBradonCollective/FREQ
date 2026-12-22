@@ -71,7 +71,8 @@ response and cache it for offline browsing; they never carry a separate catalog.
 | `GET /api/health` | – | liveness |
 | `POST /api/auth/signup` / `signin` | – | returns `{ token, user }` |
 | `GET` / `PATCH /api/account` | session | profile, stream, billing |
-| `GET /api/stations` / `POST` | – / session | live list / upsert own station |
+| `GET /api/stations` / `POST` | – / session | live list (merged with relay status and listener count; stale sessions expire after 60s without a Studio heartbeat) / upsert own station |
+| `POST /api/stations/heartbeat` | session | keeps the signed-in station live |
 | `GET/POST/DELETE /api/staff` | staff rank | roster, assign, revoke, `?handle=` lookup |
 | `GET /api/relay/stream?station=<handle>` | – | live MP3 stream for listeners (HTTPS, same origin) |
 | `POST /api/relay/ingest?station=<handle>` | session | Studio posts its MP3 stream here |
@@ -85,8 +86,12 @@ listeners GET `/api/relay/stream?station=<handle>` and get a normal chunked `aud
 response. Each new listener gets the start of the stream (ID3 tag and first frames) first,
 so the browser can decode it at once. Studio publishes that HTTPS link in the station
 catalog, never a LAN link (`http://192.168.x.x:8787/live.mp3`), so the public site never
-asks a listener for local network access. Deploy with `npm run deploy:worker` (needs a
-Cloudflare API token) or through Cloudflare Workers Builds on `main`.
+asks a listener for local network access. The relay returns 404 when no show is on air,
+closes listeners when the upload stops, drops an upload that sends no audio for 10s, and
+counts only listeners that are still connected. `GET /api/stations` reads the relay live
+flag and listener count, so an ended or crashed show clears at once. Deploy with
+`npm run deploy:worker` (needs a Cloudflare API token) or through Cloudflare Workers
+Builds on `main`.
 
 ## Auth tradeoffs (replaces Supabase Auth)
 
