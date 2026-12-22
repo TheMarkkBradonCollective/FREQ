@@ -1,7 +1,7 @@
 {
   "name": "freq-stream",
   "productName": "FREQ Studio",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "FREQ Studio — one Windows app for producer, host, DJ, sound, broadcast, digital, and crew desks",
   "main": "dist-electron/main.js",
   "author": "FREQ",
