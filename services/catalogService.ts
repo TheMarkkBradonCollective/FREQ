@@ -15,6 +15,8 @@ interface StationRow {
   listen_url: string | null;
 }
 
+const CACHE_KEY = 'freq.cachedStations';
+
 function mapStation(row: StationRow): Station {
   return {
     id: row.id,
@@ -32,14 +34,37 @@ function mapStation(row: StationRow): Station {
   };
 }
 
-/** Stations currently on air. Empty when the API is not configured or unreachable. */
-export async function listLiveStations(): Promise<Station[]> {
-  if (!isBackendConfigured()) return [];
+/** Last catalog that loaded, used for a calm offline state instead of an empty screen. */
+export function readCachedStations(): Station[] {
   try {
-    const data = await api<{ stations: StationRow[] }>('/stations', { auth: false });
-    return (data.stations ?? []).map(mapStation);
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return [];
+    const rows = JSON.parse(raw) as unknown;
+    if (!Array.isArray(rows)) return [];
+    return rows.filter((row): row is Station => Boolean(row && typeof row === 'object' && typeof (row as Station).id === 'string' && typeof (row as Station).name === 'string'));
   } catch {
     return [];
+  }
+}
+
+function writeCache(stations: Station[]) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(stations.slice(0, 80)));
+  } catch {
+    /* storage full or unavailable: skip cache */
+  }
+}
+
+/** Stations currently on air. Falls back to the saved catalog when offline. */
+export async function listLiveStations(): Promise<Station[]> {
+  if (!isBackendConfigured()) return readCachedStations();
+  try {
+    const data = await api<{ stations: StationRow[] }>('/stations', { auth: false });
+    const rows = (data.stations ?? []).map(mapStation);
+    writeCache(rows);
+    return rows;
+  } catch {
+    return readCachedStations();
   }
 }
 

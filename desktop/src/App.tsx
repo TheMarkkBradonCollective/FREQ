@@ -27,6 +27,8 @@ import { ProducerScreen } from './ui/ProducerScreen';
 import { ModerationScreen } from './ui/ModerationScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
 import { StationScreen, useBroadcastState } from './ui/StationScreen';
+import { Landing } from './ui/Landing';
+import { ShareLinks } from './ui/ShareLinks';
 import { Popout } from './ui/Popout';
 import { ProductionScreen } from './ui/ProductionScreen';
 
@@ -51,9 +53,14 @@ function timer(ms: number) {
   return `${h}:${m}:${s}`;
 }
 
+function session_handle(handle: string) {
+  return handle.trim().replace(/[^a-z0-9_]/gi, '').length > 0;
+}
+
 function StudioApp() {
   const [role, setRole] = useState(readAppRole);
   const [signedIn, setSignedIn] = useState(studioRoleChosen);
+  const online = useOnline();
   const engine = useMemo(() => new StudioEngine(), []);
   useEngineMics(engine, role === 'dj' ? 'dj' : role === 'production' ? 'production' : 'host');
 
@@ -103,7 +110,6 @@ function StudioApp() {
   const [channelTitles, setChannelTitles] = useState(['', '', '', '']);
   const [channelOn, setChannelOn] = useState([false, false, false, false]);
   const [popoutDj, setPopoutDj] = useState(false);
-  const online = useOnline();
 
   useEffect(() => {
     writeBroadcast(readBroadcast());
@@ -666,8 +672,22 @@ function StudioApp() {
     else if (screen === 'moderation' && !showModeration) setScreen(fallback);
   }, [role, screen, showBroadcast, showDigital, showDj, showHost, showModeration, showProducer, showProduction]);
 
+  if (!signedIn) {
+    return (
+      <Landing
+        onChosen={(nextRole) => {
+          setRole(nextRole);
+          setSignedIn(true);
+        }}
+      />
+    );
+  }
+
+  const shareUrl = wifiUrls[0] || (session_handle(air.handle) ? `https://freq.themarkkbrandoncollective.workers.dev/?station=${air.handle}` : '');
+
   return (
     <div className="shell" data-station="open">
+      <div className="app-aurora" aria-hidden="true" />
       <header className="topbar">
         <div className="brand">
           <span className={`brand-mark ${role === 'production' ? 'brand-prod' : ''}`}>F</span>
@@ -676,8 +696,8 @@ function StudioApp() {
             <small>{[air.handle ? `@${air.handle}` : '', stationName, screenLabel].filter(Boolean).join(' · ')}</small>
           </div>
         </div>
-        <div className="screens" role="tablist">
-          <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>Station</button>
+        <nav className="screens" role="tablist" aria-label="Studio desks">
+          <button type="button" className={`screen-tab ${screen === 'station' ? 'screen-on' : ''}`} onClick={() => setScreen('station')}>On air</button>
           {deskTabs && showHost && <button type="button" className={`screen-tab ${screen === 'host' ? 'screen-on' : ''}`} onClick={() => setScreen('host')}>Host</button>}
           {deskTabs && showDj && <button type="button" className={`screen-tab ${screen === 'dj' ? 'screen-on' : ''}`} onClick={() => setScreen('dj')}>DJ</button>}
           {deskTabs && showProduction && <button type="button" className={`screen-tab ${screen === 'production' ? 'screen-on' : ''}`} onClick={() => setScreen('production')}>Sound</button>}
@@ -686,43 +706,27 @@ function StudioApp() {
           {deskTabs && showDigital && <button type="button" className={`screen-tab ${screen === 'digital' ? 'screen-on' : ''}`} onClick={() => setScreen('digital')}>Digital</button>}
           {deskTabs && showProducer && <button type="button" className={`screen-tab ${screen === 'producer' ? 'screen-on' : ''}`} onClick={() => setScreen('producer')}>Producer</button>}
           <button type="button" className={`screen-tab ${screen === 'settings' ? 'screen-on' : ''}`} onClick={() => setScreen('settings')}>Settings</button>
-        </div>
-        <button type="button" className="btn btn-sm" onClick={() => openPopout(screen)}>Pop out</button>
+        </nav>
         <div className="spacer" />
-        <div className="wifi">
-          {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
-          {producerHere && wifiUrls.slice(0, 2).map((url) => (
-            <button
-              key={url}
-              type="button"
-              className="chip"
-              title="Copy the listener link"
-              onClick={() => {
-                void navigator.clipboard?.writeText(url);
-                setCopied(url);
-                setTimeout(() => setCopied(''), 1500);
-              }}
-            >
-              <i className="chip-dot" />
-              {copied === url ? 'Copied' : url.replace('http://', '')}
-            </button>
-          ))}
-        </div>
+        <span className={`net-chip ${online ? '' : 'net-chip-off'}`} title={online ? 'Connected' : 'Offline: local playback and controllers still work'}> {online ? 'Online' : 'Offline mode'}</span>
+        {shareUrl && <ShareLinks url={shareUrl} title={stationName || 'FREQ station'} compact />}
+        {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
         <div className="master-h">
           <span>OUT</span>
           <Meter horizontal read={() => engine.level('MASTER')} />
         </div>
-        {!online && (
-          <span className="offline-chip offline-chip-off" title="No internet. DJ, local playback, crates, and controllers keep working. Sign in and station publishing resume online.">
-            <i />OFFLINE
-          </span>
-        )}
+        <button type="button" className="btn btn-sm" onClick={() => openPopout(screen)}>Pop out</button>
         <div className={`onair ${live ? 'onair-on' : ''}`}>
           <i />
           <b>{live || air.phase === 'on-air' ? BROADCAST.onAir : air.phase === 'day-closed' ? BROADCAST.closedForDay : BROADCAST.preStream}</b>
           <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
         </div>
       </header>
+      {!online && (
+        <div className="offline-bar" role="status">
+          <b>Offline mode.</b> Local playback, decks and controllers still work. The public station page and sign-in need the network.
+        </div>
+      )}
 
       <main className="workspace">
         {screen === 'station' && (
@@ -735,6 +739,7 @@ function StudioApp() {
             stopping={stopping}
             onGoOnAir={() => void goLive()}
             onGoOffAir={() => void goLive()}
+            stationSince={liveSince}
             onLink={(id) => {
               linkStop.current?.();
               linkStop.current = null;

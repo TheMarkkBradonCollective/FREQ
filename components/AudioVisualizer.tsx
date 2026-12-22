@@ -66,7 +66,7 @@ const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
   return (
     <div className="w-full h-24 bg-transparent overflow-hidden">
-      <svg ref={svgRef} className="w-full h-full" />
+      <svg ref={svgRef} className="w-full h-full" style={{ filter: 'drop-shadow(0 0 10px rgba(184,255,60,0.35))' }} />
     </div>
   );
 };

@@ -202,11 +202,10 @@ export function JoinDesk(props: Props) {
 
   return (
     <>
-      <Dock title="Join this station">
+      <Dock title="Connect to your producer" className="join-dock">
         <div className="stack">
           <p className="hint">
-            This {ROLE_NAME[props.role] || props.role} desk joins the station the producer already has open in FREQ Studio.
-            Enter the station ID and connect key. You do not pick from a list of shows.
+            Ask your producer for these three things. Then tap Connect and wait for your turn on air.
           </p>
           <div className="row">
             <label className="field grow">
@@ -222,13 +221,18 @@ export function JoinDesk(props: Props) {
               <input className="input mono" value={connectKey} onChange={(event) => setConnectKey(event.target.value.toUpperCase())} spellCheck={false} />
             </label>
           </div>
-          <label className="field">
-            <span>Producer on this computer</span>
-            <input className="input" value={base} onChange={(event) => setBase(event.target.value)} spellCheck={false} />
-          </label>
+          <details className="advanced-drawer">
+            <summary><span>Not on this computer?</span><small>Producer address</small></summary>
+            <div className="advanced-body">
+              <label className="field">
+                <span>Producer address</span>
+                <input className="input" value={base} onChange={(event) => setBase(event.target.value)} spellCheck={false} />
+              </label>
+            </div>
+          </details>
           <div className="row">
             {!deskId ? (
-              <button type="button" className="btn btn-go" onClick={() => void connect()}>Connect</button>
+              <button type="button" className="btn btn-go btn-lg" onClick={() => void connect()}>Connect</button>
             ) : (
               <>
                 <button type="button" className={`btn ${ready ? 'btn-go' : ''}`} onClick={() => void markReady()}>{ready ? BROADCAST.ready : `Tap ${BROADCAST.ready}`}</button>

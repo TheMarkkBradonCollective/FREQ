@@ -35,6 +35,7 @@ import { syncNativeListenerUrl } from './lib/nativeHostSync';
 import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
 import { buildListenerHomeCatalog } from './lib/listenerCatalog';
 import { servedByStudioWifi } from './lib/hostBase';
+import { useOnline } from './lib/useOnline';
 
 const bundledListener = isBundledListener();
 const desktopHostShell = isDesktopHost();
@@ -81,9 +82,23 @@ const App: React.FC = () => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [liveStations, setLiveStations] = useState<Station[]>([]);
 
+  const online = useOnline();
   const hasStation = user?.hasStation ?? false;
   const localNetworkStation = useLocalNetworkStation(bundledListener);
   const listenerStations = buildListenerHomeCatalog(localNetworkStation, liveStations);
+
+  // Shareable station links: /?station=<id> opens that station straight away.
+  const deepLinkDone = useRef(false);
+  useEffect(() => {
+    if (deepLinkDone.current) return;
+    const wanted = new URLSearchParams(window.location.search).get('station');
+    if (!wanted || listenerStations.length === 0) return;
+    const match = listenerStations.find((station) => station.id === wanted || station.host === wanted);
+    if (!match) return;
+    deepLinkDone.current = true;
+    setActiveStation(match);
+    setCurrentView(AppView.LISTEN);
+  }, [listenerStations]);
 
   useEffect(() => {
     let stop = false;
@@ -210,14 +225,6 @@ const App: React.FC = () => {
   };
 
   const unread = user ? notifications.filter((n) => !n.read).length : 0;
-  const twitchView =
-    !bundledListener &&
-    [AppView.HOME, AppView.LISTEN, AppView.PROFILE, AppView.NOTIFICATIONS, AppView.AUTH, AppView.ACCOUNT].includes(currentView);
-
-  useEffect(() => {
-    if (twitchView) document.documentElement.dataset.ui = 'twitch';
-    else delete document.documentElement.dataset.ui;
-  }, [twitchView]);
 
   if (showSplash) {
     return <SplashScreen />;
@@ -225,8 +232,14 @@ const App: React.FC = () => {
 
   return (
     <div
-      className={`h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col ${bundledListener ? 'selection:bg-freq-neon selection:text-black' : 'selection:bg-tw-purple selection:text-white'}`}
+      className="h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col selection:bg-freq-neon selection:text-black"
     >
+      <div className="freq-aurora" aria-hidden="true" />
+      {!online && (
+        <div className="freq-offline relative z-20 px-4 py-2 text-center text-xs font-bold">
+          You are offline — showing saved stations. Listening and your page come back when the network does.
+        </div>
+      )}
       {!isBackendConfigured() && !bundledListener && (
         <div className="bg-freq-alert/15 text-freq-alert text-center text-xs font-mono py-2 px-4 border-b border-freq-alert/30">
           Accounts, billing, and stream settings need the FREQ API. Set DATABASE_URL and JWT_SECRET as Cloudflare secrets (see docs/CLOUDFLARE.md), then redeploy.
@@ -253,7 +266,7 @@ const App: React.FC = () => {
         onHostWifi={bundledListener ? undefined : openLocalHost}
       />
 
-      <div className="flex flex-1 min-h-0">
+      <div className="relative z-10 flex flex-1 min-h-0">
       {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
         <SideRail stations={listenerStations} activeId={activeStation?.id} onSelect={handleTuneIn} />
       )}
