@@ -48,8 +48,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
 
   return (
     <div className={`flex min-h-0 flex-col bg-tw-card ${className}`}>
-      <div className={`${compact ? 'hidden' : 'flex'} h-[50px] shrink-0 items-center justify-center border-b border-tw-border text-[13px] font-bold uppercase tracking-wide text-tw-text`}>
-        Stream chat
+      <div className={`${compact ? 'hidden' : 'flex'} h-[50px] shrink-0 items-center justify-center gap-2 border-b border-tw-border text-[13px] font-bold uppercase tracking-[0.16em] text-white`}>
+        <span className="freq-live-dot" /> Station chat
       </div>
 
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto py-2">

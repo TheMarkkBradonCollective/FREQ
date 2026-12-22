@@ -22,16 +22,22 @@ export function ModerationScreen() {
   }, []);
 
   return (
-    <div className="prod host-layout">
+    <div className="prod host-layout moderation-screen">
       <div className="prod-main">
-        <Dock title="Viewers">
-          <p className="hint">Mute, kick, suspend, or ban someone on this show. Clear puts them back to watching.</p>
+        <div className="page-head">
+          <div>
+            <p className="page-kicker">Moderation</p>
+            <h1>Keep the room calm</h1>
+            <p className="page-lede">Mute, kick, suspend or ban someone on this show. Clear puts them back to watching.</p>
+          </div>
+        </div>
+        <Dock title="Listeners">
           <ul className="rows">
-            {store.viewers.length === 0 && <li className="row-empty">No viewers yet. People show up here when they join the live show.</li>}
+            {store.viewers.length === 0 && <li className="row-empty">No listeners yet. People show up here when they join the live show.</li>}
             {store.viewers.map((viewer) => (
               <li key={viewer.id} className="row-item">
                 <span className="grow">
-                  <b>{viewer.name}</b> <span className="dim">{viewer.state}</span>
+                  <b>{viewer.name}</b> <span className={`state-chip state-${viewer.state}`}>{viewer.state}</span>
                 </span>
                 <span className="mod-actions">
                   {ACTIONS.map((action) => (

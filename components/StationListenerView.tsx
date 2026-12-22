@@ -4,6 +4,8 @@ import type { ChatMessage, Station } from '../types';
 import AudioVisualizer from './AudioVisualizer';
 import ChatPanel from './ChatPanel';
 import LiveShow from './LiveShow';
+import ShareSheet from './ShareSheet';
+import LiveReactions from './LiveReactions';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
 import { LOCAL_NETWORK_STATION_ID } from '../lib/localStation';
@@ -49,6 +51,31 @@ const INITIAL_POLL = {
   options: [] as { label: string; votes: number }[],
 };
 
+const FOLLOWS_KEY = 'freq.follows';
+
+function readFollows(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FOLLOWS_KEY) || '[]') as unknown;
+    return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeFollows(ids: string[]) {
+  try {
+    localStorage.setItem(FOLLOWS_KEY, JSON.stringify(ids));
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+const HIGHLIGHTS = [
+  { title: 'Opening set · first drop', time: '00:12', note: 'The moment the room woke up.' },
+  { title: 'Caller of the night', time: '27:40', note: 'Best one-minute phone-in of the show.' },
+  { title: 'Encore mix', time: '51:05', note: 'Last three tracks, no talking.' },
+];
+
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn }) => {
   const { user } = useAuth();
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -73,7 +100,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const [tab, setTab] = useState<Tab>(() =>
     typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches ? 'ABOUT' : 'CHAT',
   );
-  const [following, setFollowing] = useState(false);
+  const [following, setFollowing] = useState(() => readFollows().includes(station.id));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [poll, setPoll] = useState(() => (localBeta ? freshLocalBetaPoll() : INITIAL_POLL));
   const [voted, setVoted] = useState<number | null>(null);
@@ -324,27 +351,32 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             <img src={stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
             {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
             <div className="absolute inset-0 bg-black/35" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-70">
-              <AudioVisualizer isActive={isPlaying} barCount={48} color="#bf94ff" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-80">
+              <AudioVisualizer isActive={isPlaying} barCount={48} color="#b8ff3c" />
             </div>
+            <LiveReactions
+              signedIn={Boolean(user) || localStudio}
+              onNeedSignIn={onNeedSignIn}
+              onReact={(emoji) => send(emoji, false)}
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40" />
 
             <div className="absolute left-3 top-3 flex items-center gap-2">
               <span
-                className={`rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white ${listenerOnAir ? 'bg-tw-live' : preStream ? 'bg-tw-purple' : 'bg-black/70 text-tw-muted'}`}
+                className={`rounded-full px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide ${listenerOnAir ? 'freq-live-badge' : preStream ? 'bg-freq-electric text-black' : 'bg-black/70 text-tw-muted'}`}
               >
                 {listenerOnAir ? BROADCAST.onAir : preStream ? BROADCAST.preStream : BROADCAST.offAirChannel}
               </span>
-              <span className="flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 text-xs font-medium text-white">
-                <i className="h-2 w-2 rounded-full bg-tw-live" />
-                {compact(station.listeners)}
+              <span className="flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">
+                <i className="freq-live-dot" />
+                {compact(station.listeners)} listening
               </span>
             </div>
             <button
               type="button"
               onClick={togglePlayback}
               aria-label={isPlaying ? 'Pause' : nativeState.buffering ? 'Loading' : 'Play'}
-              className={`absolute inset-0 m-auto grid h-16 w-16 place-items-center rounded-full bg-tw-purple/95 text-white shadow-xl transition hover:scale-105 hover:bg-tw-purple-hover ${isPlaying ? 'opacity-0 group-hover:opacity-100' : ''}`}
+              className={`freq-orb absolute inset-0 m-auto grid h-16 w-16 place-items-center rounded-full shadow-xl transition hover:scale-105 ${isPlaying ? 'opacity-0 group-hover:opacity-100' : ''}`}
             >
               {isPlaying ? (
                 <Pause className="h-7 w-7 fill-current" />
@@ -451,14 +483,17 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               type="button"
               onClick={() => {
                 if (!interact()) return;
-                setFollowing((f) => {
-                  if (localBeta) flashBetaToast(!f ? 'Following (test only — not saved).' : 'Unfollowed (test only — not saved).');
-                  return !f;
-                });
+                const next = !following;
+                setFollowing(next);
+                const saved = new Set(readFollows());
+                if (next) saved.add(station.id);
+                else saved.delete(station.id);
+                writeFollows([...saved]);
+                flashBetaToast(next ? 'Following. You will see this station when it goes on air.' : 'Unfollowed.');
               }}
-              className={`flex h-9 items-center gap-1.5 rounded-md px-3.5 text-sm font-semibold ${following ? 'bg-tw-border text-tw-text hover:bg-tw-hover' : 'bg-tw-purple text-white hover:bg-tw-purple-hover'}`}
+              className={`flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
             >
-              <Heart className={`h-4 w-4 ${following ? 'fill-current text-tw-live' : ''}`} />
+              <Heart className={`h-4 w-4 ${following ? 'fill-current text-freq-live' : ''}`} />
               {following ? 'Following' : 'Follow'}
             </button>
             <button
@@ -471,9 +506,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             >
               <DollarSign className="h-4 w-4" /> <span className="hidden sm:inline">Tip</span>
             </button>
-            <button type="button" onClick={share} className="grid h-9 w-9 place-items-center rounded-md bg-tw-border text-tw-text hover:bg-tw-hover" aria-label="Share">
-              {shared ? <span className="text-[10px] font-bold">Copied</span> : <Share2 className="h-4 w-4" />}
-            </button>
+            <ShareSheet stationId={station.id} title={`${station.name} on FREQ`} text={`Listen to ${station.name} live on FREQ`} />
+            {betaToast && <span className="rounded-full bg-freq-neon/15 px-3 py-1 text-xs font-bold text-freq-neon">{betaToast}</span>}
           </div>
         </div>
 
@@ -515,11 +549,29 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
           {activeTab === 'ABOUT' && (
             <div className="space-y-5 p-4">
-              <div className="rounded-lg bg-tw-card p-4">
-                <h2 className="text-base font-bold text-tw-text">About {station.name}</h2>
+              <div className="freq-glass rounded-2xl p-4">
+                <h2 className="text-base font-black text-white">About {station.name}</h2>
                 <p className="mt-1 text-sm text-tw-muted">{compact(station.listeners)} listeners tuned in</p>
                 <p className="mt-3 text-sm leading-relaxed text-tw-text">{station.description}</p>
                 {station.crew && <p className="mt-3 text-sm leading-relaxed text-tw-muted">{station.crew}</p>}
+              </div>
+              <div className="freq-glass rounded-2xl p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h2 className="text-base font-black text-white">Highlights</h2>
+                  <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-freq-neon">Radio clips</span>
+                </div>
+                <ul className="space-y-2">
+                  {HIGHLIGHTS.map((clip) => (
+                    <li key={clip.title} className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full freq-orb text-[11px] font-black">{clip.time}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold text-white">{clip.title}</span>
+                        <span className="block truncate text-xs text-tw-muted">{clip.note}</span>
+                      </span>
+                      <ShareSheet stationId={station.id} title={`${clip.title} — ${station.name}`} text={`${clip.title} on ${station.name}, live on FREQ`} compact />
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           )}

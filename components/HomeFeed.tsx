@@ -3,6 +3,7 @@ import { Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
 import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
+import FreqHero from './FreqHero';
 import { categoryArt, stationThumb } from '../lib/stationArt';
 import { compact, viewers } from '../lib/format';
 import { isBundledListener } from '../lib/clientMode';
@@ -46,7 +47,7 @@ interface HomeFeedProps {
 const Section: React.FC<{ title: string; children: React.ReactNode; action?: React.ReactNode }> = ({ title, children, action }) => (
   <section className="mb-8">
     <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="text-xl font-bold text-tw-text">{title}</h2>
+      <h2 className="text-xl font-extrabold tracking-tight text-white">{title}</h2>
       {action}
     </div>
     {children}
@@ -188,8 +189,17 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   return (
     <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
+      <FreqHero
+        stations={stations}
+        signedIn={signedIn}
+        onBrowse={onBrowse}
+        onTuneIn={onTuneIn}
+        onSignIn={onSignIn}
+        onSignUp={onSignUp}
+        onHostWifi={onHostWifi}
+      />
       {featured && (
-        <section className="mb-8 grid gap-0 overflow-hidden rounded-lg bg-tw-card lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className="freq-glass mb-9 grid gap-0 overflow-hidden rounded-3xl lg:grid-cols-[minmax(0,1fr)_340px]">
           <button type="button" onClick={() => onTuneIn(featured)} className="group relative block aspect-video w-full overflow-hidden bg-black text-left">
             <img src={stationThumb(featured.name)} alt="" className="h-full w-full object-cover" draggable={false} />
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
@@ -203,7 +213,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           </button>
           <div className="flex flex-col justify-center gap-3 p-5">
             <div className="flex items-center gap-3">
-              <img src={featured.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover ring-2 ring-tw-live" />
+              <img src={featured.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover ring-2 ring-freq-neon" />
               <div className="min-w-0">
                 <p className="truncate text-lg font-bold text-tw-text">{featured.name}</p>
                 <p className="truncate text-sm text-tw-muted">@{featured.host}</p>
@@ -216,7 +226,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
                 <span key={tag} className="rounded-full bg-tw-border px-2.5 py-0.5 text-xs font-semibold text-tw-muted">{tag.trim()}</span>
               ))}
             </div>
-            <PrimaryButton className="mt-1 h-10 w-full" onClick={() => onTuneIn(featured)}>
+            <PrimaryButton className="mt-1 h-11 w-full !rounded-full" onClick={() => onTuneIn(featured)}>
               Listen now
             </PrimaryButton>
           </div>

@@ -6,38 +6,30 @@ type Props = {
   chosen: boolean;
 };
 
+/** One-time desk picker. After the first pick it stays small and out of the way. */
 export function StudioSignIn(props: Props) {
   const role = readAppRole();
+  if (props.chosen) return null;
   return (
-    <Dock title="Sign in to FREQ Studio">
+    <Dock title="Who is on this computer?">
       <div className="stack">
         <p className="hint">
-          One Windows app for every desk. Pick who you are on this computer, then use the Station tab to open the station or join the team.
+          Pick your desk once. FREQ remembers it and opens the right tools next time.
         </p>
-        <label className="field">
-          <span>This desk</span>
-          <select
-            className="input select"
-            value={props.chosen ? role : ''}
-            aria-label="Desk role"
-            onChange={(event) => {
-              const next = event.target.value as typeof role;
-              if (next) writeStudioRole(next);
-            }}
-          >
-            {!props.chosen && <option value="">Pick your desk</option>}
-            {STUDIO_SIGN_IN_ROLES.map((item) => (
-              <option key={item.id} value={item.id}>{item.label}</option>
-            ))}
-          </select>
-        </label>
-        {!props.chosen && <p className="hint">Choose a desk to unlock your tabs.</p>}
-        {props.chosen && role === 'producer' && (
-          <p className="hint">Producer opens this station, assigns the team, and goes on air from Station.</p>
-        )}
-        {props.chosen && role !== 'producer' && (
-          <p className="hint">Join below with the station ID, your FREQ username, and the connect key for this setup.</p>
-        )}
+        <select
+          className="input select"
+          value=""
+          aria-label="Desk role"
+          onChange={(event) => {
+            const next = event.target.value as typeof role;
+            if (next) writeStudioRole(next);
+          }}
+        >
+          <option value="">Pick your desk</option>
+          {STUDIO_SIGN_IN_ROLES.map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
       </div>
     </Dock>
   );

@@ -42,14 +42,8 @@ const TopNav: React.FC<TopNavProps> = ({
     <button
       type="button"
       onClick={() => onTab(id)}
-        className={`hidden h-full items-center px-3 text-base font-semibold sm:flex ${
-        inHome && tab === id
-          ? bundledShell
-            ? 'text-freq-neon'
-            : 'text-tw-purple-l'
-          : bundledShell
-            ? 'text-tw-text hover:text-freq-neon'
-            : 'text-tw-text hover:text-tw-purple-l'
+        className={`hidden h-full items-center px-3 text-sm font-bold uppercase tracking-wide sm:flex ${
+        inHome && tab === id ? 'text-freq-neon' : 'text-tw-text hover:text-freq-neon'
       }`}
     >
       {label}
@@ -78,15 +72,13 @@ const TopNav: React.FC<TopNavProps> = ({
   );
 
   return (
-    <header className="safe-top sticky top-0 z-40 border-b border-black bg-tw-card shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
-      <div className="flex h-[50px] items-center gap-1 px-3 sm:px-4">
-        <button type="button" onClick={() => onTab('HOME')} className="mr-2 flex items-center gap-2 rounded px-1 py-1 hover:bg-tw-hover" aria-label="FREQ home">
-          <span
-            className={`grid h-8 w-8 place-items-center rounded-lg ${bundledShell ? 'bg-freq-neon text-black' : 'bg-tw-purple'}`}
-          >
-            <Radio className={`h-[18px] w-[18px] ${bundledShell ? 'text-black' : 'text-white'}`} />
+    <header className="safe-top sticky top-0 z-40 border-b border-white/10 bg-[#070b13]/85 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
+      <div className="flex h-[54px] items-center gap-1 px-3 sm:px-4">
+        <button type="button" onClick={() => onTab('HOME')} className="mr-2 flex items-center gap-2 rounded-xl px-1 py-1 hover:bg-tw-hover" aria-label="FREQ home">
+          <span className="freq-nav-icon">
+            <Radio className="h-[18px] w-[18px]" />
           </span>
-          <span className="text-lg font-black tracking-tight text-white">FREQ</span>
+          <span className="text-lg font-black tracking-tighter text-white">FREQ</span>
         </button>
         {link('FOLLOWING', 'Following')}
         {link('BROWSE', 'Browse')}
@@ -111,10 +103,10 @@ const TopNav: React.FC<TopNavProps> = ({
           </button>
         ) : (
           <div className="ml-1 flex items-center gap-2">
-            <button type="button" onClick={onSignIn} className="h-8 rounded-md bg-tw-border px-3 text-sm font-semibold text-tw-text hover:bg-tw-hover">
+            <button type="button" onClick={onSignIn} className="h-9 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-bold text-tw-text hover:border-freq-neon hover:bg-freq-neon/10">
               Log in
             </button>
-            <button type="button" onClick={onSignUp} className="hidden h-8 rounded-md bg-tw-purple px-3 text-sm font-semibold text-white hover:bg-tw-purple-hover sm:block">
+            <button type="button" onClick={onSignUp} className="hidden h-9 rounded-full bg-tw-purple px-4 text-sm font-black text-black hover:bg-tw-purple-hover sm:block">
               Sign up
             </button>
           </div>

@@ -50,40 +50,37 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
   };
 
   return (
-    <div className="min-h-[calc(100vh-64px)] flex items-center justify-center p-6 pb-24">
-      <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl">
-        <div className="flex items-center gap-2 mb-6">
-          <Radio className="w-6 h-6 text-freq-neon" />
-          <span className="font-black text-xl tracking-tighter">FREQ</span>
+    <div className="relative flex min-h-[calc(100vh-64px)] items-center justify-center p-6 pb-24">
+      <div className="freq-aurora" aria-hidden="true" />
+      <div className="freq-glass relative z-10 w-full max-w-md rounded-3xl p-8">
+        <div className="mb-6 flex items-center gap-2.5">
+          <span className="freq-nav-icon"><Radio className="h-5 w-5" /></span>
+          <div>
+            <p className="text-xl font-black tracking-tighter text-white">FREQ</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-freq-neon">Own the air</p>
+          </div>
         </div>
-        <h1 className="text-2xl font-black text-white mb-2">
-          {mode === 'signin' ? 'Sign in' : 'Create account'}
+        <h1 className="mb-1 text-2xl font-black text-white">
+          {mode === 'signin' ? 'Welcome back' : 'Create your FREQ account'}
         </h1>
-        <p className="text-sm text-gray-500 mb-6">
-          Listen free on the web. Sign in to follow stations, manage billing, and configure your
-          broadcast (hosting uses the desktop app).
+        <p className="mb-6 text-sm leading-relaxed text-tw-muted">
+          {mode === 'signin'
+            ? 'Sign in to follow stations, chat and react. Going on air needs the FREQ Studio app.'
+            : 'One account for listening and hosting. Radio only — no video.'}
         </p>
 
-        <div className="flex gap-2 mb-6">
+        <div className="mb-6 flex gap-1 rounded-full border border-white/10 bg-black/40 p-1">
           <button
             type="button"
             onClick={() => setMode('signin')}
-            className={`flex-1 py-2 text-sm font-bold rounded-lg border ${
-              mode === 'signin'
-                ? 'border-freq-neon text-freq-neon bg-freq-neon/10'
-                : 'border-zinc-700 text-gray-500'
-            }`}
+            className={`flex-1 rounded-full py-2 text-sm font-bold transition ${mode === 'signin' ? 'bg-tw-purple text-black' : 'text-tw-muted hover:text-white'}`}
           >
             Sign in
           </button>
           <button
             type="button"
             onClick={() => setMode('signup')}
-            className={`flex-1 py-2 text-sm font-bold rounded-lg border ${
-              mode === 'signup'
-                ? 'border-freq-electric text-freq-electric bg-freq-electric/10'
-                : 'border-zinc-700 text-gray-500'
-            }`}
+            className={`flex-1 rounded-full py-2 text-sm font-bold transition ${mode === 'signup' ? 'bg-tw-purple text-black' : 'text-tw-muted hover:text-white'}`}
           >
             Sign up
           </button>
@@ -92,35 +89,35 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
         <form onSubmit={submit} className="space-y-4">
           {mode === 'signup' && (
             <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Display name</label>
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-tw-muted">Display name</label>
               <input
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full bg-black border border-zinc-700 rounded-lg p-3 text-white focus:border-freq-neon outline-none"
+                className="w-full rounded-xl border border-white/10 bg-black/50 p-3 text-white outline-none transition focus:border-freq-neon"
                 autoComplete="name"
               />
             </div>
           )}
           <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Email</label>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-tw-muted">Email</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full bg-black border border-zinc-700 rounded-lg p-3 text-white focus:border-freq-neon outline-none"
+              className="w-full rounded-xl border border-white/10 bg-black/50 p-3 text-white outline-none transition focus:border-freq-neon"
               autoComplete="email"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Password</label>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-tw-muted">Password</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className="w-full bg-black border border-zinc-700 rounded-lg p-3 text-white focus:border-freq-neon outline-none"
+              className="w-full rounded-xl border border-white/10 bg-black/50 p-3 text-white outline-none transition focus:border-freq-neon"
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             />
           </div>
@@ -129,14 +126,14 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
           <button
             type="submit"
             disabled={busy}
-            className="w-full py-3 bg-freq-neon text-black font-black rounded-lg hover:bg-white transition-colors disabled:opacity-50"
+            className="w-full rounded-full freq-orb py-3 text-sm font-black uppercase tracking-wide disabled:opacity-50"
           >
             {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
           </button>
         </form>
 
-        <button type="button" onClick={onClose} className="w-full mt-4 text-sm text-gray-500 hover:text-white">
-          Continue browsing without signing in
+        <button type="button" onClick={onClose} className="mt-4 w-full text-sm text-tw-muted transition hover:text-white">
+          Keep listening without an account
         </button>
       </div>
     </div>
