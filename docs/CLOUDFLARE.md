@@ -75,14 +75,20 @@ response and cache it for offline browsing; they never carry a separate catalog.
 | `POST /api/stations/heartbeat` | session | keeps the signed-in station live |
 | `GET/POST/DELETE /api/staff` | staff rank | roster, assign, revoke, `?handle=` lookup |
 | `GET /api/relay/stream?station=<handle>` | – | live MP3 stream for listeners (HTTPS, same origin) |
-| `POST /api/relay/ingest?station=<handle>` | session | Studio posts its MP3 stream here |
+| `POST /api/relay/ingest/start?station=<handle>` | session | Studio starts a show; returns a signed ingest token |
+| `POST /api/relay/ingest/chunk?station=<handle>` | ingest token | Studio posts one small MP3 chunk (complete body) |
+| `POST /api/relay/ingest/end?station=<handle>` | ingest token | Studio ends the show; relay closes listeners |
+| `POST /api/relay/ingest?station=<handle>` | session | legacy streaming body (local dev only; Cloudflare edge buffers a long streaming POST until it ends) |
 | `GET /api/relay/status?station=<handle>` | – | listener count and live flag |
 
 ## Live audio relay
 
 The Worker has one Durable Object per station handle (`LIVE_RELAY`, class `LiveRelay`, see
-`wrangler.toml`). Studio posts MP3 chunks to `/api/relay/ingest` with its account token;
-listeners GET `/api/relay/stream?station=<handle>` and get a normal chunked `audio/mpeg`
+`wrangler.toml`). Studio starts with `/api/relay/ingest/start` (account token), then posts
+small complete MP3 chunks to `/api/relay/ingest/chunk` with the signed ingest token, and
+finishes with `/api/relay/ingest/end`. A long single streaming POST is buffered by the
+Cloudflare edge until it ends, so it cannot carry a live show on the public Worker.
+Listeners GET `/api/relay/stream?station=<handle>` and get a normal chunked `audio/mpeg`
 response. Each new listener gets the start of the stream (ID3 tag and first frames) first,
 so the browser can decode it at once. Studio publishes that HTTPS link in the station
 catalog, never a LAN link (`http://192.168.x.x:8787/live.mp3`), so the public site never
