@@ -245,6 +245,7 @@ jobs:
       - name: Publish GitHub Release asset
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.build.outputs.version }}
           APK_NAME: ${{ needs.build.outputs.apk_name }}
           SHA256: ${{ needs.build.outputs.sha256 }}
