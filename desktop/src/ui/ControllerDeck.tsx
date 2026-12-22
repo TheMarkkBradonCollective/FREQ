@@ -40,7 +40,7 @@ export function ControllerDeck({ link, onMidiOpen, midiActive, openSignal = 0 }:
   }, [open]);
 
   const tone = toneOf(link.state);
-  const live = link.devices.filter((device) => device.live).length;
+  const live = link.devices.filter((device) => device.midiLive).length;
 
   return (
     <div className="djv-ctrl" ref={boxRef}>
@@ -116,8 +116,8 @@ export function ControllerDeck({ link, onMidiOpen, midiActive, openSignal = 0 }:
                       {device.driver ? ` · ${device.driver}` : ''}
                     </small>
                   </span>
-                  <span className={`djv-ctrl-badge ${active ? 'on' : device.live ? '' : 'warn'}`}>
-                    {active ? 'Connected' : device.live ? 'Use' : 'No MIDI port'}
+                  <span className={`djv-ctrl-badge ${active ? 'on' : device.midiLive ? '' : 'warn'}`}>
+                    {active ? 'Connected' : device.midiLive ? 'Use' : 'No MIDI input'}
                   </span>
                 </button>
               );
@@ -134,7 +134,7 @@ export function ControllerDeck({ link, onMidiOpen, midiActive, openSignal = 0 }:
                   setOpen(false);
                 }}
               >
-                MIDI Learn
+                MIDI Monitor & Learn
               </button>
             )}
             <button type="button" className="djv-chip" onClick={() => setAdvanced((value) => !value)}>
@@ -147,8 +147,8 @@ export function ControllerDeck({ link, onMidiOpen, midiActive, openSignal = 0 }:
               <p>
                 {link.midiError
                   || (live > 0
-                    ? 'MIDI port is open. Move a knob or pad, or use MIDI Learn for a custom map.'
-                    : 'No MIDI port is open yet.')}
+                    ? 'MIDI input is open. Move a knob, fader, or pad. Open MIDI Monitor to see incoming messages and test the port.'
+                    : 'No MIDI input is open yet.')}
               </p>
               {link.drivers.length > 0 && <p>Installed drivers: {link.drivers.join(', ')}</p>}
               <p>Works with no internet. Audio, analysis, hot cues, and crates stay on this computer.</p>

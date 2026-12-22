@@ -557,6 +557,8 @@ const MIDI_ROWS: { id: string; label: string }[] = [
   { id: 'fxwet', label: 'FX depth' },
   { id: 'mic', label: 'Mic level' },
   { id: 'mastergain', label: 'Master' },
+  { id: 'browse', label: 'Browse / select track' },
+  { id: 'quantize', label: 'Quantize' },
   ...DECKS.flatMap((deck) => [
     { id: `play:${deck}`, label: `Deck ${deck} play` },
     { id: `cue:${deck}`, label: `Deck ${deck} cue` },
@@ -566,6 +568,16 @@ const MIDI_ROWS: { id: string; label: string }[] = [
     { id: `slip:${deck}`, label: `Deck ${deck} slip` },
     { id: `key:${deck}`, label: `Deck ${deck} key lock` },
     { id: `fx:${deck}`, label: `Deck ${deck} FX` },
+    { id: `load:${deck}`, label: `Load track to deck ${deck}` },
+    { id: `loopin:${deck}`, label: `Deck ${deck} loop in` },
+    { id: `loopout:${deck}`, label: `Deck ${deck} loop out` },
+    { id: `reloop:${deck}`, label: `Deck ${deck} reloop / exit` },
+    { id: `beatloop:${deck}`, label: `Deck ${deck} 4 beat loop` },
+    { id: `loophalf:${deck}`, label: `Deck ${deck} loop half` },
+    { id: `loopdouble:${deck}`, label: `Deck ${deck} loop double` },
+    { id: `assign:${deck}:A`, label: `Deck ${deck} crossfader A` },
+    { id: `assign:${deck}:THRU`, label: `Deck ${deck} crossfader THRU` },
+    { id: `assign:${deck}:B`, label: `Deck ${deck} crossfader B` },
     { id: `fader:${deck}`, label: `Deck ${deck} fader` },
     { id: `pitch:${deck}`, label: `Deck ${deck} pitch` },
     { id: `filter:${deck}`, label: `Deck ${deck} filter` },
@@ -573,6 +585,8 @@ const MIDI_ROWS: { id: string; label: string }[] = [
     { id: `eqhi:${deck}`, label: `Deck ${deck} EQ high` },
     { id: `eqmid:${deck}`, label: `Deck ${deck} EQ mid` },
     { id: `eqlow:${deck}`, label: `Deck ${deck} EQ low` },
+    { id: `jog:${deck}:side`, label: `Deck ${deck} jog bend (side)` },
+    { id: `jog:${deck}:top`, label: `Deck ${deck} jog / scratch` },
     { id: `bend:${deck}:down`, label: `Deck ${deck} bend down` },
     { id: `bend:${deck}:up`, label: `Deck ${deck} bend up` },
     ...Array.from({ length: 8 }, (_, index) => ({ id: `hot:${deck}:${index}`, label: `Deck ${deck} pad ${index + 1}` })),
@@ -588,7 +602,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   const [connectRequest, setConnectRequest] = useState(() => (takeConnectRequest() ? 1 : 0));
   const online = useOnline();
   const link = useControllerLink(desk);
-  const midi = useMidi((action, value, edge) => desk.midi(action, value, edge));
+  const midi = useMidi((action, value, edge, raw) => desk.midi(action, value, edge, raw));
   const deskRef = useRef(desk);
   deskRef.current = desk;
   const noteHardware = desk.noteHardware;
@@ -698,7 +712,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
           >
             SAMPLER LOOP
           </button>
-          <button type="button" className={`djv-chip ${midiOpen ? 'on' : ''}`} onClick={() => setMidiOpen((open) => !open)}>MIDI</button>
+          <button type="button" className={`djv-chip ${midiOpen ? 'on' : ''}`} onClick={() => setMidiOpen((open) => !open)} title="Open the MIDI monitor and MIDI Learn">MIDI MONITOR</button>
         </div>
       </header>
 
@@ -715,20 +729,64 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
       </section>
 
       {midiOpen && (
-        <div className="djv-modal" role="dialog" aria-label="MIDI Learn">
-          <div className="djv-modal-card">
+        <div className="djv-modal" role="dialog" aria-label="MIDI Monitor and Learn">
+          <div className="djv-modal-card djv-midi-card">
             <header className="djv-modal-head">
               <div>
-                <b>MIDI Learn</b>
-                <small>{midi.inputs.length ? midi.inputs.join(', ') : 'No MIDI input yet'}</small>
+                <b>MIDI Monitor &amp; Learn</b>
+                <small>
+                  {midi.error
+                    ? midi.error
+                    : midi.inputs.length
+                      ? `Input ports: ${midi.inputs.join(' · ')}`
+                      : 'No MIDI input yet. Connect a controller, then Rescan.'}
+                </small>
               </div>
               <div className="djv-modal-actions">
-                <button type="button" className="djv-chip" onClick={() => midi.clearAll()}>Clear map</button>
+                <button type="button" className="djv-chip" onClick={() => midi.clearAll()} title="Remove custom MIDI Learn bindings. Built-in DDJ defaults stay on.">Clear custom map</button>
                 <button type="button" className="djv-chip" onClick={() => setMidiOpen(false)}>Close</button>
               </div>
             </header>
+
+            <div className={`djv-midi-test ${midi.testOn ? 'on' : ''}`}>
+              <i className="djv-midi-lamp" />
+              <div className="djv-midi-test-text">
+                <b>{midi.testOn ? 'MIDI received — the input port is working' : 'Test: move a knob, fader, or press PLAY / CUE'}</b>
+                <span>
+                  {midi.testOn
+                    ? 'The lamp lights green for every message FREQ reads from your controller.'
+                    : 'If this lamp stays dark while you move a control, FREQ is not reading the controller port. Check the input list and USB connection.'}
+                </span>
+              </div>
+              <span className="djv-midi-stat">{midi.messageCount} {midi.messageCount === 1 ? 'message' : 'messages'}</span>
+            </div>
+
+            <section className="djv-midi-monitor" aria-label="Incoming MIDI messages">
+              <header className="djv-midi-mon-head">
+                <b>LIVE INPUT</b>
+                <span>{midi.inputs.length ? midi.inputs.join(' · ') : 'No input port'}</span>
+              </header>
+              <div className="djv-midi-msgs">
+                {midi.monitor.length === 0 && (
+                  <div className="djv-midi-empty">
+                    No messages yet. Move a control on the controller. Each CC or note appears here with the deck action it runs.
+                  </div>
+                )}
+                {midi.monitor.map((row) => (
+                  <div key={row.id} className={`djv-midi-msg ${row.action ? 'mapped' : ''}`}>
+                    <span className="djv-midi-time">{new Date(row.at).toLocaleTimeString([], { hour12: false })}</span>
+                    <code>{row.raw}</code>
+                    <span className="djv-midi-desc">{row.text}</span>
+                    <span className={`djv-midi-map ${row.action ? 'on' : ''}`}>{row.mapped || 'Not mapped'}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
             <p className="djv-modal-tip">
-              {midi.error || (midi.armed ? `Move a knob, fader, or pad to bind ${MIDI_ROWS.find((row) => row.id === midi.armed)?.label}.` : 'Click a control below, then move the matching knob, fader, or pad on your controller. Right-click a row to clear it.')}
+              {midi.armed
+                ? `Now move the knob, fader, or pad you want for ${MIDI_ROWS.find((row) => row.id === midi.armed)?.label}. Press Esc or click the row again to cancel.`
+                : 'DDJ-1000, DDJ-RB, DDJ-400 and similar Pioneer models work automatically. Click a control below, then move the matching knob, fader, or pad to bind a control FREQ does not map yet. Right-click a row to remove a custom binding.'}
             </p>
             <div className="djv-modal-grid">
               {midiRows.map((row) => (

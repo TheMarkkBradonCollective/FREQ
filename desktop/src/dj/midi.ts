@@ -1,11 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { connectMidi, listenMidi, subscribeMidi } from '../gear/access';
+import {
+  actionName,
+  decodeMidi,
+  defaultBindingFor,
+  defaultBindingForAction,
+  midiMessageText,
+  rawHex,
+  type MidiEdge,
+  type RawMidiInput,
+} from './controllerMap';
 
-export type MidiEdge = 'note-on' | 'note-off' | 'cc';
+export type { MidiEdge } from './controllerMap';
 
 type Binding = { type: 'note' | 'cc'; channel: number; number: number; action: string };
 
+export type MidiMonitorRow = {
+  id: number;
+  at: number;
+  port: string;
+  raw: string;
+  text: string;
+  mapped: string;
+  action: string;
+};
+
 const STORAGE = 'freq.midiMap';
+const MAX_ROWS = 16;
 
 function loadBindings(): Binding[] {
   try {
@@ -16,21 +37,36 @@ function loadBindings(): Binding[] {
   }
 }
 
-/** Web MIDI learn. Bindings stay on this computer. Note-off is delivered for the same action. */
-export function useMidi(onAction: (action: string, value: number, edge: MidiEdge) => void) {
+function bindingText(binding: { type: 'note' | 'cc'; channel: number; number: number }): string {
+  return binding.type === 'cc' ? `CC ${binding.number}` : `Note ${binding.number}`;
+}
+
+/**
+ * Web MIDI listener with built-in DDJ-family defaults, custom MIDI Learn bindings,
+ * a live raw message monitor, and a test lamp that lights when any control moves.
+ */
+export function useMidi(onAction: (action: string, value: number, edge: MidiEdge, raw?: number) => void) {
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
   const bindingsRef = useRef<Binding[]>(loadBindings());
   const armedRef = useRef<string | null>(null);
+  const portRef = useRef('');
   const [bindings, setBindings] = useState<Binding[]>(bindingsRef.current);
   const [armed, setArmedState] = useState<string | null>(null);
   const [inputs, setInputs] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const [monitor, setMonitor] = useState<MidiMonitorRow[]>([]);
+  const [messageCount, setMessageCount] = useState(0);
+  const [testOn, setTestOn] = useState(false);
 
   const persist = (next: Binding[]) => {
     bindingsRef.current = next;
     setBindings(next);
-    localStorage.setItem(STORAGE, JSON.stringify(next));
+    try {
+      localStorage.setItem(STORAGE, JSON.stringify(next));
+    } catch {
+      /* private mode */
+    }
   };
 
   const setArmed = (action: string | null) => {
@@ -39,38 +75,107 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
   };
 
   useEffect(() => {
-    const stopListen = listenMidi((event) => {
-      const data = event.data;
-      if (!data || data.length < 2) return;
-      const status = data[0];
-      const number = data[1];
-      const value = data.length > 2 ? data[2] : 0;
-      const channel = status & 0x0f;
-      const cmd = status & 0xf0;
-      const isCc = cmd === 0xb0;
-      const isNoteOn = cmd === 0x90 && value > 0;
-      const isNoteOff = cmd === 0x80 || (cmd === 0x90 && value === 0);
-      if (!isCc && !isNoteOn && !isNoteOff) return;
-      const armedAction = armedRef.current;
-      if (armedAction && (isCc || isNoteOn)) {
-        const next = bindingsRef.current.filter((item) => item.action !== armedAction);
-        next.push({ type: isCc ? 'cc' : 'note', channel, number, action: armedAction });
-        persist(next);
-        setArmed(null);
-        return;
+    let dead = false;
+    let flushTimer = 0;
+    let pulseTimer = 0;
+    let sequence = 0;
+    let count = 0;
+    let lamp = false;
+    const pending: MidiMonitorRow[] = [];
+
+    const flush = () => {
+      flushTimer = 0;
+      if (dead || !pending.length) return;
+      const batch = pending.splice(0, pending.length);
+      setMonitor((previous) => [...batch.slice().reverse(), ...previous].slice(0, MAX_ROWS));
+      setMessageCount(count);
+    };
+
+    const schedule = () => {
+      if (!flushTimer) flushTimer = window.setTimeout(flush, 60);
+    };
+
+    const pulse = () => {
+      if (!lamp) {
+        lamp = true;
+        setTestOn(true);
       }
-      const found = bindingsRef.current.find((item) => item.channel === channel && item.number === number && item.type === (isCc ? 'cc' : 'note'));
-      if (!found) return;
-      if (isCc) onActionRef.current(found.action, value / 127, 'cc');
-      else if (isNoteOn) onActionRef.current(found.action, value / 127, 'note-on');
-      else onActionRef.current(found.action, 0, 'note-off');
+      if (pulseTimer) window.clearTimeout(pulseTimer);
+      pulseTimer = window.setTimeout(() => {
+        lamp = false;
+        pulseTimer = 0;
+        setTestOn(false);
+      }, 240);
+    };
+
+    const stopListen = listenMidi((event, port) => {
+      if (dead) return;
+      const data = event.data;
+      if (!data || !data.length) return;
+      const parsed = decodeMidi(data);
+      const cleanPort = port || portRef.current || 'MIDI input';
+      if (port) portRef.current = port;
+      let action = '';
+      let mapped = '';
+
+      if (parsed) {
+        mapped = 'Not mapped';
+        const armedAction = armedRef.current;
+        if (armedAction && (parsed.type === 'cc' || parsed.edge === 'note-on')) {
+          const next = bindingsRef.current.filter((item) => item.action !== armedAction);
+          next.push({ type: parsed.type, channel: parsed.channel, number: parsed.number, action: armedAction });
+          persist(next);
+          setArmed(null);
+          action = armedAction;
+          mapped = `Bound: ${actionName(armedAction)}`;
+        } else {
+          const learned = bindingsRef.current.find(
+            (item) => item.channel === parsed.channel && item.number === parsed.number && item.type === parsed.type,
+          );
+          let resolved: string | undefined = learned?.action;
+          if (resolved) mapped = `${actionName(resolved)} · custom`;
+          else {
+            const def = defaultBindingFor(parsed, cleanPort);
+            if (def) {
+              resolved = def.action;
+              mapped = actionName(resolved);
+            }
+          }
+          if (resolved) {
+            action = resolved;
+            if (parsed.edge === 'note-off') onActionRef.current(resolved, 0, 'note-off', parsed.value);
+            else if (parsed.type === 'cc') onActionRef.current(resolved, parsed.value / 127, 'cc', parsed.value);
+            else onActionRef.current(resolved, parsed.value / 127, 'note-on', parsed.value);
+          }
+        }
+      }
+
+      const row: MidiMonitorRow = {
+        id: ++sequence,
+        at: Date.now(),
+        port: cleanPort,
+        raw: rawHex(data),
+        text: parsed ? midiMessageText(parsed) : 'Other MIDI message',
+        mapped,
+        action,
+      };
+      pending.push(row);
+      count += 1;
+      schedule();
+      pulse();
     });
+
     const stopState = subscribeMidi((names, err) => {
+      if (dead) return;
+      if (names.length && !portRef.current) portRef.current = names[0];
       setInputs(names);
       setError(err);
     });
-    if (window.freqStream) void connectMidi();
+    void connectMidi();
     return () => {
+      dead = true;
+      if (flushTimer) window.clearTimeout(flushTimer);
+      if (pulseTimer) window.clearTimeout(pulseTimer);
       stopListen();
       stopState();
     };
@@ -83,6 +188,9 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
     bindings,
     armed,
     error,
+    monitor,
+    messageCount,
+    testOn,
     setArmed,
     clear(action: string) {
       persist(bindingsRef.current.filter((item) => item.action !== action));
@@ -90,11 +198,15 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
     clearAll() {
       persist([]);
     },
+    /** Label shown on a learn row: the custom binding if present, else the built-in DDJ default. */
     label(action: string) {
       const found = bindings.find((item) => item.action === action);
-      if (!found) return '';
-      return found.type === 'cc' ? `CC ${found.number}` : `Note ${found.number}`;
+      if (found) return bindingText(found);
+      const def = defaultBindingForAction(action, portRef.current);
+      return def ? `Default · ${bindingText(def)}` : '';
     },
     connect: connectMidi,
   };
 }
+
+export type { RawMidiInput };
