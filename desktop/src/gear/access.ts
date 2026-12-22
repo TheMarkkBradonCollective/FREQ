@@ -52,8 +52,18 @@ export function listenMidi(handler: MidiListener) {
   };
 }
 
-/** Opens Web MIDI. Call this from a Connect click so the browser can allow the port. */
+export function midiReady(): boolean {
+  return access !== null;
+}
+
+/** Current MIDI port names without asking for access again. */
+export function midiSnapshot(): { names: string[]; error: string } {
+  return { names: midiNames(), error: lastError };
+}
+
+/** Opens Web MIDI. FREQ Studio allows it at launch; a browser may ask on the first click. */
 export async function connectMidi(): Promise<{ names: string[]; error: string }> {
+  if (access) return { names: midiNames(), error: lastError };
   if (typeof navigator === 'undefined' || !navigator.requestMIDIAccess) {
     lastError = 'This build has no MIDI access.';
     publish();
@@ -70,7 +80,7 @@ export async function connectMidi(): Promise<{ names: string[]; error: string }>
     wireInputs();
     publish();
   } catch {
-    lastError = 'MIDI permission was blocked. Press Connect again.';
+    lastError = 'MIDI is waiting for permission. Click anywhere or press Rescan.';
     publish();
   }
   return { names: midiNames(), error: lastError };

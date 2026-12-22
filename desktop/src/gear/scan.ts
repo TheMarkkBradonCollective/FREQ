@@ -1,9 +1,11 @@
 import {
   connectStatus,
+  detectGearDevices,
   driverIsLive,
   driversFromLines,
   visibleGearNames,
   type DjDriver,
+  type GearDevice,
 } from '../../../shared/gearConnect.ts';
 import { writeGearNames } from '../sound/board';
 import { CONNECT_RESCAN_EVENT, connectMics, connectMidi, type AudioInput } from './access';
@@ -36,6 +38,61 @@ function systemNames(snap: DeviceSnap | null): { devices: string[]; profiles: st
       .map((item) => item.profile.name),
   );
   return { devices, profiles };
+}
+
+export type ControllerScan = {
+  devices: GearDevice[];
+  rawMidi: string[];
+  midi: string[];
+  drivers: DjDriver[];
+  midiError: string;
+  at: number;
+};
+
+/**
+ * Controller-only scan for automatic connection. Does not ask for microphone access.
+ * Safe to run on a timer and on USB or MIDI state changes.
+ */
+export async function scanControllers(): Promise<ControllerScan> {
+  const midi = await connectMidi();
+  const snap = await (window.freqStream?.getDevices?.().catch(() => null) ?? Promise.resolve(null));
+  const midiNames = visibleGearNames(midi.names);
+  const { devices, profiles } = systemNames(snap);
+  const drivers = driversFromLines(
+    (snap?.drivers ?? []).map((driver) => [driver.label, driver.version, driver.publisher].join('\t')),
+  );
+  const gear = detectGearDevices({
+    midi: midiNames,
+    devices,
+    drivers,
+    profiles: snap?.detected?.map((item) => ({ id: item.profile.id, name: item.profile.name })) ?? [],
+  });
+  const names = visibleGearNames([
+    ...midiNames,
+    ...gear.filter((item) => item.live).flatMap((item) => item.names),
+  ]);
+  writeGearNames(names);
+  const result: ControllerScan = {
+    devices: gear,
+    rawMidi: midiNames,
+    midi: names,
+    drivers,
+    midiError: midi.error,
+    at: Date.now(),
+  };
+  window.dispatchEvent(new CustomEvent<GearScan>(GEAR_SCAN_EVENT, {
+    detail: {
+      midi: names,
+      devices: gear.map((item) => item.name),
+      drivers,
+      profiles,
+      inputs: [],
+      micError: '',
+      error: midi.error,
+      status: connectStatus({ midi: midiNames, devices, error: midi.error, drivers }),
+    },
+  }));
+  return result;
 }
 
 let current: Promise<GearScan> | null = null;
