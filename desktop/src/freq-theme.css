@@ -971,3 +971,17 @@ textarea.input { padding: 9px 11px; }
   .air-hero { grid-template-columns: 1fr; }
   .air-visual { display: none; }
 }
+
+/* On air scrolls as one page: the hero keeps its full height and the docks below scroll. */
+.go-main > * { flex: 0 0 auto; }
+.go-main { padding-bottom: 18px; }
+.go-main .air-hero { min-height: 250px; }
+.go-main .quick-setup { flex-wrap: wrap; }
+
+/* Single-column tabs use the full window width. */
+.go-screen,
+.join-screen,
+.moderation-screen,
+.broadcast-screen,
+.digital-screen,
+.settings-screen { grid-template-columns: minmax(0, 1fr); }

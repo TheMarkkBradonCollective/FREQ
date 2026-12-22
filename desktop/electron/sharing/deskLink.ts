@@ -9,6 +9,13 @@ export function listChat(): ChatLine[] {
   return chatLines.slice(-200);
 }
 
+export function deleteChat(id: string): boolean {
+  const index = chatLines.findIndex((line) => line.id === id);
+  if (index < 0) return false;
+  chatLines.splice(index, 1);
+  return true;
+}
+
 export function postChat(user: string, text: string, from: 'listener' | 'producer'): ChatLine {
   const line: ChatLine = {
     id: `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,

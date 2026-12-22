@@ -8,6 +8,7 @@ import { Dock, Switch } from './Dock';
 import { MicRack } from './MicRack';
 import { Meter } from './Meter';
 import { SoundBoard } from './SoundBoard';
+import { readBoard, SOUND_EVENT } from '../sound/board';
 
 export type AirChannel = { id: string; title: string; playing: boolean; bpm: string; key: string; elapsed: string };
 
@@ -47,6 +48,16 @@ function readLevel(engine: StudioEngine | undefined, levels: StudioSnapshot['lev
 }
 
 export function ProductionScreen(props: Props) {
+  const [board, setBoard] = useState(readBoard);
+  useEffect(() => {
+    const refresh = () => setBoard(readBoard());
+    window.addEventListener(SOUND_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(SOUND_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
   const streamTab = (
     <div className="stack">
       <div className="notice">
@@ -80,9 +91,9 @@ export function ProductionScreen(props: Props) {
         <span>Controller</span>
         <b>{props.controllers.length ? props.controllers.join(', ') : 'None detected'}</b>
         <span>Encoder</span>
-        <b>MP3 192 kbps · 44.1 kHz</b>
+        <b>MP3 {board.bitrate} kbps · {board.sampleRate === 48000 ? '48' : '44.1'} kHz</b>
         <span>Listeners</span>
-        <b>{props.wifiUrls.length ? `${props.wifiUrls.length} WiFi link${props.wifiUrls.length > 1 ? 's' : ''} open` : 'WiFi share starting'}</b>
+        <b>{props.wifiUrls.length ? `${props.wifiUrls.length} WiFi link${props.wifiUrls.length > 1 ? 's' : ''} open` : 'Listener link is starting'}</b>
       </div>
     </div>
   );
