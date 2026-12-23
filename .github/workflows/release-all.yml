@@ -250,7 +250,7 @@ jobs:
 
   publish:
     needs: [resolve, build-android, build-windows]
-    if: needs.resolve.result == 'success' && needs.build-android.result == 'success' && needs.build-windows.result == 'success'
+    if: always() && needs.resolve.result == 'success' && needs.build-android.result == 'success' && needs.build-windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
