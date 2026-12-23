@@ -121,7 +121,7 @@ export function ProductionScreen(props: Props) {
           <Dock title="On the air · from the DJ screen">
             <div className="now-grid">
               {props.channels.map((channel) => (
-                <div key={channel.id} className={`now-card ${channel.playing ? 'now-on' : ''}`} style={{ ['--deck' as string]: channel.id === 'A' ? '#2fa8ff' : channel.id === 'B' ? '#ff7a1a' : channel.id === 'C' ? '#3ddc84' : '#b26bff' }}>
+                <div key={channel.id} className={`now-card ${channel.playing ? 'now-on' : ''}`} style={{ ['--deck' as string]: channel.id === 'A' ? '#adc899' : channel.id === 'B' ? '#8fae7b' : channel.id === 'C' ? '#8fae7b' : '#dbe6d3' }}>
                   <div className="now-top"><b>DECK {channel.id}</b><span>{channel.playing ? 'PLAYING' : 'STOPPED'}</span></div>
                   <strong>{channel.title}</strong>
                   <div className="now-meta">

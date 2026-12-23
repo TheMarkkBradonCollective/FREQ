@@ -10,26 +10,29 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-freq-black: #05070c;
-  --color-freq-dark: #0a0e15;
-  --color-freq-panel: #0f1622;
-  --color-freq-neon: #b8ff3c;
-  --color-freq-electric: #4fe3ff;
-  --color-freq-alert: #ff3d6e;
-  --color-freq-hot: #ff4ecd;
+  /* FREQ 1.4.7 shared theme (shared/freqTheme.ts): black, charcoal, faded green. */
+  --color-freq-black: #080a08;
+  --color-freq-dark: #0b0d0b;
+  --color-freq-panel: #121612;
+  --color-freq-neon: #8fae7b;
+  --color-freq-neon-hot: #adc899;
+  --color-freq-electric: #6e8a5e;
+  --color-freq-alert: #b58f8f;
+  --color-freq-hot: #8fae7b;
 
   /* FREQ identity mapped onto the legacy tw-* names the components use */
-  --color-tw-bg: #05070c;
-  --color-tw-card: #0b111b;
-  --color-tw-side: #080c14;
-  --color-tw-hover: #162031;
-  --color-tw-border: #1b2638;
-  --color-tw-text: #eef3fa;
-  --color-tw-muted: #8d9bb1;
-  --color-tw-purple: #b8ff3c;
-  --color-tw-purple-hover: #d2ff6e;
-  --color-tw-purple-l: #c9ff6a;
-  --color-tw-live: #ff3d6e;
+  --color-tw-bg: #0b0d0b;
+  --color-tw-card: #121612;
+  --color-tw-card-2: #171c17;
+  --color-tw-side: #0e110e;
+  --color-tw-hover: #1d241c;
+  --color-tw-border: #252c24;
+  --color-tw-text: #e7ece4;
+  --color-tw-muted: #9aa394;
+  --color-tw-purple: #8fae7b;
+  --color-tw-purple-hover: #adc899;
+  --color-tw-purple-l: #adc899;
+  --color-tw-live: #8fae7b;
 
   --animate-pulse-fast: pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-fade-in: fadeIn 0.5s ease-out forwards;
@@ -84,8 +87,8 @@
 }
 
 body {
-  background-color: #05070c;
-  color: #eef3fa;
+  background-color: #2a3725;
+  color: #dbe6d3;
   -webkit-tap-highlight-color: transparent;
   background-image:
     radial-gradient(900px 480px at 10% -8%, rgba(184, 255, 60, 0.08), transparent 60%),
@@ -99,16 +102,16 @@ body {
 .bg-tw-purple\/95,
 .bg-tw-purple\/90,
 .bg-tw-purple\/80 {
-  color: #05130a !important;
+  color: #0b100a !important;
 }
 .bg-tw-purple.text-white,
 .bg-tw-purple\/95.text-white,
 .bg-tw-purple\/90.text-white,
-.bg-tw-purple\/80.text-white { color: #05130a !important; }
+.bg-tw-purple\/80.text-white { color: #0b100a !important; }
 .bg-tw-purple svg.fill-current { fill: currentColor; }
-.text-tw-purple-l { color: #c9ff6a; }
-.ring-tw-purple { --tw-ring-color: #b8ff3c; }
-.border-tw-purple { border-color: #b8ff3c; }
+.text-tw-purple-l { color: #adc899; }
+.ring-tw-purple { --tw-ring-color: #8fae7b; }
+.border-tw-purple { border-color: #8fae7b; }
 
 /* Glass and depth helpers */
 .freq-aurora {
@@ -131,8 +134,8 @@ body {
 .freq-orb {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.55), transparent 42%),
-    linear-gradient(145deg, #c9ff5a, #46f7b8 55%, #31d7ff);
-  color: #04140b;
+    linear-gradient(145deg, #adc899, #adc899 55%, #adc899);
+  color: #0b100a;
   box-shadow: 0 0 0 8px rgba(184, 255, 60, 0.08), 0 22px 46px rgba(0, 0, 0, 0.5), 0 0 54px rgba(184, 255, 60, 0.3);
   transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease;
 }
@@ -182,7 +185,7 @@ body {
   place-items: center;
   font-weight: 900;
   font-size: 38px;
-  color: #05100a;
+  color: #0b100a;
   overflow: hidden;
 }
 .freq-wall-art::after {
@@ -220,7 +223,7 @@ body {
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  background: #ff3d6e;
+  background: #b58f8f;
   color: #fff;
   animation: live-pulse 2.2s ease-in-out infinite;
 }
@@ -228,8 +231,8 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: #ff3d6e;
-  box-shadow: 0 0 8px #ff3d6e;
+  background: #b58f8f;
+  box-shadow: 0 0 8px #b58f8f;
   animation: pulse 1.4s infinite;
 }
 .freq-eq {
@@ -242,7 +245,7 @@ body {
   width: 4px;
   height: 40%;
   border-radius: 3px;
-  background: linear-gradient(180deg, #b8ff3c, #4fe3ff);
+  background: linear-gradient(180deg, #8fae7b, #6e8a5e);
   animation: eq-bar 1.05s ease-in-out infinite alternate;
 }
 
@@ -277,12 +280,12 @@ body {
   border-radius: 10px;
   border: 1px solid rgba(160, 190, 230, 0.18);
   background: rgba(255, 255, 255, 0.04);
-  color: #e6eefb;
+  color: #dbe6d3;
   font-size: 12px;
   font-weight: 700;
   transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
 }
-.freq-share-chip:hover { border-color: #b8ff3c; background: rgba(184, 255, 60, 0.1); transform: translateY(-1px); }
+.freq-share-chip:hover { border-color: #8fae7b; background: rgba(184, 255, 60, 0.1); transform: translateY(-1px); }
 
 /* Listener reactions */
 .freq-reaction-float {
@@ -300,7 +303,7 @@ body {
 .freq-offline {
   background: linear-gradient(90deg, rgba(255, 61, 110, 0.18), rgba(255, 78, 205, 0.1));
   border-bottom: 1px solid rgba(255, 61, 110, 0.35);
-  color: #ffd4de;
+  color: #d6bcbc;
 }
 
 /* Nav polish */
@@ -310,8 +313,8 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: linear-gradient(145deg, #b8ff3c, #4fe3ff);
-  color: #05130a;
+  background: linear-gradient(145deg, #8fae7b, #6e8a5e);
+  color: #0b100a;
   box-shadow: 0 0 18px rgba(184, 255, 60, 0.35);
 }
 
@@ -322,7 +325,7 @@ body {
 }
 .chat-scroll::-webkit-scrollbar-thumb,
 .tw-scroll::-webkit-scrollbar-thumb {
-  background: #26344b;
+  background: #4c6041;
   border-radius: 4px;
 }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
@@ -362,7 +365,7 @@ body,
     backdrop-filter: blur(18px) saturate(140%);
   }
   .desktop-player input[type='range'] {
-    accent-color: #b8ff3c;
+    accent-color: #8fae7b;
   }
   .desktop-hero {
     background:
@@ -416,7 +419,7 @@ body,
     overflow: hidden;
     font-weight: 900;
     font-size: 34px;
-    color: #05100a;
+    color: #0b100a;
   }
   .desk-cover-art::after {
     content: '';
@@ -477,11 +480,123 @@ body,
     backdrop-filter: blur(16px) saturate(135%);
   }
   .tablet-player input[type='range'] {
-    accent-color: #b8ff3c;
+    accent-color: #8fae7b;
   }
   /* Share sheet opens as a centered card on tablets so it never leaves the screen. */
   .freq-share-pop {
     width: 340px;
     padding: 16px;
   }
+}
+
+/* =====================================================================
+   FREQ 1.4.7 — black / charcoal / faded green. Flat, dense, no blur/glow.
+   Shared values come from shared/freqTheme.ts.
+   ===================================================================== */
+body {
+  background: #0b0d0b !important;
+  color: #e7ece4;
+  background-image: none !important;
+}
+input, textarea, select, button { accent-color: #8fae7b; }
+input[type='range'] { accent-color: #8fae7b; }
+::selection { background: #8fae7b; color: #0b100a; }
+.freq-aurora { display: none !important; }
+.freq-glass, .freq-share-pop, .freq-wall-card {
+  background: #121612 !important;
+  border: 1px solid #252c24 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+}
+.freq-share-backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(4, 6, 4, 0.78) !important; }
+.freq-orb {
+  background: #8fae7b !important;
+  color: #0b100a !important;
+  box-shadow: none !important;
+  border: 1px solid #adc899;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.freq-orb:hover { background: #adc899 !important; transform: none !important; }
+.freq-orbit { border-color: #384235 !important; animation: none !important; }
+.freq-wall, .desk-wall, .freq-wall-card, .desk-cover { animation: none !important; }
+.freq-wall-stage, .desk-wall-stage { perspective: none !important; }
+.freq-wall-card, .desk-cover { background: #121612 !important; box-shadow: none !important; transform: none !important; position: relative !important; inset: auto !important; }
+.freq-wall { transform: none !important; height: auto !important; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.freq-wall-card:nth-child(n+5) { display: none; }
+.freq-tilt:hover { box-shadow: none !important; }
+.freq-live-badge {
+  background: #8fae7b !important; color: #0b100a !important; animation: none !important;
+  box-shadow: none !important;
+}
+.freq-live-dot {
+  display: inline-block; width: 6px; height: 6px; border-radius: 999px;
+  background: #8fae7b !important; box-shadow: none !important; animation: none !important;
+}
+.freq-live-dot::after { content: none; }
+.freq-eq span { background: #8fae7b !important; animation: none !important; }
+.freq-share-pop { animation: none !important; }
+.freq-share-chip { background: #171c17 !important; border-color: #252c24 !important; color: #e7ece4 !important; }
+.desktop-side { background-image: none !important; background: #0e110e !important; }
+.desktop-player, .tablet-player {
+  background: #0e110e !important;
+  border-top: 1px solid #252c24 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.desktop-hero, .tablet-hero, .tablet-home {
+  background: #121612 !important;
+  border: 1px solid #252c24 !important;
+}
+header.backdrop-blur-xl, .backdrop-blur, .backdrop-blur-md, .backdrop-blur-lg, .backdrop-blur-2xl {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Shared component classes used by the last.fm-style pages. */
+.freq-panel { background: #121612; border: 1px solid #252c24; border-radius: 8px; }
+.freq-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; border-bottom: 1px solid #252c24; background: #171c17;
+  border-radius: 8px 8px 0 0;
+}
+.freq-panel-title { font-size: 13px; font-weight: 800; letter-spacing: -0.01em; color: #e7ece4; }
+.freq-panel-note { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #6e776b; white-space: nowrap; }
+.freq-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid #384235;
+  background: #171c17; color: #e7ece4; font-size: 12.5px; font-weight: 700;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.freq-btn:hover { background: #1d241c; border-color: #6e8a5e; color: #fff; }
+.freq-btn-primary { background: #8fae7b !important; border-color: #8fae7b !important; color: #0b100a !important; }
+.freq-btn-primary:hover { background: #adc899 !important; border-color: #adc899 !important; color: #0b100a !important; }
+.freq-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+  border-radius: 999px; border: 1px solid #252c24; background: #171c17;
+  color: #9aa394; font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+.freq-chip-on { border-color: rgba(143, 174, 123, 0.45); background: rgba(143, 174, 123, 0.12); color: #adc899; }
+.freq-chart-rank { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: #6e776b; text-align: right; }
+.freq-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  padding: 40px 20px; border: 1px dashed #252c24; border-radius: 8px; background: #121612;
+}
+.freq-skeleton {
+  background: linear-gradient(90deg, #121612 0%, #171c17 50%, #121612 100%);
+  background-size: 200% 100%; animation: freq-skeleton 1.4s ease-in-out infinite;
+}
+@keyframes freq-skeleton { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.freq-nav-icon {
+  display: inline-grid; place-items: center; height: 30px; width: 30px; border-radius: 7px;
+  background: #8fae7b; color: #0b100a;
+}
+.tw-scroll { scrollbar-width: thin; scrollbar-color: #384235 transparent; }
+.tw-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.tw-scroll::-webkit-scrollbar-thumb { background: #384235; border-radius: 8px; }
+.tw-scroll::-webkit-scrollbar-track { background: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }

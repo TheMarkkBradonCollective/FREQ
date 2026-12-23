@@ -8,8 +8,8 @@ import type { DeckId } from '../studioEngine';
 
 type SortKey = 'title' | 'artist' | 'bpm' | 'key' | 'duration';
 
-const DECK_TAG_COLOR: Record<DeckId, string> = { A: '#2fa8ff', B: '#ff7a1a', C: '#3ddc84', D: '#b26bff' };
-const DOT_COLORS = ['#ff5a36', '#ffb020', '#45d67a', '#2fa9ff', '#a970ff', '#ff5cc0', '#20d5c8', '#f2e14b'];
+const DECK_TAG_COLOR: Record<DeckId, string> = { A: '#adc899', B: '#8fae7b', C: '#8fae7b', D: '#dbe6d3' };
+const DOT_COLORS = ['#b58f8f', '#adc899', '#8fae7b', '#adc899', '#dbe6d3', '#adc899', '#8fae7b', '#adc899'];
 const ROW_HEIGHT = 30;
 const HEAD_HEIGHT = 28;
 const OVERSCAN = 6;

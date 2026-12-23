@@ -569,8 +569,8 @@ class MainActivity : AppCompatActivity() {
                 body = "FREQ is already on this phone. Open that, or change the optional Studio address in settings."
                 actions =
                     """
-                    <button style="background:#00ff41;color:#001a08;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.useBuiltIn()">Open FREQ</button>
-                    <button style="background:#2a2a2e;color:#efeff1;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;margin-left:8px;" onclick="FreqNative.openSettings()">Studio settings</button>
+                    <button style="background:#8fae7b;color:#2a3725;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.useBuiltIn()">Open FREQ</button>
+                    <button style="background:#252c24;color:#f2f5f0;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;margin-left:8px;" onclick="FreqNative.openSettings()">Studio settings</button>
                     """.trimIndent()
             }
             missingBundle -> {
@@ -583,14 +583,14 @@ class MainActivity : AppCompatActivity() {
                 body = "The listener is built into this app. Try again."
                 actions =
                     """
-                    <button style="background:#00ff41;color:#001a08;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.retryLoad()">Try again</button>
+                    <button style="background:#8fae7b;color:#2a3725;border:0;border-radius:6px;padding:12px 18px;font-size:16px;font-weight:600;" onclick="FreqNative.retryLoad()">Try again</button>
                     """.trimIndent()
             }
         }
         val html =
             """
             <!DOCTYPE html>
-            <html><body style="background:#0e0e10;color:#efeff1;font-family:sans-serif;padding:24px;line-height:1.5;">
+            <html><body style="background:#0b0d0b;color:#f2f5f0;font-family:sans-serif;padding:24px;line-height:1.5;">
             <h1>$title</h1>
             <p>$body</p>
             <p>$actions</p>

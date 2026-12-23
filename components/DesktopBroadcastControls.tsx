@@ -31,20 +31,20 @@ const DesktopBroadcastControls: React.FC = () => {
   const live = status.state === 'live' || status.state === 'starting';
 
   return (
-    <section className="mx-6 mt-6 mb-2 p-5 rounded-xl border border-freq-neon/40 bg-zinc-950">
+    <section className="mx-6 mt-6 mb-2 p-5 rounded-xl border border-freq-neon/40 bg-tw-bg">
       <div className="flex items-center gap-2 mb-3">
         <Radio className="w-5 h-5 text-freq-neon" />
         <h2 className="font-black tracking-tight">PC broadcast</h2>
-        <span className="text-xs font-mono text-gray-500">FREQ Stream</span>
+        <span className="text-xs font-mono text-tw-text">FREQ Stream</span>
       </div>
       {detected.length > 0 && (
         <p className="text-xs text-freq-neon mb-3">Detected: {detected.join(', ')}</p>
       )}
       <div className="grid md:grid-cols-2 gap-3">
-        <label className="text-xs text-gray-500">
+        <label className="text-xs text-tw-text">
           Audio input
           <select
-            className="mt-1 w-full bg-black border border-zinc-700 rounded p-2 text-white"
+            className="mt-1 w-full bg-black border border-tw-border rounded p-2 text-white"
             value={audioDeviceName}
             onChange={(e) => setAudioDeviceName(e.target.value)}
           >
@@ -56,44 +56,44 @@ const DesktopBroadcastControls: React.FC = () => {
             ))}
           </select>
         </label>
-        <label className="text-xs text-gray-500">
+        <label className="text-xs text-tw-text">
           Icecast host
           <input
-            className="mt-1 w-full bg-black border border-zinc-700 rounded p-2 text-white"
+            className="mt-1 w-full bg-black border border-tw-border rounded p-2 text-white"
             value={host}
             onChange={(e) => setHost(e.target.value)}
           />
         </label>
-        <label className="text-xs text-gray-500">
+        <label className="text-xs text-tw-text">
           Port
           <input
             type="number"
-            className="mt-1 w-full bg-black border border-zinc-700 rounded p-2 text-white"
+            className="mt-1 w-full bg-black border border-tw-border rounded p-2 text-white"
             value={port}
             onChange={(e) => setPort(Number(e.target.value))}
           />
         </label>
-        <label className="text-xs text-gray-500">
+        <label className="text-xs text-tw-text">
           Mount
           <input
-            className="mt-1 w-full bg-black border border-zinc-700 rounded p-2 text-white font-mono"
+            className="mt-1 w-full bg-black border border-tw-border rounded p-2 text-white font-mono"
             value={mount}
             onChange={(e) => setMount(e.target.value)}
           />
         </label>
-        <label className="text-xs text-gray-500">
+        <label className="text-xs text-tw-text">
           Username
           <input
-            className="mt-1 w-full bg-black border border-zinc-700 rounded p-2 text-white"
+            className="mt-1 w-full bg-black border border-tw-border rounded p-2 text-white"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
           />
         </label>
-        <label className="text-xs text-gray-500">
+        <label className="text-xs text-tw-text">
           Password
           <input
             type="password"
-            className="mt-1 w-full bg-black border border-zinc-700 rounded p-2 text-white"
+            className="mt-1 w-full bg-black border border-tw-border rounded p-2 text-white"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -129,7 +129,7 @@ const DesktopBroadcastControls: React.FC = () => {
             {BROADCAST.goOnAir} from this PC
           </button>
         )}
-        <span className="text-xs font-mono uppercase text-gray-400">{status.state}</span>
+        <span className="text-xs font-mono uppercase text-tw-text">{status.state}</span>
       </div>
       {status.error && <p className="text-sm text-freq-alert mt-2">{status.error}</p>}
     </section>

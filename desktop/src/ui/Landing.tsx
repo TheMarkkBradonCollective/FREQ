@@ -1,5 +1,6 @@
 import React from 'react';
 import { STUDIO_SIGN_IN_ROLES, studioRoleChosen, writeStudioRole, type AppRole } from '../appRole';
+import FreqMark from './FreqMark';
 
 const ROLE_COPY: Record<string, { title: string; blurb: string; icon: string }> = {
   producer: { title: 'I run the station', blurb: 'Own the show, invite the team, go on air.', icon: '★' },
@@ -35,7 +36,7 @@ export function Landing({ onChosen }: Props) {
       <div className="landing-aurora" aria-hidden="true" />
       <header className="landing-nav">
         <div className="brand">
-          <span className="brand-mark">F</span>
+          <span className="brand-mark"><FreqMark size={30} /></span>
           <div>
             <b>FREQ STUDIO</b>
             <small>Radio, live. Own the air.</small>

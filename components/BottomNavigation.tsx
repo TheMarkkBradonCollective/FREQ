@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Calendar, Compass, Heart, Home, LayoutDashboard, Mic, BarChart2, User } from 'lucide-react';
+import { Bell, Calendar, Clock, Compass, Heart, Home, LayoutDashboard, Mic, BarChart2, User } from 'lucide-react';
 import { AppView } from '../types';
 
 type HomeTab = 'HOME' | 'BROWSE' | 'FOLLOWING' | 'SEARCH';
@@ -40,9 +40,9 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
       <nav className={shell} aria-label="Primary">
         <div className="mx-auto flex h-14 max-w-xl items-stretch">
           <Item icon={Home} label="Home" active={inHome && (homeTab === 'HOME' || homeTab === 'SEARCH')} onClick={() => onHomeTab('HOME')} />
-          <Item icon={Compass} label="Browse" active={inHome && homeTab === 'BROWSE'} onClick={() => onHomeTab('BROWSE')} />
-          <Item icon={Heart} label="Following" active={inHome && homeTab === 'FOLLOWING'} onClick={() => onHomeTab('FOLLOWING')} />
-          <Item icon={Bell} label="Alerts" badge={unread} active={currentView === AppView.NOTIFICATIONS} onClick={() => onNavigate(AppView.NOTIFICATIONS)} />
+          <Item icon={BarChart2} label="Charts" active={currentView === AppView.CHARTS} onClick={() => onNavigate(AppView.CHARTS)} />
+          <Item icon={Clock} label="History" active={currentView === AppView.HISTORY} onClick={() => onNavigate(AppView.HISTORY)} />
+          <Item icon={Heart} label="Following" active={currentView === AppView.FOLLOWING || (inHome && homeTab === 'FOLLOWING')} onClick={() => onNavigate(AppView.FOLLOWING)} />
           <Item icon={User} label="You" active={currentView === AppView.PROFILE} onClick={() => onNavigate(AppView.PROFILE)} />
         </div>
       </nav>

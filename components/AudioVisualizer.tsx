@@ -9,7 +9,7 @@ interface AudioVisualizerProps {
 
 const AudioVisualizer: React.FC<AudioVisualizerProps> = ({ 
   isActive, 
-  color = "#00ff41", 
+  color = "#8fae7b", 
   barCount = 40 
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);

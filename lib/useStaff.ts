@@ -26,17 +26,17 @@ export function useStaff() {
 export function staffBadgeClass(role: StaffRole): string {
   switch (role) {
     case 'founder':
-      return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+      return 'bg-tw-purple/20 text-freq-neon border-freq-neon';
     case 'director':
-      return 'bg-violet-500/20 text-violet-300 border-violet-500/40';
+      return 'bg-tw-purple/20 text-freq-neon border-freq-neon';
     case 'manager':
-      return 'bg-sky-500/20 text-sky-300 border-sky-500/40';
+      return 'bg-tw-purple/20 text-freq-neon border-freq-neon';
     case 'admin':
       return 'bg-tw-purple/25 text-tw-purple-l border-tw-purple/40';
     case 'moderator':
-      return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+      return 'bg-tw-purple/20 text-freq-neon border-freq-neon';
     case 'support':
     default:
-      return 'bg-zinc-500/20 text-zinc-300 border-zinc-600/40';
+      return 'bg-tw-card text-white border-tw-border';
   }
 }

@@ -1,10 +1,10 @@
 const PALETTES: [string, string][] = [
-  ['#9147ff', '#ff4ecd'],
-  ['#00b2ff', '#5b3cff'],
-  ['#ff7a1a', '#ff2f6d'],
-  ['#19d36b', '#0a7a8f'],
-  ['#ffb800', '#ff3d00'],
-  ['#7c5cff', '#00d1c1'],
+  ['#8fae7b', '#adc899'],
+  ['#8fae7b', '#adc899'],
+  ['#8fae7b', '#adc899'],
+  ['#6e8a5e', '#6e8a5e'],
+  ['#8fae7b', '#b58f8f'],
+  ['#adc899', '#6e8a5e'],
 ];
 
 function hash(text: string) {

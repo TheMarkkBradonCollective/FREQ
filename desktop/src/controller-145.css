@@ -1,7 +1,7 @@
 /* FREQ Studio 1.4.5 — full controller layer UI */
 .cprof-save { flex-wrap: wrap; align-items: center; gap: 6px; }
 .cprof-save .input { min-width: 180px; flex: 1 1 180px; }
-.cprof-status { margin: 6px 0 0; font-size: 11.5px; line-height: 1.4; color: #9ed0ff; }
+.cprof-status { margin: 6px 0 0; font-size: 11.5px; line-height: 1.4; color: #e7ece4; }
 .cprof-limits .cprof-source { display: block; line-height: 1.45; }
 .djv-learn-layer {
   display: flex;

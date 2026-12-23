@@ -139,7 +139,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   wifiUrlsRef.current = wifiUrls;
   const [copied, setCopied] = useState('');
   const [stationTitle, setStationTitle] = useState('My Station');
-  const [accent, setAccent] = useState('#00ff41');
+  const [accent, setAccent] = useState('#8fae7b');
   const [error, setError] = useState('');
   const [captureId, setCaptureId] = useState('');
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
@@ -576,7 +576,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     screen: 'live',
     extended: false,
     stationTitle: '',
-    accent: '#00ff41',
+    accent: '#8fae7b',
   }));
   snapRef.current = () => ({
     channels: airChannels(),
@@ -815,11 +815,11 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         <div className="fq-brand">
           <span className="fq-logo" aria-hidden="true">
             <svg viewBox="0 0 32 32" fill="none">
-              <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="#0b1526" stroke="#2f7dff" strokeWidth="1.5" />
-              <rect x="7" y="13" width="3.4" height="10" rx="1.7" fill="#2f7dff" />
-              <rect x="12.4" y="8" width="3.4" height="18" rx="1.7" fill="#6aaeff" />
-              <rect x="17.8" y="11" width="3.4" height="13" rx="1.7" fill="#ff7a1a" />
-              <rect x="23.2" y="15" width="3.4" height="7" rx="1.7" fill="#ffa34d" />
+              <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="#121612" stroke="#adc899" strokeWidth="1.5" />
+              <rect x="7" y="13" width="3.4" height="10" rx="1.7" fill="#adc899" />
+              <rect x="12.4" y="8" width="3.4" height="18" rx="1.7" fill="#dbe6d3" />
+              <rect x="17.8" y="11" width="3.4" height="13" rx="1.7" fill="#8fae7b" />
+              <rect x="23.2" y="15" width="3.4" height="7" rx="1.7" fill="#adc899" />
             </svg>
           </span>
           <div className="fq-brand-text">

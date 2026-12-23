@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-const REACTIONS = ['🔥', '❤️', '💯', '👏', '🎧'];
+const REACTIONS = ['+1', '♥', '★', '♪', '●'];
 
 interface LiveReactionsProps {
   onReact: (emoji: string) => void;

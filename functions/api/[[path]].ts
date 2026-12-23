@@ -159,6 +159,150 @@ async function readBody<T>(req: Request): Promise<T> {
   try { return (await req.json()) as T; } catch { return {} as T; }
 }
 
+// ------------------------------------------------------------------ listening history / charts
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Split a station current-track string into artist and title ("Artist - Title"). */
+function splitTrack(raw: string): { title: string; artist: string } {
+  const text = raw.replace(/\s+/g, ' ').trim().slice(0, 180);
+  const match = text.match(/^(.{1,80}?)\s+[-\u2013\u2014|]\s+(.{1,140})$/);
+  if (match) return { artist: match[1].trim(), title: match[2].trim() };
+  return { artist: '', title: text };
+}
+
+function parsePlay(row: Row) {
+  const fullTitle = String(row.track_title || '');
+  const parts = splitTrack(fullTitle);
+  return {
+    id: String(row.id || ''),
+    title: parts.title,
+    artist: parts.artist,
+    fullTitle,
+    stationId: row.station_id ? String(row.station_id) : null,
+    stationName: String(row.station_name || 'FREQ station'),
+    hostName: String(row.host_name || ''),
+    genre: String(row.genre || ''),
+    isLive: Boolean(row.is_live),
+    listeners: Number(row.listeners || 0),
+    playedAt: new Date(row.played_at).toISOString(),
+  };
+}
+
+let historySchemaReady = false;
+/** Make sure the listening-history table exists once per worker isolate (db/migrations/20261223_listening_history.sql). */
+async function ensureHistory(sql: Sql): Promise<boolean> {
+  if (historySchemaReady) return true;
+  try {
+    await sql`create table if not exists station_plays (
+      id uuid primary key default gen_random_uuid(),
+      station_id uuid references stations(id) on delete set null,
+      station_name text not null default '',
+      host_name text not null default '',
+      track_title text not null,
+      listener_key text not null default 'anonymous',
+      played_at timestamptz not null default now()
+    )`;
+    await sql`create index if not exists station_plays_played_at_idx on station_plays(played_at desc)`;
+    await sql`create index if not exists station_plays_station_idx on station_plays(station_id, played_at desc)`;
+    historySchemaReady = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function addPlay(sql: Sql, input: {
+  stationId?: string | null;
+  stationName?: string;
+  hostName?: string;
+  trackTitle?: string;
+  listenerKey?: string;
+}): Promise<boolean> {
+  const track = String(input.trackTitle || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+  if (!track) return false;
+  let stationId = input.stationId && UUID_RE.test(input.stationId) ? input.stationId : null;
+  let stationName = String(input.stationName || '').trim().slice(0, 120);
+  let hostName = String(input.hostName || '').trim().slice(0, 80);
+  if (stationId) {
+    const rows = (await sql`select name, host_name from stations where id = ${stationId}::uuid`) as Row[];
+    if (rows[0]) {
+      stationName = String(rows[0].name || stationName);
+      hostName = String(rows[0].host_name || hostName);
+    } else {
+      stationId = null;
+    }
+  } else if (stationName) {
+    const rows = (await sql`select id, host_name from stations where lower(name) = lower(${stationName}) limit 1`) as Row[];
+    if (rows[0]) {
+      stationId = String(rows[0].id);
+      hostName = hostName || String(rows[0].host_name || '');
+    }
+  }
+  if (!stationName && !stationId) return false;
+  const listenerKey = String(input.listenerKey || 'anonymous').replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 60) || 'anonymous';
+  const recent = stationId
+    ? ((await sql`select 1 from station_plays where station_id = ${stationId}::uuid and lower(track_title) = lower(${track}) and played_at > now() - interval '45 seconds' limit 1`) as Row[])
+    : ((await sql`select 1 from station_plays where lower(station_name) = lower(${stationName}) and lower(track_title) = lower(${track}) and played_at > now() - interval '45 seconds' limit 1`) as Row[]);
+  if (recent.length) return false;
+  await sql`insert into station_plays (station_id, station_name, host_name, track_title, listener_key)
+    values (${stationId}::uuid, ${stationName || 'FREQ station'}, ${hostName}, ${track}, ${listenerKey})`;
+  return true;
+}
+
+async function recentPlays(sql: Sql, stationId: string | null, limit: number) {
+  const rows = stationId
+    ? ((await sql`
+        select p.id, p.station_id, p.station_name, p.host_name, p.track_title, p.played_at,
+               s.genre, s.is_live, s.listeners, s.host_name as live_host
+        from station_plays p left join stations s on s.id = p.station_id
+        where p.station_id = ${stationId}::uuid
+        order by p.played_at desc limit ${limit}`) as Row[])
+    : ((await sql`
+        select p.id, p.station_id, p.station_name, p.host_name, p.track_title, p.played_at,
+               s.genre, s.is_live, s.listeners, s.host_name as live_host
+        from station_plays p left join stations s on s.id = p.station_id
+        order by p.played_at desc limit ${limit}`) as Row[]);
+  return rows.map((row) => parsePlay({ ...row, host_name: row.live_host || row.host_name }));
+}
+
+async function computeCharts(sql: Sql, stationId: string | null, days: number) {
+  const rows = stationId
+    ? ((await sql`
+        select track_title, station_name, count(*)::int as plays from station_plays
+        where station_id = ${stationId}::uuid and track_title <> '' and played_at > now() - (${days}::int * interval '1 day')
+        group by track_title, station_name order by plays desc limit 200`) as Row[])
+    : ((await sql`
+        select track_title, station_name, count(*)::int as plays from station_plays
+        where track_title <> '' and played_at > now() - (${days}::int * interval '1 day')
+        group by track_title, station_name order by plays desc limit 200`) as Row[]);
+  const trackMap = new Map<string, { title: string; artist: string; fullTitle: string; plays: number; station: string }>();
+  const artistMap = new Map<string, { artist: string; plays: number }>();
+  for (const row of rows) {
+    const full = String(row.track_title || '');
+    const plays = Number(row.plays || 0);
+    const parts = splitTrack(full);
+    const key = full.toLowerCase();
+    const current = trackMap.get(key);
+    if (current) current.plays += plays;
+    else trackMap.set(key, { ...parts, fullTitle: full, plays, station: String(row.station_name || '') });
+    if (parts.artist) {
+      const akey = parts.artist.toLowerCase();
+      const ac = artistMap.get(akey);
+      if (ac) ac.plays += plays;
+      else artistMap.set(akey, { artist: parts.artist, plays });
+    }
+  }
+  const topTracks = [...trackMap.values()]
+    .sort((a, b) => b.plays - a.plays || a.fullTitle.localeCompare(b.fullTitle))
+    .slice(0, 12)
+    .map((item, index) => ({ rank: index + 1, ...item }));
+  const topArtists = [...artistMap.values()]
+    .sort((a, b) => b.plays - a.plays || a.artist.localeCompare(b.artist))
+    .slice(0, 12)
+    .map((item, index) => ({ rank: index + 1, ...item }));
+  return { topTracks, topArtists, totalPlays: rows.reduce((sum, row) => sum + Number(row.plays || 0), 0) };
+}
+
 // ------------------------------------------------------------------ routes
 async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
@@ -219,6 +363,97 @@ async function handle(req: Request, env: Env): Promise<Response> {
       where is_live and updated_at > now() - interval '60 seconds'
       order by listeners desc`;
     return json({ stations });
+  }
+
+  // Recently played / listening history (real rows from station_plays).
+  if (path === '/history' && m === 'GET') {
+    const station = (url.searchParams.get('station') || '').trim();
+    const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit') || '30') || 30));
+    if (!(await ensureHistory(sql))) return json({ plays: [] });
+    const plays = await recentPlays(sql, UUID_RE.test(station) ? station : null, limit);
+    return json({ plays });
+  }
+
+  // Top tracks and top artists over the last 1, 7, 30 or 90 days (default 30).
+  if (path === '/charts' && m === 'GET') {
+    const station = (url.searchParams.get('station') || '').trim();
+    const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days') || '30') || 30));
+    if (!(await ensureHistory(sql))) return json({ days, topTracks: [], topArtists: [], totalPlays: 0 });
+    const charts = await computeCharts(sql, UUID_RE.test(station) ? station : null, days);
+    return json({ days, ...charts });
+  }
+
+  // Station or DJ page stats: listeners, plays, top tracks and recent plays.
+  if (path === '/station-stats' && m === 'GET') {
+    const station = (url.searchParams.get('station') || '').trim();
+    if (!UUID_RE.test(station)) return json({ plays: 0, listeners: 0, uniqueListeners: 0, topTracks: [], topArtists: [], recent: [], station: null });
+    const stRows = (await sql`select id, name, host_name, genre, description, is_live, listeners, current_track, artwork_url, updated_at from stations where id = ${station}::uuid`) as Row[];
+    const hasHistory = await ensureHistory(sql);
+    const totalRows = hasHistory ? ((await sql`select count(*)::int as plays, count(distinct listener_key)::int as uniques from station_plays where station_id = ${station}::uuid`) as Row[]) : [];
+    const charts = hasHistory ? await computeCharts(sql, station, 3650) : { topTracks: [], topArtists: [], totalPlays: 0 };
+    const recent = hasHistory ? await recentPlays(sql, station, 12) : [];
+    const st = stRows[0];
+    return json({
+      plays: Number(totalRows[0]?.plays || 0),
+      uniqueListeners: Number(totalRows[0]?.uniques || 0),
+      listeners: st ? Number(st.listeners || 0) : 0,
+      topTracks: charts.topTracks.slice(0, 8),
+      topArtists: charts.topArtists.slice(0, 8),
+      recent,
+      station: st ? {
+        id: String(st.id), name: String(st.name || ''), host: String(st.host_name || ''), genre: String(st.genre || ''),
+        description: String(st.description || ''), isLive: Boolean(st.is_live), listeners: Number(st.listeners || 0),
+        currentTrack: st.current_track ? String(st.current_track) : null, artworkUrl: st.artwork_url ? String(st.artwork_url) : null,
+        updatedAt: st.updated_at ? new Date(st.updated_at).toISOString() : null,
+      } : null,
+    });
+  }
+
+  // Public play ping: listeners tell the API which station/track they are hearing.
+  if (path === '/history' && m === 'POST') {
+    const b = await readBody<{ stationId?: unknown; stationName?: unknown; hostName?: unknown; track?: unknown; listener?: unknown }>(req);
+    if (!(await ensureHistory(sql))) return json({ ok: true, added: false });
+    const added = await addPlay(sql, {
+      stationId: typeof b.stationId === 'string' ? b.stationId : null,
+      stationName: typeof b.stationName === 'string' ? b.stationName : '',
+      hostName: typeof b.hostName === 'string' ? b.hostName : '',
+      trackTitle: typeof b.track === 'string' ? b.track : '',
+      listenerKey: typeof b.listener === 'string' ? b.listener : 'anonymous',
+    });
+    return json({ ok: true, added });
+  }
+
+  // Profile stats: the signed-in user, or any public handle with ?handle=name.
+  if (path === '/profile-stats' && m === 'GET') {
+    let profileId = '';
+    if (req.headers.get('Authorization')) {
+      try { profileId = await sessionUser(sql, req, env); } catch { profileId = ''; }
+    }
+    const wantedHandle = (url.searchParams.get('handle') || '').trim().replace(/^@+/, '').toLowerCase();
+    if (!profileId && wantedHandle) {
+      const p = (await sql`select id from profiles where handle = ${wantedHandle} limit 1`) as Row[];
+      if (p[0]) profileId = String(p[0].id);
+    }
+    if (!profileId) return json({ profile: null, station: null, stats: { plays: 0, listeners: 0, uniqueListeners: 0, topTracks: [], topArtists: [], recent: [] } });
+    const pRows = (await sql`select id, display_name, handle, has_station, station_name, created_at from profiles where id = ${profileId}`) as Row[];
+    const profile = pRows[0];
+    if (!profile) throw new HttpError(404, 'Profile not found');
+    const stRows = (await sql`select id, name, host_name, genre, description, is_live, listeners, current_track, artwork_url, updated_at from stations where owner_id = ${profileId}`) as Row[];
+    const st = stRows[0];
+    let charts = { topTracks: [] as unknown[], topArtists: [] as unknown[], totalPlays: 0 };
+    let recent: unknown[] = [];
+    let uniques = 0;
+    if (st && (await ensureHistory(sql))) {
+      charts = await computeCharts(sql, String(st.id), 3650);
+      recent = await recentPlays(sql, String(st.id), 10);
+      const totalRows = (await sql`select count(distinct listener_key)::int as uniques from station_plays where station_id = ${String(st.id)}::uuid`) as Row[];
+      uniques = Number(totalRows[0]?.uniques || 0);
+    }
+    return json({
+      profile: { id: String(profile.id), displayName: String(profile.display_name || ''), handle: String(profile.handle || ''), hasStation: Boolean(profile.has_station), stationName: profile.station_name ? String(profile.station_name) : null, createdAt: profile.created_at ? new Date(profile.created_at).toISOString() : null },
+      station: st ? { id: String(st.id), name: String(st.name || ''), host: String(st.host_name || ''), genre: String(st.genre || ''), isLive: Boolean(st.is_live), listeners: Number(st.listeners || 0), currentTrack: st.current_track ? String(st.current_track) : null } : null,
+      stats: { plays: charts.totalPlays, listeners: st ? Number(st.listeners || 0) : 0, uniqueListeners: uniques, topTracks: charts.topTracks.slice(0, 10), topArtists: charts.topArtists.slice(0, 10), recent },
+    });
   }
 
   // Everything below needs a session (only the newest active session row is valid).
@@ -301,6 +536,21 @@ async function handle(req: Request, env: Env): Promise<Response> {
         show_description = case when ${has('showDescription')} then excluded.show_description else stations.show_description end,
         artwork_url = case when ${has('artworkUrl')} then excluded.artwork_url else stations.artwork_url end,
         updated_at = now()`;
+    // Every new song a Studio publishes is a real listening-history row (deduped).
+    if (typeof b.currentTrack === 'string' && b.currentTrack.trim()) {
+      try {
+        const rows = (await sql`select id, name, host_name from stations where owner_id = ${uid}`) as Row[];
+        if (rows[0] && (await ensureHistory(sql))) {
+          await addPlay(sql, {
+            stationId: String(rows[0].id),
+            stationName: String(rows[0].name || ''),
+            hostName: String(rows[0].host_name || ''),
+            trackTitle: b.currentTrack,
+            listenerKey: 'studio',
+          });
+        }
+      } catch { /* a history hiccup must never block a station update */ }
+    }
     return json({ ok: true });
   }
 

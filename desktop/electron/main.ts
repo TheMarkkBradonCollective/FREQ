@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, screen, session } from 'electron';
+import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
@@ -153,6 +154,14 @@ onStreamStatus((status) => syncPowerSave(status.state));
 
 let popoutWindow: BrowserWindow | null = null;
 
+/** FREQ 1.4.7 black/faded-green icon for the window and taskbar (matches the exe icon). */
+function studioWindowIcon(): string | undefined {
+  const file = app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.ico')
+    : path.join(app.getAppPath(), 'build', 'icon.ico');
+  return fs.existsSync(file) ? file : undefined;
+}
+
 function loadStudio(win: BrowserWindow, query: Record<string, string>) {
   if (process.env.VITE_DEV_SERVER_URL) {
     const base = process.env.VITE_DEV_SERVER_URL.replace(/\/$/, '');
@@ -177,7 +186,8 @@ function openPopoutWindow(screenId?: string) {
     width: other.workArea.width,
     height: other.workArea.height,
     title: 'FREQ',
-    backgroundColor: '#050505',
+    icon: studioWindowIcon(),
+    backgroundColor: '#080a08',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -207,7 +217,8 @@ function createWindow() {
     fullscreen: true,
     show: false,
     title: 'FREQ Studio',
-    backgroundColor: '#050505',
+    icon: studioWindowIcon(),
+    backgroundColor: '#080a08',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

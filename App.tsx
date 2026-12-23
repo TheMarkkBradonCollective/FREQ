@@ -4,7 +4,6 @@ import { listLiveStations } from './services/catalogService';
 import BroadcasterStudio from './components/BroadcasterStudio';
 import StationListenerView from './components/StationListenerView';
 import DesktopBroadcastControls from './components/DesktopBroadcastControls';
-import AudioVisualizer from './components/AudioVisualizer';
 import CreateStationWizard from './components/CreateStationWizard';
 import CreatorDashboard from './components/CreatorDashboard';
 import ShowScheduler from './components/ShowScheduler';
@@ -24,6 +23,13 @@ import WifiShareBar from './components/WifiShareBar';
 import HomeFeed, { type HomeTab } from './components/HomeFeed';
 import TopNav from './components/TopNav';
 import SideRail from './components/SideRail';
+import ChartsPage from './components/ChartsPage';
+import HistoryPage from './components/HistoryPage';
+import FollowingPage from './components/FollowingPage';
+import DjPage from './components/DjPage';
+import SiteLanding from './components/SiteLanding';
+import FreqMark from './components/FreqMark';
+import { recordStationPlay } from './services/socialService';
 import DesktopPlayerBar from './components/DesktopPlayerBar';
 import TabletPlayerBar from './components/TabletPlayerBar';
 import { useLayout } from './lib/useLayout';
@@ -45,25 +51,18 @@ const desktopHostShell = isDesktopHost();
 
 const SplashScreen: React.FC = () => {
   const bundled = bundledListener;
-  const accent = bundled ? '#00ff41' : '#9147ff';
   return (
-    <div className="fixed inset-0 bg-tw-bg flex flex-col items-center justify-center z-50 animate-fade-out" style={{ animationDelay: '2.5s' }}>
-      <div className="w-64 h-32 mb-6 opacity-90">
-        <AudioVisualizer isActive={true} barCount={20} color={accent} />
+    <div className="fixed inset-0 bg-freq-black flex flex-col items-center justify-center z-50">
+      <div className="mb-5 grid h-20 w-20 place-items-center rounded-2xl border border-tw-border bg-tw-card">
+        <FreqMark size={60} />
       </div>
-      <div className="flex items-center gap-3 mb-3">
-        <span
-          className={`grid h-14 w-14 place-items-center rounded-xl ${bundled ? 'bg-freq-neon text-black shadow-[0_0_24px_rgba(0,255,65,0.35)]' : 'bg-tw-purple'}`}
-        >
-          <Radio className={`h-8 w-8 ${bundled ? 'text-black' : 'text-white'}`} />
-        </span>
-        <h1 className="text-7xl font-black tracking-tighter text-white">FREQ</h1>
-      </div>
-      <p
-        className={`text-sm font-semibold tracking-[0.4em] uppercase animate-pulse-fast ${bundled ? 'text-freq-electric' : 'text-tw-purple-l'}`}
-      >
+      <h1 className="text-6xl font-black tracking-tighter text-white">FREQ</h1>
+      <p className="mt-2 text-[11px] font-bold tracking-[0.4em] uppercase text-freq-neon">
         Own the air
       </p>
+      <div className="mt-6 h-0.5 w-24 overflow-hidden rounded bg-tw-border">
+        <div className="h-full w-1/2 animate-pulse-fast bg-freq-neon" />
+      </div>
     </div>
   );
 };
@@ -71,6 +70,13 @@ const SplashScreen: React.FC = () => {
 const App: React.FC = () => {
   const { user, requireAuth, refreshUser } = useAuth();
   const [showSplash, setShowSplash] = useState(true);
+  const [showLanding, setShowLanding] = useState(() => {
+    if (bundledListener || desktopHostShell) return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('station') || params.has('app')) return false;
+    try { return window.localStorage.getItem('freq.entered') !== '1'; } catch { return true; }
+  });
+  const [djStation, setDjStation] = useState<Station | null>(null);
   const [currentView, setCurrentView] = useState<AppView>(() =>
     desktopHostShell ? localHostEntryView() : AppView.HOME,
   );
@@ -248,6 +254,28 @@ const App: React.FC = () => {
     setCurrentView(back !== AppView.HOST_APPS && back !== AppView.STUDIO && back !== AppView.AUTH ? back : hasStation ? AppView.DASHBOARD : AppView.HOME);
   }, [hasStation]);
 
+  const enterApp = useCallback(() => {
+    try { window.localStorage.setItem('freq.entered', '1'); } catch { /* private mode */ }
+    setShowLanding(false);
+  }, []);
+
+  // Record a real play when a listener tunes to a station (deduped server-side).
+  const lastPlayedKey = useRef('');
+  useEffect(() => {
+    if (currentView !== AppView.LISTEN || !activeStation) return;
+    const track = (activeStation.currentTrack || activeStation.showTitle || '').trim();
+    if (!track) return;
+    const key = `${activeStation.id}|${track}`;
+    if (key === lastPlayedKey.current) return;
+    lastPlayedKey.current = key;
+    void recordStationPlay({ id: activeStation.id, name: activeStation.name, host: activeStation.host, currentTrack: track, showTitle: activeStation.showTitle });
+  }, [currentView, activeStation]);
+
+  const openDj = useCallback((station: Station) => {
+    setDjStation(station);
+    setCurrentView(AppView.DJ);
+  }, []);
+
   const handleNavigation = (view: AppView) => {
     if (view === AppView.STUDIO) {
       setNavMode('CREATOR');
@@ -263,6 +291,10 @@ const App: React.FC = () => {
       return;
     }
     if (!guardCreatorView(view)) return;
+    if (view === AppView.DJ && !djStation) {
+      const live = listenerStations.find((station) => station.isLive) || listenerStations[0] || null;
+      setDjStation(live);
+    }
     setCurrentView(view);
   };
 
@@ -276,6 +308,17 @@ const App: React.FC = () => {
 
   if (showSplash) {
     return <SplashScreen />;
+  }
+
+  if (showLanding && !user && currentView !== AppView.AUTH) {
+    return (
+      <SiteLanding
+        stations={listenerStations}
+        onEnter={enterApp}
+        onSignIn={() => { enterApp(); openAuth('signin'); }}
+        onSignUp={() => { enterApp(); openAuth('signup'); }}
+      />
+    );
   }
 
   return (
@@ -315,8 +358,16 @@ const App: React.FC = () => {
       />
 
       <div className="relative z-10 flex flex-1 min-h-0">
-      {(currentView === AppView.HOME || currentView === AppView.LISTEN) && (
-        <SideRail stations={listenerStations} activeId={activeStation?.id} onSelect={handleTuneIn} />
+      {[AppView.HOME, AppView.LISTEN, AppView.CHARTS, AppView.HISTORY, AppView.FOLLOWING, AppView.DJ, AppView.PROFILE].includes(currentView) && (
+        <SideRail
+          stations={listenerStations}
+          activeId={activeStation?.id}
+          onSelect={handleTuneIn}
+          currentView={currentView}
+          homeTab={activeHomeTab}
+          onNavigate={handleNavigation}
+          onHomeTab={goHomeTab}
+        />
       )}
       <main className="tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 md:pb-0">
         {currentView === AppView.HOME && (
@@ -333,6 +384,8 @@ const App: React.FC = () => {
             onSignUp={() => openAuth('signup')}
             onOpenProfile={() => setCurrentView(AppView.PROFILE)}
             onHostWifi={bundledListener ? undefined : openLocalHost}
+            onOpenCharts={() => handleNavigation(AppView.CHARTS)}
+            onOpenHistory={() => handleNavigation(AppView.HISTORY)}
           />
         )}
         {currentView === AppView.STUDIO && isDesktopHost() && (
@@ -342,7 +395,20 @@ const App: React.FC = () => {
           </>
         )}
         {currentView === AppView.LISTEN && activeStation && (
-          <StationListenerView station={activeStation} onNeedSignIn={() => openAuth('signin')} />
+          <StationListenerView station={activeStation} onNeedSignIn={() => openAuth('signin')} onOpenDj={openDj} />
+        )}
+        {currentView === AppView.CHARTS && (
+          <ChartsPage onTuneIn={handleTuneIn} stations={listenerStations} />
+        )}
+        {currentView === AppView.HISTORY && (
+          <HistoryPage onTuneIn={handleTuneIn} stations={listenerStations} />
+        )}
+        {currentView === AppView.FOLLOWING && (
+          <FollowingPage stations={listenerStations} onTuneIn={handleTuneIn}
+            onSignIn={() => openAuth('signin')} onOpenDj={openDj} onBrowse={() => goHomeTab('BROWSE')} />
+        )}
+        {currentView === AppView.DJ && (
+          <DjPage station={djStation} onBack={() => setCurrentView(AppView.HOME)} onOpenStation={(station) => { setDjStation(station); handleTuneIn(station); }} />
         )}
         {currentView === AppView.AUTH && (
           <AuthView onClose={closeAuth} initialMode={authMode} />

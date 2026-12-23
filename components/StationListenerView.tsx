@@ -6,6 +6,7 @@ import ChatPanel from './ChatPanel';
 import LiveShow from './LiveShow';
 import ShareSheet from './ShareSheet';
 import LiveReactions from './LiveReactions';
+import StationStatsPanel from './StationStatsPanel';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
 import { readFollows, toggleFollow } from '../lib/follows';
@@ -46,11 +47,12 @@ const bundled = isBundledListener();
 interface StationListenerViewProps {
   station: Station;
   onNeedSignIn: () => void;
+  onOpenDj?: (station: Station) => void;
 }
 
 type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'ABOUT';
 
-const USER_COLORS = ['#9147ff', '#00b2ff', '#ff7a1a', '#19d36b', '#ff2f6d', '#ffb800'];
+const USER_COLORS = ['#adc899', '#8fae7b', '#adc899', '#9aa394', '#9aa394', '#9aa394'];
 
 const INITIAL_POLL = {
   question: '',
@@ -63,7 +65,7 @@ const HIGHLIGHTS = [
   { title: 'Encore mix', time: '51:05', note: 'Last three tracks, no talking.' },
 ];
 
-const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn }) => {
+const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn, onOpenDj }) => {
   const { user } = useAuth();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [host, setHost] = useState(getStoredHost);
@@ -289,7 +291,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             text: line.text,
             timestamp: new Date(),
             isHost: line.from === 'producer',
-            color: line.from === 'producer' ? '#ff4ecd' : '#adadb8',
+            color: line.from === 'producer' ? '#adc899' : '#9aa394',
           })));
         })
         .catch(() => undefined);
@@ -426,7 +428,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
             <div className="absolute inset-0 bg-black/35" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-80">
-              <AudioVisualizer isActive={isPlaying} barCount={48} color="#b8ff3c" />
+              <AudioVisualizer isActive={isPlaying} barCount={48} color="#8fae7b" />
             </div>
             <LiveReactions
               signedIn={Boolean(user) || localStudio}
@@ -495,7 +497,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             <div className="flex flex-wrap items-center gap-2 bg-tw-card px-3 py-2 text-xs text-tw-muted">
               {host && !editingHost ? (
                 <>
-                  <i className="h-2 w-2 rounded-full bg-[#19d36b]" />
+                  <i className="h-2 w-2 rounded-full bg-[#6e8a5e]" />
                   <span>Connected to station <b className="text-tw-text">{host.replace(/^https?:\/\//, '')}</b></span>
                   <button type="button" onClick={() => { setEditingHost(true); setHostDraft(host.replace(/^https?:\/\//, '')); }} className="font-semibold text-tw-purple-l hover:underline">
                     Change
@@ -528,7 +530,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           {(listen.phase !== 'idle' || (nativePlayer && nativeState.buffering) || (streamUrl && !isPlaying)) && (
             <p
               role={listen.phase === 'error' ? 'alert' : 'status'}
-              className={`px-3 py-1.5 text-xs ${listen.phase === 'error' ? 'bg-tw-live/15 text-[#ff8f8f]' : listen.phase === 'live' ? 'bg-tw-card text-[#19d36b]' : 'bg-tw-card text-tw-muted'}`}
+              className={`px-3 py-1.5 text-xs ${listen.phase === 'error' ? 'bg-tw-live/15 text-[#d6bcbc]' : listen.phase === 'live' ? 'bg-tw-card text-[#6e8a5e]' : 'bg-tw-card text-tw-muted'}`}
             >
               {listen.phase !== 'idle'
                 ? listenStatusText(listen)
@@ -554,7 +556,11 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               {station.controllerActivity && (
                 <p className="truncate text-xs font-bold leading-5 text-freq-neon">Studio live: {station.controllerActivity}</p>
               )}
-              <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">@{station.host}</p>
+              <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">
+                {onOpenDj && station.host ? (
+                  <button type="button" onClick={() => onOpenDj(station)} className="font-semibold text-freq-neon hover:underline">@{station.host}</button>
+                ) : `@${station.host}`}
+              </p>
               {station.crew && <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">{station.crew}</p>}
               <div className="mt-1.5 hidden flex-wrap gap-1.5 sm:flex">
                 {station.genre.split('/').map((tag) => (
@@ -621,6 +627,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               </div>
             )}
             <LiveShow key={liveResetKey} onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user) || localStudio} />
+            <div className="mx-auto max-w-2xl px-4 pb-6 md:px-6">
+              <StationStatsPanel stationId={station.id} compact title={`${station.name} listening stats`} />
+            </div>
             {!studioShow && (station.showTitle || station.showDescription) && (
               <div className="mx-auto max-w-2xl px-6 py-8">
                 <p className="text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">On air</p>
@@ -696,6 +705,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             </div>
           )}
 
+          {activeTab === 'ABOUT' && (
+            <div className="mx-auto max-w-6xl px-4 pb-8 md:px-6">
+              <StationStatsPanel stationId={station.id} title={`${station.name} listening stats`} />
+            </div>
+          )}
+
           {activeTab === 'SCHEDULE' && (
             <div className="mx-auto flex max-w-md flex-col items-center px-6 py-12 text-center">
               <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-tw-side">
@@ -725,7 +740,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       </aside>
       )}
       {betaToast && (
-        <div role="status" className="fixed bottom-20 left-1/2 z-[80] -translate-x-1/2 whitespace-nowrap rounded-full border border-freq-neon/40 bg-[#0b111b] px-4 py-2 text-xs font-bold text-freq-neon shadow-xl lg:bottom-8">
+        <div role="status" className="fixed bottom-20 left-1/2 z-[80] -translate-x-1/2 whitespace-nowrap rounded-full border border-freq-neon/40 bg-[#2a3725] px-4 py-2 text-xs font-bold text-freq-neon shadow-xl lg:bottom-8">
           {betaToast}
         </div>
       )}

@@ -60,8 +60,8 @@ const PAD_MODE_LOOKUP: Record<string, PadMode> = {
   cue: 'cue', loop: 'loop', jump: 'jump', fx: 'fx', sample: 'sample', sampler: 'sample', roller: 'roller', key: 'key',
 };
 export const DECKS: DeckId[] = ['A', 'B', 'C', 'D'];
-export const DECK_COLOR: Record<DeckId, string> = { A: '#2fa8ff', B: '#ff7a1a', C: '#3ddc84', D: '#b26bff' };
-export const HOT_COLORS = ['#ff3b47', '#ff7a1a', '#f2d21b', '#19d36b', '#2fa8ff', '#7a5cff', '#ff4dcb', '#e6e8eb'];
+export const DECK_COLOR: Record<DeckId, string> = { A: '#adc899', B: '#8fae7b', C: '#8fae7b', D: '#dbe6d3' };
+export const HOT_COLORS = ['#b58f8f', '#8fae7b', '#8fae7b', '#6e8a5e', '#adc899', '#adc899', '#adc899', '#f2f5f0'];
 
 export type HotCue = { time: number; color: string } | null;
 export type Track = {
