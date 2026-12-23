@@ -3,6 +3,7 @@ import { Check, Loader2, Radio } from 'lucide-react';
 import type { UseDeskGoLive } from '../lib/useDeskGoLive.ts';
 import type { CohostBridgeInfo } from '../lib/useDeskCohostBridge.ts';
 import StationOwnerCohosts from './StationOwnerCohosts.tsx';
+import ChannelTeamPanel from './ChannelTeamPanel.tsx';
 import HostSongRequests from './HostSongRequests.tsx';
 import type { SongRequest } from '../shared/songRequests.ts';
 import type { StationChannel } from '../shared/liveBreakdown.ts';
@@ -583,6 +584,14 @@ const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) 
             ? `Co-host bridge online · ${bridgeInfo.activeCohosts} active ${bridgeInfo.activeCohosts === 1 ? 'co-host' : 'co-hosts'}`
             : 'Co-host bridge waiting for the first update…'}
         </p>
+      )}
+
+      {api.signedIn && api.selectedChannelId && (
+        <ChannelTeamPanel
+          stationId={api.selectedChannelId}
+          channelName={selected?.name}
+          onChanged={() => { void api.refreshChannels(); }}
+        />
       )}
 
       {api.signedIn && api.selectedChannelId && (

@@ -41,6 +41,7 @@ import {
   type SongRequest,
   type SongRequestStatus,
 } from '../../shared/songRequests.ts';
+import { teamDeckLockError, teamLiveNotice, teamPermissionFor, teamPublicFieldsForStation } from './team.ts';
 
 type Row = Record<string, any>;
 type Sql = any;
@@ -460,6 +461,28 @@ async function activeCohostCount(sql: Sql, stationId: string): Promise<number> {
 }
 
 /** Owner check used by invite, revoke, panel and Studio runtime endpoints. */
+/** Owner or channel moderator: used for song request list and dismiss actions. */
+async function requireRequestManager(deps: CohostApiDeps, stationIdRaw: unknown): Promise<{
+  uid: string;
+  profile: Row;
+  station: Row;
+}> {
+  const { req, env, sql, sessionUser, HttpError } = deps;
+  const stationId = String(stationIdRaw ?? '').trim();
+  if (!UUID_RE.test(stationId)) throw new HttpError(400, 'A valid stationId is required.');
+  const uid = await sessionUser(req, env);
+  const station = await readStation(sql, stationId);
+  if (!station) throw new HttpError(404, 'Station not found.');
+  if (String(station.owner_id) !== uid) {
+    const permission = await teamPermissionFor(sql, stationId, uid);
+    if (permission?.role !== 'moderator') {
+      throw new HttpError(403, 'Only the channel owner or a moderator can manage song requests.', 'owner_only');
+    }
+  }
+  const profile = (await readProfile(sql, uid)) ?? { id: uid, display_name: 'Owner', handle: '', email: '' };
+  return { uid, profile, station };
+}
+
 async function requireOwner(deps: CohostApiDeps, stationIdRaw: unknown): Promise<{
   uid: string;
   profile: Row;
@@ -806,6 +829,8 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     }
     const check = validateCommand(kindRaw, body.payload);
     if (!check.ok) throw new HttpError(400, check.error, 'bad_command');
+    const lock = await teamDeckLockError(sql, auth.stationId, auth.uid, check.kind, check.payload);
+    if (lock) throw new HttpError(403, lock, 'deck_locked');
     const rows = (await sql`insert into station_cohost_commands
       (station_id, actor_user_id, member_id, actor_name, actor_role, kind, payload)
       values (${auth.stationId}::uuid, ${auth.uid}::uuid, ${auth.memberId}::uuid, ${auth.displayName}, ${auth.role}, ${check.kind}, ${JSON.stringify(check.payload)}::jsonb)
@@ -819,6 +844,8 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
       action: 'command',
       detail: { kind: command.kind, payload: command.payload, commandId: command.id },
     });
+    if (check.kind === 'relay.start') await teamLiveNotice(sql, auth.stationId, auth.uid, true);
+    if (check.kind === 'relay.stop') await teamLiveNotice(sql, auth.stationId, auth.uid, false);
     return json({ ok: true, queued: true, command }, 202);
   }
 
@@ -1017,7 +1044,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
   // ---------------------------------------------------------------- song requests: owner list
   if (path === '/station-song-requests/host' && m === 'GET') {
     const stationId = (url.searchParams.get('stationId') || '').trim();
-    const { station } = await requireOwner(deps, stationId);
+    const { station } = await requireRequestManager(deps, stationId);
     const rows = (await sql`select * from station_song_requests
       where station_id = ${String(station.id)}::uuid order by created_at desc limit 60`) as Row[];
     return json({
@@ -1030,7 +1057,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
   // ---------------------------------------------------------------- song requests: owner accept or dismiss
   if (path === '/station-song-requests/resolve' && m === 'POST') {
     const body = await readBody<{ stationId?: string; requestId?: string; action?: string }>(req);
-    const { station } = await requireOwner(deps, body.stationId);
+    const { station } = await requireRequestManager(deps, body.stationId);
     const stationId = String(station.id);
     const requestId = String(body.requestId || '').trim();
     if (!UUID_RE.test(requestId)) throw new HttpError(400, 'A valid requestId is required.');
@@ -1054,6 +1081,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     const commandRow = await latestCommandRow(sql, stationId);
     const ownerProfile = (await readProfile(sql, String(station.owner_id))) ?? { display_name: 'Owner' };
     const snapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
+    const team = await teamPublicFieldsForStation(sql, stationId, String(station.name || ''));
     return json({
       ok: true,
       driver: driverFor(String(ownerProfile.display_name || 'Owner'), snapshot, commandRow),
@@ -1061,6 +1089,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
       studioWindowClosed: Boolean(stateRow?.studio_window_closed),
       live: snapshot.live,
       streamState: snapshot.streamState,
+      ...team,
     });
   }
 

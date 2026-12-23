@@ -45,6 +45,13 @@ export interface Station {
   driverAt?: number | null;
   studioOnline?: boolean;
   studioWindowClosed?: boolean;
+  /** Channel team: DJ(s) holding decks now, or the channel name when no one holds a deck. */
+  onAirName?: string | null;
+  deckAHolderId?: string | null;
+  deckAHolderName?: string | null;
+  deckBHolderId?: string | null;
+  deckBHolderName?: string | null;
+  teamLive?: boolean;
 }
 
 export interface ChatMessage {

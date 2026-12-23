@@ -15,6 +15,8 @@ export type ChannelVisitSource = {
   name?: string;
   host?: string | null;
   driverName?: string | null;
+  /** Channel team on-air name: deck holders, or the channel name when no one holds a deck. */
+  onAirName?: string | null;
   liveBreakdown?: { djName?: string | null } | null;
 };
 
@@ -24,6 +26,11 @@ function clean(value: unknown, max = 120): string {
 
 /** The DJ or host on air for a station right now, or '' when unknown. */
 export function visitHostName(source: ChannelVisitSource): string {
+  if (typeof source.onAirName === 'string' && source.onAirName.trim()) {
+    const onAir = clean(source.onAirName, 80);
+    // When no one holds a deck the API falls back to the channel name.
+    return onAir.toLowerCase() === clean(source.name, 120).toLowerCase() ? '' : onAir;
+  }
   const driver = clean(source.driverName, 80);
   if (driver) return driver;
   const dj = clean(source.liveBreakdown?.djName, 80);

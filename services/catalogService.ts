@@ -28,6 +28,12 @@ interface StationRow {
   driver_at?: number | null;
   studio_online?: boolean;
   studio_window_closed?: boolean;
+  on_air_name?: string | null;
+  deck_a_holder_id?: string | null;
+  deck_a_holder_name?: string | null;
+  deck_b_holder_id?: string | null;
+  deck_b_holder_name?: string | null;
+  team_live?: boolean;
 }
 
 const CACHE_KEY = 'freq.cachedStations';
@@ -61,6 +67,12 @@ function mapStation(row: StationRow): Station {
     driverAt: row.driver_at ?? null,
     studioOnline: Boolean(row.studio_online),
     studioWindowClosed: Boolean(row.studio_window_closed),
+    onAirName: row.on_air_name ?? null,
+    deckAHolderId: row.deck_a_holder_id ?? null,
+    deckAHolderName: row.deck_a_holder_name ?? null,
+    deckBHolderId: row.deck_b_holder_id ?? null,
+    deckBHolderName: row.deck_b_holder_name ?? null,
+    teamLive: Boolean(row.team_live),
   };
 }
 

@@ -14,6 +14,7 @@ import {
   type StationChannel,
 } from '../../shared/liveBreakdown';
 import { ensureCohostSchema, handleCohostRequest, publicDriverFields } from './cohost';
+import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStation } from './team';
 
 interface Env { DATABASE_URL: string; JWT_SECRET: string; CORS_ORIGIN?: string }
 type Ctx = { request: Request; env: Env };
@@ -425,6 +426,19 @@ async function handle(req: Request, env: Env): Promise<Response> {
   const sql = neon(env.DATABASE_URL);
   const schemaReady = await ensureChannelSchema(sql);
   const cohostReady = await ensureCohostSchema(sql);
+  const teamReady = await ensureTeamSchema(sql);
+
+  // Channel team: account invites, roles, deck positions and handover.
+  if (teamReady) {
+    const teamRes = await handleTeamRequest({
+      req, env, sql, url, path, method: m,
+      sessionUser: (request, environment) => sessionUser(sql, request, environment),
+      json, readBody, HttpError,
+    });
+    if (teamRes) return teamRes;
+  } else if (path === '/channel-team' || path.startsWith('/channel-team/')) {
+    throw new HttpError(503, 'Channel team services are starting. Try again in a moment.', 'team_unavailable');
+  }
 
   // FREQ 1.4.10: co-host invites/sessions, live command queue, station chat and action log.
   if (cohostReady) {
@@ -506,6 +520,12 @@ async function handle(req: Request, env: Env): Promise<Response> {
         from stations
         where is_live and updated_at > now() - interval '60 seconds'
         order by listeners desc`) as Row[];
+    }
+    if (teamReady && stations.length) {
+      stations = await Promise.all(stations.map(async (row) => ({
+        ...row,
+        ...(await teamPublicFieldsForStation(sql, String(row.id), String(row.name || ''))),
+      })));
     }
     return json({ stations });
   }

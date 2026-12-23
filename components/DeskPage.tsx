@@ -19,6 +19,8 @@ import {
   type DeskCohostActions,
 } from '../shared/deskCohost';
 import type { CohostStateSnapshot } from '../shared/cohost';
+import { canUseDeck, type TeamRole } from '../shared/channelTeam';
+import { fetchChannelTeam } from '../services/teamService';
 import {
   analysisFromRecord,
   formatLoudness,
@@ -339,6 +341,8 @@ type DeckPanelProps = {
   onRemoveQueue: (trackId: string) => void;
   onStep: (dir: 1 | -1) => void;
   getPosition: () => number;
+  locked?: boolean;
+  lockNote?: string;
 };
 
 const DeckPanel: React.FC<DeckPanelProps> = (props) => {
@@ -361,20 +365,28 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
           <span className="font-mono text-[11px] text-tw-muted">{state.playing ? 'PLAYING' : 'STOPPED'}</span>
           {state.master && <span className="font-mono text-[10px] text-freq-neon">MASTER</span>}
         </div>
-        <label className="freq-btn cursor-pointer text-xs">
-          Load audio
-          <input
-            type="file"
-            accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.webm"
-            multiple
-            className="hidden"
-            onChange={(event) => {
-              if (event.target.files && event.target.files.length) props.onFiles(event.target.files);
-              event.target.value = '';
-            }}
-          />
-        </label>
+        {props.locked ? (
+          <span className="rounded border border-tw-border px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-tw-muted">Deck locked</span>
+        ) : (
+          <label className="freq-btn cursor-pointer text-xs">
+            Load audio
+            <input
+              type="file"
+              accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.webm"
+              multiple
+              className="hidden"
+              onChange={(event) => {
+                if (event.target.files && event.target.files.length) props.onFiles(event.target.files);
+                event.target.value = '';
+              }}
+            />
+          </label>
+        )}
       </header>
+
+      {props.locked && props.lockNote && (
+        <p className="rounded border border-freq-neon/30 bg-freq-neon/5 px-2 py-1.5 text-[11px] font-semibold text-freq-neon">{props.lockNote}</p>
+      )}
 
       <div className="min-w-0">
         <p className="truncate text-base font-bold text-white">{state.title || 'No track loaded'}</p>
@@ -410,12 +422,12 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
         <button
           type="button"
           onClick={props.onPlay}
-          disabled={!state.loadedId}
+          disabled={!state.loadedId || props.locked}
           className="freq-btn freq-btn-primary min-w-[84px] justify-center text-sm font-bold disabled:opacity-40"
         >
           {state.playing ? 'Pause' : 'Play'}
         </button>
-        <button type="button" onClick={props.onCue} disabled={!state.loadedId} className="freq-btn text-xs disabled:opacity-40">
+        <button type="button" onClick={props.onCue} disabled={!state.loadedId || props.locked} className="freq-btn text-xs disabled:opacity-40">
           Cue
         </button>
         <button
@@ -458,7 +470,7 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
               max={16}
               step={0.1}
               value={state.tempo}
-              disabled={!state.loadedId}
+              disabled={!state.loadedId || props.locked}
               onChange={(event) => props.onTempo(Number(event.target.value))}
               className="desk-range w-full"
               style={{ accentColor: GREEN }}
@@ -568,8 +580,9 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
               <li key={item.id} className="flex items-center gap-1">
                 <button
                   type="button"
+                  disabled={props.locked}
                   onClick={() => props.onSelectQueue(item.id)}
-                  className={`min-w-0 flex-1 truncate rounded px-2 py-1 text-left text-xs ${
+                  className={`min-w-0 flex-1 truncate rounded px-2 py-1 text-left text-xs disabled:opacity-40 ${
                     state.currentId === item.id ? 'bg-freq-neon/15 text-freq-neon' : 'text-tw-text hover:bg-tw-hover'
                   }`}
                 >
@@ -844,6 +857,19 @@ const DeskPage: React.FC = () => {
 
   const [showLearn, setShowLearn] = useState(false);
   const [learnShift, setLearnShift] = useState(false);
+  // Channel team deck locks: the owner or DJ holding a deck is the only one who can load or play it.
+  type DeskTeamAccess = {
+    role: TeamRole;
+    userId: string;
+    deckA: string;
+    deckB: string;
+    deckAName: string;
+    deckBName: string;
+  };
+  const [teamAccess, setTeamAccess] = useState<DeskTeamAccess | null>(null);
+  const teamAccessRef = useRef<DeskTeamAccess | null>(null);
+  teamAccessRef.current = teamAccess;
+  const remoteBypassRef = useRef(0);
   const jogTimers = useRef<Record<DeskDeckId, number>>({ A: 0, B: 0 });
   const padRollRef = useRef<Record<DeskDeckId, { prevLoop: Loop | null; start: number; at: number } | null>>({ A: null, B: null });
   const mirrorRef = useRef<FeedbackEngine | null>(null);
@@ -855,8 +881,21 @@ const DeskPage: React.FC = () => {
     setDecks((prev) => ({ ...prev, [deck]: { ...prev[deck], ...patch } }));
   }, []);
 
+  const localDeckAllowed = useCallback((deck: DeskDeckId): boolean => {
+    if (remoteBypassRef.current > 0) return true;
+    const access = teamAccessRef.current;
+    if (!access) return true;
+    return canUseDeck({
+      role: access.role,
+      userId: access.userId,
+      deck,
+      holders: { deckAUserId: access.deckA || null, deckBUserId: access.deckB || null },
+    });
+  }, []);
+
   const loadTrack = useCallback(
     (deck: DeskDeckId, trackId: string) => {
+      if (!localDeckAllowed(deck)) return;
       const track = libraryRef.current.find((item) => item.id === trackId);
       const engine = engineRef.current;
       if (!track || !engine) return;
@@ -933,6 +972,7 @@ const DeskPage: React.FC = () => {
 
   const addFiles = useCallback(
     async (deck: DeskDeckId, files: FileList) => {
+      if (!localDeckAllowed(deck)) return;
       const list = Array.from(files).filter(
         (file) => file.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac|opus|webm)$/i.test(file.name),
       );
@@ -976,12 +1016,14 @@ const DeskPage: React.FC = () => {
   const togglePlay = useCallback((deck: DeskDeckId) => {
     const engine = engineRef.current;
     if (!engine || !decksRef.current[deck].loadedId) return;
+    if (!localDeckAllowed(deck)) return;
     void engine.toggle(deck);
-  }, []);
+  }, [localDeckAllowed]);
 
   const cue = useCallback((deck: DeskDeckId) => {
     const engine = engineRef.current;
     if (!engine || !decksRef.current[deck].loadedId) return;
+    if (!localDeckAllowed(deck)) return;
     engine.pause(deck);
     engine.seek(deck, decksRef.current[deck].cuePoint || 0);
   }, []);
@@ -1735,6 +1777,35 @@ const DeskPage: React.FC = () => {
   const live = useDeskGoLive({ engineRef, getAirTrack });
 
   useEffect(() => {
+    if (!live.signedIn || !live.selectedChannelId) {
+      setTeamAccess(null);
+      return;
+    }
+    let alive = true;
+    const load = () => {
+      void fetchChannelTeam(live.selectedChannelId)
+        .then((team) => {
+          if (!alive) return;
+          setTeamAccess({
+            role: team.me.role,
+            userId: team.me.userId,
+            deckA: team.deckPositions.A?.userId || '',
+            deckB: team.deckPositions.B?.userId || '',
+            deckAName: team.deckPositions.A?.name || '',
+            deckBName: team.deckPositions.B?.name || '',
+          });
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [live.signedIn, live.selectedChannelId]);
+
+  useEffect(() => {
     if (live.state.phase !== 'live') return;
     const air = getAirTrack();
     live.updateTrack(air.line, air.artwork);
@@ -1820,16 +1891,21 @@ const DeskPage: React.FC = () => {
   const cohostActions = useMemo<DeskCohostActions>(
     () => ({
       loadTrack: async (deck, trackId) => {
-        const libTrack = deskLib.tracks.find((track) => track.id === trackId);
-        if (libTrack) {
-          await loadFromLibrary(deck, libTrack);
-          return { ok: true };
+        remoteBypassRef.current += 1;
+        try {
+          const libTrack = deskLib.tracks.find((track) => track.id === trackId);
+          if (libTrack) {
+            await loadFromLibrary(deck, libTrack);
+            return { ok: true };
+          }
+          if (libraryRef.current.some((item) => item.id === trackId)) {
+            loadTrack(deck, trackId);
+            return { ok: true };
+          }
+          return { ok: false, error: 'That track is not in the desk library.' };
+        } finally {
+          remoteBypassRef.current -= 1;
         }
-        if (libraryRef.current.some((item) => item.id === trackId)) {
-          loadTrack(deck, trackId);
-          return { ok: true };
-        }
-        return { ok: false, error: 'That track is not in the desk library.' };
       },
       play: async (deck) => {
         if (!decksRef.current[deck].loadedId) return { ok: false, error: `Load a track on Deck ${deck} first.` };
@@ -1841,8 +1917,13 @@ const DeskPage: React.FC = () => {
         return { ok: true };
       },
       cue: async (deck) => {
-        cue(deck);
-        return { ok: true };
+        remoteBypassRef.current += 1;
+        try {
+          cue(deck);
+          return { ok: true };
+        } finally {
+          remoteBypassRef.current -= 1;
+        }
       },
       setTempo: async (deck, percent) => {
         changeTempo(deck, percent);
@@ -1910,11 +1991,24 @@ const DeskPage: React.FC = () => {
       return { id: entry.id, title: track?.title || 'Track', artist: track?.artist || 'Unknown artist' };
     });
 
+  const deckLockNote = (deck: DeskDeckId): string => {
+    const access = teamAccess;
+    if (!access) return '';
+    const holder = deck === 'A' ? access.deckA : access.deckB;
+    const holderName = deck === 'A' ? access.deckAName : access.deckBName;
+    if (holder && holder !== access.userId) return `Locked to ${holderName || 'the deck holder'}. Only the deck holder can load or play this deck.`;
+    if (!holder && access.role !== 'owner') return 'No one holds this deck yet. Ask the channel owner to assign it to you.';
+    return '';
+  };
+
   const deckProps = (deck: DeskDeckId): DeckPanelProps => ({
     id: deck,
     state: decks[deck],
     queue: queueView(deck),
+    locked: Boolean(teamAccess) && !localDeckAllowed(deck),
+    lockNote: deckLockNote(deck),
     onFiles: (files) => {
+      if (!localDeckAllowed(deck)) return;
       void addFiles(deck, files);
     },
     onPlay: () => togglePlay(deck),

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { isBundledListener } from '../lib/clientMode';
 import { staffBadgeClass, useStaff } from '../lib/useStaff';
 import ProfileStats from './ProfileStats';
+import TeamInvitesPanel from './TeamInvitesPanel';
 import FreqMark from './FreqMark';
 import { STAFF_ROLE_LABEL } from '../types/staff';
 const bundledListener = isBundledListener();
@@ -68,6 +69,8 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
           )}
         </div>
       </div>
+
+      {user && <TeamInvitesPanel />}
 
       <ProfileStats />
 

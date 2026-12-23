@@ -50,6 +50,7 @@ import { buildListenerHomeCatalog, isLocalNetworkStation } from './lib/listenerC
 import { servedByStudioWifi } from './lib/hostBase';
 import { useOnline } from './lib/useOnline';
 import CohostConsole from './components/CohostConsole';
+import TeamRoom from './components/TeamRoom';
 import {
   claimCohostInvite,
   peekInvite,
@@ -118,6 +119,22 @@ const App: React.FC = () => {
     return readCohostSession(sid);
   });
   const [consoleClosed, setConsoleClosed] = useState(false);
+  // Channel team room opens in the same tab via #team=<stationId>.
+  const readTeamHash = () => {
+    const match = /^#team=([^&]+)/.exec(window.location.hash || '');
+    return match ? decodeURIComponent(match[1]) : '';
+  };
+  const [teamRoomStationId, setTeamRoomStationId] = useState(readTeamHash);
+  useEffect(() => {
+    const onHash = () => setTeamRoomStationId(readTeamHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const closeTeamRoom = () => {
+    window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    setTeamRoomStationId('');
+    setCurrentView(AppView.HOME);
+  };
   const inviteClaimAttempt = useRef('');
   const inviteAuthOpened = useRef('');
 
@@ -415,6 +432,10 @@ const App: React.FC = () => {
 
   if (showSplash) {
     return <SplashScreen />;
+  }
+
+  if (teamRoomStationId && user) {
+    return <TeamRoom stationId={teamRoomStationId} onExit={closeTeamRoom} />;
   }
 
   const showCohostConsole = Boolean(cohostSession) && Boolean(user) && !forceListenRef.current && !consoleClosed && currentView === AppView.LISTEN

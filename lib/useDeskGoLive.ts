@@ -14,6 +14,7 @@ import {
   type DeskLiveState,
 } from '../shared/deskLive.ts';
 import { DeskGoLive, type AirTrack, type GoLiveResult } from './deskGoLive.ts';
+import { markTeamLive } from '../services/teamService.ts';
 
 export type UseDeskGoLive = {
   token: string | null;
@@ -142,13 +143,20 @@ export function useDeskGoLive(options: {
     const track: AirTrack = { line: air.line, artwork: air.artwork };
     const result = await controller.start(track);
     if (!result.ok) controllerRef.current = null;
+    if (result.ok) {
+      void markTeamLive(channel.id, true).catch(() => undefined);
+    }
     return result;
   }, [engineRef, support.message, support.ok]);
 
   const stop = useCallback(async () => {
     const controller = controllerRef.current;
+    const channelId = selectedRef.current;
     controllerRef.current = null;
-    if (controller) await controller.stop();
+    if (controller) {
+      await controller.stop();
+      if (channelId) void markTeamLive(channelId, false).catch(() => undefined);
+    }
   }, []);
 
   const updateTrack = useCallback((line: string, artwork: string | null) => {

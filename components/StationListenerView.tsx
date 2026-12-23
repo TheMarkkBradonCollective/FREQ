@@ -11,6 +11,7 @@ import StudioBreakdownPanel from './StudioBreakdownPanel';
 import { followStation, fetchStationStats, rateStation, type StationStats } from '../services/socialService';
 import { fetchStationChat, postStationChat } from '../services/cohostService';
 import StationOwnerCohosts from './StationOwnerCohosts';
+import ChannelTeamPanel from './ChannelTeamPanel';
 import SongRequestsPanel from './SongRequestsPanel';
 import HostSongRequests from './HostSongRequests';
 import { describeDriver, type StationChatMessage } from '../shared/cohost';
@@ -684,7 +685,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     { id: 'LIVE', label: SHOW_TERMS.show, dot: studioShow },
     { id: 'ABOUT', label: 'About' },
     { id: 'SCHEDULE', label: 'Schedule' },
-    ...(isOwner ? [{ id: 'COHOSTS' as Tab, label: 'Co-hosts' }] : []),
+    ...(isOwner ? [{ id: 'COHOSTS' as Tab, label: 'Team' }] : []),
   ];
   // Chat lives in the right rail on tablets and desktops; phones use the Chat tab.
   const tabs = allTabs.filter((item) => showTab(item.id));
@@ -771,6 +772,18 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 <i className="freq-live-dot" />
                 {compact(station.listeners)} listening
               </span>
+              {(listenerOnAir || station.teamLive) && (
+                <span className="max-w-[70vw] truncate rounded-full border border-freq-neon/40 bg-black/75 px-2.5 py-1 text-xs font-bold text-[#dbe6d3] backdrop-blur" title="Who is on air right now">
+                  On air: {station.onAirName || station.name}
+                </span>
+              )}
+              {listenerOnAir && (station.deckAHolderName || station.deckBHolderName) && (
+                <span className="rounded-full border border-tw-border bg-black/75 px-2.5 py-1 text-[11px] font-bold text-tw-text backdrop-blur">
+                  {station.deckAHolderName ? `Deck A: ${station.deckAHolderName}` : 'Deck A: open'}
+                  {' · '}
+                  {station.deckBHolderName ? `Deck B: ${station.deckBHolderName}` : 'Deck B: open'}
+                </span>
+              )}
               {listenerOnAir && (
                 <span className="rounded-full border border-freq-neon/40 bg-black/75 px-2.5 py-1 text-xs font-bold text-[#dbe6d3] backdrop-blur" title="Who is currently driving the station">
                   Driving: {describeDriver({
@@ -975,6 +988,20 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               </div>
             )}
             <LiveShow key={liveResetKey} onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user) || localStudio} />
+            {(listenerOnAir || station.teamLive) && (
+              <div className="mx-auto max-w-2xl px-4 pt-4 md:px-6">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-freq-neon/35 bg-tw-card px-4 py-3">
+                  <span className="text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">On air</span>
+                  <span className="text-sm font-bold text-white">{station.onAirName || station.name}</span>
+                  {station.deckAHolderName && (
+                    <span className="rounded-full border border-tw-border px-2 py-0.5 text-[11px] text-tw-text">Deck A: {station.deckAHolderName}</span>
+                  )}
+                  {station.deckBHolderName && (
+                    <span className="rounded-full border border-tw-border px-2 py-0.5 text-[11px] text-tw-text">Deck B: {station.deckBHolderName}</span>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="mx-auto max-w-2xl px-4 pb-6 md:px-6">
               <StationStatsPanel stationId={station.id} compact title={`${station.name} listening stats`} />
             </div>
@@ -1042,8 +1069,14 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
           {activeTab === 'COHOSTS' && isOwner && (
             <div className="mx-auto max-w-6xl space-y-4 px-4 pb-8 pt-4 md:px-6">
+              <ChannelTeamPanel stationId={station.id} channelName={station.name} />
               <HostSongRequests stationId={station.id} />
-              <StationOwnerCohosts stationId={station.id} />
+              <details className="rounded-lg border border-tw-border bg-tw-card px-3 py-2">
+                <summary className="cursor-pointer text-xs font-bold text-tw-text">Co-host invite links (older flow)</summary>
+                <div className="mt-3">
+                  <StationOwnerCohosts stationId={station.id} />
+                </div>
+              </details>
             </div>
           )}
 
