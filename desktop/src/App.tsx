@@ -353,9 +353,10 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   };
 
   const { library, channels } = desk;
+  const lastShowPush = useRef('');
   useEffect(() => {
     const push = () => {
-      void window.freqStream?.liveAction?.({
+      const payload = {
         type: 'syncShow',
         library: separateDj ? [] : library.map((track) => ({ id: track.id, title: track.title || track.name })),
         channels: separateDj
@@ -366,10 +367,15 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
             }))
           : channels(),
         playlist,
-      });
+      };
+      // Only cross IPC when the show data really changed; idle screens stay silent.
+      const key = JSON.stringify(payload);
+      if (key === lastShowPush.current) return;
+      lastShowPush.current = key;
+      void window.freqStream?.liveAction?.(payload);
     };
     push();
-    const tick = setInterval(push, 1000);
+    const tick = setInterval(push, 2000);
     return () => clearInterval(tick);
   }, [channelOn, channelTitles, channels, library, playlist, separateDj]);
 
@@ -724,7 +730,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         .catch(() => undefined);
     };
     tick();
-    const timer = window.setInterval(tick, 700);
+    const timer = window.setInterval(tick, 1500);
     return () => window.clearInterval(timer);
   }, [extended, role, teamDj]);
 
@@ -743,7 +749,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
           setStreamMaster(mix.master);
         })
         .catch(() => undefined);
-    }, 700);
+    }, 1200);
     return () => window.clearInterval(timer);
   }, [role]);
 
@@ -757,7 +763,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
           setStreamMaster(mix.master);
         })
         .catch(() => undefined);
-    }, 700);
+    }, 1200);
     return () => window.clearInterval(timer);
   }, [role]);
 

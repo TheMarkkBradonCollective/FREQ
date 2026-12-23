@@ -147,6 +147,31 @@ export function buildWavePyramid(
   }
   if (col < count) flush();
 
+  return finalizeWavePyramid({ duration: safeDuration, sampleRate: safeRate, columnsPerSecond: actualColsPerSec, count, min, max, rms: sq, low, mid, high });
+}
+
+export type WaveDetail = {
+  duration: number;
+  sampleRate: number;
+  columnsPerSecond: number;
+  count: number;
+  min: Float32Array;
+  max: Float32Array;
+  rms: Float32Array;
+  low: Float32Array;
+  mid: Float32Array;
+  high: Float32Array;
+};
+
+/** Normalise a raw finest level and derive the coarser pyramid levels. */
+export function finalizeWavePyramid(detail: WaveDetail): WavePyramid {
+  const { duration, sampleRate, columnsPerSecond, count } = detail;
+  const min = detail.min;
+  const max = detail.max;
+  const sq = detail.rms;
+  const low = detail.low;
+  const mid = detail.mid;
+  const high = detail.high;
   // Normalise amplitude to -1..1 using the loudest absolute peak.
   let peak = 0.0001;
   for (let i = 0; i < count; i += 1) {
@@ -164,7 +189,7 @@ export function buildWavePyramid(
   shapeBands(low, mid, high);
 
   const levels: WaveLevel[] = [{
-    columnsPerSecond: actualColsPerSec,
+    columnsPerSecond,
     count,
     min,
     max,
@@ -223,7 +248,12 @@ export function buildWavePyramid(
     });
   }
 
-  return { duration: safeDuration, sampleRate: safeRate, columnsPerSecond: actualColsPerSec, levels };
+  return { duration, sampleRate, columnsPerSecond, levels };
+}
+
+/** Rebuild a full pyramid from a cached finest level (used for instant disk-cache loads). */
+export function pyramidFromDetail(detail: WaveDetail): WavePyramid {
+  return finalizeWavePyramid(detail);
 }
 
 /** Pick the pyramid level for a horizontal zoom in pixels per second. */

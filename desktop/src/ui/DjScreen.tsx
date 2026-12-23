@@ -16,6 +16,7 @@ import { ControllerProfilePanel } from './ControllerProfilePanel';
 import { Meter } from './Meter';
 import { VFader } from './Dock';
 import { ScrollWave, StackWave } from './ProWave';
+import { isLiteMode } from '../perf';
 
 const PAD_MODES = [
   { id: 'cue', label: 'HOT CUE', short: 'HOT' },
@@ -189,7 +190,7 @@ function DeckPanel({
     let lastTime = '';
     let lastRemain = '';
     let lastTotal = '';
-    const FRAME_MS = 32;
+    const FRAME_MS = isLiteMode() ? 55 : 32;
     const write = (key: keyof typeof lastText.current, el: HTMLElement | null, text: string) => {
       if (!el || lastText.current[key] === text) return;
       lastText.current[key] = text;
@@ -218,7 +219,7 @@ function DeckPanel({
         }
         const frac = pos.duration ? Math.min(1, Math.max(0, pos.time / pos.duration)) : 0;
         if (ring.current) ring.current.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - frac));
-        if (disc.current) disc.current.style.transform = `rotate(${(pos.time * 80) % 360}deg)`;
+        if (disc.current && !isLiteMode()) disc.current.style.transform = `rotate(${(pos.time * 80) % 360}deg)`;
         const ratePct = (engine.currentRate(id) - 1) * 100;
         const pctStr = `${ratePct >= 0 ? '+' : ''}${ratePct.toFixed(2)}%`;
         if (lastPct !== pctStr) {
@@ -456,6 +457,7 @@ function DeckPanel({
         <div className="dj2-mini-wave">
           <StackWave
             peaks={state.peaks}
+            quickWave={state.quickWave}
             color={DECK_COLOR[id]}
             progress={progress}
             duration={duration}
@@ -1185,6 +1187,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
         </div>
         <StackWave
           peaks={state.peaks}
+          quickWave={state.quickWave}
           pyramid={state.pyramid}
           color={DECK_COLOR[id]}
           progress={deckProgress(id)}
@@ -1206,6 +1209,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
       <div key={id} className={`dj2-zoom dj2-zoom-${label}`} style={{ ['--lane' as string]: art.artColor, ['--deck-base' as string]: DECK_COLOR[id] }}>
         <ScrollWave
           peaks={state.peaks}
+          quickWave={state.quickWave}
           bands={bands}
           pyramid={state.pyramid}
           zoom={waveZoom}

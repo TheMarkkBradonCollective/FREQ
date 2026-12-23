@@ -3,6 +3,11 @@ import type { StreamConfig, StreamStatus } from './controllers/types';
 import type { UpdateState } from '../../shared/updateState';
 
 contextBridge.exposeInMainWorld('freqStream', {
+  getSystemInfo: () => ipcRenderer.sendSync('freq:sys-info') as { cores: number; totalMemMB: number; lowEnd: boolean; platform: string },
+  freqAnalysis: {
+    get: (folder: string, relPath: string, size: number, mtimeMs: number) => ipcRenderer.invoke('freq:analysis-get', folder, relPath, size, mtimeMs),
+    put: (folder: string, relPath: string, size: number, mtimeMs: number, data: unknown) => ipcRenderer.invoke('freq:analysis-put', folder, relPath, size, mtimeMs, data),
+  },
   getDevices: (force?: boolean) => ipcRenderer.invoke('freq:get-devices', Boolean(force)),
   getStreamStatus: () => ipcRenderer.invoke('freq:get-stream-status'),
   startStream: (config: StreamConfig) => ipcRenderer.invoke('freq:start-stream', config),

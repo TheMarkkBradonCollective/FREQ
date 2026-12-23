@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { analyzePcm } from './analyze';
+import { analyzePcm } from '../../../shared/audioAnalyzer.ts';
 
 type Request = {
   id: number;
@@ -18,7 +18,6 @@ self.onmessage = (event: MessageEvent<Request>) => {
       result.low.buffer,
       result.mid.buffer,
       result.high.buffer,
-      result.rms.buffer,
     ];
     for (const level of result.pyramid.levels) {
       transfer.push(

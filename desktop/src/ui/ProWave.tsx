@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { WaveBands, WaveOverlay } from './Waveform';
 import { isTransportPlaying, subscribeTransport } from './transportBus';
+import { canvasDpr, isLiteMode, waveFrameMs } from '../perf';
 import {
   barLines,
   beatLines,
@@ -16,6 +17,8 @@ import {
 
 type BaseProps = {
   peaks: Float32Array | null;
+  /** Rough instant preview from raw file bytes while full analysis runs. */
+  quickWave?: Float32Array | null;
   bands?: WaveBands;
   color: string;
   progress: () => number;
@@ -41,6 +44,7 @@ type BaseProps = {
 
 type PaintState = {
   peaks: Float32Array | null;
+  quickWave: Float32Array | null;
   bands: WaveBands;
   pyramid: WavePyramid | null;
   color: string;
@@ -88,16 +92,23 @@ function useWaveCanvas(
     let raf = 0;
     let idle = 0;
     let stopped = false;
+    let lastPaint = 0;
     const IDLE_LIMIT = 24;
-    const frame = () => {
+    const frameMs = waveFrameMs() - 1;
+    const frame = (now = performance.now()) => {
       raf = 0;
       if (document.hidden) {
         stopped = true;
         return;
       }
+      if (now - lastPaint < frameMs) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastPaint = now;
       const el = canvas.current;
       if (!el) return;
-      const ratio = Math.min(2.5, window.devicePixelRatio || 1);
+      const ratio = canvasDpr();
       const w = el.clientWidth;
       const h = el.clientHeight;
       if (w > 0 && h > 0) {
@@ -364,6 +375,7 @@ function drawCueTag(
 /** Scrolling zoomed waveform: 60 fps, fixed centre playhead, band-coloured smooth shape. */
 export function ScrollWave({
   peaks,
+  quickWave = null,
   bands = null,
   pyramid = null,
   color,
@@ -382,18 +394,18 @@ export function ScrollWave({
 }: BaseProps) {
   const durationNow = duration();
   const fallbackPyramid = useMemo(
-    () => (pyramid ? null : pyramidFromLegacy(peaks, bands, durationNow)),
-    [pyramid, peaks, bands, durationNow],
+    () => (pyramid ? null : pyramidFromLegacy(peaks ?? quickWave, bands, durationNow)),
+    [pyramid, peaks, quickWave, bands, durationNow],
   );
   const state = useRef<PaintState>({
-    peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom, title, artist, artColor, showGrid,
+    peaks, quickWave, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom, title, artist, artColor, showGrid,
   });
   state.current = {
-    peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom, title, artist, artColor, showGrid,
+    peaks, quickWave, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom, title, artist, artColor, showGrid,
   };
   const restartKey = useMemo(
-    () => ({ peaks, bands, pyramid, color, zoom, title, artist, artColor, loadingProgress, showGrid }),
-    [peaks, bands, pyramid, color, zoom, title, artist, artColor, loadingProgress, showGrid],
+    () => ({ peaks, quickWave, bands, pyramid, color, zoom, title, artist, artColor, loadingProgress, showGrid }),
+    [peaks, quickWave, bands, pyramid, color, zoom, title, artist, artColor, loadingProgress, showGrid],
   );
   const lastFrame = useRef('');
   const colStore = useRef<WaveCols | null>(null);
@@ -512,8 +524,10 @@ export function ScrollWave({
     ctx.fillStyle = glow;
     ctx.fillRect(px - 12, waveTop, 24, waveBottom - waveTop);
     ctx.save();
-    ctx.shadowColor = 'rgba(255,255,255,0.8)';
-    ctx.shadowBlur = 10;
+    if (!isLiteMode()) {
+      ctx.shadowColor = 'rgba(255,255,255,0.8)';
+      ctx.shadowBlur = 10;
+    }
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(px - 1, waveTop, 2, waveBottom - waveTop);
     ctx.restore();
@@ -586,6 +600,7 @@ export function ScrollWave({
 /** Whole-track overview waveform with beat marks, cues, loop and progress. */
 export function StackWave({
   peaks,
+  quickWave = null,
   bands = null,
   pyramid = null,
   color,
@@ -603,18 +618,18 @@ export function StackWave({
 }: BaseProps) {
   const durationNow = duration();
   const fallbackPyramid = useMemo(
-    () => (pyramid ? null : pyramidFromLegacy(peaks, bands, durationNow)),
-    [pyramid, peaks, bands, durationNow],
+    () => (pyramid ? null : pyramidFromLegacy(peaks ?? quickWave, bands, durationNow)),
+    [pyramid, peaks, quickWave, bands, durationNow],
   );
   const state = useRef<PaintState>({
-    peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom: 1, title, artist, artColor, showGrid,
+    peaks, quickWave, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom: 1, title, artist, artColor, showGrid,
   });
   state.current = {
-    peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom: 1, title, artist, artColor, showGrid,
+    peaks, quickWave, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom: 1, title, artist, artColor, showGrid,
   };
   const restartKey = useMemo(
-    () => ({ peaks, bands, pyramid, color, title, artist, artColor, loadingProgress, showGrid }),
-    [peaks, bands, pyramid, color, title, artist, artColor, loadingProgress, showGrid],
+    () => ({ peaks, quickWave, bands, pyramid, color, title, artist, artColor, loadingProgress, showGrid }),
+    [peaks, quickWave, bands, pyramid, color, title, artist, artColor, loadingProgress, showGrid],
   );
   const lastFrame = useRef('');
   const colStore = useRef<WaveCols | null>(null);
@@ -724,8 +739,10 @@ export function StackWave({
     ctx.fillStyle = 'rgba(4,8,16,0.56)';
     ctx.fillRect(0, 0, px, h);
     ctx.save();
-    ctx.shadowColor = 'rgba(255,255,255,0.8)';
-    ctx.shadowBlur = 8;
+    if (!isLiteMode()) {
+      ctx.shadowColor = 'rgba(255,255,255,0.8)';
+      ctx.shadowBlur = 8;
+    }
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(Math.max(0, Math.min(w - 2, px - 1)), 0, 2, h);
     ctx.restore();

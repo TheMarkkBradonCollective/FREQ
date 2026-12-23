@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { isTransportPlaying, subscribeTransport } from './transportBus';
+import { canvasDpr, isLiteMode } from '../perf';
 
 interface MeterProps {
   read: () => number;
@@ -39,7 +40,7 @@ export function Meter({ read, horizontal = false, className = '' }: MeterProps) 
     let width = 0;
     let height = 0;
     const size = () => {
-      ratio = Math.min(2.5, window.devicePixelRatio || 1);
+      ratio = canvasDpr();
       const nextW = Math.max(1, Math.round(el.clientWidth * ratio));
       const nextH = Math.max(1, Math.round(el.clientHeight * ratio));
       if (nextW !== el.width || nextH !== el.height) {
@@ -88,7 +89,7 @@ export function Meter({ read, horizontal = false, className = '' }: MeterProps) 
     let lastAt = 0;
     let lastDrawValue = -1;
     let lastDrawHeld = -1;
-    const FRAME_MS = 32;
+    const FRAME_MS = isLiteMode() ? 55 : 32;
 
     const stopRaf = () => {
       if (raf) cancelAnimationFrame(raf);
@@ -118,7 +119,7 @@ export function Meter({ read, horizontal = false, className = '' }: MeterProps) 
               draw(next, held);
             }
             if (next > 0.003 || isTransportPlaying()) start();
-          }, 250);
+          }, isLiteMode() ? 600 : 250);
           return;
         }
       }
