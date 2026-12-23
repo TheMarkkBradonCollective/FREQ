@@ -1,0 +1,364 @@
+/* 1.4.8 channels: picker modal, channel card and channel chips.
+   Black and faded green to match the 1.4.7 Studio theme. */
+
+.fq-chan-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(4, 7, 4, 0.78);
+  backdrop-filter: blur(7px);
+}
+
+.fq-chan-card {
+  width: min(620px, 100%);
+  max-height: min(86vh, 760px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(173, 200, 153, 0.26);
+  background: linear-gradient(180deg, #131812 0%, #0d110d 100%);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  color: #e8efe3;
+}
+
+.fq-chan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fq-chan-head h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  color: #f4f8f0;
+}
+
+.fq-chan-head p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #9aa394;
+}
+
+.fq-chan-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(173, 200, 153, 0.22);
+  background: transparent;
+  color: #cbd8c0;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.fq-chan-close:hover {
+  background: rgba(173, 200, 153, 0.1);
+  color: #fff;
+}
+
+.fq-chan-note {
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(143, 174, 123, 0.3);
+  background: rgba(143, 174, 123, 0.1);
+  color: #cfe0c2;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.fq-chan-note-warn {
+  border-color: rgba(214, 170, 120, 0.35);
+  background: rgba(214, 170, 120, 0.1);
+  color: #ead7bd;
+}
+
+.fq-chan-error {
+  margin: 0;
+  color: #e0a7a7;
+  font-size: 12px;
+}
+
+.fq-chan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.fq-chan-row {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(173, 200, 153, 0.16);
+  background: rgba(173, 200, 153, 0.045);
+}
+
+.fq-chan-row.selected {
+  border-color: rgba(173, 200, 153, 0.55);
+  background: rgba(143, 174, 123, 0.12);
+}
+
+.fq-chan-row.live {
+  box-shadow: inset 2px 0 0 #adc899;
+}
+
+.fq-chan-row-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fq-chan-pick {
+  flex: 1;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fq-chan-radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(173, 200, 153, 0.5);
+  display: grid;
+  place-items: center;
+}
+
+.fq-chan-row.selected .fq-chan-radio::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #adc899;
+}
+
+.fq-chan-pick b {
+  display: block;
+  font-size: 14px;
+  color: #f2f7ee;
+}
+
+.fq-chan-pick small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #94a086;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.fq-chan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(173, 200, 153, 0.24);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #b8c9a9;
+  white-space: nowrap;
+}
+
+.fq-chan-badge.live {
+  border-color: rgba(173, 200, 153, 0.55);
+  background: rgba(173, 200, 153, 0.15);
+  color: #cfe6bf;
+}
+
+.fq-chan-badge.live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #adc899;
+}
+
+.fq-chan-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.fq-chan-actions .btn,
+.fq-chan-form .btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.fq-chan-row-meta {
+  font-size: 11px;
+  color: #94a086;
+}
+
+.fq-chan-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px dashed rgba(173, 200, 153, 0.3);
+  background: rgba(9, 12, 9, 0.5);
+}
+
+.fq-chan-form-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fq-chan-form input,
+.fq-chan-form textarea {
+  flex: 1;
+  min-width: 140px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(173, 200, 153, 0.22);
+  background: #0a0e0a;
+  color: #eef4e9;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.fq-chan-form textarea {
+  resize: vertical;
+  min-height: 54px;
+}
+
+.fq-chan-form input:focus,
+.fq-chan-form textarea:focus {
+  outline: none;
+  border-color: rgba(173, 200, 153, 0.6);
+}
+
+.fq-chan-form label {
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #94a086;
+}
+
+.fq-chan-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.fq-chan-foot small {
+  color: #94a086;
+  font-size: 11px;
+}
+
+.fq-chan-go {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(173, 200, 153, 0.5);
+  background: #adc899;
+  color: #0e130d;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.fq-chan-go:hover {
+  background: #bfd8a9;
+}
+
+.fq-chan-go:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fq-chan-go.btn-air {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+.go-account .fq-chan-card-row {
+  margin-bottom: 12px;
+}
+
+.fq-chan-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(173, 200, 153, 0.18);
+  background: rgba(173, 200, 153, 0.04);
+  margin-bottom: 10px;
+}
+
+.fq-chan-card-row b {
+  display: block;
+  font-size: 13px;
+  color: #f2f7ee;
+}
+
+.fq-chan-card-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #94a086;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.ld-channel-btn {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(173, 200, 153, 0.3);
+  background: rgba(173, 200, 153, 0.08);
+  color: #cfe0c2;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ld-channel-btn:hover {
+  background: rgba(173, 200, 153, 0.16);
+  color: #fff;
+}
+
+.ld-channel-btn span {
+  color: #94a086;
+  font-weight: 500;
+}

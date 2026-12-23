@@ -13,6 +13,8 @@ import { LiveVisualDock } from './LiveVisualDock';
 import { PageTabs } from './Dock';
 import { ShareLinks } from './ShareLinks';
 import { StationScreen, useBroadcastState } from './StationScreen';
+import { ChannelPicker } from './ChannelPicker';
+import { useChannels } from '../channels';
 import type { AirChannel } from './ProductionScreen';
 
 const PUBLIC_SITE = 'https://freq.themarkkbrandoncollective.workers.dev';
@@ -86,6 +88,8 @@ function LiveDashboard(props: {
   const [chatNotice, setChatNotice] = useState('');
   const [listeners, setListeners] = useState<number | null>(null);
   const [stationName, setStationName] = useState(() => readBroadcast().stationName || currentStation()?.details.name || 'Your station');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const { selected: selectedChannel } = useChannels();
   const chatList = useRef<HTMLDivElement>(null);
   const chatBase = props.role === 'producer' ? LOCAL_HOST : readHostBase();
 
@@ -112,24 +116,34 @@ function LiveDashboard(props: {
   }, [props.live, air.phase]);
 
   const handle = normalizeHandle(air.handle || '');
-  const publicUrl = handle ? `${PUBLIC_SITE}/?station=${handle}` : PUBLIC_SITE;
+  const relayKey = (selectedChannel?.relayKey || '').trim().toLowerCase();
+  const publicUrl = selectedChannel?.id
+    ? `${PUBLIC_SITE}/?station=${selectedChannel.id}`
+    : relayKey
+      ? `${PUBLIC_SITE}/?station=${relayKey}`
+      : handle
+        ? `${PUBLIC_SITE}/?station=${handle}`
+        : PUBLIC_SITE;
+  const shownName = selectedChannel?.name || stationName;
 
   useEffect(() => {
-    if (!handle) {
+    if (!selectedChannel?.id && !relayKey && !handle) {
       setListeners(null);
       return;
     }
     let dead = false;
     const load = () => {
       void fetch(`${PUBLIC_API}/api/stations`, { cache: 'no-store' })
-        .then((response) => (response.ok ? response.json() as Promise<{ stations?: { host_name?: string; name?: string; listeners?: number }[] }> : null))
+        .then((response) => (response.ok ? response.json() as Promise<{ stations?: { id?: string; relay_key?: string; host_name?: string; name?: string; listeners?: number }[] }> : null))
         .then((body) => {
           if (dead || !body) return;
           const found = (body.stations ?? []).find((item) =>
-            (item.host_name || '').toLowerCase() === handle.toLowerCase()
-            || normalizeHandle(item.name || '') === handle,
+            (selectedChannel?.id && item.id === selectedChannel.id)
+            || (relayKey && ((item.relay_key || '').toLowerCase() === relayKey || (item.host_name || '').toLowerCase() === relayKey))
+            || (handle && (item.host_name || '').toLowerCase() === handle.toLowerCase()),
           );
           if (found) setListeners(Number(found.listeners) || 0);
+          else if (!props.live && air.phase !== 'on-air') setListeners(null);
         })
         .catch(() => undefined);
     };
@@ -139,7 +153,7 @@ function LiveDashboard(props: {
       dead = true;
       window.clearInterval(timer);
     };
-  }, [handle]);
+  }, [selectedChannel?.id, relayKey, handle, props.live, air.phase]);
 
   useEffect(() => {
     let dead = false;
@@ -232,11 +246,19 @@ function LiveDashboard(props: {
         </div>
         <div className="ld-show-head">
           <div className="ld-show-title">
-            <h1>{stationName}</h1>
+            <h1>{shownName}</h1>
             <p>
-              {handle ? `@${handle}` : 'No station link yet'}
+              {relayKey ? `@${relayKey}` : handle ? `@${handle}` : 'No channel link yet'}
               {onAir && props.stationSince ? <span className="mono"> · {clockText(props.stationSince, now)}</span> : null}
             </p>
+            <button
+              type="button"
+              className="ld-channel-btn"
+              onClick={() => setPickerOpen(true)}
+              title="Pick which channel goes live"
+            >
+              {selectedChannel ? `Channel: ${selectedChannel.name}` : 'Choose a channel'} <span>{onAir ? 'Live · change blocked' : 'Change'}</span>
+            </button>
           </div>
           <div className="ld-air-btn-wrap">
             {!onAir ? (
@@ -244,11 +266,11 @@ function LiveDashboard(props: {
                 type="button"
                 className="btn-air ld-go"
                 disabled={props.stopping || air.phase === 'day-closed'}
-                onClick={() => (hasShow ? props.onGoOnAir() : props.onOpenSetup())}
+                onClick={() => (hasShow ? setPickerOpen(true) : props.onOpenSetup())}
               >
                 <span className="btn-air-ring" aria-hidden="true" />
                 <b>{hasShow ? BROADCAST.goOnAir : 'Set up show'}</b>
-                <small>{hasShow ? 'Listeners hear you right away' : 'Open Setup'}</small>
+                <small>{hasShow ? 'Pick your channel' : 'Open Setup'}</small>
               </button>
             ) : (
               <button type="button" className="btn-air btn-air-stop ld-go" disabled={props.stopping} onClick={props.onGoOffAir}>
@@ -270,7 +292,7 @@ function LiveDashboard(props: {
           </label>
         </div>
         <div className="ld-share-row">
-          <ShareLinks url={publicUrl} title={stationName} compact />
+          <ShareLinks url={publicUrl} title={shownName} compact />
         </div>
         {air.phase === 'day-closed' && (
           <p className="ld-error">Station is closed for the day. Open Setup to reopen it.</p>
@@ -367,6 +389,14 @@ function LiveDashboard(props: {
         </div>
         {chatNotice && <p className="ld-hint" role="status">{chatNotice}</p>}
       </section>
+      <ChannelPicker
+        open={pickerOpen}
+        mode="go-live"
+        live={onAir}
+        onClose={() => setPickerOpen(false)}
+        onGoLive={() => props.onGoOnAir()}
+        onOpenStation={props.onOpenSetup}
+      />
     </div>
   );
 }

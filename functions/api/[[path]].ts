@@ -7,6 +7,12 @@
  */
 import { neon } from '@neondatabase/serverless';
 import { SESSION_REVOKED_BY_NEW_LOGIN, sessionRejection } from '../../shared/activeSession';
+import {
+  MAX_CHANNELS,
+  channelRelayKey,
+  normalizeLiveBreakdown,
+  type StationChannel,
+} from '../../shared/liveBreakdown';
 
 interface Env { DATABASE_URL: string; JWT_SECRET: string; CORS_ORIGIN?: string }
 type Ctx = { request: Request; env: Env };
@@ -136,6 +142,7 @@ async function readAccount(sql: Sql, id: string) {
   return {
     id: r.id, email: r.email, displayName: r.display_name, handle: r.handle, createdAt: r.created_at,
     hasStation: r.has_station, stationName: r.station_name ?? undefined,
+    activeChannelId: r.active_channel_id ?? null,
     stream: {
       mount: r.mount, bitrateKbps: r.bitrate_kbps, publicListenUrl: r.public_listen_url,
       streamKey: r.stream_key, icecastHost: r.icecast_host, icecastPort: r.icecast_port,
@@ -186,6 +193,110 @@ function parsePlay(row: Row) {
     listeners: Number(row.listeners || 0),
     playedAt: new Date(row.played_at).toISOString(),
   };
+}
+
+// ------------------------------------------------------------------ channels / ratings / follows
+let channelSchemaReady = false;
+/**
+ * Make sure the 1.4.8 channel, rating and follow schema exists once per isolate
+ * (db/migrations/20261224_channels_breakdown.sql). Safe to run on every boot.
+ */
+async function ensureChannelSchema(sql: Sql): Promise<boolean> {
+  if (channelSchemaReady) return true;
+  try {
+    await sql`alter table stations drop constraint if exists stations_owner_id_key`;
+    await sql`alter table stations add column if not exists relay_key text`;
+    await sql`alter table stations add column if not exists channel_slot integer not null default 1`;
+    await sql`alter table stations add column if not exists live_breakdown jsonb`;
+    await sql`alter table profiles add column if not exists active_channel_id uuid`;
+    await sql`update stations set relay_key = host_name where relay_key is null and host_name <> ''`;
+    await sql`create index if not exists stations_owner_idx on stations(owner_id, channel_slot)`;
+    await sql`create index if not exists stations_relay_key_idx on stations(relay_key)`;
+    await sql`create table if not exists station_ratings (
+      id uuid primary key default gen_random_uuid(),
+      station_id uuid not null references stations(id) on delete cascade,
+      user_id uuid not null references profiles(id) on delete cascade,
+      rating integer not null check (rating between 1 and 5),
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(),
+      unique (station_id, user_id)
+    )`;
+    await sql`create index if not exists station_ratings_station_idx on station_ratings(station_id)`;
+    await sql`create table if not exists station_follows (
+      id uuid primary key default gen_random_uuid(),
+      station_id uuid not null references stations(id) on delete cascade,
+      user_id uuid not null references profiles(id) on delete cascade,
+      created_at timestamptz not null default now(),
+      unique (station_id, user_id)
+    )`;
+    await sql`create index if not exists station_follows_station_idx on station_follows(station_id)`;
+    channelSchemaReady = true;
+    return true;
+  } catch (e) {
+    console.error('channel schema', e instanceof Error ? e.message : 'failed');
+    return false;
+  }
+}
+
+function breakdownOf(value: unknown) {
+  let raw = value;
+  if (typeof raw === 'string') {
+    try { raw = JSON.parse(raw); } catch { raw = null; }
+  }
+  return normalizeLiveBreakdown(raw);
+}
+
+function mapChannel(row: Row, activeId: string | null): StationChannel {
+  const id = String(row.id);
+  const slot = Number(row.channel_slot || 1);
+  const relayKey = String(row.relay_key || row.host_name || '').trim().toLowerCase();
+  return {
+    id,
+    name: String(row.name || ''),
+    host: String(row.host_name || ''),
+    genre: String(row.genre || ''),
+    description: String(row.description || ''),
+    relayKey,
+    channelSlot: slot,
+    isLive: Boolean(row.is_live),
+    selected: activeId === id,
+    listeners: Number(row.listeners || 0),
+    currentTrack: row.current_track ? String(row.current_track) : null,
+    artworkUrl: row.artwork_url ? String(row.artwork_url) : null,
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
+  };
+}
+
+async function listChannels(sql: Sql, uid: string): Promise<{ channels: StationChannel[]; activeChannelId: string | null; rows: Row[] }> {
+  const rows = (await sql`
+    select id, name, host_name, genre, description, relay_key, channel_slot, is_live, listeners, current_track, artwork_url, updated_at
+    from stations where owner_id = ${uid} order by channel_slot asc, updated_at desc`) as Row[];
+  const pRows = (await sql`select active_channel_id from profiles where id = ${uid}`) as Row[];
+  let activeId = pRows[0]?.active_channel_id ? String(pRows[0].active_channel_id) : null;
+  if (!activeId || !rows.some((row) => String(row.id) === activeId)) activeId = rows[0] ? String(rows[0].id) : null;
+  return { channels: rows.map((row) => mapChannel(row, activeId)), activeChannelId: activeId, rows };
+}
+
+async function pickOwnedChannel(sql: Sql, uid: string, channelId?: unknown): Promise<Row | null> {
+  const list = await listChannels(sql, uid);
+  if (typeof channelId === 'string' && channelId.trim()) {
+    return list.rows.find((row) => String(row.id) === channelId.trim()) ?? null;
+  }
+  return (
+    list.rows.find((row) => String(row.id) === list.activeChannelId) ??
+    list.rows[0] ??
+    null
+  );
+}
+
+async function uniqueRelayKey(sql: Sql, base: string): Promise<string> {
+  let key = base;
+  for (let i = 0; i < 20; i += 1) {
+    const clash = (await sql`select 1 from stations where lower(relay_key) = lower(${key}) limit 1`) as Row[];
+    if (!clash.length) return key;
+    key = `${base}_${i + 2}`;
+  }
+  return `${base}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
 let historySchemaReady = false;
@@ -311,6 +422,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (path === '/health') return json({ ok: true });
   if (!env.DATABASE_URL) throw new HttpError(500, 'Server is missing DATABASE_URL.');
   const sql = neon(env.DATABASE_URL);
+  const schemaReady = await ensureChannelSchema(sql);
 
   if (path === '/auth/signup' && m === 'POST') {
     const b = await readBody<{ email?: string; password?: string; displayName?: string }>(req);
@@ -358,7 +470,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (path === '/stations' && m === 'GET') {
     const stations = await sql`
       select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
-             show_title, show_description, artwork_url, updated_at
+             show_title, show_description, artwork_url, relay_key, channel_slot, live_breakdown, updated_at
       from stations
       where is_live and updated_at > now() - interval '60 seconds'
       order by listeners desc`;
@@ -383,16 +495,30 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json({ days, ...charts });
   }
 
-  // Station or DJ page stats: listeners, plays, top tracks and recent plays.
+  // Station or DJ page stats: listeners, plays, top tracks, recent plays,
+  // live Studio breakdown, show rating and followers.
   if (path === '/station-stats' && m === 'GET') {
     const station = (url.searchParams.get('station') || '').trim();
-    if (!UUID_RE.test(station)) return json({ plays: 0, listeners: 0, uniqueListeners: 0, topTracks: [], topArtists: [], recent: [], station: null });
-    const stRows = (await sql`select id, name, host_name, genre, description, is_live, listeners, current_track, artwork_url, updated_at from stations where id = ${station}::uuid`) as Row[];
+    if (!UUID_RE.test(station)) {
+      return json({ plays: 0, listeners: 0, uniqueListeners: 0, topTracks: [], topArtists: [], recent: [], station: null, rating: { average: 0, count: 0, myRating: null }, followers: 0, following: false });
+    }
+    let viewerId = '';
+    if (req.headers.get('Authorization')) {
+      try { viewerId = await sessionUser(sql, req, env); } catch { viewerId = ''; }
+    }
+    const stRows = schemaReady
+      ? ((await sql`select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, artwork_url, relay_key, channel_slot, live_breakdown, updated_at from stations where id = ${station}::uuid`) as Row[])
+      : ((await sql`select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, artwork_url, updated_at from stations where id = ${station}::uuid`) as Row[]);
     const hasHistory = await ensureHistory(sql);
     const totalRows = hasHistory ? ((await sql`select count(*)::int as plays, count(distinct listener_key)::int as uniques from station_plays where station_id = ${station}::uuid`) as Row[]) : [];
     const charts = hasHistory ? await computeCharts(sql, station, 3650) : { topTracks: [], topArtists: [], totalPlays: 0 };
     const recent = hasHistory ? await recentPlays(sql, station, 12) : [];
     const st = stRows[0];
+    const breakdown = st ? breakdownOf(st.live_breakdown) : normalizeLiveBreakdown(null);
+    const ratingRows = schemaReady ? ((await sql`select coalesce(avg(rating), 0)::float as average, count(*)::int as count from station_ratings where station_id = ${station}::uuid`) as Row[]) : [];
+    const myRows = schemaReady && viewerId ? ((await sql`select rating from station_ratings where station_id = ${station}::uuid and user_id = ${viewerId}`) as Row[]) : [];
+    const followRows = schemaReady ? ((await sql`select count(*)::int as count from station_follows where station_id = ${station}::uuid`) as Row[]) : [];
+    const myFollow = schemaReady && viewerId ? ((await sql`select 1 from station_follows where station_id = ${station}::uuid and user_id = ${viewerId} limit 1`) as Row[]) : [];
     return json({
       plays: Number(totalRows[0]?.plays || 0),
       uniqueListeners: Number(totalRows[0]?.uniques || 0),
@@ -400,10 +526,19 @@ async function handle(req: Request, env: Env): Promise<Response> {
       topTracks: charts.topTracks.slice(0, 8),
       topArtists: charts.topArtists.slice(0, 8),
       recent,
+      followers: Number(followRows[0]?.count || 0),
+      following: myFollow.length > 0,
+      rating: {
+        average: Math.round(Number(ratingRows[0]?.average || 0) * 10) / 10,
+        count: Number(ratingRows[0]?.count || 0),
+        myRating: myRows[0] ? Number(myRows[0].rating) : null,
+      },
       station: st ? {
-        id: String(st.id), name: String(st.name || ''), host: String(st.host_name || ''), genre: String(st.genre || ''),
-        description: String(st.description || ''), isLive: Boolean(st.is_live), listeners: Number(st.listeners || 0),
+        id: String(st.id), name: String(st.name || ''), host: String(st.host_name || ''), hostName: String(st.host_name || ''),
+        genre: String(st.genre || ''), description: String(st.description || ''), isLive: Boolean(st.is_live), listeners: Number(st.listeners || 0),
         currentTrack: st.current_track ? String(st.current_track) : null, artworkUrl: st.artwork_url ? String(st.artwork_url) : null,
+        relayKey: String(st.relay_key || st.host_name || '').trim().toLowerCase(), channelSlot: Number(st.channel_slot || 1),
+        liveBreakdown: breakdown, showStartedAt: breakdown.showStartedAt, peakListeners: breakdown.peakListeners,
         updatedAt: st.updated_at ? new Date(st.updated_at).toISOString() : null,
       } : null,
     });
@@ -438,7 +573,10 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const pRows = (await sql`select id, display_name, handle, has_station, station_name, created_at from profiles where id = ${profileId}`) as Row[];
     const profile = pRows[0];
     if (!profile) throw new HttpError(404, 'Profile not found');
-    const stRows = (await sql`select id, name, host_name, genre, description, is_live, listeners, current_track, artwork_url, updated_at from stations where owner_id = ${profileId}`) as Row[];
+    const stRows = (await sql`select s.id, s.name, s.host_name, s.genre, s.description, s.is_live, s.listeners, s.current_track, s.artwork_url, s.updated_at
+      from stations s left join profiles p on p.id = s.owner_id
+      where s.owner_id = ${profileId}
+      order by (s.id = p.active_channel_id) desc nulls last, s.channel_slot asc, s.updated_at desc`) as Row[];
     const st = stRows[0];
     let charts = { topTracks: [] as unknown[], topArtists: [] as unknown[], totalPlays: 0 };
     let recent: unknown[] = [];
@@ -514,49 +652,208 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json({ user: await readAccount(sql, uid) });
   }
 
+  // Create, rename, select and remove channels (up to three per account).
+  if (path === '/channels' || path.startsWith('/channels/')) {
+    if (!schemaReady) throw new HttpError(503, 'Channel setup is not ready yet. Try again in a moment.');
+    const pRows = (await sql`select handle, display_name, station_name, active_channel_id from profiles where id = ${uid}`) as Row[];
+    const profile = pRows[0];
+    if (!profile) throw new HttpError(404, 'Account not found');
+    const handle = String(profile.handle || 'station').trim().toLowerCase();
+
+    if (path === '/channels' && m === 'GET') {
+      const list = await listChannels(sql, uid);
+      return json({ channels: list.channels, activeChannelId: list.activeChannelId, maxChannels: MAX_CHANNELS });
+    }
+
+    if (path === '/channels' && m === 'POST') {
+      const b = await readBody<{ name?: string; genre?: string; description?: string; host?: string }>(req);
+      const list = await listChannels(sql, uid);
+      if (list.rows.length >= MAX_CHANNELS) {
+        throw new HttpError(409, `You can have up to ${MAX_CHANNELS} channels. Rename one, or delete a channel to make room.`);
+      }
+      const used = new Set(list.rows.map((row) => Number(row.channel_slot || 1)));
+      let slot = 1;
+      while (used.has(slot) && slot <= MAX_CHANNELS) slot += 1;
+      if (slot > MAX_CHANNELS) throw new HttpError(409, `You can have up to ${MAX_CHANNELS} channels.`);
+      const name = (b.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 60) || `Channel ${slot}`;
+      const relayKey = await uniqueRelayKey(sql, channelRelayKey(handle, slot));
+      const made = (await sql`
+        insert into stations (owner_id, name, host_name, genre, description, is_live, listeners, relay_key, channel_slot, updated_at)
+        values (${uid}, ${name}, ${(b.host ?? '').trim().slice(0, 40) || handle}, ${(b.genre ?? '').trim().slice(0, 60)}, ${(b.description ?? '').trim().slice(0, 400)}, false, 0, ${relayKey}, ${slot}, now())
+        returning id`) as Row[];
+      const id = String(made[0].id);
+      const currentActive = list.activeChannelId || (list.rows.length ? null : id);
+      await sql`update profiles set has_station = true, station_name = ${name},
+        active_channel_id = ${currentActive ?? id}::uuid where id = ${uid}`;
+      const next = await listChannels(sql, uid);
+      return json({ channel: next.channels.find((c) => c.id === id) ?? null, channels: next.channels, activeChannelId: next.activeChannelId, maxChannels: MAX_CHANNELS }, 201);
+    }
+
+    const parts = path.split('/').filter(Boolean);
+    const id = parts[1] || '';
+    if (!UUID_RE.test(id)) throw new HttpError(404, 'Channel not found');
+    const owned = (await sql`select id, name, host_name, genre, description, relay_key, channel_slot, is_live, listeners, current_track, artwork_url, updated_at
+      from stations where id = ${id}::uuid and owner_id = ${uid}`) as Row[];
+    const row = owned[0];
+    if (!row) throw new HttpError(404, 'Channel not found');
+    const action = parts[2] || '';
+
+    if (path === `/channels/${id}` && m === 'PATCH') {
+      const b = await readBody<{ name?: string; genre?: string; description?: string; host?: string }>(req);
+      const name = b.name !== undefined ? (String(b.name).trim().replace(/\s+/g, ' ').slice(0, 60) || String(row.name)) : String(row.name);
+      const host = b.host !== undefined ? (String(b.host).trim().slice(0, 40) || String(row.host_name)) : String(row.host_name);
+      const genre = b.genre !== undefined ? String(b.genre).trim().slice(0, 60) : String(row.genre);
+      const description = b.description !== undefined ? String(b.description).trim().slice(0, 400) : String(row.description);
+      await sql`update stations set name = ${name}, host_name = ${host}, genre = ${genre}, description = ${description} where id = ${id}::uuid and owner_id = ${uid}`;
+      await sql`update profiles set station_name = ${name} where id = ${uid} and (active_channel_id = ${id}::uuid or active_channel_id is null)`;
+      const next = await listChannels(sql, uid);
+      return json({ channel: next.channels.find((c) => c.id === id) ?? null, channels: next.channels, activeChannelId: next.activeChannelId, maxChannels: MAX_CHANNELS });
+    }
+
+    if (action === 'select' && m === 'POST') {
+      await sql`update profiles set active_channel_id = ${id}::uuid, has_station = true, station_name = ${String(row.name)} where id = ${uid}`;
+      const next = await listChannels(sql, uid);
+      return json({ channel: next.channels.find((c) => c.id === id) ?? null, channels: next.channels, activeChannelId: next.activeChannelId, maxChannels: MAX_CHANNELS });
+    }
+
+    if (path === `/channels/${id}` && m === 'DELETE') {
+      if (row.is_live) throw new HttpError(409, 'Go off air before you delete a channel.');
+      await sql`delete from stations where id = ${id}::uuid and owner_id = ${uid}`;
+      const remaining = await listChannels(sql, uid);
+      if (profile.active_channel_id && String(profile.active_channel_id) === id) {
+        await sql`update profiles set active_channel_id = ${remaining.activeChannelId}::uuid where id = ${uid}`;
+      }
+      await sql`update profiles set has_station = ${remaining.channels.length > 0}, station_name = ${remaining.channels.find((c) => c.id === remaining.activeChannelId)?.name ?? null} where id = ${uid}`;
+      const next = await listChannels(sql, uid);
+      return json({ ok: true, channels: next.channels, activeChannelId: next.activeChannelId, maxChannels: MAX_CHANNELS });
+    }
+
+    throw new HttpError(404, 'Not found');
+  }
+
+  // Listener rates the show (1 to 5 stars). One rating per listener per channel.
+  if (path === '/station-rating' && m === 'POST') {
+    if (!schemaReady) throw new HttpError(503, 'Ratings are not ready yet. Try again in a moment.');
+    const b = await readBody<{ stationId?: string; rating?: number }>(req);
+    const stationId = String(b.stationId || '').trim();
+    const rating = Math.round(Number(b.rating));
+    if (!UUID_RE.test(stationId)) throw new HttpError(400, 'A station is required.');
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) throw new HttpError(400, 'Pick a rating from 1 to 5 stars.');
+    const exists = (await sql`select 1 from stations where id = ${stationId}::uuid limit 1`) as Row[];
+    if (!exists.length) throw new HttpError(404, 'Station not found');
+    await sql`
+      insert into station_ratings (station_id, user_id, rating)
+      values (${stationId}::uuid, ${uid}, ${rating})
+      on conflict (station_id, user_id) do update set rating = excluded.rating, updated_at = now()`;
+    const sum = (await sql`select coalesce(avg(rating), 0)::float as average, count(*)::int as count from station_ratings where station_id = ${stationId}::uuid`) as Row[];
+    return json({
+      rating: {
+        average: Math.round(Number(sum[0]?.average || 0) * 10) / 10,
+        count: Number(sum[0]?.count || 0),
+        myRating: rating,
+      },
+    });
+  }
+
+  // Follow / unfollow a channel. Followers are counted from real accounts.
+  if (path === '/station-follow' && m === 'POST') {
+    if (!schemaReady) throw new HttpError(503, 'Follows are not ready yet. Try again in a moment.');
+    const b = await readBody<{ stationId?: string; follow?: boolean }>(req);
+    const stationId = String(b.stationId || '').trim();
+    if (!UUID_RE.test(stationId)) throw new HttpError(400, 'A station is required.');
+    const exists = (await sql`select 1 from stations where id = ${stationId}::uuid limit 1`) as Row[];
+    if (!exists.length) throw new HttpError(404, 'Station not found');
+    const follow = b.follow !== false;
+    if (follow) {
+      await sql`insert into station_follows (station_id, user_id) values (${stationId}::uuid, ${uid}) on conflict (station_id, user_id) do nothing`;
+    } else {
+      await sql`delete from station_follows where station_id = ${stationId}::uuid and user_id = ${uid}`;
+    }
+    const count = (await sql`select count(*)::int as count from station_follows where station_id = ${stationId}::uuid`) as Row[];
+    return json({ followers: Number(count[0]?.count || 0), following: follow });
+  }
+
   if (path === '/stations' && m === 'POST') {
+    if (!schemaReady) throw new HttpError(503, 'Channels are not ready yet. Try again in a moment.');
     const b = await readBody<Row>(req);
     const has = (k: string) => k in b;
+    const pRows = (await sql`select handle, display_name, station_name, active_channel_id from profiles where id = ${uid}`) as Row[];
+    const profile = pRows[0];
+    if (!profile) throw new HttpError(404, 'Account not found');
+    const handle = String(profile.handle || 'station').trim().toLowerCase();
+    let target = await pickOwnedChannel(sql, uid, b.channelId);
+    if (!target && typeof b.channelId === 'string' && UUID_RE.test(b.channelId)) {
+      throw new HttpError(404, 'Channel not found');
+    }
+    if (!target) {
+      // First publish from Studio or the old site flow: create channel 1 on the fly.
+      const list = await listChannels(sql, uid);
+      if (list.rows.length >= MAX_CHANNELS) {
+        throw new HttpError(409, `You can have up to ${MAX_CHANNELS} channels. Pick one in Studio first.`);
+      }
+      const slot = 1;
+      const relayKey = await uniqueRelayKey(sql, channelRelayKey(handle, slot));
+      const name = String(b.name ?? '').trim().slice(0, 60) || String(profile.station_name || '').trim() || `${handle}'s channel`;
+      const host = String(b.host ?? '').trim().slice(0, 40) || handle;
+      const made = (await sql`
+        insert into stations (owner_id, name, host_name, genre, description, is_live, listeners, relay_key, channel_slot, updated_at)
+        values (${uid}, ${name}, ${host}, ${String(b.genre ?? '').trim().slice(0, 60)}, ${String(b.description ?? '').trim().slice(0, 400)}, false, 0, ${relayKey}, ${slot}, now())
+        returning id`) as Row[];
+      await sql`update profiles set active_channel_id = coalesce(active_channel_id, ${String(made[0].id)}::uuid), has_station = true, station_name = ${name} where id = ${uid}`;
+      target = ((await sql`select id, name, host_name, genre, description, relay_key, channel_slot, is_live, listeners, current_track, listen_url, show_title, show_description, artwork_url from stations where id = ${String(made[0].id)}::uuid`) as Row[])[0];
+    }
+    const targetId = String(target.id);
+    const name = has('name') ? String(b.name ?? '').trim().slice(0, 80) || String(target.name) : String(target.name);
+    const host = has('host') ? String(b.host ?? '').trim().slice(0, 40) || String(target.host_name) : String(target.host_name);
+    const genre = has('genre') ? String(b.genre ?? '').trim().slice(0, 80) : String(target.genre || '');
+    const description = has('description') ? String(b.description ?? '').trim().slice(0, 600) : String(target.description || '');
+    const isLive = has('isLive') ? Boolean(b.isLive) : Boolean(target.is_live);
+    const listeners = isLive ? (has('listeners') ? Math.max(0, Math.floor(Number(b.listeners) || 0)) : Number(target.listeners) || 0) : 0;
+    const currentTrack = has('currentTrack') ? (typeof b.currentTrack === 'string' && b.currentTrack.trim() ? b.currentTrack.trim().slice(0, 180) : null) : target.current_track;
+    const listenUrl = has('listenUrl') ? (typeof b.listenUrl === 'string' && b.listenUrl.trim() ? b.listenUrl.trim() : null) : target.listen_url;
+    const showTitle = has('showTitle') ? (b.showTitle ? String(b.showTitle).slice(0, 120) : null) : target.show_title;
+    const showDescription = has('showDescription') ? (b.showDescription ? String(b.showDescription).slice(0, 600) : null) : target.show_description;
+    const artworkUrl = has('artworkUrl') ? (b.artworkUrl ? String(b.artworkUrl) : null) : target.artwork_url;
+    const breakdownJson = has('liveBreakdown') && b.liveBreakdown ? JSON.stringify(normalizeLiveBreakdown(b.liveBreakdown)) : null;
     await sql`
-      insert into stations (owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
-                            show_title, show_description, artwork_url, updated_at)
-      values (${uid}, ${String(b.name ?? '').trim() || 'Station'}, ${String(b.host ?? '').trim()}, ${b.genre ?? ''},
-              ${b.description ?? ''}, ${Boolean(b.isLive)}, ${Number(b.listeners) || 0}, ${b.currentTrack ?? null}, ${b.listenUrl ?? null},
-              ${b.showTitle ?? null}, ${b.showDescription ?? null}, ${b.artworkUrl ?? null}, now())
-      on conflict (owner_id) do update set
-        name = excluded.name,
-        host_name = excluded.host_name,
-        genre = case when ${has('genre')} then excluded.genre else stations.genre end,
-        description = case when ${has('description')} then excluded.description else stations.description end,
-        is_live = excluded.is_live,
-        listeners = case when ${has('listeners')} then excluded.listeners when not excluded.is_live then 0 else stations.listeners end,
-        current_track = case when ${has('currentTrack')} then excluded.current_track else stations.current_track end,
-        listen_url = case when ${has('listenUrl')} then excluded.listen_url else stations.listen_url end,
-        show_title = case when ${has('showTitle')} then excluded.show_title else stations.show_title end,
-        show_description = case when ${has('showDescription')} then excluded.show_description else stations.show_description end,
-        artwork_url = case when ${has('artworkUrl')} then excluded.artwork_url else stations.artwork_url end,
-        updated_at = now()`;
-    // Every new song a Studio publishes is a real listening-history row (deduped).
+      update stations set
+        name = ${name}, host_name = ${host}, genre = ${genre}, description = ${description},
+        is_live = ${isLive}, listeners = ${listeners}, current_track = ${currentTrack}, listen_url = ${listenUrl},
+        show_title = ${showTitle}, show_description = ${showDescription}, artwork_url = ${artworkUrl},
+        live_breakdown = coalesce(${breakdownJson}::jsonb, live_breakdown),
+        updated_at = now()
+      where id = ${targetId}::uuid and owner_id = ${uid}`;
+    if (isLive) {
+      await sql`update stations set is_live = false, listeners = 0 where owner_id = ${uid} and id <> ${targetId}::uuid and is_live`;
+    }
+    await sql`update profiles set has_station = true, station_name = ${name} where id = ${uid}`;
+    // Every new song Studio publishes is a real listening-history row (deduped).
     if (typeof b.currentTrack === 'string' && b.currentTrack.trim()) {
       try {
-        const rows = (await sql`select id, name, host_name from stations where owner_id = ${uid}`) as Row[];
-        if (rows[0] && (await ensureHistory(sql))) {
+        if (await ensureHistory(sql)) {
           await addPlay(sql, {
-            stationId: String(rows[0].id),
-            stationName: String(rows[0].name || ''),
-            hostName: String(rows[0].host_name || ''),
+            stationId: targetId,
+            stationName: name,
+            hostName: host,
             trackTitle: b.currentTrack,
             listenerKey: 'studio',
           });
         }
       } catch { /* a history hiccup must never block a station update */ }
     }
-    return json({ ok: true });
+    const relayKey = String(target.relay_key || target.host_name || handle).trim().toLowerCase();
+    return json({ ok: true, channelId: targetId, relayKey });
   }
 
-  // Studio heartbeat while on air. Keeps the station live in GET /stations.
+  // Studio heartbeat while on air. Keeps the picked channel live in GET /stations.
   if (path === '/stations/heartbeat' && m === 'POST') {
-    await sql`update stations set updated_at = now(), is_live = true where owner_id = ${uid} and listen_url is not null`;
+    const b = await readBody<{ channelId?: string }>(req).catch(() => ({} as { channelId?: string }));
+    const target = schemaReady ? await pickOwnedChannel(sql, uid, b.channelId) : null;
+    if (target) {
+      await sql`update stations set updated_at = now(), is_live = true where id = ${String(target.id)}::uuid and owner_id = ${uid} and listen_url is not null`;
+    } else {
+      await sql`update stations set updated_at = now(), is_live = true where owner_id = ${uid} and listen_url is not null`;
+    }
     return json({ ok: true });
   }
 

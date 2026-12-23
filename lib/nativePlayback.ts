@@ -101,7 +101,8 @@ export function playInNative(station: Station, streamUrl: string): boolean {
         id: station.id,
         name: station.name,
         host: station.currentTrack || station.host || '',
-        stationHost: station.host || '',
+        // Relay presence uses the channel key (handle for channel 1, handle_2 / handle_3 for extra channels).
+        stationHost: station.relayKey || station.host || '',
         url: streamUrl,
         artwork: /^https?:/.test(station.avatarUrl ?? '') ? station.avatarUrl : '',
       }),

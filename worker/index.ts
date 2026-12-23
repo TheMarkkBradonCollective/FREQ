@@ -640,10 +640,12 @@ async function handleStations(request: Request, env: WorkerEnv, url: URL): Promi
   const live: Array<Record<string, unknown>> = [];
   for (const row of rows) {
     const handle = String(row.host_name ?? '').trim().toLowerCase();
+    // Extra channels get their own relay: handle for channel 1, handle_2/handle_3 for more.
+    const relayKey = (String(row.relay_key ?? '').trim().toLowerCase() || handle);
     let relay: RelayStatus | null = null;
-    if (handle && env.LIVE_RELAY) {
+    if (relayKey && env.LIVE_RELAY) {
       try {
-        const stub = env.LIVE_RELAY.get(env.LIVE_RELAY.idFromName(handle));
+        const stub = env.LIVE_RELAY.get(env.LIVE_RELAY.idFromName(relayKey));
         const statusRes = await stub.fetch('https://relay.internal/status', { method: 'GET' });
         if (statusRes.ok) relay = (await statusRes.json()) as RelayStatus;
       } catch {
@@ -655,21 +657,22 @@ async function handleStations(request: Request, env: WorkerEnv, url: URL): Promi
     const justPublished = updatedAt > 0 && Date.now() - updatedAt < 10_000;
     if (!relayLive && !justPublished) continue;
     const listeners = relay && typeof relay.listeners === 'number' ? relay.listeners : Number(row.listeners) || 0;
-    const listenUrl =
-      typeof row.listen_url === 'string' && row.listen_url.trim()
-        ? row.listen_url
-        : handle
-          ? `${url.origin}/api/relay/stream?station=${encodeURIComponent(handle)}`
-          : null;
+    const storedListenUrl = typeof row.listen_url === 'string' ? row.listen_url.trim() : '';
+    const listenUrl = storedListenUrl && !storedListenUrl.includes('/api/relay/stream')
+      ? storedListenUrl
+      : relayKey
+        ? `${url.origin}/api/relay/stream?station=${encodeURIComponent(relayKey)}`
+        : null;
     const relayTrack = typeof relay?.currentTrack === 'string' ? relay.currentTrack.trim() : '';
     const activity = typeof relay?.activity === 'string' ? relay.activity.trim() : '';
     const visualVersion = typeof relay?.visualVersion === 'number' ? relay.visualVersion : 0;
     live.push({
       ...row,
+      relay_key: relayKey,
       current_track: relayTrack || row.current_track || null,
       controller_activity: activity || null,
-      visual_url: visualVersion > 0 && handle
-        ? `${url.origin}/api/relay/visual?station=${encodeURIComponent(handle)}&v=${visualVersion}`
+      visual_url: visualVersion > 0 && relayKey
+        ? `${url.origin}/api/relay/visual?station=${encodeURIComponent(relayKey)}&v=${visualVersion}`
         : null,
       visual_type: visualVersion > 0 ? relay?.visualType || null : null,
       listeners,

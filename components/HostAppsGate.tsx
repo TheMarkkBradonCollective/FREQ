@@ -5,16 +5,17 @@ import { BROADCAST } from '../shared/broadcastLanguage';
 
 interface HostAppsGateProps {
   onBack: () => void;
+  channelName?: string;
 }
 
 const STEPS = [
-  { title: 'Download FREQ Studio', body: 'Get the Windows app from GitHub Releases and open it.' },
-  { title: `Press ${BROADCAST.goOnAir}`, body: 'Pick your station name and genre, then press Go on air. No stream keys to paste.' },
-  { title: 'Share one link', body: 'Send your station link to listeners. They can listen in any browser on any device.' },
+  { title: 'Open FREQ Studio', body: 'Download FREQ Studio for Windows from GitHub Releases and sign in once.' },
+  { title: 'Pick your channel, then press Go Live', body: 'Choose the channel you made here in the channel picker, then press Go Live. No stream keys to paste.' },
+  { title: 'Share one link', body: 'Send your channel link to listeners. They can listen in any browser on any device.' },
 ];
 
 /** Friendly web page for listeners who want to go on air from the FREQ Studio app. */
-const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
+const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack, channelName }) => {
   const windowsClient = PLATFORM.broadcastClients.find((client) => client.id === 'freq-stream-win') ?? PLATFORM.broadcastClients[0];
   const androidClient = PLATFORM.broadcastClients.find((client) => client.id === 'freq-listener-android');
 
@@ -41,6 +42,12 @@ const HostAppsGate: React.FC<HostAppsGateProps> = ({ onBack }) => {
             </p>
           </div>
         </div>
+
+        {channelName && (
+          <p className="mt-5 inline-flex items-center gap-2 rounded-xl border border-freq-neon/35 bg-freq-neon/10 px-4 py-2.5 text-sm font-bold text-freq-neon">
+            <CheckCircle2 className="h-4 w-4" /> Channel selected: {channelName}. Pick it in Studio, then press Go Live.
+          </p>
+        )}
 
         <ol className="mt-7 grid gap-3 sm:grid-cols-3">
           {STEPS.map((step, index) => (

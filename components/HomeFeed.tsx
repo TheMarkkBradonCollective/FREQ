@@ -49,6 +49,8 @@ interface HomeFeedProps {
   onHostWifi?: () => void;
   onOpenCharts?: () => void;
   onOpenHistory?: () => void;
+  hostPanel?: React.ReactNode;
+  liveRow?: React.ReactNode;
 }
 
 const Section: React.FC<{ title: string; children: React.ReactNode; action?: React.ReactNode }> = ({ title, children, action }) => (
@@ -121,6 +123,8 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   onHostWifi,
   onOpenCharts,
   onOpenHistory,
+  hostPanel,
+  liveRow,
 }) => {
   const layout = useLayout();
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
@@ -154,6 +158,8 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           onSignIn={onSignIn}
           onSignUp={onSignUp}
           onHostWifi={onHostWifi}
+          hostPanel={tab === 'HOME' ? hostPanel : undefined}
+          liveRow={tab === 'HOME' ? liveRow : undefined}
         />
       </>
     );
@@ -250,6 +256,12 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   return (
     <div className="h-full min-h-0 overflow-y-auto pb-4 sm:pb-6">
+      {(liveRow || hostPanel) && (
+        <div className="space-y-3 p-4 pb-0 sm:px-6 sm:pb-0">
+          {liveRow}
+          {hostPanel}
+        </div>
+      )}
       <FeedPanels stations={stations} onTuneIn={onTuneIn} onHistory={onOpenHistory} />
       <div className="p-4 sm:p-6">
       <FreqHero

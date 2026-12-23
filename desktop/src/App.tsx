@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatClock } from './dj/theory';
 import { publishPopout, publishSnapshot, subscribeStudio, type StudioSnapshot } from './studioBus';
-import type { StudioEngine } from './studioEngine';
-import { useDesk, type Track } from './ui/Desk';
+import type { DeckId, StudioEngine, XfAssign } from './studioEngine';
+import { DECKS, useDesk, type Track } from './ui/Desk';
 
 // Lazy: the DJ desk (waveforms, controller layer, library) loads only when the DJ tab opens.
 const DjWorkspace = React.lazy(() => import('./ui/DjScreen').then((module) => ({ default: module.DjWorkspace })));
@@ -17,7 +17,10 @@ import { normalizeHandle, readyBlock } from '../../shared/broadcastSession';
 import { relayIngestUrl, relayStreamUrl } from '../../shared/listenState';
 import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, patchBroadcast, readBroadcast, writeBroadcast } from './broadcastSession';
-import { publicSiteBase, publishStudioAir, publishStudioLive, readStudioAccount } from './liveCatalog';
+import { publicSiteBase, publishStudioAir, publishStudioBreakdown, publishStudioLive, readStudioAccount } from './liveCatalog';
+import { createChannel, currentChannel, refreshChannels, useChannels } from './channels';
+import { buildStudioBreakdown } from './liveBreakdown';
+import type { LiveBreakdown } from '../../shared/liveBreakdown';
 import { currentAirPublish } from './airPublish';
 import { currentControllerActivity } from './controllerActivity';
 import { useOnline } from './offline';
@@ -68,6 +71,9 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const [role, setRole] = useState(readAppRole);
   const [signedIn, setSignedIn] = useState(studioRoleChosen);
   const online = useOnline();
+  const { selected: selectedChannel } = useChannels();
+  const selectedChannelRef = useRef(selectedChannel);
+  selectedChannelRef.current = selectedChannel;
   useEngineMics(engine, role === 'dj' ? 'dj' : role === 'production' ? 'production' : 'host');
 
   useEffect(() => onStudioRoleChange(() => {
@@ -86,25 +92,6 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     if (!popoutDj) desk.midi(action, value, edge, raw);
   }, midiMonitorOpen);
   const feedback = useMidiFeedback(desk, engine, midi.activePort || midi.inputs[0] || '', !popoutDj);
-  // Current song and controller activity for the public station page.
-  const liveInfoRef = useRef({ currentTrack: '', activity: '' });
-  {
-    const active = desk.activeDecks.map((id) => ({ id, deck: desk.decks[id], pos: engine.position(id) }));
-    const playing = active.find((item) => item.pos.playing && item.deck.trackId);
-    const loaded = active.find((item) => item.deck.trackId) ?? active.find((item) => item.deck.title && item.deck.title !== 'Empty');
-    const pick = playing ?? loaded;
-    const title = pick ? pick.deck.title.trim() : '';
-    let activity = currentControllerActivity();
-    if (!activity) {
-      if (playing) {
-        const bpm = pick?.deck.bpm ? ` · ${pick.deck.bpm.toFixed(1)} BPM` : '';
-        activity = `Deck ${playing.id} playing${bpm}`;
-      } else if (loaded) {
-        activity = `Deck ${loaded.id} ready`;
-      }
-    }
-    liveInfoRef.current = { currentTrack: title && title !== 'Empty' ? title : '', activity };
-  }
   const [extended, setExtended] = useState(readExtended);
   const [teamHost, setTeamHost] = useState(() => localStorage.getItem('freq.team.host') !== '0');
   const [teamDj, setTeamDj] = useState(() => localStorage.getItem('freq.team.dj') !== '0');
@@ -148,8 +135,101 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const [productionLinked, setProductionLinked] = useState(false);
   const [channelTitles, setChannelTitles] = useState(['', '', '', '']);
   const [channelOn, setChannelOn] = useState([false, false, false, false]);
+  const peakListenersRef = useRef(0);
+  const liveSinceRef = useRef<number | null>(null);
+  // Real Studio breakdown used by every live tick. Rebuilt on each render with
+  // the latest desk/controller state; engine positions are read when called.
+  const liveBreakdownRef = useRef<() => { breakdown: LiveBreakdown; currentTrack: string; activity: string }>(() => ({
+    breakdown: buildStudioBreakdown({
+      decks: {
+        A: { title: '', trackId: null, bpm: 0, key: '', keyName: '' },
+        B: { title: '', trackId: null, bpm: 0, key: '', keyName: '' },
+        C: { title: '', trackId: null, bpm: 0, key: '', keyName: '' },
+        D: { title: '', trackId: null, bpm: 0, key: '', keyName: '' },
+      },
+      activeDecks: ['A', 'B'],
+      position: () => ({ time: 0, duration: 0, playing: false }),
+      trackArtist: () => '',
+      fader: { A: 1, B: 1, C: 0, D: 0 },
+      assign: { A: 'A', B: 'B', C: 'THRU', D: 'THRU' },
+      cross: 0.5,
+      micOn: false,
+      controller: '',
+      controllerConnected: false,
+      djName: '',
+      showStartedAt: null,
+      peakListeners: 0,
+    }).breakdown,
+    currentTrack: '',
+    activity: '',
+  }));
+  liveBreakdownRef.current = () => {
+    const account = readStudioAccount();
+    const details = readStationDetails();
+    const airNow = readBroadcast();
+    const djName = (details.host.trim() || account?.displayName?.trim() || account?.handle || airNow.handle || 'Host').slice(0, 80);
+    const label = desk.hardwareLabel.trim();
+    const port = (midi.activePort || '').trim();
+    const controller = port || label || 'Keyboard and mouse';
+    const controllerConnected = Boolean(port || label);
+    const trackById = new Map(desk.library.map((track) => [track.id, track]));
+    const deckInput = (id: DeckId) => {
+      if (separateDj) {
+        const index = DECKS.indexOf(id);
+        return { title: channelTitles[index]?.trim() || 'Empty', trackId: null, bpm: 0, key: '', keyName: '' };
+      }
+      const deck = desk.decks[id];
+      return { title: deck.title, trackId: deck.trackId, bpm: deck.bpm, key: deck.key, keyName: deck.keyName };
+    };
+    const activeDecks: DeckId[] = separateDj
+      ? (DECKS.slice(0, Math.max(2, Math.min(4, channelTitles.filter((title) => title.trim()).length + 1))) as DeckId[])
+      : desk.activeDecks;
+    return buildStudioBreakdown({
+      decks: { A: deckInput('A'), B: deckInput('B'), C: deckInput('C'), D: deckInput('D') },
+      activeDecks,
+      position: (id: DeckId) => {
+        if (separateDj) {
+          const index = DECKS.indexOf(id);
+          return { time: 0, duration: 0, playing: Boolean(channelOn[index]) };
+        }
+        return engine.position(id);
+      },
+      trackArtist: (trackId) => (trackId ? trackById.get(trackId)?.artist || '' : ''),
+      fader: separateDj ? ({ A: 1, B: 1, C: 1, D: 1 } as Record<DeckId, number>) : desk.fader,
+      assign: separateDj ? ({ A: 'THRU', B: 'THRU', C: 'THRU', D: 'THRU' } as Record<DeckId, XfAssign>) : desk.assign,
+      cross: separateDj ? 0.5 : desk.cross,
+      micOn: separateDj ? false : desk.micOn,
+      controller,
+      controllerConnected,
+      djName,
+      showStartedAt: liveSinceRef.current,
+      peakListeners: peakListenersRef.current,
+    });
+  };
   useEffect(() => {
     writeBroadcast(readBroadcast());
+  }, []);
+
+  // Keep Studio identity and the top bar in sync with the picked channel.
+  useEffect(() => {
+    if (!selectedChannel) return;
+    const account = readStudioAccount();
+    const owner = normalizeHandle(selectedChannel.host || account?.handle || readBroadcast().handle || '');
+    const current = readBroadcast();
+    if ((owner && current.handle !== owner) || current.stationName !== selectedChannel.name) {
+      patchBroadcast({ ...(owner ? { handle: owner } : {}), stationName: selectedChannel.name });
+    }
+  }, [selectedChannel?.id, selectedChannel?.name, selectedChannel?.host]);
+
+  // Refresh the channel list when the account signs in, out or changes on this computer.
+  useEffect(() => {
+    const tick = () => { void refreshChannels(); };
+    window.addEventListener('storage', tick);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.removeEventListener('storage', tick);
+      window.removeEventListener('focus', tick);
+    };
   }, []);
 
   useEffect(() => {
@@ -239,20 +319,37 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     const publishLive = () => {
       const payload = currentAirPublish();
       const base = publicSiteBase();
-      const info = liveInfoRef.current;
+      const key = payload.relayKey || payload.host;
+      const info = liveBreakdownRef.current();
+      const channelId = payload.channelId || currentChannel()?.id;
       return publishStudioAir({
         ...payload,
+        ...(channelId ? { channelId } : {}),
+        relayKey: key,
         currentTrack: info.currentTrack || undefined,
+        liveBreakdown: info.breakdown,
         isLive: true,
-        listenUrl: base ? relayStreamUrl(base, payload.host) : '',
-      }).then(() => publishStudioLive(payload.host, info));
+        listenUrl: base ? relayStreamUrl(base, key) : '',
+      }).then(() => {
+        if (!currentChannel()) void refreshChannels();
+        return publishStudioLive(key, {
+          currentTrack: info.currentTrack,
+          activity: currentControllerActivity() || info.activity,
+        });
+      });
     };
     const stopStatus = window.freqStream.subscribeStreamStatus?.((next) => {
       setStatus(next.state);
       const on = next.state === 'live' || next.state === 'starting';
       setLive(on);
-      setLiveSince((since) => (on ? since ?? Date.now() : null));
+      if (on) {
+        if (liveSinceRef.current === null) liveSinceRef.current = Date.now();
+      } else {
+        liveSinceRef.current = null;
+      }
+      setLiveSince(liveSinceRef.current);
       if (next.state === 'live') {
+        if (!wasLiveRef.current) peakListenersRef.current = 0;
         if (readBroadcast().phase !== 'on-air') {
           const snapshot = captureAirSnapshot({
             playlistTitles: playlistRef.current.map((item) => item.title),
@@ -276,6 +373,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
             listenUrl: '',
           }).catch(() => undefined);
         }
+        peakListenersRef.current = 0;
       }
       if (next.error) {
         console.error('[studio] Stream error:', next.error);
@@ -287,11 +385,19 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       if (!wasLiveRef.current) return;
       void publishLive().catch(() => undefined);
     }, 15_000);
-    // Faster show tick: current song and controller activity for listeners.
+    // Faster show tick: current song, controller activity and the full live
+    // Studio breakdown for the station About tab.
     const showTick = window.setInterval(() => {
       if (!wasLiveRef.current) return;
       const payload = currentAirPublish();
-      void publishStudioLive(payload.host, liveInfoRef.current);
+      const key = payload.relayKey || payload.host;
+      const info = liveBreakdownRef.current();
+      const channelId = payload.channelId || currentChannel()?.id;
+      if (channelId) void publishStudioBreakdown(channelId, info.currentTrack, info.breakdown).catch(() => undefined);
+      void publishStudioLive(key, {
+        currentTrack: info.currentTrack,
+        activity: currentControllerActivity() || info.activity,
+      });
     }, 4000);
     return () => {
       window.removeEventListener(GEAR_SCAN_EVENT, onGear);
@@ -307,6 +413,36 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
   }, [live]);
+
+  // Peak listeners this show: watch the selected channel on the public catalog.
+  useEffect(() => {
+    if (!live) return;
+    let dead = false;
+    const load = () => {
+      const base = publicSiteBase();
+      if (!base) return;
+      void fetch(`${base}/api/stations`, { cache: 'no-store' })
+        .then((response) => (response.ok ? response.json() as Promise<{ stations?: { id?: string; relay_key?: string; host_name?: string; listeners?: number }[] }> : null))
+        .then((body) => {
+          if (dead || !body || !Array.isArray(body.stations)) return;
+          const channel = selectedChannelRef.current;
+          const key = channel?.relayKey || '';
+          const found = body.stations.find((item) =>
+            (channel && item.id === channel.id) || (key && (item.relay_key === key || item.host_name === key)),
+          );
+          if (found) {
+            peakListenersRef.current = Math.max(peakListenersRef.current, Number(found.listeners) || 0);
+          }
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 4000);
+    return () => {
+      dead = true;
+      window.clearInterval(timer);
+    };
+  }, [live, selectedChannel?.id]);
 
   useEffect(() => {
     return window.freqStream?.onCallerPcm?.((payload) => {
@@ -412,6 +548,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         await window.freqStream.stopStream();
         engine.setStreaming(false);
         setLive(false);
+        liveSinceRef.current = null;
         setLiveSince(null);
         setStatus('idle');
         markOffAir();
@@ -424,6 +561,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
             listenUrl: '',
           }).catch(() => undefined);
         }
+        peakListenersRef.current = 0;
         return;
       }
       const session = readBroadcast();
@@ -443,12 +581,29 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         return;
       }
       await engine.resume();
+      // Make sure there is a channel to go live on, even when Go Live was
+      // pressed straight from Setup on a fresh account.
+      if (!currentChannel()) {
+        const owner = normalizeHandle(readBroadcast().handle || readStudioAccount()?.handle || '');
+        if (readStudioAccount() && owner) {
+          try {
+            await refreshChannels();
+            if (!currentChannel()) {
+              await createChannel({ name: readStationDetails().name.trim() || `${owner}'s channel` });
+            }
+          } catch {
+            /* offline or account trouble: local stream can still start */
+          }
+        }
+      }
       const board = readBoard();
       const air = currentAirPublish();
-      const stationKey = air.host;
-      if (readBroadcast().handle !== stationKey || readBroadcast().stationName !== air.name) {
-        patchBroadcast({ handle: stationKey, stationName: air.name });
+      // The selected channel owns the relay key; the account handle stays the owner handle.
+      const stationKey = air.relayKey || air.host;
+      if (readBroadcast().handle !== air.host || readBroadcast().stationName !== air.name) {
+        patchBroadcast({ handle: air.host, stationName: air.name });
       }
+      peakListenersRef.current = 0;
       const base = publicSiteBase();
       const account = readStudioAccount();
       const relayUrl = account && base ? relayIngestUrl(base, stationKey) : undefined;
@@ -473,6 +628,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         setError(`Go Live failed: ${detail || 'FFmpeg did not start.'}`);
         setStatus('error');
         setLive(false);
+        liveSinceRef.current = null;
         setLiveSince(null);
         engine.setStreaming(false);
         return;
@@ -481,6 +637,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         setError(started.error || 'Go Live failed: FFmpeg did not start.');
         setStatus('error');
         setLive(false);
+        liveSinceRef.current = null;
         setLiveSince(null);
         engine.setStreaming(false);
         return;
@@ -805,7 +962,11 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     );
   }
 
-  const shareUrl = wifiUrls[0] || (session_handle(air.handle) ? `https://freq.themarkkbrandoncollective.workers.dev/?station=${air.handle}` : '');
+  const shareUrl = selectedChannel?.id
+    ? `https://freq.themarkkbrandoncollective.workers.dev/?station=${selectedChannel.id}`
+    : wifiUrls[0] || (session_handle(air.handle) ? `https://freq.themarkkbrandoncollective.workers.dev/?station=${air.handle}` : '');
+  const headerHandle = selectedChannel?.relayKey || air.handle;
+  const headerStation = selectedChannel?.name || stationName || air.stationName || 'Untitled station';
   const activeCrewTab: 'crew' | 'settings' = screen === 'settings' ? 'settings' : crewTab;
 
   return (
@@ -824,7 +985,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
           </span>
           <div className="fq-brand-text">
             <b>FREQ<em>STUDIO</em></b>
-            <small>{[air.handle ? `@${air.handle}` : '', stationName || 'Untitled station'].filter(Boolean).join(' · ')}</small>
+            <small>{[headerHandle ? `@${headerHandle}` : '', headerStation].filter(Boolean).join(' · ')}</small>
           </div>
         </div>
         <nav className="fq-nav" role="tablist" aria-label="Studio desks">

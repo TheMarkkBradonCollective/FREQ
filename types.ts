@@ -1,3 +1,5 @@
+import type { LiveBreakdown } from './shared/liveBreakdown';
+
 export interface Station {
   id: string;
   name: string;
@@ -10,6 +12,11 @@ export interface Station {
   currentTrack?: string;
   /** Playable stream published by FREQ Studio. */
   listenUrl?: string;
+  /** Relay key for this channel (handle for channel 1, handle_2 / handle_3 for more). */
+  relayKey?: string;
+  channelSlot?: number;
+  /** Live Studio breakdown (controller, decks, playing times) for the About tab. */
+  liveBreakdown?: LiveBreakdown;
   /** Show on air now, published by Studio. */
   showTitle?: string;
   showDescription?: string;

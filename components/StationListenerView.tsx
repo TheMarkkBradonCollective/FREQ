@@ -7,9 +7,11 @@ import LiveShow from './LiveShow';
 import ShareSheet from './ShareSheet';
 import LiveReactions from './LiveReactions';
 import StationStatsPanel from './StationStatsPanel';
+import StudioBreakdownPanel from './StudioBreakdownPanel';
+import { followStation, fetchStationStats, rateStation, type StationStats } from '../services/socialService';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
-import { readFollows, toggleFollow } from '../lib/follows';
+import { readFollows, toggleFollow, writeFollows } from '../lib/follows';
 import { LOCAL_NETWORK_STATION_ID } from '../lib/localStation';
 import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
@@ -59,12 +61,6 @@ const INITIAL_POLL = {
   options: [] as { label: string; votes: number }[],
 };
 
-const HIGHLIGHTS = [
-  { title: 'Opening set · first drop', time: '00:12', note: 'The moment the room woke up.' },
-  { title: 'Caller of the night', time: '27:40', note: 'Best one-minute phone-in of the show.' },
-  { title: 'Encore mix', time: '51:05', note: 'Last three tracks, no talking.' },
-];
-
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn, onOpenDj }) => {
   const { user } = useAuth();
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -86,8 +82,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   // or ask the listener for local network access. The public relay link is HTTPS.
   // If an old live row has no link yet, build the relay link from the station handle.
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const relayKey = station.relayKey || station.host;
   const relayFallback =
-    listenerOnAir && !localStudio && origin.startsWith('http') && station.host ? relayStreamUrl(origin, station.host) : '';
+    listenerOnAir && !localStudio && origin.startsWith('http') && relayKey ? relayStreamUrl(origin, relayKey) : '';
   const streamUrl = withListenerParam(
     resolveStreamUrl(station.listenUrl, streamContext) ||
       resolveStreamUrl(relayFallback, streamContext) ||
@@ -112,6 +109,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches ? 'ABOUT' : 'CHAT',
   );
   const [following, setFollowing] = useState(() => readFollows().includes(station.id));
+  const [stats, setStats] = useState<StationStats | null>(null);
+  const [ratingBusy, setRatingBusy] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [poll, setPoll] = useState(() => (localBeta ? freshLocalBetaPoll() : INITIAL_POLL));
   const [voted, setVoted] = useState<number | null>(null);
@@ -146,6 +145,41 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       audioRef.current.muted = muted;
     }
   }, [volume, muted]);
+
+  // Live Studio breakdown, last songs, rating, followers: refresh every 4 seconds on About.
+  const stationId = station.id;
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (tab !== 'ABOUT') return;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(stationId)) return;
+    let alive = true;
+    const load = () => {
+      void fetchStationStats(stationId, signedIn)
+        .then((next) => {
+          if (!alive) return;
+          setStats(next);
+          if (signedIn && typeof next.following === 'boolean') {
+            const saved = new Set(readFollows());
+            if (next.following) saved.add(stationId);
+            else saved.delete(stationId);
+            writeFollows([...saved]);
+            setFollowing(next.following);
+          }
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [stationId, signedIn, tab]);
+
+  useEffect(() => {
+    setFollowing(readFollows().includes(stationId));
+    setStats(null);
+  }, [stationId]);
 
   // Never spin on Buffering forever: if the stream does not start in time, stop and say why.
   useEffect(() => {
@@ -349,11 +383,54 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     [poll, voted, studioShow, user, localStudio, total, pollOpen],
   );
 
-  const onToggleFollow = () => {
-    if (!interact()) return;
-    const next = toggleFollow(station.id);
+  const saveLocalFollow = (id: string, follow: boolean) => {
+    const saved = new Set(readFollows());
+    if (follow) saved.add(id);
+    else saved.delete(id);
+    writeFollows([...saved]);
+  };
+
+  const onToggleFollow = async () => {
+    if (!user) {
+      if (!interact()) return;
+      const next = toggleFollow(station.id);
+      setFollowing(next);
+      setStats((current) => (current ? { ...current, following: next } : current));
+      flashBetaToast(next ? 'Following. You will see this station in Following.' : 'Unfollowed.');
+      return;
+    }
+    const next = !following;
     setFollowing(next);
+    saveLocalFollow(station.id, next);
     flashBetaToast(next ? 'Following. You will see this station in Following.' : 'Unfollowed.');
+    try {
+      const result = await followStation(station.id, next);
+      setFollowing(result.following);
+      saveLocalFollow(station.id, result.following);
+      setStats((current) => (current ? { ...current, followers: result.followers, following: result.following } : current));
+    } catch (e) {
+      setFollowing(!next);
+      saveLocalFollow(station.id, !next);
+      flashBetaToast(e instanceof Error ? e.message : 'Could not save follow. Try again.');
+    }
+  };
+
+  const onRateShow = async (rating: number) => {
+    if (!user) {
+      onNeedSignIn();
+      return;
+    }
+    if (ratingBusy) return;
+    setRatingBusy(true);
+    try {
+      const result = await rateStation(station.id, rating);
+      setStats((current) => (current ? { ...current, rating: result.rating } : current));
+      flashBetaToast(`Rated ${rating} out of 5. Thanks!`);
+    } catch (e) {
+      flashBetaToast(e instanceof Error ? e.message : 'Could not save your rating. Try again.');
+    } finally {
+      setRatingBusy(false);
+    }
   };
 
   const sendTip = () => {
@@ -572,12 +649,13 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onToggleFollow}
+              onClick={() => void onToggleFollow()}
               aria-pressed={following}
               className={`flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
             >
               <Heart className={`h-4 w-4 ${following ? 'fill-current text-freq-live' : ''}`} />
               {following ? 'Following' : 'Follow'}
+              {typeof stats?.followers === 'number' && <span className="font-mono text-xs opacity-80">{stats.followers}</span>}
             </button>
             <button
               type="button"
@@ -674,34 +752,15 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                   {station.crew && <p className="mt-3 text-sm leading-relaxed text-tw-muted">{station.crew}</p>}
                 </div>
               </div>
-              <div className="freq-glass rounded-2xl p-4 md:p-5 lg:rounded-3xl lg:p-7">
-                <div className="mb-3 flex items-center justify-between gap-2 lg:mb-5">
-                  <div>
-                    <p className="mb-1 text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">Radio clips</p>
-                    <h2 className="text-base font-black text-white md:text-lg lg:text-xl lg:tracking-tight">Highlights</h2>
-                  </div>
-                  <span className="hidden text-[10.5px] font-bold uppercase tracking-[0.16em] text-tw-muted md:inline">Share any moment</span>
-                </div>
-                <ul className="space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 lg:grid-cols-3 lg:gap-4">
-                  {HIGHLIGHTS.map((clip) => (
-                    <li key={clip.title} className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3 md:flex-col md:items-stretch md:gap-3 md:rounded-2xl md:p-4">
-                      <div className="flex items-center gap-2 md:justify-between">
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full freq-orb text-[11px] font-black">{clip.time}</span>
-                        <span className="hidden md:inline-flex">
-                          <ShareSheet stationId={station.id} title={`${clip.title} — ${station.name}`} text={`${clip.title} on ${station.name}, live on FREQ`} compact kind="clip" />
-                        </span>
-                      </div>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold text-white md:whitespace-normal">{clip.title}</span>
-                        <span className="block truncate text-xs text-tw-muted md:whitespace-normal md:leading-relaxed">{clip.note}</span>
-                      </span>
-                      <span className="md:hidden">
-                        <ShareSheet stationId={station.id} title={`${clip.title} — ${station.name}`} text={`${clip.title} on ${station.name}, live on FREQ`} compact kind="clip" />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <StudioBreakdownPanel
+                station={station}
+                stats={stats}
+                listenerOnAir={listenerOnAir}
+                following={following}
+                ratingBusy={ratingBusy}
+                onRate={(rating) => void onRateShow(rating)}
+                onToggleFollow={() => void onToggleFollow()}
+              />
             </div>
           )}
 
@@ -722,7 +781,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               </p>
               <button
                 type="button"
-                onClick={onToggleFollow}
+                onClick={() => void onToggleFollow()}
                 aria-pressed={following}
                 className={`mt-4 flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
               >

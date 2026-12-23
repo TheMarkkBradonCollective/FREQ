@@ -22,6 +22,8 @@ interface DesktopHomeProps {
   onSignIn: () => void;
   onSignUp: () => void;
   onHostWifi?: () => void;
+  hostPanel?: React.ReactNode;
+  liveRow?: React.ReactNode;
 }
 
 interface DesktopCategory {
@@ -104,6 +106,8 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
   onSignIn,
   onSignUp,
   onHostWifi,
+  hostPanel,
+  liveRow,
 }) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
@@ -277,6 +281,12 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
   return (
     <div className="h-full min-h-0 overflow-y-auto tw-scroll">
       <div className="desktop-home mx-auto w-full max-w-[1500px] px-5 py-5 xl:px-7">
+        {(liveRow || hostPanel) && (
+          <div className="mb-5 space-y-4">
+            {liveRow}
+            {hostPanel}
+          </div>
+        )}
         <section className="freq-glass desktop-hero relative mb-7 overflow-hidden rounded-3xl p-6 xl:p-7">
           <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-freq-electric/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-32 -left-16 h-72 w-72 rounded-full bg-freq-neon/15 blur-3xl" />

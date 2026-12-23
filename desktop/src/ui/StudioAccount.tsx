@@ -13,6 +13,7 @@ import {
   type StudioCatalogCache,
 } from '../liveCatalog';
 import { useOnline } from '../offline';
+import { refreshChannels, resetChannels } from '../channels';
 import { Dock } from './Dock';
 
 export function StudioAccount({ onAccountChange }: { onAccountChange?: (account: SavedSession | null) => void } = {}) {
@@ -76,7 +77,8 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
         setAccount(next);
         setPassword('');
         onAccountChange?.(next);
-        setNotice('Signed in. Your station appears on the FREQ site when you go on air.');
+        void refreshChannels();
+        setNotice('Signed in. Pick or make a channel on Live, then go on air.');
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Sign in failed.'))
       .finally(() => setBusy(false));
@@ -104,6 +106,7 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
                 className="btn btn-sm"
                 onClick={() => {
                   signOutStudioAccount();
+                  resetChannels();
                   setNotice('Signed out.');
                   setAccount(null);
                   onAccountChange?.(null);
@@ -126,6 +129,7 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
                     }
                     setAccount(readStudioAccount());
                     onAccountChange?.(readStudioAccount());
+                    void refreshChannels();
                     setNotice(`Handle changed to @${result.handle}.`);
                   })
                   .finally(() => setHandleBusy(false));
