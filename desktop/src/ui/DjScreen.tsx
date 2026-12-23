@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useMidi } from '../dj/midi';
 import { useMidiFeedback } from '../dj/midiFeedback';
 import { midiOutSnapshot, subscribeMidiOutLog, type MidiOutRow } from '../dj/midiOutLog';
@@ -58,7 +58,7 @@ function artStyle(title: string): React.CSSProperties {
   return { background: `linear-gradient(135deg, hsl(${hue} 72% 46%) 0%, hsl(${(hue + 42) % 360} 68% 24%) 100%)` };
 }
 
-function Knob({
+const Knob = React.memo(function Knob({
   label,
   value,
   min,
@@ -94,7 +94,7 @@ function Knob({
       <span className="dj2-knob-label">{label}</span>
     </label>
   );
-}
+});
 
 function DeckPanel({
   id,
@@ -125,15 +125,15 @@ function DeckPanel({
   const [cueing, setCueing] = useState(false);
   const scrubbingRef = useRef(false);
   scrubbingRef.current = scrubbing;
-  const elapsed = useRef<HTMLSpanElement>(null);
-  const remain = useRef<HTMLSpanElement>(null);
-  const total = useRef<HTMLSpanElement>(null);
+  const elapsed = useRef<HTMLElement>(null);
+  const remain = useRef<HTMLElement>(null);
+  const total = useRef<HTMLElement>(null);
   const remainTop = useRef<HTMLElement>(null);
   const totalTop = useRef<HTMLElement>(null);
   const disc = useRef<HTMLDivElement>(null);
   const ring = useRef<SVGCircleElement>(null);
   const needle = useRef<HTMLElement>(null);
-  const pctText = useRef<HTMLBRElement>(null);
+  const pctText = useRef<HTMLElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const loadSlot = useRef(0);
   const drag = useRef<{ x: number; time: number } | null>(null);
@@ -146,6 +146,14 @@ function DeckPanel({
   const artColor = palette?.primary || DECK_COLOR[id];
   const shownBpm = state.bpm ? state.bpm * engine.currentRate(id) : 0;
   const pct = (engine.currentRate(id) - 1) * 100;
+  // Text nodes driven by requestAnimationFrame must not contain React children:
+  // direct textContent writes would detach them and the next React render would
+  // fail with removeChild. Bind them as empty nodes and write once on mount.
+  const bindText = (ref: React.MutableRefObject<HTMLElement | null>, initial: string) => (el: HTMLElement | null) => {
+    ref.current = el;
+    if (el && !el.textContent) el.textContent = initial;
+  };
+  const lastText = useRef<Record<string, string>>({});
   const [flash, setFlash] = useState(false);
   const [liveCue, setLiveCue] = useState(-1);
   const modeRef = useRef(mode);
@@ -168,30 +176,54 @@ function DeckPanel({
       setPlaying(false);
       return;
     }
+    const audio = engine.decks[id];
     let raf = 0;
     let last = false;
     let lastAt = 0;
+    let lastPct = '';
+    let lastTime = '';
+    let lastRemain = '';
+    let lastTotal = '';
     const FRAME_MS = 32;
+    const write = (key: keyof typeof lastText.current, el: HTMLElement | null, text: string) => {
+      if (!el || lastText.current[key] === text) return;
+      lastText.current[key] = text;
+      el.textContent = text;
+    };
     const tick = (now: number) => {
       raf = 0;
       if (document.hidden) return;
       if (now - lastAt >= FRAME_MS) {
         lastAt = now;
         const pos = engine.position(id);
-        if (elapsed.current) elapsed.current.textContent = formatClock(pos.time);
-        if (remain.current) remain.current.textContent = pos.duration ? `-${formatClock(Math.max(0, pos.duration - pos.time))}` : '-0:00.0';
-        if (total.current) total.current.textContent = pos.duration ? formatDuration(pos.duration) : '0:00';
-        if (remainTop.current) remainTop.current.textContent = pos.duration ? formatDuration(Math.max(0, pos.duration - pos.time)) : '0:00';
-        if (totalTop.current) totalTop.current.textContent = pos.duration ? formatDuration(pos.duration) : '0:00';
+        const elapsedText = formatClock(pos.time);
+        const remainText = pos.duration ? `-${formatClock(Math.max(0, pos.duration - pos.time))}` : '-0:00.0';
+        const totalText = pos.duration ? formatDuration(pos.duration) : '0:00';
+        const remainTopText = pos.duration ? formatDuration(Math.max(0, pos.duration - pos.time)) : '0:00';
+        const totalTopText = pos.duration ? formatDuration(pos.duration) : '0:00';
+        if (lastTime !== elapsedText || lastRemain !== remainText || lastTotal !== totalText) {
+          lastTime = elapsedText;
+          lastRemain = remainText;
+          lastTotal = totalText;
+          write('elapsed', elapsed.current, elapsedText);
+          write('remain', remain.current, remainText);
+          write('total', total.current, totalText);
+          write('remainTop', remainTop.current, remainTopText);
+          write('totalTop', totalTop.current, totalTopText);
+        }
         const frac = pos.duration ? Math.min(1, Math.max(0, pos.time / pos.duration)) : 0;
         if (ring.current) ring.current.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - frac));
         if (disc.current) disc.current.style.transform = `rotate(${(pos.time * 80) % 360}deg)`;
         const ratePct = (engine.currentRate(id) - 1) * 100;
-        if (pctText.current) pctText.current.textContent = `${ratePct >= 0 ? '+' : ''}${ratePct.toFixed(2)}%`;
-        if (needle.current) {
-          const range = rangeRef.current || 1;
-          const at = Math.min(1, Math.max(0, (ratePct + range) / (range * 2)));
-          needle.current.style.bottom = `${at * 100}%`;
+        const pctStr = `${ratePct >= 0 ? '+' : ''}${ratePct.toFixed(2)}%`;
+        if (lastPct !== pctStr) {
+          lastPct = pctStr;
+          write('pct', pctText.current, pctStr);
+          if (needle.current) {
+            const range = rangeRef.current || 1;
+            const at = Math.min(1, Math.max(0, (ratePct + range) / (range * 2)));
+            needle.current.style.bottom = `${at * 100}%`;
+          }
         }
         if (modeRef.current === 'cue') {
           let near = -1;
@@ -206,7 +238,7 @@ function DeckPanel({
           last = pos.playing;
           setPlaying(pos.playing);
         }
-        // Stop the loop when the deck is at rest; it restarts on play, drag, or load.
+        // Stop when the deck is at rest; play/pause events and scrub wake it again.
         if (!pos.playing && !scrubbingRef.current) return;
       }
       raf = requestAnimationFrame(tick);
@@ -222,13 +254,23 @@ function DeckPanel({
         start();
       }
     };
+    const onTransport = () => start();
     start();
+    ['play', 'playing', 'pause', 'ended', 'emptied', 'seeked'].forEach((name) => audio.addEventListener(name, onTransport));
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', onVisibility);
+      ['play', 'playing', 'pause', 'ended', 'emptied', 'seeked'].forEach((name) => audio.removeEventListener(name, onTransport));
     };
-  }, [engine, id, loaded, playing, scrubbing]);
+  }, [engine, id, loaded, scrubbing]);
+
+  useEffect(() => {
+    if (scrubbing) {
+      const audio = engine.decks[id];
+      if (audio) audio.dispatchEvent(new Event('seeked'));
+    }
+  }, [engine, id, scrubbing]);
 
   const progress = () => {
     const pos = engine.position(id);
@@ -435,15 +477,15 @@ function DeckPanel({
         </div>
         <div className="dj2-ro dj2-ro-pitch">
           <span>PITCH</span>
-          <b ref={pctText}>{pct >= 0 ? '+' : ''}{pct.toFixed(2)}%</b>
+          <b ref={bindText(pctText, `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`)} />
         </div>
         <div className="dj2-ro">
           <span>REMAIN</span>
-          <b ref={remainTop}>0:00</b>
+          <b ref={bindText(remainTop, '0:00')} />
         </div>
         <div className="dj2-ro">
           <span>TOTAL</span>
-          <b ref={totalTop}>0:00</b>
+          <b ref={bindText(totalTop, '0:00')} />
         </div>
       </div>
 
@@ -470,10 +512,10 @@ function DeckPanel({
                 <span className="dj2-jog-cap">{scrubbing ? 'SCRUB' : playing ? 'PLAY' : loaded ? 'PAUSED' : 'NO TRACK'}</span>
               </div>
               <div className="dj2-time-big">
-                <b ref={elapsed}>0:00.0</b>
-                <span ref={remain}>-0:00.0</span>
+                <b ref={bindText(elapsed, '0:00.0')} />
+                <span ref={bindText(remain, '-0:00.0')} />
               </div>
-              <div className="dj2-total">TOTAL <span ref={total}>0:00</span></div>
+              <div className="dj2-total">TOTAL <span ref={bindText(total, '0:00')} /></div>
             </div>
 
             <div className="dj2-pitch" onDoubleClick={() => desk.setPitch((current) => ({ ...current, [id]: 0 }))}>
@@ -898,10 +940,87 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   const [sampleLoop, setSampleLoop] = useState(false);
   const [midiOpen, setMidiOpen] = useState(false);
   const [waveZoom, setWaveZoom] = useState(1);
+  const [libHeight, setLibHeight] = useState<number | null>(() => {
+    try {
+      const saved = Number(localStorage.getItem('freq.library.height'));
+      return saved > 0 ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const [libCollapsed, setLibCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('freq.library.collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const screenRef = useRef<HTMLDivElement>(null);
+  const resizeDrag = useRef<{ startY: number; startH: number } | null>(null);
+  const toggleLibrary = useCallback(() => {
+    setLibCollapsed((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem('freq.library.collapsed', next ? '1' : '0');
+      } catch {
+        /* private mode */
+      }
+      return next;
+    });
+  }, []);
+  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const el = screenRef.current;
+    if (!el) return;
+    const browser = el.querySelector('.dj2-browser') as HTMLElement | null;
+    resizeDrag.current = { startY: event.clientY, startH: browser?.getBoundingClientRect().height ?? 220 };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* no capture */
+    }
+  };
+  const moveResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = resizeDrag.current;
+    if (!drag) return;
+    const el = screenRef.current;
+    const max = el ? Math.max(160, el.clientHeight - 190) : 420;
+    const next = Math.max(140, Math.min(max, drag.startH + (drag.startY - event.clientY)));
+    setLibHeight(next);
+  };
+  const endResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeDrag.current) return;
+    resizeDrag.current = null;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      /* already released */
+    }
+    setLibHeight((current) => {
+      if (current) {
+        try {
+          localStorage.setItem('freq.library.height', String(Math.round(current)));
+        } catch {
+          /* private mode */
+        }
+      }
+      return current;
+    });
+  };
+  useEffect(() => {
+    const onResize = () => {
+      const el = screenRef.current;
+      if (!el) return;
+      setLibHeight((current) => (current == null ? current : Math.min(current, Math.max(160, el.clientHeight - 190))));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [connectRequest, setConnectRequest] = useState(() => (takeConnectRequest() ? 1 : 0));
   const online = useOnline();
   const link = useControllerLink(desk);
-  const midi = useMidi((action, value, edge, raw) => desk.midi(action, value, edge, raw));
+  const midi = useMidi((action, value, edge, raw) => desk.midi(action, value, edge, raw), midiOpen);
   const feedback = useMidiFeedback(desk, engine, midi.inputs[0] || '');
   const deskRef = useRef(desk);
   deskRef.current = desk;
@@ -1072,7 +1191,11 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   };
 
   return (
-    <div className={`dj-screen djv dj2 decks-${desk.deckCount}`}>
+    <div
+      ref={screenRef}
+      className={`dj-screen djv dj2 decks-${desk.deckCount} ${libHeight != null && !libCollapsed ? 'lib-resized' : ''} ${libCollapsed ? 'lib-collapsed' : ''}`}
+      style={libHeight != null ? ({ ['--lib-h' as string]: `${Math.round(libHeight)}px` } as React.CSSProperties) : undefined}
+    >
       <header className="dj2-bar">
         <div className="dj2-brand">
           <span className="dj2-mark">DJ</span>
@@ -1141,8 +1264,36 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
         </section>
       )}
 
+      <div
+        className="dj2-split"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize the track list"
+        title="Drag to resize the track list. Double-click to reset."
+        onPointerDown={startResize}
+        onPointerMove={moveResize}
+        onPointerUp={endResize}
+        onPointerCancel={endResize}
+        onDoubleClick={() => {
+          setLibHeight(null);
+          try {
+            localStorage.removeItem('freq.library.height');
+          } catch {
+            /* private mode */
+          }
+        }}
+      >
+        <i />
+      </div>
+
       <section className="dj2-browser" aria-label="Library">
-        <LibraryView desk={desk} onQueue={onQueue} />
+        <LibraryView
+          desk={desk}
+          onQueue={onQueue}
+          collapsed={libCollapsed}
+          onCollapse={toggleLibrary}
+          onExpand={toggleLibrary}
+        />
       </section>
 
       {midiOpen && (

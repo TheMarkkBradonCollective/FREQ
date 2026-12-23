@@ -160,6 +160,25 @@ function mod(value: number, size: number) {
 
 const AUDIO = /\.(mp3|wav|aac|m4a|flac|ogg|aiff?)$/i;
 
+// Limit concurrent track analysis so adding a big folder does not decode many
+// full tracks at the same time and stall the renderer.
+const analysisQueue: (() => Promise<void>)[] = [];
+let analysisActive = 0;
+function pumpAnalysis() {
+  if (analysisActive >= 2) return;
+  const task = analysisQueue.shift();
+  if (!task) return;
+  analysisActive += 1;
+  void task().catch(() => undefined).finally(() => {
+    analysisActive -= 1;
+    pumpAnalysis();
+  });
+}
+function enqueueAnalysis(task: () => Promise<void>) {
+  analysisQueue.push(task);
+  pumpAnalysis();
+}
+
 export function useDesk(engine: StudioEngine, decksLive = true) {
   const [library, setLibrary] = useState<Track[]>([]);
   const [decks, setDecks] = useState<Record<DeckId, DeckState>>({ A: { ...EMPTY_DECK }, B: { ...EMPTY_DECK }, C: { ...EMPTY_DECK }, D: { ...EMPTY_DECK } });
@@ -247,6 +266,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const cueRef = useRef(cuePoint);
   cueRef.current = cuePoint;
   const previewing = useRef<DeckId | null>(null);
+  const jogSideTimer = useRef<Record<string, number>>({});
   const heldHot = useRef<{ deck: DeckId; index: number; wasPlaying: boolean } | null>(null);
   const loopInMark = useRef<Record<DeckId, number | null>>({ A: null, B: null, C: null, D: null });
   const lastLoop = useRef<Record<DeckId, LoopSpan | null>>({ A: null, B: null, C: null, D: null });
@@ -895,7 +915,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       const pair = pairs.find((item) => item.track.id === track.id);
       const saved = stored.get(track.id) ?? Promise.resolve();
       if (pair) void readFileArtwork(pair.file, pair.file.name).then((art) => patchArt(track.id, art)).catch(() => undefined);
-      engine.analyze(track.url).then(async (result) => {
+      enqueueAnalysis(() => engine.analyze(track.url).then(async (result) => {
         const patch = {
           analyzing: false,
           bpm: result.bpm || null,
@@ -928,7 +948,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           });
           return next;
         });
-      });
+      }));
     });
     return unique;
   };
@@ -1296,7 +1316,12 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         if (!delta) return;
         if (b === 'side') {
           engine.nudge(deck, delta > 0 ? 1.025 : 0.975);
-          window.setTimeout(() => engine.nudge(deck, 1), 110);
+          if (!jogSideTimer.current[deck]) {
+            jogSideTimer.current[deck] = window.setTimeout(() => {
+              jogSideTimer.current[deck] = 0;
+              engine.nudge(deck, 1);
+            }, 110);
+          }
         } else {
           const pos = engine.position(deck);
           const max = pos.duration ? Math.max(0, pos.duration - 0.05) : 1e9;

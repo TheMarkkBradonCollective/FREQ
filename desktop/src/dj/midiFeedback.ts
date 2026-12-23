@@ -7,6 +7,7 @@ import { buildFeedbackState } from './feedbackState';
 import { FeedbackEngine, feedbackModelFor, messageBytes, profileForModel } from './midiOut';
 import { customBindingsFor } from '../../../shared/controllerProfiles.ts';
 import { logMidiOut } from './midiOutLog';
+import { isTransportPlaying } from '../ui/transportBus';
 
 const ENABLED_KEY = 'freq.midi.feedback';
 const TICK_MS = 50;
@@ -71,8 +72,17 @@ export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: str
     }
     if (!outputs.length) return;
     let lastPort = '';
+    let idleSkip = 0;
     const tick = () => {
       if (document.hidden) return;
+      // Full state walk at 20 Hz while decks play; 5 Hz when everything is at rest
+      // (static lamps still update, and FeedbackEngine sends only changed values).
+      if (!isTransportPlaying()) {
+        idleSkip = (idleSkip + 1) % 4;
+        if (idleSkip !== 0) return;
+      } else {
+        idleSkip = 0;
+      }
       const now = performance.now();
       const blinkOn = Math.floor(now / 500) % 2 === 0;
       const state = buildFeedbackState(deskRef.current, engineRef.current);

@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { compatibleKeys, formatDuration } from '../dj/theory';
 import { readCachedCatalog } from '../liveCatalog';
 import { useOnline } from '../offline';
@@ -10,9 +10,9 @@ type SortKey = 'title' | 'artist' | 'bpm' | 'key' | 'duration';
 
 const DECK_TAG_COLOR: Record<DeckId, string> = { A: '#2fa8ff', B: '#ff7a1a', C: '#3ddc84', D: '#b26bff' };
 const DOT_COLORS = ['#ff5a36', '#ffb020', '#45d67a', '#2fa9ff', '#a970ff', '#ff5cc0', '#20d5c8', '#f2e14b'];
-const ROW_HEIGHT = 38;
-const HEAD_HEIGHT = 32;
-const OVERSCAN = 12;
+const ROW_HEIGHT = 30;
+const HEAD_HEIGHT = 28;
+const OVERSCAN = 6;
 
 function trackDot(track: Track) {
   const seed = track.artist || track.title || track.id;
@@ -21,19 +21,19 @@ function trackDot(track: Track) {
   return DOT_COLORS[hash % DOT_COLORS.length];
 }
 
-function Stars({ track, onRate }: { track: Track; onRate: (value: number) => void }) {
+function Stars({ rating, id, onRate }: { rating: number; id: string; onRate: (id: string, value: number) => void }) {
   return (
     <span className="lib2-rating" onClick={(event) => event.stopPropagation()}>
       {[1, 2, 3, 4, 5].map((n) => (
         <button
           key={n}
           type="button"
-          className={`lib2-star ${track.rating >= n ? 'on' : ''}`}
-          title={track.rating === n ? 'Clear rating' : `Rate ${n} star${n > 1 ? 's' : ''}`}
+          className={`lib2-star ${rating >= n ? 'on' : ''}`}
+          title={rating === n ? 'Clear rating' : `Rate ${n} star${n > 1 ? 's' : ''}`}
           aria-label={`Rate ${n} star${n > 1 ? 's' : ''}`}
           onClick={(event) => {
             event.stopPropagation();
-            onRate(track.rating === n ? 0 : n);
+            onRate(id, rating === n ? 0 : n);
           }}
         >
           ★
@@ -43,7 +43,127 @@ function Stars({ track, onRate }: { track: Track; onRate: (value: number) => voi
   );
 }
 
-export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: Track) => void }) {
+const StarsMemo = React.memo(Stars);
+
+type RowProps = {
+  track: Track;
+  index: number;
+  selected: boolean;
+  onDecks: string;
+  activeDecks: DeckId[];
+  selectedCrateId: string;
+  inCrate: boolean;
+  inPrepare: boolean;
+  hasQueue: boolean;
+  onOpen: (id: string) => void;
+  onRate: (id: string, value: number) => void;
+  onLoad: (deck: DeckId, track: Track) => void;
+  onPrepare: (id: string) => void;
+  onCrate: (crateId: string, id: string) => void;
+  onRemove: (id: string) => void;
+  onQueueTrack: (track: Track) => void;
+};
+
+/** One virtualised library row. Memoised so scrolling and desk state changes skip untouched rows. */
+const TrackRow = React.memo(function TrackRow({
+  track,
+  index,
+  selected,
+  onDecks,
+  activeDecks,
+  selectedCrateId,
+  inCrate,
+  inPrepare,
+  hasQueue,
+  onOpen,
+  onRate,
+  onLoad,
+  onPrepare,
+  onCrate,
+  onRemove,
+  onQueueTrack,
+}: RowProps) {
+  const fullText = track.artist ? `${track.title} — ${track.artist}` : track.title;
+  return (
+    <div
+      className={`lib2-row ${index % 2 === 1 ? 'lib2-row-alt' : ''} ${selected ? 'lib2-row-sel' : ''} ${track.error ? 'lib2-row-err' : ''}`}
+      draggable
+      onClick={() => onOpen(track.id)}
+      onDragStart={(event) => {
+        event.dataTransfer.setData('application/x-freq-track', track.id);
+        event.dataTransfer.effectAllowed = 'copy';
+      }}
+      onDoubleClick={(event) => onLoad(event.shiftKey ? 'B' : 'A', track)}
+      title={track.error || 'Double-click loads deck A (Shift loads deck B). Drag to a deck.'}
+    >
+      <span className="lib2-num">{index + 1}</span>
+      <span className="lib2-art-cell">
+        {track.coverUrl ? (
+          <img className="lib2-art-thumb" src={track.coverUrl} alt="" loading="lazy" decoding="async" draggable={false} />
+        ) : (
+          <i
+            className="lib2-art-tile"
+            style={{ background: track.artPalette ? `linear-gradient(140deg, ${track.artPalette.primary}, ${track.artPalette.secondary})` : trackDot(track) }}
+            title={track.artist ? `Artwork tile: ${track.artist}` : 'Artwork tile'}
+          >
+            {track.artInitials || (track.title || '?').slice(0, 2).toUpperCase()}
+          </i>
+        )}
+      </span>
+      <span className="lib2-title-cell" title={track.error || fullText}>
+        {onDecks.split(',').filter(Boolean).map((deck) => (
+          <i key={deck} className={`lib2-on ${deck === 'B' ? 'lib2-on-b' : ''}`} style={{ background: DECK_TAG_COLOR[deck as DeckId] }} title={`Loaded on deck ${deck}`}>ON {deck}</i>
+        ))}
+        {track.error && <i className="lib2-err" title={track.error}>!</i>}
+        <span className="lib2-song">
+          <b>{track.title}</b>
+          <small>{track.artist || '—'}</small>
+        </span>
+      </span>
+      <span className="lib2-bpm">{track.analyzing ? '…' : track.bpm ? track.bpm.toFixed(1) : '—'}</span>
+      <span className="lib2-key" title={track.keyName ? `${track.key} · ${track.keyName}` : track.key || ''}>
+        {track.key || '—'}{track.keyName && <small>{track.keyName}</small>}
+      </span>
+      <StarsMemo rating={track.rating} id={track.id} onRate={onRate} />
+      <span className="lib2-len">{track.duration ? formatDuration(track.duration) : '—'}</span>
+      <span className="lib2-actions">
+        {activeDecks.map((deck) => (
+          <button key={deck} type="button" className={`lib2-abtn lib2-abtn-${deck.toLowerCase()}`} onClick={(event) => { event.stopPropagation(); onLoad(deck, track); }} title={`Load on deck ${deck}`}>{deck}</button>
+        ))}
+        <button
+          type="button"
+          className={`lib2-abtn pre ${inPrepare ? 'on' : ''}`}
+          title="Prepare"
+          onClick={(event) => { event.stopPropagation(); onPrepare(track.id); }}
+        >
+          PRE
+        </button>
+        {selectedCrateId && (
+          <button
+            type="button"
+            className={`lib2-abtn ${inCrate ? 'on' : ''}`}
+            title={inCrate ? 'Remove from crate' : 'Add to crate'}
+            onClick={(event) => { event.stopPropagation(); onCrate(selectedCrateId, track.id); }}
+          >
+            {inCrate ? '−' : '+'}
+          </button>
+        )}
+        {hasQueue && <button type="button" className="lib2-abtn" onClick={(event) => { event.stopPropagation(); onQueueTrack(track); }} title="Add to the show set list">+SET</button>}
+        <button type="button" className="lib2-abtn danger" title="Remove from collection" onClick={(event) => { event.stopPropagation(); onRemove(track.id); }}>✕</button>
+      </span>
+    </div>
+  );
+});
+
+type LibraryProps = {
+  desk: Desk;
+  onQueue?: (track: Track) => void;
+  collapsed?: boolean;
+  onCollapse?: () => void;
+  onExpand?: () => void;
+};
+
+export function LibraryView({ desk, onQueue, collapsed = false, onCollapse, onExpand }: LibraryProps) {
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [over, setOver] = useState(false);
@@ -56,6 +176,11 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
   const table = useRef<HTMLDivElement>(null);
   const scrollRaf = useRef(0);
   const online = useOnline();
+  // Keep the deck list reference stable while only mixer/deck state changes;
+  // otherwise every memoised row re-renders on every MIDI fader tick.
+  const activeDecksRef = useRef(desk.activeDecks);
+  if (activeDecksRef.current.join('|') !== desk.activeDecks.join('|')) activeDecksRef.current = desk.activeDecks;
+  const activeDecks = activeDecksRef.current;
   const stations = useMemo(() => readCachedCatalog()?.stations ?? [], [online]);
   const canPickFolder = Boolean((globalThis as unknown as { freqStream?: Window['freqStream'] }).freqStream?.freqLibrary?.pickFolder);
   const folder = desk.folder;
@@ -65,7 +190,27 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
     else folderInput.current?.click();
   };
 
-  const inPrepare = (track: Track) => desk.prepare.includes(track.id);
+  // Stable callbacks so memoised rows keep their identity across desk updates.
+  const deskRef = useRef(desk);
+  deskRef.current = desk;
+  const onQueueRef = useRef(onQueue);
+  onQueueRef.current = onQueue;
+  const onOpen = useCallback((id: string) => deskRef.current.setBrowserTrackId(id), []);
+  const onRate = useCallback((id: string, value: number) => deskRef.current.setRating(id, value), []);
+  const onLoad = useCallback((deck: DeckId, track: Track) => deskRef.current.loadDeck(deck, track), []);
+  const onPrepare = useCallback((id: string) => {
+    const target = deskRef.current;
+    target.setPrepare((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }, []);
+  const onCrate = useCallback((crateId: string, id: string) => {
+    deskRef.current.setCrates((current) => current.map((crate) => {
+      if (crate.id !== crateId) return crate;
+      const has = crate.trackIds.includes(id);
+      return { ...crate, trackIds: has ? crate.trackIds.filter((item) => item !== id) : [...crate.trackIds, id] };
+    }));
+  }, []);
+  const onRemove = useCallback((id: string) => deskRef.current.removeTrack(id), []);
+  const onQueueTrack = useCallback((track: Track) => onQueueRef.current?.(track), []);
 
   const rows = useMemo(() => {
     let list = desk.library;
@@ -105,7 +250,7 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
-  const measure = () => {
+  const measure = useCallback(() => {
     const el = table.current;
     if (!el) return;
     const count = rowsRef.current.length;
@@ -113,7 +258,7 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
     const visible = Math.ceil(el.clientHeight / ROW_HEIGHT) + OVERSCAN * 2;
     const next = { start, end: Math.min(count, start + visible) };
     setWindow((current) => (current.start === next.start && current.end === next.end ? current : next));
-  };
+  }, []);
 
   const onScroll = () => {
     if (scrollRaf.current) return;
@@ -133,7 +278,7 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
     });
     if (table.current) table.current.scrollTop = 0;
     measure();
-  }, [rows]);
+  }, [rows, measure]);
 
   // Keep the keyboard / MIDI-browse selection visible without rendering every row.
   useEffect(() => {
@@ -148,7 +293,15 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
     if (top < viewTop) el.scrollTop = Math.max(0, top - HEAD_HEIGHT);
     else if (top + ROW_HEIGHT > viewBottom) el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
     measure();
-  }, [desk.browserTrackId]);
+  }, [desk.browserTrackId, measure]);
+
+  useEffect(() => {
+    const el = table.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measure]);
 
   useEffect(() => () => {
     if (scrollRaf.current) cancelAnimationFrame(scrollRaf.current);
@@ -156,6 +309,7 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
 
   const toggleSort = (key: SortKey) => setSort((current) => (current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
   const selectedCrate = desk.crates.find((crate) => crate.id === desk.crateId);
+  const selectedCrateId = selectedCrate?.id ?? '';
 
   const addCrate = () => {
     const name = crateName.trim();
@@ -172,7 +326,12 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
   const visibleRows = rows.slice(start, end);
 
   return (
-    <div className="lib2">
+    <div className={`lib2 ${collapsed ? 'lib2-collapsed' : ''}`}>
+      <div className="lib2-collapsed-bar">
+        <b>TRACK LIST</b>
+        <span>{desk.crateId === 'history' ? `${desk.history.length} played` : `${rows.length} track${rows.length === 1 ? '' : 's'}`}</span>
+        <button type="button" className="lib2-btn" onClick={onExpand} title="Show the track list">▴ SHOW</button>
+      </div>
       <aside className="lib2-side" aria-label="Library sources">
         <div className="lib2-side-title"><span>SOURCES</span><span>LOCAL</span></div>
         <button type="button" className={`lib2-src ${desk.crateId === 'all' ? 'lib2-src-on' : ''}`} onClick={() => desk.setCrateId('all')}>
@@ -319,7 +478,10 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
               {sort.dir === 1 ? '↑ ASC' : '↓ DESC'}
             </button>
           </label>
-          <span className="lib2-count">{desk.crateId === 'history' ? `${desk.history.length} played` : `${rows.length} tracks`}</span>
+          <span className="lib2-count">{desk.crateId === 'history' ? `HISTORY · ${desk.history.length} played` : `TRACKS · ${rows.length}`}</span>
+          {onCollapse && (
+            <button type="button" className="lib2-btn lib2-collapse-btn" onClick={onCollapse} title="Collapse the track list (keeps the count bar)">▾ HIDE</button>
+          )}
         </div>
 
         {desk.crateId === 'history' ? (
@@ -350,7 +512,6 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
               <span>#</span>
               <span aria-hidden="true" />
               <button type="button" className={sort.key === 'title' ? 'sort-on' : ''} onClick={() => toggleSort('title')}>Song{sortMark('title')}</button>
-              <button type="button" className={sort.key === 'artist' ? 'sort-on' : ''} onClick={() => toggleSort('artist')}>Artist{sortMark('artist')}</button>
               <button type="button" className={sort.key === 'bpm' ? 'sort-on' : ''} onClick={() => toggleSort('bpm')}>BPM{sortMark('bpm')}</button>
               <button type="button" className={sort.key === 'key' ? 'sort-on' : ''} onClick={() => toggleSort('key')}>Key{sortMark('key')}</button>
               <span>Rating</span>
@@ -369,81 +530,27 @@ export function LibraryView({ desk, onQueue }: { desk: Desk; onQueue?: (track: T
                 <div style={{ transform: `translateY(${start * ROW_HEIGHT}px)` }}>
                   {visibleRows.map((track, offset) => {
                     const index = start + offset;
-                    const onDecks = desk.activeDecks.filter((deck) => desk.decks[deck].trackId === track.id);
+                    const onDecks = activeDecks.filter((deck) => desk.decks[deck].trackId === track.id).join(',');
                     return (
-                      <div
+                      <TrackRow
                         key={track.id}
-                        className={`lib2-row ${index % 2 === 1 ? 'lib2-row-alt' : ''} ${desk.browserTrackId === track.id ? 'lib2-row-sel' : ''} ${track.error ? 'lib2-row-err' : ''}`}
-                        draggable
-                        onClick={() => desk.setBrowserTrackId(track.id)}
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData('application/x-freq-track', track.id);
-                          event.dataTransfer.effectAllowed = 'copy';
-                        }}
-                        onDoubleClick={(event) => desk.loadDeck(event.shiftKey ? 'B' : 'A', track)}
-                        title={track.error || 'Double-click loads deck A (Shift loads deck B). Drag to a deck.'}
-                      >
-                        <span className="lib2-num">{index + 1}</span>
-                        <span className="lib2-art-cell">
-                          {track.coverUrl ? (
-                            <img className="lib2-art-thumb" src={track.coverUrl} alt="" draggable={false} />
-                          ) : (
-                            <i
-                              className="lib2-art-tile"
-                              style={{ background: track.artPalette ? `linear-gradient(140deg, ${track.artPalette.primary}, ${track.artPalette.secondary})` : trackDot(track) }}
-                              title={track.artist ? `Artwork tile: ${track.artist}` : 'Artwork tile'}
-                            >
-                              {track.artInitials || (track.title || '?').slice(0, 2).toUpperCase()}
-                            </i>
-                          )}
-                        </span>
-                        <span className="lib2-title-cell">
-                          {onDecks.map((deck) => (
-                            <i key={deck} className={`lib2-on ${deck === 'B' ? 'lib2-on-b' : ''}`} style={{ background: DECK_TAG_COLOR[deck] }} title={`Loaded on deck ${deck}`}>ON {deck}</i>
-                          ))}
-                          {track.error && <i className="lib2-err" title={track.error}>!</i>}
-                          <span title={track.name} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{track.title}</span>
-                        </span>
-                        <span className="lib2-artist">{track.artist || '—'}</span>
-                        <span className="lib2-bpm">{track.analyzing ? '…' : track.bpm ? track.bpm.toFixed(1) : '—'}</span>
-                        <span className="lib2-key" title={track.keyName ? `${track.key} · ${track.keyName}` : track.key || ''}>
-                          {track.key || '—'}{track.keyName && <small>{track.keyName}</small>}
-                        </span>
-                        <Stars track={track} onRate={(value) => desk.setRating(track.id, value)} />
-                        <span className="lib2-len">{track.duration ? formatDuration(track.duration) : '—'}</span>
-                        <span className="lib2-actions">
-                          {desk.activeDecks.map((deck) => (
-                            <button key={deck} type="button" className={`lib2-abtn lib2-abtn-${deck.toLowerCase()}`} onClick={(event) => { event.stopPropagation(); desk.loadDeck(deck, track); }} title={`Load on deck ${deck}`}>{deck}</button>
-                          ))}
-                          <button
-                            type="button"
-                            className={`lib2-abtn pre ${inPrepare(track) ? 'on' : ''}`}
-                            title="Prepare"
-                            onClick={(event) => { event.stopPropagation(); desk.setPrepare((current) => (current.includes(track.id) ? current.filter((id) => id !== track.id) : [...current, track.id])); }}
-                          >
-                            PRE
-                          </button>
-                          {selectedCrate && (
-                            <button
-                              type="button"
-                              className={`lib2-abtn ${selectedCrate.trackIds.includes(track.id) ? 'on' : ''}`}
-                              title={selectedCrate.trackIds.includes(track.id) ? 'Remove from crate' : 'Add to crate'}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                desk.setCrates((current) => current.map((crate) => {
-                                  if (crate.id !== selectedCrate.id) return crate;
-                                  const has = crate.trackIds.includes(track.id);
-                                  return { ...crate, trackIds: has ? crate.trackIds.filter((id) => id !== track.id) : [...crate.trackIds, track.id] };
-                                }));
-                              }}
-                            >
-                              {selectedCrate.trackIds.includes(track.id) ? '−' : '+'}
-                            </button>
-                          )}
-                          {onQueue && <button type="button" className="lib2-abtn" onClick={(event) => { event.stopPropagation(); onQueue(track); }} title="Add to the show set list">+SET</button>}
-                          <button type="button" className="lib2-abtn danger" title="Remove from collection" onClick={(event) => { event.stopPropagation(); desk.removeTrack(track.id); }}>✕</button>
-                        </span>
-                      </div>
+                        track={track}
+                        index={index}
+                        selected={desk.browserTrackId === track.id}
+                        onDecks={onDecks}
+                        activeDecks={activeDecks}
+                        selectedCrateId={selectedCrateId}
+                        inCrate={selectedCrateId ? Boolean(selectedCrate?.trackIds.includes(track.id)) : false}
+                        inPrepare={desk.prepare.includes(track.id)}
+                        hasQueue={Boolean(onQueue)}
+                        onOpen={onOpen}
+                        onRate={onRate}
+                        onLoad={onLoad}
+                        onPrepare={onPrepare}
+                        onCrate={onCrate}
+                        onRemove={onRemove}
+                        onQueueTrack={onQueueTrack}
+                      />
                     );
                   })}
                 </div>
