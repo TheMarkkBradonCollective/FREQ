@@ -3,7 +3,7 @@ import type { StreamConfig, StreamStatus } from './controllers/types';
 import type { UpdateState } from '../../shared/updateState';
 
 contextBridge.exposeInMainWorld('freqStream', {
-  getDevices: () => ipcRenderer.invoke('freq:get-devices'),
+  getDevices: (force?: boolean) => ipcRenderer.invoke('freq:get-devices', Boolean(force)),
   getStreamStatus: () => ipcRenderer.invoke('freq:get-stream-status'),
   startStream: (config: StreamConfig) => ipcRenderer.invoke('freq:start-stream', config),
   stopStream: () => ipcRenderer.invoke('freq:stop-stream'),

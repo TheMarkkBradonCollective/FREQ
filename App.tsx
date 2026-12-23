@@ -131,7 +131,19 @@ const App: React.FC = () => {
       const match = liveStations.find((station) => station.id === current.id || (current.host && station.host === current.host));
       if (match) return match;
       if (!current.isLive && !current.listenUrl) return current;
-      return { ...current, isLive: false, phase: undefined, listeners: 0, listenUrl: undefined, showTitle: undefined, showDescription: undefined };
+      return {
+        ...current,
+        isLive: false,
+        phase: undefined,
+        listeners: 0,
+        listenUrl: undefined,
+        showTitle: undefined,
+        showDescription: undefined,
+        currentTrack: undefined,
+        controllerActivity: undefined,
+        visualUrl: undefined,
+        visualType: undefined,
+      };
     });
   }, [liveStations]);
   const autoOpenedLocalListen = useRef(false);

@@ -34,6 +34,7 @@ import {
 import { Dock, Switch } from './Dock';
 import { JoinDesk } from './JoinDesk';
 import { StudioAccount } from './StudioAccount';
+import { LiveVisualDock } from './LiveVisualDock';
 import { ShareLinks } from './ShareLinks';
 import { TeamPanel } from './TeamPanel';
 import { readStudioAccount, studioAccountReady } from '../liveCatalog';
@@ -408,6 +409,8 @@ export function StationScreen(props: Props) {
         <div className="go-account">
           <StudioAccount onAccountChange={setAccount} />
         </div>
+
+        <LiveVisualDock />
 
         <Dock title="Your team">
           <TeamPanel extended={props.extended} />

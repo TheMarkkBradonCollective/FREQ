@@ -95,6 +95,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const nativePlayer = useMemo(() => nativePlaybackAvailable(), []);
   const [nativeState, setNativeState] = useState(currentNativePlayback);
   const [listen, setListen] = useState<ListenState>(LISTEN_IDLE);
+  const [visualBroken, setVisualBroken] = useState(false);
+  useEffect(() => {
+    setVisualBroken(false);
+  }, [station.visualUrl]);
   const isPlaying = listen.phase === 'live' || listen.phase === 'buffering';
   // A station counts as listening only after the player actually starts audio.
   useListenerPresence(station, listenerOnAir && !preStream && isPlaying);
@@ -396,7 +400,29 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 }}
               />
             )}
-            <img src={station.artworkUrl || stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+            {listenerOnAir && station.visualUrl && !visualBroken && (station.visualType || '').startsWith('video/') ? (
+              <video
+                key={station.visualUrl}
+                src={station.visualUrl}
+                className="absolute inset-0 h-full w-full object-cover"
+                autoPlay
+                loop
+                muted
+                playsInline
+                onError={() => setVisualBroken(true)}
+              />
+            ) : listenerOnAir && station.visualUrl && !visualBroken ? (
+              <img
+                key={station.visualUrl}
+                src={station.visualUrl}
+                alt={`${station.name} live visual`}
+                className="absolute inset-0 h-full w-full object-contain bg-black"
+                draggable={false}
+                onError={() => setVisualBroken(true)}
+              />
+            ) : (
+              <img src={station.artworkUrl || stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+            )}
             {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
             <div className="absolute inset-0 bg-black/35" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 opacity-80">
@@ -525,6 +551,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             <div className="min-w-0">
               <h1 className="truncate text-lg font-bold leading-6 text-tw-text md:text-xl lg:text-2xl lg:font-black lg:tracking-tight">{station.name}</h1>
               <p className="truncate text-sm font-semibold leading-5 text-tw-text lg:text-[15px]">{station.currentTrack ? `Now playing: ${station.currentTrack}` : station.description || (station.showTitle ? `On air: ${station.showTitle}` : 'Live radio station on FREQ.')}</p>
+              {station.controllerActivity && (
+                <p className="truncate text-xs font-bold leading-5 text-freq-neon">Studio live: {station.controllerActivity}</p>
+              )}
               <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">@{station.host}</p>
               {station.crew && <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">{station.crew}</p>}
               <div className="mt-1.5 hidden flex-wrap gap-1.5 sm:flex">
@@ -582,6 +611,15 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           )}
 
           <div className={activeTab === 'LIVE' ? '' : 'hidden'}>
+            {listenerOnAir && (station.currentTrack || station.controllerActivity) && (
+              <div className="mx-auto max-w-2xl px-6 pt-6">
+                <div className="freq-glass rounded-2xl p-4">
+                  <p className="text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">Studio live</p>
+                  {station.currentTrack && <p className="mt-1 text-base font-bold text-white">Now playing: {station.currentTrack}</p>}
+                  {station.controllerActivity && <p className="mt-1 text-sm text-tw-text">On the decks: {station.controllerActivity}</p>}
+                </div>
+              </div>
+            )}
             <LiveShow key={liveResetKey} onAvailability={setStudioShow} onNeedSignIn={onNeedSignIn} signedIn={Boolean(user) || localStudio} />
             {!studioShow && (station.showTitle || station.showDescription) && (
               <div className="mx-auto max-w-2xl px-6 py-8">

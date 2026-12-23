@@ -224,6 +224,7 @@ export type StudioAirInput = {
   showTitle?: string;
   showDescription?: string;
   artworkUrl?: string;
+  currentTrack?: string;
 };
 
 async function sendStudioAir(input: StudioAirInput): Promise<void> {
@@ -244,6 +245,7 @@ async function sendStudioAir(input: StudioAirInput): Promise<void> {
       ...(input.showTitle !== undefined ? { showTitle: input.showTitle.trim() } : {}),
       ...(input.showDescription !== undefined ? { showDescription: input.showDescription.trim() } : {}),
       ...(input.artworkUrl !== undefined ? { artworkUrl: input.artworkUrl.trim() } : {}),
+      ...(input.currentTrack !== undefined ? { currentTrack: input.currentTrack.trim() || null } : {}),
     }),
   });
   if (!response.ok) {
@@ -301,6 +303,133 @@ export async function publishStudioAir(input: StudioAirInput): Promise<void> {
       throw new Error(offlineMessage('Publishing the station'));
     }
     throw error;
+  }
+}
+
+/** Current song and controller activity for the public station page. */
+export async function publishStudioLive(
+  host: string,
+  info: { currentTrack?: string; activity?: string },
+): Promise<void> {
+  const base = apiBase();
+  const session = readStudioAccount();
+  const station = host.trim().toLowerCase();
+  if (!base || !session || !station || !isOnline()) return;
+  try {
+    const response = await fetch(`${base}/api/relay/show?station=${encodeURIComponent(station)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        currentTrack: (info.currentTrack || '').trim().slice(0, 160),
+        activity: (info.activity || '').trim().slice(0, 200),
+      }),
+      cache: 'no-store',
+    });
+    if (response.status === 401) handleDeadStudioSession();
+  } catch {
+    /* show info is best effort */
+  }
+}
+
+/** Picture, GIF or short video shown to listeners on the station page. */
+export async function uploadLiveVisual(
+  host: string,
+  file: File,
+): Promise<{ ok: boolean; error?: string; version?: number }> {
+  const base = apiBase();
+  const session = readStudioAccount();
+  const station = host.trim().toLowerCase();
+  if (!base) return { ok: false, error: 'FREQ is not configured in this build.' };
+  if (!session) return { ok: false, error: 'Sign in with your FREQ account first.' };
+  if (!station) return { ok: false, error: 'Set up your station first.' };
+  if (!isOnline()) return { ok: false, error: 'You are offline. Connect to the internet to set a live visual.' };
+  const allowed = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm'];
+  if (!allowed.includes(file.type)) return { ok: false, error: 'Use a PNG, JPG, GIF, WebP, MP4 or WebM file.' };
+  if (file.size > 12 * 1024 * 1024) return { ok: false, error: 'That file is too big. Keep the live visual under 12 MB.' };
+  try {
+    const response = await fetch(`${base}/api/relay/visual?station=${encodeURIComponent(station)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': file.type },
+      body: file,
+    });
+    const body = (await response.json().catch(() => ({}))) as { version?: number; error?: string };
+    if (response.status === 401) {
+      handleDeadStudioSession();
+      return { ok: false, error: 'Sign in again, then try.' };
+    }
+    if (!response.ok) return { ok: false, error: body.error || 'Could not upload the live visual.' };
+    return { ok: true, version: body.version };
+  } catch (error) {
+    if (isNetworkError(error)) return { ok: false, error: 'No connection to FREQ. Try again when you are online.' };
+    return { ok: false, error: 'Could not upload the live visual.' };
+  }
+}
+
+export async function removeLiveVisual(host: string): Promise<{ ok: boolean; error?: string }> {
+  const base = apiBase();
+  const session = readStudioAccount();
+  const station = host.trim().toLowerCase();
+  if (!base || !session || !station) return { ok: false, error: 'Sign in with your FREQ account first.' };
+  if (!isOnline()) return { ok: false, error: 'You are offline.' };
+  try {
+    const response = await fetch(`${base}/api/relay/visual?station=${encodeURIComponent(station)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    });
+    if (response.status === 401) handleDeadStudioSession();
+    if (!response.ok) return { ok: false, error: 'Could not remove the live visual.' };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Could not remove the live visual.' };
+  }
+}
+
+/** Version and type of the station's saved live visual (0 when none). */
+export async function readLiveVisualState(host: string): Promise<{ version: number; type: string }> {
+  const base = apiBase();
+  const station = host.trim().toLowerCase();
+  if (!base || !station) return { version: 0, type: '' };
+  try {
+    const response = await fetch(`${base}/api/relay/status?station=${encodeURIComponent(station)}`, { cache: 'no-store' });
+    if (!response.ok) return { version: 0, type: '' };
+    const body = (await response.json()) as { visualVersion?: number; visualType?: string };
+    return { version: Number(body.visualVersion) || 0, type: body.visualType || '' };
+  } catch {
+    return { version: 0, type: '' };
+  }
+}
+
+export function liveVisualUrl(host: string, version: number): string {
+  const base = publicSiteBase();
+  const station = host.trim().toLowerCase();
+  if (!base || !station || !version) return '';
+  return `${base}/api/relay/visual?station=${encodeURIComponent(station)}&v=${version}`;
+}
+
+/** Change the account profile handle (3-20 letters, numbers or _). */
+export async function changeStudioHandle(handle: string): Promise<{ ok: boolean; handle?: string; error?: string }> {
+  const base = apiBase();
+  const session = readStudioAccount();
+  if (!base || !session) return { ok: false, error: 'Sign in with your FREQ account first.' };
+  if (!isOnline()) return { ok: false, error: 'You are offline. A handle change needs internet.' };
+  const clean = handle.trim().toLowerCase().replace(/^@+/, '');
+  if (!/^[a-z0-9_]{3,20}$/.test(clean)) return { ok: false, error: 'Handle must be 3 to 20 letters, numbers or _.' };
+  try {
+    const response = await fetch(`${base}/api/account`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile: { handle: clean } }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { user?: { handle?: string; displayName?: string }; error?: string };
+    if (!response.ok || !body.user?.handle) {
+      if (response.status === 401) handleDeadStudioSession();
+      return { ok: false, error: body.error || 'Could not change the handle.' };
+    }
+    const next: SavedSession = { ...session, handle: body.user.handle };
+    localStorage.setItem(TOKEN_KEY, JSON.stringify(next));
+    return { ok: true, handle: body.user.handle };
+  } catch {
+    return { ok: false, error: 'Could not change the handle.' };
   }
 }
 

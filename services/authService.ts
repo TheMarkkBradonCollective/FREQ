@@ -58,6 +58,7 @@ export async function signOut(): Promise<void> {
 export async function updateUser(patch: Partial<UserAccount>): Promise<UserAccount> {
   const profile: Record<string, string | boolean> = {};
   if (patch.displayName !== undefined) profile.displayName = patch.displayName;
+  if (patch.handle !== undefined) profile.handle = patch.handle;
   if (patch.email !== undefined) profile.email = patch.email;
   if (patch.hasStation !== undefined) profile.hasStation = patch.hasStation;
   if (patch.stationName !== undefined) profile.stationName = patch.stationName;

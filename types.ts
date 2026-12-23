@@ -15,6 +15,11 @@ export interface Station {
   showDescription?: string;
   /** Optional station artwork URL. Falls back to generated name art. */
   artworkUrl?: string;
+  /** What the studio decks are doing right now (controller activity). */
+  controllerActivity?: string;
+  /** Picture, GIF or short video chosen by the studio for the live show. */
+  visualUrl?: string;
+  visualType?: string;
   /** Listener-facing crew line from the host's station card. */
   crew?: string;
   /** Which listener tabs the host left on. Missing means show the catalog tabs. */

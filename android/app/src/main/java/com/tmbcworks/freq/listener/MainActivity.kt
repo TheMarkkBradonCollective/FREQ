@@ -10,6 +10,8 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.webkit.JavascriptInterface
@@ -34,6 +36,10 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /**
@@ -56,9 +62,26 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var servedBundledDocument = false
     @Volatile private var failurePageVisible = false
 
+    // Listener presence: the native player keeps the count right in background.
+    private val presenceIo = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "freq-presence").apply { isDaemon = true }
+    }
+    private val presenceHandler = Handler(Looper.getMainLooper())
+    private var presenceHost: String? = null
+    private var bridgeHost: String = ""
+    private var presenceActive = false
+    private val presenceTick = object : Runnable {
+        override fun run() {
+            if (!presenceActive) return
+            sendPresence(presenceHost, leave = false)
+            presenceHandler.postDelayed(this, PRESENCE_PING_MS)
+        }
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             pushPlaybackState()
+            syncPresence()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -250,6 +273,8 @@ class MainActivity : AppCompatActivity() {
         val title = payload.optString("name").ifBlank { "FREQ" }
         val artist = payload.optString("host")
         val artwork = payload.optString("artwork").takeIf { it.startsWith("http") }
+        val stationHost = payload.optString("stationHost").trim().lowercase()
+        bridgeHost = stationHost
 
         val active = controller
         if (active == null) {
@@ -263,6 +288,7 @@ class MainActivity : AppCompatActivity() {
             .setArtist(artist)
             .setIsBrowsable(false)
             .setIsPlayable(true)
+            .setExtras(Bundle().apply { putString("freq_host", stationHost) })
         artwork?.let { metadata.setArtworkUri(Uri.parse(it)) }
 
         val item = MediaItem.Builder()
@@ -291,6 +317,63 @@ class MainActivity : AppCompatActivity() {
             arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
             REQ_NOTIFICATIONS,
         )
+    }
+
+    /** Start or stop the listener presence ping when playback starts, pauses or stops. */
+    private fun syncPresence() {
+        val playing = controller?.isPlaying == true
+        val host = controller?.currentMediaItem?.mediaMetadata?.extras?.getString("freq_host")
+            ?.trim()?.lowercase().orEmpty().ifEmpty { bridgeHost }
+        if (playing && host.isNotEmpty()) {
+            if (presenceActive && presenceHost == host) return
+            if (presenceActive) sendPresence(presenceHost, leave = true)
+            presenceHost = host
+            presenceActive = true
+            presenceHandler.removeCallbacks(presenceTick)
+            presenceTick.run()
+        } else if (presenceActive) {
+            presenceActive = false
+            presenceHandler.removeCallbacks(presenceTick)
+            sendPresence(presenceHost, leave = true)
+        }
+    }
+
+    private fun listenerId(): String {
+        val prefs = getSharedPreferences("freq_presence", MODE_PRIVATE)
+        var id = prefs.getString("listener_id", null)
+        if (id.isNullOrBlank()) {
+            id = "android_" + UUID.randomUUID().toString()
+            prefs.edit().putString("listener_id", id).apply()
+        }
+        return id
+    }
+
+    /** Public presence ping, same endpoint the website player uses. */
+    private fun sendPresence(host: String?, leave: Boolean) {
+        val station = host?.trim()?.lowercase().orEmpty()
+        val base = BuildConfig.FREQ_API_BASE.trimEnd('/')
+        if (station.isEmpty() || base.isEmpty()) return
+        val id = listenerId()
+        presenceIo.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("$base/api/relay/presence?station=" + Uri.encode(station)).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("User-Agent", "FREQListener-Android")
+                }
+                val body = JSONObject().put("id", id).put("leave", leave).toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                connection.responseCode
+            } catch (_: Exception) {
+                // Presence is best effort; playback must never be affected.
+            } finally {
+                connection?.disconnect()
+            }
+        }
     }
 
     private fun playbackStateJson(): String {
@@ -528,6 +611,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        presenceActive = false
+        presenceHandler.removeCallbacks(presenceTick)
+        sendPresence(presenceHost, leave = true)
+        presenceIo.shutdown()
         controllerFuture?.let { future ->
             if (future.isDone && !future.isCancelled) {
                 try {
@@ -552,6 +639,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "FreqListener"
+        private const val PRESENCE_PING_MS = 5_000L
         private const val IDLE_STATE_JSON =
             "{\"available\":false,\"playing\":false,\"buffering\":false,\"stationId\":null,\"error\":null}"
         const val PREFS = "freq_listener"

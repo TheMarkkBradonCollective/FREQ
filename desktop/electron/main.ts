@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, screen, session } from 'electron';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { resolveBinaryPath } from './binaries';
@@ -18,6 +18,7 @@ import {
   stopStream,
   writeStudioPcm,
 } from './streaming/ffmpegStreamer';
+import type { AudioInputDevice, MidiPortInfo, DetectedController, ControllerProfile } from './controllers/types';
 import { startWifiShare, stopWifiShare, wifiShareStatus } from './sharing/wifiServer';
 import { applyLiveAction, onCallerAudio, publicLiveShow } from './live/session';
 import {
@@ -43,6 +44,102 @@ console.log('[freq] FFmpeg path:', FFMPEG_PATH);
 function ffmpegPath(): string {
   return FFMPEG_PATH;
 }
+
+// ---------------------------------------------------------------- device snapshot
+// Enumeration on Windows spawns FFmpeg (DirectShow) and PowerShell (MIDI + drivers).
+// Those can take seconds with a DDJ-RB plugged in, so results are cached here and
+// the renderer gets the cache at once. Only a manual Rescan or a long TTL refreshes.
+type DeviceSnapshot = {
+  audioDevices: AudioInputDevice[];
+  midiPorts: MidiPortInfo[];
+  drivers: InstalledDriver[];
+  detected: DetectedController[];
+  suggestedAudioDevice: string | undefined;
+  profiles: ControllerProfile[];
+  platform: NodeJS.Platform;
+  ffmpegPath: string;
+};
+type InstalledDriver = { label: string; version: string; publisher: string };
+type Cached<T> = { at: number; value: T };
+const AUDIO_TTL_MS = 60_000;
+const MIDI_TTL_MS = 60_000;
+const DRIVER_TTL_MS = 5 * 60_000;
+let audioLayer: Cached<AudioInputDevice[]> | null = null;
+let midiLayer: Cached<MidiPortInfo[]> | null = null;
+let driverLayer: Cached<InstalledDriver[]> | null = null;
+let deviceSnapshot: DeviceSnapshot | null = null;
+let deviceSnapshotAt = 0;
+let deviceRefresh: Promise<DeviceSnapshot> | null = null;
+
+async function refreshDevices(force: boolean): Promise<DeviceSnapshot> {
+  if (deviceRefresh) return deviceRefresh;
+  const now = Date.now();
+  const needAudio = force || !audioLayer || now - audioLayer.at > AUDIO_TTL_MS;
+  const needMidi = force || !midiLayer || now - midiLayer.at > MIDI_TTL_MS;
+  const needDrivers = force || !driverLayer || now - driverLayer.at > DRIVER_TTL_MS;
+  if (!needAudio && !needMidi && !needDrivers && deviceSnapshot) return deviceSnapshot;
+  deviceRefresh = (async () => {
+    const [audio, midi, drivers] = await Promise.all([
+      needAudio
+        ? listAudioInputDevices(ffmpegPath()).then((value) => { audioLayer = { at: Date.now(), value }; return value; }).catch(() => audioLayer?.value ?? [])
+        : Promise.resolve(audioLayer?.value ?? []),
+      needMidi
+        ? listMidiPorts().then((value) => { midiLayer = { at: Date.now(), value }; return value; }).catch(() => midiLayer?.value ?? [])
+        : Promise.resolve(midiLayer?.value ?? []),
+      needDrivers
+        ? listInstalledDjDrivers().then((value) => { driverLayer = { at: Date.now(), value }; return value; }).catch(() => driverLayer?.value ?? [])
+        : Promise.resolve(driverLayer?.value ?? []),
+    ]);
+    const detected = detectControllers(midi, audio);
+    deviceSnapshot = {
+      audioDevices: audio,
+      midiPorts: midi,
+      drivers,
+      detected,
+      suggestedAudioDevice: suggestAudioDevice(detected),
+      profiles: loadProfiles(),
+      platform: process.platform,
+      ffmpegPath: ffmpegPath(),
+    };
+    deviceSnapshotAt = Date.now();
+    return deviceSnapshot;
+  })().finally(() => {
+    deviceRefresh = null;
+  });
+  return deviceRefresh;
+}
+
+/** Cached device snapshot. Never blocks on slow Windows enumeration when a cache exists. */
+async function getDeviceSnapshot(force = false): Promise<DeviceSnapshot> {
+  if (deviceSnapshot && !force) {
+    // Refresh stale data in the background; the caller gets the last good copy now.
+    if (Date.now() - deviceSnapshotAt > 30_000 && !deviceRefresh) {
+      void refreshDevices(false).catch(() => undefined);
+    }
+    return deviceSnapshot;
+  }
+  return refreshDevices(force);
+}
+
+// ---------------------------------------------------------------- keep the PC awake
+// A live show must not be cut off by the screen or PC going to sleep.
+let powerSaveId: number | null = null;
+function syncPowerSave(state: string) {
+  const onAir = state === 'starting' || state === 'live' || state === 'stopping';
+  try {
+    if (onAir && powerSaveId === null) {
+      powerSaveId = powerSaveBlocker.start('prevent-display-sleep');
+      console.log('[freq] Power save blocker on: PC stays awake during the show.');
+    } else if (!onAir && powerSaveId !== null) {
+      if (powerSaveBlocker.isStarted(powerSaveId)) powerSaveBlocker.stop(powerSaveId);
+      powerSaveId = null;
+      console.log('[freq] Power save blocker off.');
+    }
+  } catch (err) {
+    console.error('[freq] Power save blocker failed:', err instanceof Error ? err.message : String(err));
+  }
+}
+onStreamStatus((status) => syncPowerSave(status.state));
 
 let popoutWindow: BrowserWindow | null = null;
 
@@ -135,27 +232,11 @@ app.on('window-all-closed', () => {
   stopUpdater();
   stopStream();
   stopWifiShare();
+  syncPowerSave('idle');
   if (process.platform !== 'darwin') app.quit();
 });
 
-ipcMain.handle('freq:get-devices', async () => {
-  const [audioDevices, midiPorts, drivers] = await Promise.all([
-    listAudioInputDevices(ffmpegPath()),
-    listMidiPorts(),
-    listInstalledDjDrivers(),
-  ]);
-  const detected = detectControllers(midiPorts, audioDevices);
-  return {
-    audioDevices,
-    midiPorts,
-    drivers,
-    detected,
-    suggestedAudioDevice: suggestAudioDevice(detected),
-    profiles: loadProfiles(),
-    platform: process.platform,
-    ffmpegPath: ffmpegPath(),
-  };
-});
+ipcMain.handle('freq:get-devices', (_evt, force?: boolean) => getDeviceSnapshot(Boolean(force)));
 
 ipcMain.handle('freq:lib-pick-folder', async () => {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];

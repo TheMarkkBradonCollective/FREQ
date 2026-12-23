@@ -16,6 +16,9 @@ interface StationRow {
   show_title?: string | null;
   show_description?: string | null;
   artwork_url?: string | null;
+  controller_activity?: string | null;
+  visual_url?: string | null;
+  visual_type?: string | null;
 }
 
 const CACHE_KEY = 'freq.cachedStations';
@@ -35,6 +38,9 @@ function mapStation(row: StationRow): Station {
     showTitle: row.show_title ?? undefined,
     showDescription: row.show_description ?? undefined,
     artworkUrl: row.artwork_url ?? undefined,
+    controllerActivity: row.controller_activity ?? undefined,
+    visualUrl: row.visual_url ?? undefined,
+    visualType: row.visual_type ?? undefined,
     phase: row.is_live ? 'on-air' : undefined,
     premiumStream: Boolean(row.listen_url),
   };

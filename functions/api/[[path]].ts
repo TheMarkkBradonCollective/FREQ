@@ -237,8 +237,18 @@ async function handle(req: Request, env: Env): Promise<Response> {
         await sql`update users set email = ${email} where id = ${uid}`;
         await sql`update profiles set email = ${email} where id = ${uid}`;
       }
+      let nextHandle: string | null = null;
+      if (p.handle !== undefined && p.handle !== null) {
+        nextHandle = String(p.handle).trim().toLowerCase().replace(/^@+/, '');
+        if (!/^[a-z0-9_]{3,20}$/.test(nextHandle)) {
+          throw new HttpError(400, 'Handle must be 3 to 20 letters, numbers or underscores.');
+        }
+        const clash = (await sql`select id from profiles where handle = ${nextHandle} and id <> ${uid}`) as Row[];
+        if (clash.length) throw new HttpError(409, 'That handle is already taken.');
+      }
       await sql`update profiles set
         display_name = coalesce(${p.displayName ?? null}, display_name),
+        handle = coalesce(${nextHandle}, handle),
         has_station = coalesce(${p.hasStation ?? null}::boolean, has_station),
         station_name = case when ${'stationName' in p} then ${p.stationName ?? null} else station_name end
         where id = ${uid}`;

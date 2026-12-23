@@ -5,6 +5,7 @@
  */
 import { useEffect } from 'react';
 import type { Station } from '../types';
+import { nativePlaybackAvailable } from '../lib/nativePlayback';
 import { apiBase } from './apiClient';
 
 const PING_MS = 5_000;
@@ -59,7 +60,10 @@ function sendPresence(host: string, leave: boolean): void {
  */
 export function useListenerPresence(station: Station | null | undefined, playing: boolean): void {
   const host = (station?.host || '').trim().toLowerCase();
-  const enabled = Boolean(playing && host && host !== 'local-host' && apiBase());
+  // In the Android APK the native player sends presence pings (also while the
+  // screen is off), so the WebView must not count the same listener twice.
+  const native = nativePlaybackAvailable();
+  const enabled = Boolean(playing && host && host !== 'local-host' && apiBase() && !native);
   useEffect(() => {
     if (!enabled || !host) return;
     sendPresence(host, false);

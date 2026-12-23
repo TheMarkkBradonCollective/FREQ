@@ -48,7 +48,7 @@ declare global {
   const __APP_VERSION__: string;
   interface Window {
     freqStream: {
-      getDevices: () => Promise<DeviceSnapshot>;
+      getDevices: (force?: boolean) => Promise<DeviceSnapshot>;
       getStreamStatus: () => Promise<StreamStatus>;
       startStream: (config: StreamConfig) => Promise<StreamStatus>;
       stopStream: () => Promise<StreamStatus>;

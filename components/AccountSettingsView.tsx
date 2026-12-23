@@ -10,17 +10,30 @@ interface AccountSettingsViewProps {
 const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => {
   const { user, refreshUser } = useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
+  const [handle, setHandle] = useState(user?.handle ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [saved, setSaved] = useState(false);
   const [resetNote, setResetNote] = useState('');
+  const [saveError, setSaveError] = useState('');
 
   if (!user) return null;
 
   const handleSave = async () => {
-    await updateUser({ displayName: displayName.trim(), email: email.trim() });
-    refreshUser();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setSaveError('');
+    const clean = handle.trim().toLowerCase().replace(/^@+/, '');
+    if (!/^[a-z0-9_]{3,20}$/.test(clean)) {
+      setSaveError('Handle must be 3 to 20 letters, numbers or _.');
+      return;
+    }
+    try {
+      await updateUser({ displayName: displayName.trim(), handle: clean, email: email.trim() });
+      setHandle(clean);
+      refreshUser();
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save.');
+    }
   };
 
   return (
@@ -40,6 +53,20 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
             <p className="font-mono text-xs text-gray-500">@{user.handle}</p>
             <p className="text-xs text-gray-600">Member since {new Date(user.createdAt).toLocaleDateString()}</p>
           </div>
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Handle</label>
+          <div className="flex items-center gap-1">
+            <span className="text-gray-500">@</span>
+            <input
+              value={handle}
+              onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+              maxLength={20}
+              placeholder="your_handle"
+              className="w-full bg-black border border-zinc-700 rounded-lg p-3 text-white focus:border-freq-neon outline-none"
+            />
+          </div>
+          <p className="mt-1 text-xs text-gray-500">3 to 20 letters, numbers or _. Your profile link uses @{handle || user.handle}.</p>
         </div>
         <div>
           <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Display name</label>
@@ -77,6 +104,7 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
           </button>
           {resetNote && <p className="text-xs text-gray-400 mt-2">{resetNote}</p>}
         </div>
+        {saveError && <p className="text-xs text-red-400" role="alert">{saveError}</p>}
         <button
           onClick={handleSave}
           className="flex items-center gap-2 px-6 py-2 bg-white text-black font-bold rounded-lg hover:bg-freq-neon"

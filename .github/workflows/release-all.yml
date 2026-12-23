@@ -215,11 +215,19 @@ jobs:
           Get-ChildItem desktop/release -Filter *.exe -Recurse | ForEach-Object {
             Copy-Item $_.FullName -Destination release-bundle/
           }
+          Copy-Item desktop/release/latest.yml -Destination release-bundle/
+          Get-ChildItem desktop/release -Filter *.blockmap | ForEach-Object {
+            Copy-Item $_.FullName -Destination release-bundle/
+          }
           if (-not (Get-ChildItem release-bundle/*.exe)) { throw "No .exe outputs" }
+          if (-not (Test-Path release-bundle/latest.yml)) { throw "Missing latest.yml for auto-update" }
       - uses: actions/upload-artifact@v4
         with:
           name: platform-windows
-          path: release-bundle/*.exe
+          path: |
+            release-bundle/*.exe
+            release-bundle/latest.yml
+            release-bundle/*.blockmap
           retention-days: 5
 
   publish:
@@ -242,6 +250,8 @@ jobs:
           mkdir -p release-bundle
           find artifacts -type f -name '*.apk' -exec cp {} "release-bundle/$APK_NAME" \;
           find artifacts -type f -name '*.exe' -exec cp {} release-bundle/ \;
+          find artifacts -type f -name 'latest.yml' -exec cp {} release-bundle/ \;
+          find artifacts -type f -name '*.blockmap' -exec cp {} release-bundle/ \;
           ls -la release-bundle/
       - name: Replace releases/ with this platform drop
         run: |

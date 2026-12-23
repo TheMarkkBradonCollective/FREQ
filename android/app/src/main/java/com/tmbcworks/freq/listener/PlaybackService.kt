@@ -2,6 +2,7 @@ package com.tmbcworks.freq.listener
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -217,9 +218,10 @@ internal fun StationCatalog.Station.mediaId(): String = "freq-station:$id"
 internal fun StationCatalog.Station.toMediaItem(): MediaItem {
     val metadata = MediaMetadata.Builder()
         .setTitle(name)
-        .setArtist(host.ifBlank { genre })
+        .setArtist(currentTrack?.takeIf { it.isNotBlank() } ?: host.ifBlank { genre })
         .setIsBrowsable(false)
         .setIsPlayable(playable)
+        .setExtras(Bundle().apply { putString("freq_host", host) })
     return MediaItem.Builder()
         .setMediaId(mediaId())
         .setUri(listenUrl)
