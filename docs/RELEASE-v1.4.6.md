@@ -44,8 +44,14 @@ Measured by packing `win-unpacked` with electron-builder 25.1.8 (Electron 35.7.5
 | --- | --- | --- | --- |
 | Installed folder (`win-unpacked`) | 261,789,595 B (261.8 MB) | 249,342,068 B (249.3 MB) | **-12,447,527 B (-12.4 MB, -4.8 %)** |
 | `resources\app.asar` | 2,709,985 B | 2,541,792 B | -168,193 B (-6.2 %) |
-| Setup installer | 80,901,469 B (80.9 MB) | see release assets | afterPack trims ~11.7 MB of packed files |
-| Portable exe | 80,673,664 B (80.7 MB) | see release assets | same trim |
+| Setup installer | 80,901,469 B (80.9 MB) | 80,390,124 B (80.4 MB) | **-511,345 B (-0.5 MB, -0.6 %)** |
+| Portable exe | 80,673,664 B (80.7 MB) | 80,162,318 B (80.2 MB) | **-511,346 B (-0.5 MB, -0.6 %)** |
+| Android APK | 14,867,762 B (14.9 MB) | 14,868,330 B (14.9 MB) | +568 B (version bump only) |
+
+- Release `v1.4.6` is published on GitHub with Setup, Portable, blockmap, `latest.yml` and the Android APK; the auto-update feed lists `version: 1.4.6`.
+- Setup SHA-512 verified against `latest.yml`: `DpycVOrtOGxLBIK5eIsJa2FQ5rEuXraizKqPC9/b8Vfqo5RhCe7V1QKCZuEhRWb73E+FYJcLyTCo/Ya7DeoWlA==`.
+- Portable SHA-512: `vQ4tHrU2BYOKGMXOX2w+TilWcnjBNqYijQWdQ7sPrp2ffO2ySnimi4h8gZ1C1PJmNOMZuaHn5H22sxsftnuUjg==`.
+- The installer shrinks less than the installed folder because Chromium's 11.7 MB licence page compresses to about 0.5 MB inside Setup and Portable.
 
 ### Windows runtime numbers
 
