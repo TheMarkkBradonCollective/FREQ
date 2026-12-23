@@ -2,6 +2,7 @@ import type { LiveBreakdown } from './shared/liveBreakdown';
 
 export interface Station {
   id: string;
+  ownerId?: string;
   name: string;
   host: string;
   listeners: number;
@@ -38,6 +39,12 @@ export interface Station {
   phase?: 'pre-stream' | 'on-air' | 'day-closed';
   /** Custom station look. Audio stays available to every listener. */
   premiumStream?: boolean;
+  /** FREQ 1.4.10: who is currently driving (owner or co-host) and Studio bridge health. */
+  driverName?: string | null;
+  driverRole?: string | null;
+  driverAt?: number | null;
+  studioOnline?: boolean;
+  studioWindowClosed?: boolean;
 }
 
 export interface ChatMessage {

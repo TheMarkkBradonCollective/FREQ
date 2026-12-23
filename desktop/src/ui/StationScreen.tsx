@@ -39,6 +39,7 @@ import { StudioAccount } from './StudioAccount';
 import { LiveVisualDock } from './LiveVisualDock';
 import { ShareLinks } from './ShareLinks';
 import { TeamPanel } from './TeamPanel';
+import { CohostsPanel } from './CohostsPanel';
 import { readStudioAccount, studioAccountReady } from '../liveCatalog';
 import { readStationDetails, writeStationDetails } from '../stationDetails';
 
@@ -453,6 +454,8 @@ export function StationScreen(props: Props) {
         <Dock title="Your team">
           <TeamPanel extended={props.extended} />
         </Dock>
+
+        <CohostsPanel />
 
         <details className="advanced-drawer">
           <summary>

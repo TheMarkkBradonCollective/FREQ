@@ -9,6 +9,9 @@ import LiveReactions from './LiveReactions';
 import StationStatsPanel from './StationStatsPanel';
 import StudioBreakdownPanel from './StudioBreakdownPanel';
 import { followStation, fetchStationStats, rateStation, type StationStats } from '../services/socialService';
+import { fetchStationChat, postStationChat } from '../services/cohostService';
+import StationOwnerCohosts from './StationOwnerCohosts';
+import { describeDriver, type StationChatMessage } from '../shared/cohost';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
 import { readFollows, toggleFollow, writeFollows } from '../lib/follows';
@@ -63,9 +66,23 @@ interface StationListenerViewProps {
   onOpenDj?: (station: Station) => void;
 }
 
-type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'ABOUT';
+type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'ABOUT' | 'COHOSTS';
 
 const USER_COLORS = ['#adc899', '#8fae7b', '#adc899', '#9aa394', '#9aa394', '#9aa394'];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function cloudChatToMessage(line: StationChatMessage): ChatMessage {
+  const isStaff = line.kind !== 'listener';
+  return {
+    id: line.id,
+    user: line.authorName,
+    text: line.body,
+    timestamp: new Date(line.createdAt),
+    isHost: line.kind === 'host' || line.kind === 'cohost',
+    color: isStaff ? '#adc899' : '#9aa394',
+    badges: line.kind === 'producer' ? ['mod'] : undefined,
+  };
+}
 
 const INITIAL_POLL = {
   question: '',
@@ -81,6 +98,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const webInterruptedRef = useRef(false);
   const [host, setHost] = useState(getStoredHost);
   const localStudio = isLocalStudioSession() || Boolean(host);
+  const cloudChat = !host && !servedByStudioWifi() && !localStudio && UUID_RE.test(station.id);
+  const isOwner = Boolean(user && station.ownerId && user.id === station.ownerId);
   const localBeta = isLocalBetaTestMode() || Boolean(host);
   const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
   const [hostDraft, setHostDraft] = useState('');
@@ -474,6 +493,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const send = (text: string, isRequest: boolean) => {
     if (!user) return;
     const label = user.displayName || user.email || 'Listener';
+    // Public station page: chat goes through the FREQ station chat API so co-hosts
+    // and the owner can read and moderate it from anywhere.
+    if (cloudChat) {
+      void postStationChat(station.id, text)
+        .then((line) => {
+          setMessages((current) => (current.some((item) => item.id === line.id) ? current : [...current, cloudChatToMessage(line)]));
+        })
+        .catch((err) => flashBetaToast(err instanceof Error ? err.message : 'Could not send that message.'));
+      return;
+    }
     const color = USER_COLORS[label.length % USER_COLORS.length];
     const message: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -496,6 +525,23 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   useEffect(() => {
     const root = host || (servedByStudioWifi() ? window.location.origin : '');
+    if (cloudChat) {
+      let dead = false;
+      const tickCloud = () => {
+        void fetchStationChat(station.id)
+          .then((lines) => {
+            if (dead) return;
+            setMessages(lines.filter((line) => !line.deleted).map(cloudChatToMessage));
+          })
+          .catch(() => undefined);
+      };
+      tickCloud();
+      const cloudTimer = window.setInterval(tickCloud, 2000);
+      return () => {
+        dead = true;
+        window.clearInterval(cloudTimer);
+      };
+    }
     if (!root) return;
     const tick = () => {
       void fetch(`${root}/api/chat`)
@@ -516,7 +562,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     tick();
     const timer = window.setInterval(tick, 2000);
     return () => window.clearInterval(timer);
-  }, [host]);
+  }, [host, cloudChat, station.id]);
 
   const vote = (index: number) => {
     if (!interact() || voted !== null) return;
@@ -622,6 +668,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   };
 
   const showTab = (id: Tab) => {
+    if (id === 'COHOSTS') return isOwner;
     const shown = station.shown;
     if (!shown) return true;
     if (id === 'CHAT') return shown.chat;
@@ -635,6 +682,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     { id: 'LIVE', label: SHOW_TERMS.show, dot: studioShow },
     { id: 'ABOUT', label: 'About' },
     { id: 'SCHEDULE', label: 'Schedule' },
+    ...(isOwner ? [{ id: 'COHOSTS' as Tab, label: 'Co-hosts' }] : []),
   ];
   // Chat lives in the right rail on tablets and desktops; phones use the Chat tab.
   const tabs = allTabs.filter((item) => showTab(item.id));
@@ -711,7 +759,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40" />
 
-            <div className="absolute left-3 top-3 flex items-center gap-2">
+            <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2">
               <span
                 className={`rounded-full px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide ${listenerOnAir ? 'freq-live-badge' : preStream ? 'bg-freq-electric text-black' : 'bg-black/70 text-tw-muted'}`}
               >
@@ -721,6 +769,15 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 <i className="freq-live-dot" />
                 {compact(station.listeners)} listening
               </span>
+              {listenerOnAir && (
+                <span className="rounded-full border border-freq-neon/40 bg-black/75 px-2.5 py-1 text-xs font-bold text-[#dbe6d3] backdrop-blur" title="Who is currently driving the station">
+                  Driving: {describeDriver({
+                    role: station.driverRole === 'cohost' || station.driverRole === 'producer' ? station.driverRole : 'owner',
+                    name: station.driverName || station.host || '',
+                    at: station.driverAt || 0,
+                  })}
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -818,6 +875,11 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                         ? 'The stream link is not ready yet. Try again in a moment.'
                         : CATALOG.noAudioProducerMustGoOnAir}
             </p>
+          )}
+          {listenerOnAir && station.studioWindowClosed && station.studioOnline && (
+            <div className="border-t border-freq-neon/25 bg-freq-neon/10 px-3 py-1.5 text-xs font-semibold text-freq-neon">
+              Owner Studio window is closed — the show is still on air in the background while a co-host runs it.
+            </div>
           )}
         </div>
 
@@ -964,6 +1026,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           {activeTab === 'ABOUT' && (
             <div className="mx-auto max-w-6xl px-4 pb-8 md:px-6">
               <StationStatsPanel stationId={station.id} title={`${station.name} listening stats`} />
+            </div>
+          )}
+
+          {activeTab === 'COHOSTS' && isOwner && (
+            <div className="mx-auto max-w-6xl px-4 pb-8 pt-4 md:px-6">
+              <StationOwnerCohosts stationId={station.id} />
             </div>
           )}
 
