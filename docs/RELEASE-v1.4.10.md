@@ -59,7 +59,11 @@ Migration: `db/migrations/20261225_cohost_control.sql` (also appended to `db/sch
 - Desktop build (`npm --prefix desktop run build`, renderer + Electron main + preload): passed.
 - API/Worker TypeScript (`npx tsc --noEmit --strict ... functions/api/[[path]].ts functions/api/cohost.ts worker/index.ts`): passed.
 - Worker dry-run bundle (`npx wrangler deploy --dry-run`): passed.
-- Release workflow for 1.4.10: see release section (filled after publish).
+- Android unit tests (`./gradlew testDebugUnitTest` inside the release workflow's `build-android` job): passed.
+- Release workflow `51380866406` (`resolve`, `bump`, `build-android`, `build-windows`, `publish`): all passed. `bump` committed platform `1.4.10` / Android `versionCode 27` to main (`6fbaefc`); `publish` committed the release artifacts on main (`0bec4fc`).
+- Release assets downloaded and checked: Setup `80455459` bytes (SHA-256 below), Portable `80233995`, APK `15069956`, `latest.yml` `353`, blockmap `85740`. `latest.yml` SHA-512 matches the downloaded Setup exe.
+- Published APK inspected: package `com.tmbcworks.freq.listener`, `versionCode 27`, `versionName 1.4.10`, target SDK 35; v2 signature verified (signer `CN=FREQ Listener`, certificate SHA-256 `d22e558dc7e4757a50d718685cd521697443cbd90112ff300654fb1077a72383`); bundled web bundle contains the co-host console (`Driving:` badge and co-host routes); existing playback permissions kept.
+- Production deploy on Markk's Cloudflare account (`https://freq.themarkkbrandoncollective.workers.dev`): Workers Builds deployed main (`assets/index-CPOC5pPR.js`). Live checks passed: `/api/health` `{"ok":true}`; `/api/cohost/invite` returns `invite_not_found` 404 for a bad token and 400 `Invite token is required.` when missing (previously the old auth gate returned 401); `/api/cohost/state` returns `cohost_missing` 401; `/api/station-driver` and `/api/station-chat` validate `stationId`; `/api/stations` includes `driver_name`, `driver_role`, `studio_online`, `studio_window_closed`; owner `/api/station-cohosts` stays session-protected (401 without sign-in). No other Cloudflare account or hostname was touched.
 
 ## How to test by hand (needs owner's Windows PC + second FREQ account)
 
@@ -77,4 +81,22 @@ What still needs that manual run: real second-account sign-in in production, rea
 
 ## Release assets
 
-_(Filled after the 1.4.10 release workflow completes.)_
+Release `v1.4.10` is published: <https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v1.4.10> (tag target `6fbaefc261cfab6e2dceb47a8957fcf0985da4d2`, main release commit `0bec4fc1f88fe2912db8332eb952aabdb27af155`, `chore(release): v1.4.10 full platform artifacts`).
+
+| Asset | Size (bytes) | SHA-256 |
+| --- | ---: | --- |
+| [FREQ-Studio-1.4.10-Setup.exe](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.10/FREQ-Studio-1.4.10-Setup.exe) | 80455459 | `591bf53efe79fc3851a0b88e2d2bdeb1537693e9feae21c7f1de469271c08ec2` |
+| [FREQ-Studio-1.4.10-Portable.exe](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.10/FREQ-Studio-1.4.10-Portable.exe) | 80233995 | `dc2d2e292e8af350966cb7e3f4cd93720dcb54bcbfd2ecc160570f3bebdfd93f` |
+| [FREQ-ANDROID-1.4.10.apk](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.10/FREQ-ANDROID-1.4.10.apk) | 15069956 | `367d3077197ca7a7c42018b47b79ae9f3a95539fcaaadbd0972d83220a407179` |
+| [latest.yml](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.10/latest.yml) | 353 | `8c1f56f81404b72b869d7616d107943e0e0a18b06ccee4db14a3c83b58c07810` |
+
+Also attached: `FREQ-Studio-1.4.10-Setup.exe.blockmap` (85740 bytes, SHA-256 `2529266401229cdb1976e9beab9e616088bd451286baf55b43140c8c21343c94`).
+
+Auto-update feed `latest.yml`: version `1.4.10`, path `FREQ-Studio-1.4.10-Setup.exe`, size `80455459`, release date `2026-12-23T16:26:27.295Z`, sha512 `Zbx+4M7Czr+G0UZGNlRTgfcPYR52+1sYE4k1NSjQq7FS8M1Yu5zoynLjY/dBG+9zJ8yzWoVqAGUKPnr57Zo3Cg==` (matches the downloaded Setup exe).
+
+SHA-512 (base64) for the other assets:
+
+- Portable: `evCRdcdzD75SYTVk1fsrTlOsGTtDWqMp2GxK6e99EvjX/LmnFcfgXfjDsR3N9b5VaXVf48ouIxfg6NkLJcsVZQ==`
+- Android APK: `AQSUrsY896U74ZKelvlG2PJaI588HAnwgF2/EpOCXx+MTBg4bQ7DFhgC0VDhlU/TNR+ntA89UzU6AL9g3BhB/g==`
+- latest.yml: `hHdLjkTg1JdQfFcZ604SHQDaqwYI12UZWcWAg9Spp88KnSVkg6Fdt7L6CGecTshc0K4eLor8gerC8KDED3wHmQ==`
+- blockmap: `Fjy7y5uSqPvq4yYYy4qDP55BMV6e5sUaJ58xEwoR0ot0Dw3E3//bufC0uJEt+HlMRS+g7iHlTHFgxtjPy6WonA==`
