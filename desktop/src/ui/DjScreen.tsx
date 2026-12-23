@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useMidi } from '../dj/midi';
-import { useMidiFeedback } from '../dj/midiFeedback';
+import type { UseMidi } from '../dj/midi';
+import type { MidiFeedback } from '../dj/midiFeedback';
 import { midiOutSnapshot, subscribeMidiOutLog, type MidiOutRow } from '../dj/midiOutLog';
 import { readAppRole } from '../appRole';
 import { connectMics, onConnectOpen, takeConnectRequest } from '../gear/access';
@@ -851,7 +851,7 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
   );
 }
 
-function MidiOutPanel({ feedback }: { feedback: ReturnType<typeof useMidiFeedback> }) {
+function MidiOutPanel({ feedback }: { feedback: MidiFeedback }) {
   const log = useSyncExternalStore(subscribeMidiOutLog, midiOutSnapshot);
   return (
     <section className="djv-midi-monitor djv-midi-out" aria-label="Outgoing MIDI messages">
@@ -933,12 +933,20 @@ const MIDI_ROWS: { id: string; label: string }[] = [
   ]),
 ];
 
-export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engine: StudioEngine; desk: Desk; onQueue?: (track: Parameters<Desk['loadDeck']>[1]) => void; showMaster?: boolean }) {
+export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, feedback, midiOpen, onToggleMidi }: {
+  engine: StudioEngine;
+  desk: Desk;
+  onQueue?: (track: Parameters<Desk['loadDeck']>[1]) => void;
+  showMaster?: boolean;
+  midi: UseMidi;
+  feedback: MidiFeedback;
+  midiOpen: boolean;
+  onToggleMidi: () => void;
+}) {
   const [modes, setModes] = useState<Record<DeckId, PadMode>>({ A: 'cue', B: 'cue', C: 'cue', D: 'cue' });
   const [sampleNames, setSampleNames] = useState<(string | null)[]>(Array.from({ length: 8 }, () => null));
   const [sampleOn, setSampleOn] = useState<boolean[]>(Array.from({ length: 8 }, () => false));
   const [sampleLoop, setSampleLoop] = useState(false);
-  const [midiOpen, setMidiOpen] = useState(false);
   const [waveZoom, setWaveZoom] = useState(1);
   const [libHeight, setLibHeight] = useState<number | null>(() => {
     try {
@@ -1020,8 +1028,6 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
   const [connectRequest, setConnectRequest] = useState(() => (takeConnectRequest() ? 1 : 0));
   const online = useOnline();
   const link = useControllerLink(desk);
-  const midi = useMidi((action, value, edge, raw) => desk.midi(action, value, edge, raw), midiOpen);
-  const feedback = useMidiFeedback(desk, engine, midi.inputs[0] || '');
   const deskRef = useRef(desk);
   deskRef.current = desk;
   const noteHardware = desk.noteHardware;
@@ -1205,7 +1211,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
           </div>
         </div>
         <span className="dj2-bar-sep" />
-        <ControllerDeck link={link} openSignal={connectRequest} midiActive={midiOpen} onMidiOpen={() => setMidiOpen((open) => !open)} />
+        <ControllerDeck link={link} openSignal={connectRequest} midiActive={midiOpen} onMidiOpen={onToggleMidi} />
         <div className="dj2-bar-right">
           <span
             className={`dj2-pill ${online ? 'dj2-pill-on' : 'dj2-pill-off'}`}
@@ -1234,7 +1240,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
             <span>ZOOM {waveZoom.toFixed(1)}×</span>
             <button type="button" onClick={() => setWaveZoom((value) => Math.min(6, Math.round(value * 1.5 * 100) / 100))} title="Zoom waveform in" aria-label="Zoom waveform in">+</button>
           </div>
-          <button type="button" className={`dj2-chip ${midiOpen ? 'on' : ''}`} onClick={() => setMidiOpen((open) => !open)} title="Open the MIDI monitor and MIDI Learn">
+          <button type="button" className={`dj2-chip ${midiOpen ? 'on' : ''}`} onClick={onToggleMidi} title="Open the MIDI monitor and MIDI Learn">
             MIDI MONITOR
           </button>
         </div>
@@ -1312,7 +1318,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true }: { engi
               </div>
               <div className="djv-modal-actions">
                 <button type="button" className="djv-chip" onClick={() => midi.clearAll()} title="Remove custom MIDI Learn bindings. Built-in DDJ defaults stay on.">Clear custom map</button>
-                <button type="button" className="djv-chip" onClick={() => setMidiOpen(false)}>Close</button>
+                <button type="button" className="djv-chip" onClick={onToggleMidi}>Close</button>
               </div>
             </header>
 

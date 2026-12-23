@@ -7,6 +7,7 @@ import './freq-theme.css';
 import './ui-system.css';
 import './screens.css';
 import './dj-pro.css';
+import './merge-144.css';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

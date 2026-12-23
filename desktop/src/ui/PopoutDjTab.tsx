@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useEngineMics } from '../mics';
 import { publishPopout } from '../studioBus';
 import { StudioEngine } from '../studioEngine';
+import { useMidi } from '../dj/midi';
+import { useMidiFeedback } from '../dj/midiFeedback';
 import { useDesk } from './Desk';
 import { DjWorkspace } from './DjScreen';
 
@@ -10,6 +12,9 @@ export function PopoutDjTab() {
   const engine = useMemo(() => new StudioEngine(), []);
   useEngineMics(engine, 'dj');
   const desk = useDesk(engine);
+  const [midiOpen, setMidiOpen] = useState(false);
+  const midi = useMidi((action, value, edge, raw) => desk.midi(action, value, edge, raw), midiOpen);
+  const feedback = useMidiFeedback(desk, engine, midi.inputs[0] || '');
 
   useEffect(() => {
     publishPopout('dj', true);
@@ -30,7 +35,7 @@ export function PopoutDjTab() {
         <span className="dim">Full DJ tab. The main window pauses its deck while this window is open.</span>
       </header>
       <main className="workspace">
-        <DjWorkspace engine={engine} desk={desk} showMaster />
+        <DjWorkspace engine={engine} desk={desk} showMaster midi={midi} feedback={feedback} midiOpen={midiOpen} onToggleMidi={() => setMidiOpen((open) => !open)} />
       </main>
     </div>
   );

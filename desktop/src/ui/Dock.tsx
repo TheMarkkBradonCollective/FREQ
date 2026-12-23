@@ -22,6 +22,26 @@ export function Dock({
   );
 }
 
+export function PageTabs({ tabs, active, onChange }: { tabs: { id: string; label: string; badge?: number }[]; active: string; onChange: (id: string) => void }) {
+  return (
+    <div className="page-tabs" role="tablist" aria-label="Page tabs">
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={tab.id === active}
+          className={`page-tab ${tab.id === active ? 'on' : ''}`}
+          onClick={() => onChange(tab.id)}
+        >
+          {tab.label}
+          {tab.badge ? <span className="tab-badge">{tab.badge}</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function DockTabs({ tabs }: { tabs: { id: string; label: string; badge?: number; content: React.ReactNode }[] }) {
   const [active, setActive] = useState(tabs[0]?.id);
   const current = tabs.find((tab) => tab.id === active) ?? tabs[0];

@@ -6,7 +6,7 @@ import { Dock } from './Dock';
 const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm';
 
 /** Producer sets a picture, GIF or short video that listeners see during the show. */
-export function LiveVisualDock() {
+export function LiveVisualDock({ compact = false }: { compact?: boolean }) {
   const [host, setHost] = useState(currentStationHost);
   const [version, setVersion] = useState(0);
   const [type, setType] = useState('');
@@ -72,22 +72,24 @@ export function LiveVisualDock() {
   };
 
   return (
-    <Dock title="Live visual">
-      <div className="stack">
-        <p className="hint">
-          Show listeners a picture, GIF or short video on your station page during the show. PNG, JPG, GIF, WebP, MP4 or WebM, up to 12 MB.
-        </p>
+    <Dock title="Live visual" className={compact ? 'ld-visual-dock' : ''}>
+      <div className={`stack ${compact ? 'ld-visual-body' : ''}`}>
+        {!compact && (
+          <p className="hint">
+            Show listeners a picture, GIF or short video on your station page during the show. PNG, JPG, GIF, WebP, MP4 or WebM, up to 12 MB.
+          </p>
+        )}
         {version > 0 && url ? (
-          <div className="row">
+          <div className="row ld-visual-row">
             {isVideo ? (
-              <video key={url} src={url} muted loop autoPlay playsInline style={{ maxHeight: 120, borderRadius: 10 }} />
+              <video key={url} src={url} muted loop autoPlay playsInline style={{ maxHeight: compact ? 74 : 120, borderRadius: compact ? 8 : 10 }} />
             ) : (
-              <img key={url} src={url} alt="Live visual" style={{ maxHeight: 120, borderRadius: 10 }} />
+              <img key={url} src={url} alt="Live visual" style={{ maxHeight: compact ? 74 : 120, borderRadius: compact ? 8 : 10 }} />
             )}
-            <span className="grow hint">{isVideo ? 'Short video' : type === 'image/gif' ? 'Animated GIF' : 'Picture'} saved{host ? ` for @${host}` : ''}. Listeners see it while you are on air.</span>
+            <span className="grow hint">{isVideo ? 'Short video' : type === 'image/gif' ? 'GIF' : 'Picture'} on the station page{host ? ` · @${host}` : ''}.</span>
           </div>
         ) : (
-          <p className="hint">No live visual yet{host ? ` for @${host}` : ''}. Pick a file to show listeners.</p>
+          <p className="hint">{compact ? `No live visual yet${host ? ` for @${host}` : ''}.` : `No live visual yet${host ? ` for @${host}` : ''}. Pick a file to show listeners.`}</p>
         )}
         <div className="row">
           <input

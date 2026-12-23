@@ -9,6 +9,8 @@ import { customBindingsFor } from '../../../shared/controllerProfiles.ts';
 import { logMidiOut } from './midiOutLog';
 import { isTransportPlaying } from '../ui/transportBus';
 
+export type MidiFeedback = ReturnType<typeof useMidiFeedback>;
+
 const ENABLED_KEY = 'freq.midi.feedback';
 const TICK_MS = 50;
 
@@ -24,7 +26,7 @@ function readEnabled(): boolean {
  * Drives the DJ controller lamps and jog displays from the app state.
  * Sends only state changes, paced at 20 Hz, with no echo of inbound controls.
  */
-export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: string) {
+export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: string, active = true) {
   const [enabled, setEnabledState] = useState(readEnabled);
   const [outputs, setOutputs] = useState<string[]>(() => midiOutputNames());
   const [sentPort, setSentPortState] = useState('');
@@ -64,6 +66,7 @@ export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: str
   }, [inputPort]);
 
   useEffect(() => {
+    if (!active) return;
     if (!enabled) {
       mirror.current.reset();
       sentPortRef.current = '';
@@ -74,7 +77,8 @@ export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: str
     let lastPort = '';
     let idleSkip = 0;
     const tick = () => {
-      if (document.hidden) return;
+      // Keep sending lamps while the window is in the background. The main window
+      // turns off Electron background throttling so this timer runs at full rate.
       // Full state walk at 20 Hz while decks play; 5 Hz when everything is at rest
       // (static lamps still update, and FeedbackEngine sends only changed values).
       if (!isTransportPlaying()) {
@@ -102,7 +106,7 @@ export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: str
     };
     const timer = window.setInterval(tick, TICK_MS);
     return () => window.clearInterval(timer);
-  }, [enabled, outputs.length, inputPort]);
+  }, [active, enabled, outputs.length, inputPort]);
 
   const setEnabled = (next: boolean) => {
     setEnabledState(next);

@@ -26,30 +26,30 @@ import { readExtended, writeExtended } from './license/extended';
 import { readStationDetails, STATION_EVENT, useRemoteStation } from './stationDetails';
 import { currentStation, LIBRARY_EVENT, notePlaylist, prepareStations, readActiveId, readActivePlaylist, saveLastSession } from './stationLibrary';
 import { useEngineMics } from './mics';
-import { BroadcastScreen } from './ui/BroadcastScreen';
-import { DigitalScreen } from './ui/DigitalScreen';
-import { HostScreen } from './ui/HostScreen';
-import { ProducerScreen } from './ui/ProducerScreen';
-import { ModerationScreen } from './ui/ModerationScreen';
-import { SettingsScreen } from './ui/SettingsScreen';
-import { StationScreen, useBroadcastState } from './ui/StationScreen';
+import { useBroadcastState } from './ui/StationScreen';
+import { LiveScreen } from './ui/LiveScreen';
+import { AudiencePage, SoundPage, StationPage } from './ui/MergedScreens';
 import { Landing } from './ui/Landing';
 import { ShareLinks } from './ui/ShareLinks';
 import { Popout } from './ui/Popout';
-import { ProductionScreen } from './ui/ProductionScreen';
 import { useUpdater } from './updater';
+import { useMidi } from './dj/midi';
+import { useMidiFeedback } from './dj/midiFeedback';
 
 type LiveSource = 'studio' | 'device';
-type ScreenId = 'station' | 'host' | 'dj' | 'production' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
+type ScreenId = 'live' | 'dj' | 'sound' | 'audience' | 'crew' | 'settings';
 
 function parseScreenId(value: string | null): ScreenId | null {
-  if (value === 'station' || value === 'host' || value === 'dj' || value === 'production' || value === 'moderation' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'settings') return value;
-  if (value === 'show') return 'host';
+  if (value === 'live' || value === 'dj' || value === 'sound' || value === 'audience' || value === 'crew' || value === 'settings') return value;
+  if (value === 'station' || value === 'host' || value === 'show' || value === 'onair') return 'live';
+  if (value === 'production' || value === 'broadcast') return 'sound';
+  if (value === 'moderation' || value === 'digital') return 'audience';
+  if (value === 'producer') return 'crew';
   return null;
 }
 
 function homeScreen(): ScreenId {
-  return 'station';
+  return 'live';
 }
 
 function timer(ms: number) {
@@ -76,7 +76,16 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   }), []);
   const [separateDj, setSeparateDj] = useState(false);
   const [linkedRoles, setLinkedRoles] = useState<ReadonlySet<string>>(() => new Set());
+  const [popoutDj, setPopoutDj] = useState(false);
   const desk = useDesk(engine, !separateDj);
+  // MIDI lives at the app level so the controller keeps working on every page,
+  // and while the window is in the background with another app focused.
+  // When the DJ desk is popped out, that window owns MIDI instead.
+  const [midiMonitorOpen, setMidiMonitorOpen] = useState(false);
+  const midi = useMidi((action, value, edge, raw) => {
+    if (!popoutDj) desk.midi(action, value, edge, raw);
+  }, midiMonitorOpen);
+  const feedback = useMidiFeedback(desk, engine, midi.inputs[0] || '', !popoutDj);
   // Current song and controller activity for the public station page.
   const liveInfoRef = useRef({ currentTrack: '', activity: '' });
   {
@@ -109,8 +118,13 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const air = useBroadcastState();
   const [screen, setScreen] = useState<ScreenId>(() => {
     const requested = parseScreenId(new URLSearchParams(window.location.search).get('screen'));
-    return requested ?? 'station';
+    return requested ?? homeScreen();
   });
+  const [crewTab, setCrewTab] = useState<'crew' | 'settings'>('crew');
+
+  useEffect(() => {
+    if (screen !== 'dj' && midiMonitorOpen) setMidiMonitorOpen(false);
+  }, [screen, midiMonitorOpen]);
   const [playlist, setPlaylist] = useState<{ id: string; title: string }[]>(readActivePlaylist);
   const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
   const [controllers, setControllers] = useState<string[]>([]);
@@ -134,20 +148,6 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const [productionLinked, setProductionLinked] = useState(false);
   const [channelTitles, setChannelTitles] = useState(['', '', '', '']);
   const [channelOn, setChannelOn] = useState([false, false, false, false]);
-  const [popoutDj, setPopoutDj] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onDown = (event: PointerEvent) => {
-      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [moreOpen]);
-  useEffect(() => { setMoreOpen(false); }, [screen]);
-
   useEffect(() => {
     writeBroadcast(readBroadcast());
   }, []);
@@ -316,28 +316,22 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   }, [engine]);
 
   const tabsRef = useRef({
-    role,
-    stationOpen,
-    showHost: false,
+    showLive: true,
     showDj: false,
-    showProduction: false,
-    showModeration: false,
-    showBroadcast: false,
-    showDigital: false,
-    showProducer: false,
+    showSound: false,
+    showAudience: false,
+    showCrew: false,
   });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey) return;
       const tabs = tabsRef.current;
-      if (event.code === 'Digit1' && tabs.showHost) setScreen('host');
+      if (event.code === 'Digit1' && tabs.showLive) setScreen('live');
       if (event.code === 'Digit2' && tabs.showDj) setScreen('dj');
-      if (event.code === 'Digit3' && tabs.showProduction) setScreen('production');
-      if (event.code === 'Digit4' && tabs.showModeration) setScreen('moderation');
-      if (event.code === 'Digit5' && tabs.showBroadcast) setScreen('broadcast');
-      if (event.code === 'Digit6' && tabs.showDigital) setScreen('digital');
-      if (event.code === 'Digit7' && tabs.showProducer) setScreen('producer');
+      if (event.code === 'Digit3' && tabs.showSound) setScreen('sound');
+      if (event.code === 'Digit4' && tabs.showAudience) setScreen('audience');
+      if (event.code === 'Digit5' && tabs.showCrew) setScreen('crew');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -433,13 +427,13 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       const reason = readyBlock(session, linked.desks.map((desk) => desk.id), deskLabels);
       if (reason) {
         setError(reason);
-        setScreen('station');
+        setScreen('live');
         return;
       }
       const liveSource = separateDj ? 'studio' : source;
       if (liveSource === 'device' && !audioDevice) {
         setError('Pick the controller audio device on the Sound desk.');
-        setScreen('production');
+        setScreen('sound');
         return;
       }
       await engine.resume();
@@ -573,7 +567,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     inputs: [],
     channelTitles: [],
     channelOn: [],
-    screen: 'host',
+    screen: 'live',
     extended: false,
     stationTitle: '',
     accent: '#00ff41',
@@ -644,7 +638,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         break;
       case 'setSeparateDj':
         setSeparateDj(command.value);
-        if (command.value) setScreen('host');
+        if (command.value) setScreen('live');
         break;
       case 'setSource':
         setSource(command.value);
@@ -701,27 +695,20 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const errorText = error || (status === 'error' ? 'Stream error' : '');
   const isHost = role === 'host';
   const producerHere = role === 'producer';
+  const showLive = true;
   const showHost = producerHere || role === 'host';
   const showDj = producerHere || role === 'dj';
   const showProduction = producerHere || role === 'production';
-  const showBroadcast = producerHere || role === 'broadcast';
+  const showBroadcast = producerHere || role === 'broadcast' || role === 'production';
   const showDigital = producerHere || role === 'digital';
   const showModeration = producerHere || role === 'moderator';
-  const showProducer = producerHere;
-  tabsRef.current = {
-    role,
-    stationOpen,
-    showHost,
-    showDj,
-    showProduction,
-    showModeration,
-    showBroadcast,
-    showDigital,
-    showProducer,
-  };
+  const showCrew = producerHere;
+  const showSound = showProduction || showBroadcast;
+  const showAudience = showModeration || showDigital;
+  tabsRef.current = { showLive, showDj, showSound, showAudience, showCrew };
   const brand = 'FREQ STUDIO';
   const deskTabs = signedIn;
-  const screenLabel = screen === 'station' ? 'Station' : screen === 'settings' ? 'Settings' : screen === 'moderation' ? 'Moderation' : screen === 'host' ? 'Host' : screen === 'dj' ? 'DJ' : screen === 'production' ? 'Sound' : screen === 'broadcast' ? 'Broadcast' : screen === 'digital' ? 'Digital' : screen === 'producer' ? 'Producer' : 'Host';
+  const screenLabel = screen === 'live' ? 'Live' : screen === 'settings' ? 'Settings' : screen === 'audience' ? 'Audience' : screen === 'dj' ? 'DJ' : screen === 'sound' ? 'Sound' : screen === 'crew' ? (showCrew ? 'Station' : 'Settings') : 'Live';
 
   const linkStop = useRef<(() => void) | null>(null);
 
@@ -784,19 +771,16 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   }, [teamBroadcast, teamDigital, teamDj, teamHost, teamModeration, teamProduction]);
 
   useEffect(() => {
-    if (!signedIn && screen !== 'station' && screen !== 'settings') setScreen('station');
+    if (!signedIn && screen !== 'live' && screen !== 'settings' && screen !== 'crew') setScreen('live');
   }, [signedIn, screen]);
 
   useEffect(() => {
     const fallback = homeScreen();
-    if (screen === 'host' && !showHost) setScreen(fallback);
-    else if (screen === 'dj' && !showDj) setScreen(fallback);
-    else if (screen === 'production' && !showProduction) setScreen(fallback);
-    else if (screen === 'broadcast' && !showBroadcast) setScreen(fallback);
-    else if (screen === 'digital' && !showDigital) setScreen(fallback);
-    else if (screen === 'producer' && !showProducer) setScreen(fallback);
-    else if (screen === 'moderation' && !showModeration) setScreen(fallback);
-  }, [role, screen, showBroadcast, showDigital, showDj, showHost, showModeration, showProducer, showProduction]);
+    if (screen === 'dj' && !showDj) setScreen(fallback);
+    else if (screen === 'sound' && !showSound) setScreen(fallback);
+    else if (screen === 'audience' && !showAudience) setScreen(fallback);
+    else if (screen === 'crew' && !showCrew && crewTab !== 'settings') setCrewTab('settings');
+  }, [role, screen, crewTab, showAudience, showDj, showCrew, showSound]);
 
   const updater = useUpdater();
   const onAir = live || air.phase === 'on-air';
@@ -816,6 +800,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   }
 
   const shareUrl = wifiUrls[0] || (session_handle(air.handle) ? `https://freq.themarkkbrandoncollective.workers.dev/?station=${air.handle}` : '');
+  const activeCrewTab: 'crew' | 'settings' = screen === 'settings' ? 'settings' : crewTab;
 
   return (
     <div className="shell" data-station="open">
@@ -837,32 +822,11 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
           </div>
         </div>
         <nav className="fq-nav" role="tablist" aria-label="Studio desks">
-          <button type="button" className={`fq-tab fq-tab-lg ${screen === 'station' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'station'} onClick={() => setScreen('station')}>On air</button>
+          <button type="button" className={`fq-tab fq-tab-lg ${screen === 'live' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'live'} onClick={() => setScreen('live')}>Live</button>
           {deskTabs && showDj && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'dj' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'dj'} onClick={() => setScreen('dj')}>DJ</button>}
-          {deskTabs && showHost && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'host' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'host'} onClick={() => setScreen('host')}>Host</button>}
-          {deskTabs && showProduction && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'production' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'production'} onClick={() => setScreen('production')}>Sound</button>}
-          {(showBroadcast || showDigital || showModeration || showProducer) && (
-            <div className="fq-more-wrap" ref={moreRef}>
-              <button
-                type="button"
-                className={`fq-tab fq-tab-more ${['broadcast', 'digital', 'moderation', 'producer'].includes(screen) ? 'fq-tab-on has-on' : ''}`}
-                aria-expanded={moreOpen}
-                aria-haspopup="menu"
-                onClick={() => setMoreOpen((open) => !open)}
-              >
-                More <span aria-hidden="true">▾</span>
-              </button>
-              {moreOpen && (
-                <div className="fq-menu" role="menu" aria-label="More desks">
-                  <span className="fq-menu-label">Station &amp; crew</span>
-                  {deskTabs && showBroadcast && <button type="button" role="menuitem" className={screen === 'broadcast' ? 'on' : ''} onClick={() => setScreen('broadcast')}>Broadcast <kbd>Alt+5</kbd></button>}
-                  {deskTabs && showDigital && <button type="button" role="menuitem" className={screen === 'digital' ? 'on' : ''} onClick={() => setScreen('digital')}>Digital <kbd>Alt+6</kbd></button>}
-                  {deskTabs && showModeration && <button type="button" role="menuitem" className={screen === 'moderation' ? 'on' : ''} onClick={() => setScreen('moderation')}>Moderation <kbd>Alt+4</kbd></button>}
-                  {deskTabs && showProducer && <button type="button" role="menuitem" className={screen === 'producer' ? 'on' : ''} onClick={() => setScreen('producer')}>Producer <kbd>Alt+7</kbd></button>}
-                </div>
-              )}
-            </div>
-          )}
+          {deskTabs && showSound && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'sound' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'sound'} onClick={() => setScreen('sound')}>Sound</button>}
+          {deskTabs && showAudience && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'audience' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'audience'} onClick={() => setScreen('audience')}>Audience</button>}
+          {deskTabs && showCrew && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'crew' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'crew'} onClick={() => setScreen('crew')}>Station</button>}
         </nav>
         <div className="fq-top-status">
           <span className={`net-chip ${online ? '' : 'net-chip-off'}`} title={online ? 'Connected' : 'Offline: local playback and controllers still work'}><i className="fq-net-dot" />{online ? 'Online' : 'Offline'}</span>
@@ -875,7 +839,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
           <button type="button" className="fq-ico-btn" onClick={() => openPopout(screen)} title="Open this desk in its own window" aria-label="Pop out">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4h6v6" /><path d="M20 4l-8 8" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
           </button>
-          <button type="button" className={`fq-ico-btn ${screen === 'settings' ? 'on' : ''}`} onClick={() => setScreen('settings')} title="Settings" aria-label="Settings" aria-pressed={screen === 'settings'}>
+          <button type="button" className={`fq-ico-btn ${screen === 'settings' || (screen === 'crew' && crewTab === 'settings') ? 'on' : ''}`} onClick={() => { setCrewTab('settings'); setScreen('crew'); }} title="Settings" aria-label="Settings" aria-pressed={screen === 'settings' || (screen === 'crew' && crewTab === 'settings')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z" /></svg>
           </button>
           <div className={`onair ${live ? 'onair-on' : ''}`}>
@@ -919,17 +883,25 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       )}
 
       <main className="workspace">
-        {screen === 'station' && (
-          <StationScreen
+        {screen === 'live' && (
+          <LiveScreen
             role={role}
             extended={extended}
             setExtended={setExtended}
-            playlistTitles={playlist.map((item) => item.title)}
+            playlist={playlist}
+            addTitle={(title) => setPlaylist((current) => [...current, { id: `title-${Date.now()}`, title }])}
+            moveTrack={moveTrack}
+            removeTrack={(id) => setPlaylist((current) => current.filter((item) => item.id !== id))}
+            channels={airChannels()}
+            separateDj={separateDj}
             live={live}
             stopping={stopping}
+            stationSince={liveSince}
+            status={status}
+            error={errorText}
+            source={source}
             onGoOnAir={() => void goLive()}
             onGoOffAir={() => void goLive()}
-            stationSince={liveSince}
             onLink={(id) => {
               linkStop.current?.();
               linkStop.current = null;
@@ -938,96 +910,92 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
             }}
           />
         )}
-        {screen === 'host' && showHost && (
-          <HostScreen
-            channels={airChannels()}
-            playlist={playlist}
-            addTitle={(title) => setPlaylist((current) => [...current, { id: `title-${Date.now()}`, title }])}
-            moveTrack={moveTrack}
-            removeTrack={(id) => setPlaylist((current) => current.filter((item) => item.id !== id))}
-            separateDj={separateDj}
-            extended={extended}
-          />
-        )}
         {screen === 'dj' && showDj && (popoutDj ? (
           <div className="desk-popout-placeholder">
             <p>DJ is in the popped-out window. Close that window to mix here again.</p>
           </div>
         ) : (
           <React.Suspense fallback={DjFallback}>
-            <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} />
+            <DjWorkspace engine={engine} desk={desk} showMaster onQueue={queueTrack} midi={midi} feedback={feedback} midiOpen={midiMonitorOpen} onToggleMidi={() => setMidiMonitorOpen((open) => !open)} />
           </React.Suspense>
         ))}
-        {screen === 'production' && showProduction && (
-          <ProductionScreen
-            engine={engine}
-            separateDj={separateDj}
-            channels={airChannels()}
-            captureId={captureId}
-            setCaptureId={(value) => { setError(''); setCaptureId(value); }}
-            inputs={inputs.map((device) => ({ deviceId: device.deviceId, label: device.label }))}
-            refreshInputs={() => void refreshInputs()}
-            djMaster={djMaster}
-            setDjMaster={(value) => pushLevelRef.current({ dj: value })}
-            streamMaster={streamMaster}
-            setStreamMaster={(value) => pushLevelRef.current({ master: value })}
-            micGain={desk.micGain}
-            setMicGain={(value) => { desk.setMicGain(value); engine.setMicGain(value); }}
-            micOn={desk.micOn}
-            armMic={() => void desk.armMic()}
-            channelTitles={channelTitles.slice(0, desk.deckCount)}
-            setChannelTitle={(index, value) => setChannelTitles((current) => current.map((item, i) => (i === index ? value : item)))}
-            channelOn={channelOn.slice(0, desk.deckCount)}
-            setChannelOn={(index, value) => setChannelOn((current) => current.map((item, i) => (i === index ? value : item)))}
-            source={source}
-            setSource={setSource}
-            audioDevice={audioDevice}
-            setAudioDevice={setAudioDevice}
-            devices={devices}
-            controllers={controllers}
-            wifiUrls={wifiUrls}
-          />
-        )}
-        {screen === 'moderation' && showModeration && <ModerationScreen />}
-        {screen === 'broadcast' && showBroadcast && (
-          <BroadcastScreen
-            onHost={producerHere}
-            live={live}
-            status={status}
-            error={errorText}
-            wifiUrls={wifiUrls}
-            devices={devices}
-            controllers={controllers}
-            audioDevice={audioDevice}
-            setAudioDevice={setAudioDevice}
-            source={source}
-            setSource={setSource}
-          />
-        )}
-        {screen === 'digital' && showDigital && <DigitalScreen />}
-        {screen === 'producer' && showProducer && (
-          <ProducerScreen
-            extended={extended}
-            onExtended={(on) => {
-              writeExtended(on);
-              setExtended(on);
+        {screen === 'sound' && showSound && (
+          <SoundPage
+            showMix={showProduction}
+            showStream={showBroadcast}
+            mix={{
+              engine,
+              separateDj,
+              channels: airChannels(),
+              captureId,
+              setCaptureId: (value) => { setError(''); setCaptureId(value); },
+              inputs: inputs.map((device) => ({ deviceId: device.deviceId, label: device.label })),
+              refreshInputs: () => void refreshInputs(),
+              djMaster,
+              setDjMaster: (value) => pushLevelRef.current({ dj: value }),
+              streamMaster,
+              setStreamMaster: (value) => pushLevelRef.current({ master: value }),
+              micGain: desk.micGain,
+              setMicGain: (value) => { desk.setMicGain(value); engine.setMicGain(value); },
+              micOn: desk.micOn,
+              armMic: () => void desk.armMic(),
+              channelTitles: channelTitles.slice(0, desk.deckCount),
+              setChannelTitle: (index, value) => setChannelTitles((current) => current.map((item, i) => (i === index ? value : item))),
+              channelOn: channelOn.slice(0, desk.deckCount),
+              setChannelOn: (index, value) => setChannelOn((current) => current.map((item, i) => (i === index ? value : item))),
+              source,
+              setSource,
+              audioDevice,
+              setAudioDevice,
+              devices,
+              controllers,
+              wifiUrls,
+            }}
+            stream={{
+              onHost: producerHere,
+              live,
+              status,
+              error: errorText,
+              wifiUrls,
+              devices,
+              controllers,
+              audioDevice,
+              setAudioDevice,
+              source,
+              setSource,
             }}
           />
         )}
-        {screen === 'settings' && (
-          <SettingsScreen
-            role={role}
-            extended={extended}
-            setExtended={setExtended}
-            folder={desk.folder}
-            onPickFolder={() => void desk.pickMusicFolder()}
-            onRescanFolder={() => void desk.rescanMusicFolder()}
-            canPickFolder={Boolean(window.freqStream?.freqLibrary?.pickFolder)}
-            onLink={(id) => {
-              linkStop.current?.();
-              linkStop.current = null;
-              if (id && (role === 'dj' || role === 'production')) linkStop.current = attachMixToHost(engine, id, readHostBase());
-              if (id && role === 'production') void postMix(levelsRef.current).catch(() => undefined);
+        {screen === 'audience' && showAudience && <AudiencePage showModeration={showModeration} showDigital={showDigital} />}
+        {(screen === 'crew' || screen === 'settings') && (
+          <StationPage
+            showCrew={showCrew}
+            tab={activeCrewTab}
+            setTab={(next) => {
+              setCrewTab(next);
+              if (screen === 'settings') setScreen('crew');
+            }}
+            crew={{
+              extended,
+              onExtended: (on) => {
+                writeExtended(on);
+                setExtended(on);
+              },
+            }}
+            settings={{
+              role,
+              extended,
+              setExtended,
+              folder: desk.folder,
+              onPickFolder: () => void desk.pickMusicFolder(),
+              onRescanFolder: () => void desk.rescanMusicFolder(),
+              canPickFolder: Boolean(window.freqStream?.freqLibrary?.pickFolder),
+              onLink: (id) => {
+                linkStop.current?.();
+                linkStop.current = null;
+                if (id && (role === 'dj' || role === 'production')) linkStop.current = attachMixToHost(engine, id, readHostBase());
+                if (id && role === 'production') void postMix(levelsRef.current).catch(() => undefined);
+              },
             }}
           />
         )}
@@ -1040,7 +1008,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         {showDj && <button type="button" className="btn btn-sm" onClick={() => { setScreen('dj'); requestConnectPanel(); }}>Controllers</button>}
         <div className="spacer" />
-        <span>{showHost ? 'Alt+1 host' : ''}{showDj ? ' · Alt+2 DJ' : ''}{showProduction ? ' · Alt+3 sound' : ''}{showModeration ? ' · Alt+4 moderation' : ''}{showBroadcast ? ' · Alt+5 broadcast' : ''}{showDigital ? ' · Alt+6 digital' : ''}{showProducer ? ' · Alt+7 producer' : ''}</span>
+        <span>Alt+1 live{showDj ? ' · Alt+2 DJ' : ''}{showSound ? ' · Alt+3 sound' : ''}{showAudience ? ' · Alt+4 audience' : ''}{showCrew ? ' · Alt+5 station' : ''}</span>
         <span className="sb-sep" />
         <span>v{__APP_VERSION__}</span>
       </footer>
@@ -1061,8 +1029,7 @@ function openPopout(screen: ScreenId) {
 }
 
 function parsePopoutScreen(value: string | null): StudioSnapshot['screen'] | null {
-  if (value === 'station' || value === 'host' || value === 'dj' || value === 'production' || value === 'moderation' || value === 'broadcast' || value === 'digital' || value === 'producer' || value === 'settings') return value;
-  return null;
+  return parseScreenId(value);
 }
 
 /**

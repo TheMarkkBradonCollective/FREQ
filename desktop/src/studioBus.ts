@@ -31,7 +31,7 @@ export type StudioSnapshot = {
   channelTitles: string[];
   channelOn: boolean[];
   /** Tab open on the main window. The pop-out follows this. */
-  screen: 'station' | 'host' | 'dj' | 'production' | 'moderation' | 'broadcast' | 'digital' | 'producer' | 'settings';
+  screen: 'live' | 'dj' | 'sound' | 'audience' | 'crew' | 'settings';
   extended: boolean;
   stationTitle: string;
   accent: string;
