@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0 --port 3000",
     "share": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
-    "build:listener": "VITE_FREQ_CLIENT=listener vite build",
+    "build:listener": "node scripts/build-listener.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "deploy:worker": "npm run build && wrangler deploy"
   },
