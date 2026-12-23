@@ -150,7 +150,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const base = apiBase();
   const account = readStudioAccount();
   if (!base) throw new Error('FREQ account is not configured in this build.');
-  if (!account) throw new Error('Sign in on the Station tab first.');
+  if (!account) throw new Error('Sign in to FREQ first.');
   let response: Response;
   try {
     response = await fetch(`${base}/api${path}`, {

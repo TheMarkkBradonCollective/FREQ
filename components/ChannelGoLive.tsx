@@ -4,7 +4,6 @@ import {
   Check,
   Headphones,
   Loader2,
-  Pencil,
   Plus,
   Radio,
   Trash2,
@@ -23,10 +22,11 @@ import {
   selectChannel,
   type ChannelResult,
 } from '../services/channelService';
+import { useAuth } from '../context/AuthContext';
+import { EmailConfirmationRequired } from '../services/authService';
 
 interface HostChannelBarProps {
   signedIn: boolean;
-  onNeedSignIn: () => void;
   onOpenStudio: (channel: StationChannel | null) => void;
   onChannelsChanged?: () => void;
   variant?: 'bar' | 'dashboard';
@@ -36,7 +36,6 @@ interface HostChannelBarProps {
 /** Main-page Go Live button + channel picker (create, rename, pick which channel is live). */
 export const HostChannelBar: React.FC<HostChannelBarProps> = ({
   signedIn,
-  onNeedSignIn,
   onOpenStudio,
   onChannelsChanged,
   variant = 'bar',
@@ -53,6 +52,16 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
   const [newGenre, setNewGenre] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const { user, signIn, signUp, backendReady } = useAuth();
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newDesc, setNewDesc] = useState('');
 
   const selected = channels.find((channel) => channel.id === selectedId) ?? null;
 
@@ -113,13 +122,70 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
 
   const openPicker = () => {
     setError('');
-    if (!signedIn) {
-      onNeedSignIn();
+    setAuthError('');
+    setAuthNotice('');
+    setOpen(true);
+    if (signedIn) void load();
+  };
+
+  const switchAuthMode = (next: 'signin' | 'signup') => {
+    setAuthMode(next);
+    setAuthError('');
+    setAuthNotice('');
+  };
+
+  const submitAuth = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    if (!backendReady) {
+      setAuthError('Log in is not available right now.');
       return;
     }
-    setOpen(true);
-    void load();
+    if (authMode === 'signup' && !authName.trim()) {
+      setAuthError('Enter a display name so listeners know who you are.');
+      return;
+    }
+    if (authPassword.length < 6) {
+      setAuthError('Use at least 6 characters for your password.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      if (authMode === 'signup') {
+        await signUp(authEmail.trim(), authPassword, authName.trim());
+      } else {
+        await signIn(authEmail.trim(), authPassword);
+      }
+      setAuthPassword('');
+      setAuthMode('signin');
+    } catch (err) {
+      if (err instanceof EmailConfirmationRequired) {
+        setAuthNotice(err.message);
+        return;
+      }
+      setAuthError(err instanceof Error ? err.message : 'Could not sign in. Try again.');
+    } finally {
+      setAuthBusy(false);
+    }
   };
+
+  const openNewChannel = () => {
+    setCreateOpen(true);
+    setRenamingId(null);
+    setNewName('');
+    setNewGenre('Music');
+    setNewDesc('Live from my FREQ desk.');
+    setError('');
+  };
+
+  // First channel: seed plain defaults so one click makes it ready.
+  useEffect(() => {
+    if (!open || !signedIn || loading || channels.length > 0) return;
+    setNewName((prev) => prev || user?.stationName || user?.displayName || user?.handle || '');
+    setNewGenre((prev) => prev || 'Music');
+    setNewDesc((prev) => prev || 'Live from my FREQ desk.');
+  }, [open, signedIn, loading, channels.length, user]);
 
   const chooseChannel = async (channel: StationChannel) => {
     setSelectedId(channel.id);
@@ -146,7 +212,7 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
     setError('');
     setBusy('create');
     try {
-      const created = await createChannel({ name, genre: newGenre.trim() });
+      const created = await createChannel({ name, genre: newGenre.trim(), description: newDesc.trim() });
       const id = created.channel?.id;
       let next: ChannelResult = created;
       if (id) {
@@ -159,6 +225,8 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
       adopt(next, id);
       setNewName('');
       setNewGenre('');
+      setNewDesc('');
+      setCreateOpen(false);
       onChannelsChanged?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create the channel.');
@@ -234,7 +302,7 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
               {channels.length === 0 && signedIn ? 'Make your first channel' : 'Your channel, on air in a few clicks.'}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-tw-muted sm:text-[13px]">
-              1 Sign in · 2 Pick a channel · 3 Press Go Live in FREQ Studio
+              {desktopStudio ? 'Sign in, pick a channel, then press Go Live in Studio.' : 'Sign in, pick a channel, then press Go Live in the desk.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -278,9 +346,15 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10.5px] font-extrabold uppercase tracking-[0.22em] text-freq-neon">Go Live</p>
-                <h2 className="mt-1 text-2xl font-black tracking-tight text-white">Which channel is going live?</h2>
+                <h2 className="mt-1 text-2xl font-black tracking-tight text-white">
+                  {!signedIn ? 'Sign in to go live' : channels.length === 0 ? 'Make your first channel' : 'Which channel is going live?'}
+                </h2>
                 <p className="mt-1 text-sm leading-relaxed text-tw-muted">
-                  Pick one of your channels. You can rename it or make a new one here (up to {maxChannels}).
+                  {!signedIn
+                    ? 'Use your FREQ account. You stay right here.'
+                    : channels.length === 0
+                      ? 'Type a name. It is ready for Go Live right away.'
+                      : `Pick one of your channels. You can rename it or make a new one here (up to ${maxChannels}).`}
                 </p>
               </div>
               <button
@@ -293,25 +367,113 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
               </button>
             </div>
 
-            <ol className="mt-4 grid grid-cols-3 gap-2 text-[11px] font-bold text-tw-muted">
-              {['Sign in', 'Pick a channel', 'Go Live in Studio'].map((label, index) => (
-                <li key={label} className="rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2">
-                  <span className="mr-1.5 font-mono text-freq-neon">{index + 1}</span>
-                  {label}
-                </li>
-              ))}
-            </ol>
-
             {error && (
               <p role="alert" className="mt-4 rounded-xl border border-tw-live/40 bg-tw-live/10 px-3 py-2 text-sm font-semibold text-[#f0b8b8]">
                 {error}
               </p>
             )}
 
+            {!signedIn ? (
+              <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                <div className="flex gap-1 rounded-full border border-white/10 bg-black/40 p-1" role="tablist" aria-label="Account options">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authMode === 'signin'}
+                    onClick={() => switchAuthMode('signin')}
+                    className={`flex-1 rounded-full py-2 text-xs font-bold transition ${authMode === 'signin' ? 'bg-freq-neon text-black' : 'text-tw-muted hover:text-white'}`}
+                  >
+                    Log in
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authMode === 'signup'}
+                    onClick={() => switchAuthMode('signup')}
+                    className={`flex-1 rounded-full py-2 text-xs font-bold transition ${authMode === 'signup' ? 'bg-freq-neon text-black' : 'text-tw-muted hover:text-white'}`}
+                  >
+                    Sign up
+                  </button>
+                </div>
+                <form onSubmit={submitAuth} className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {authMode === 'signup' && (
+                    <label className="block sm:col-span-2">
+                      <span className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-tw-muted">Display name</span>
+                      <input
+                        value={authName}
+                        onChange={(event) => setAuthName(event.target.value)}
+                        maxLength={60}
+                        placeholder="How listeners see you"
+                        autoComplete="name"
+                        className="h-10 w-full rounded-xl border border-tw-border bg-black px-3 text-sm text-white placeholder:text-tw-muted focus:border-freq-neon focus:outline-none"
+                      />
+                    </label>
+                  )}
+                  <label className="block">
+                    <span className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-tw-muted">Email</span>
+                    <input
+                      type="email"
+                      value={authEmail}
+                      onChange={(event) => setAuthEmail(event.target.value)}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      className="h-10 w-full rounded-xl border border-tw-border bg-black px-3 text-sm text-white placeholder:text-tw-muted focus:border-freq-neon focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-tw-muted">Password</span>
+                    <input
+                      type="password"
+                      value={authPassword}
+                      onChange={(event) => setAuthPassword(event.target.value)}
+                      placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Your password'}
+                      autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                      className="h-10 w-full rounded-xl border border-tw-border bg-black px-3 text-sm text-white placeholder:text-tw-muted focus:border-freq-neon focus:outline-none"
+                    />
+                  </label>
+                  {authNotice && <p role="status" className="text-xs text-freq-neon sm:col-span-2">{authNotice}</p>}
+                  {authError && <p role="alert" className="text-xs text-freq-alert sm:col-span-2">{authError}</p>}
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="inline-flex h-11 items-center justify-center rounded-full bg-freq-neon px-5 text-sm font-black text-black transition hover:bg-white disabled:opacity-50 sm:col-span-2"
+                  >
+                    {authBusy ? 'Please wait…' : authMode === 'signin' ? 'Log in' : 'Create account'}
+                  </button>
+                </form>
+              </div>
+            ) : (
+              <>
             <div className="mt-5">
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-xs font-extrabold uppercase tracking-[0.16em] text-tw-muted">Your channels</h3>
-                <span className="font-mono text-[11px] text-tw-muted">{channels.length} / {maxChannels}</span>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-[0.16em] text-tw-muted">Your channels</h3>
+                  <span className="font-mono text-[11px] text-tw-muted">{channels.length} / {maxChannels}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!selected) return;
+                      setRenamingId(selected.id);
+                      setRenameDraft(selected.name);
+                      setCreateOpen(false);
+                      setError('');
+                    }}
+                    disabled={!selected || Boolean(busy)}
+                    className="inline-flex h-8 items-center rounded-lg border border-white/15 px-3 text-xs font-bold text-tw-text transition hover:border-freq-neon disabled:opacity-40"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewChannel}
+                    disabled={channels.length >= maxChannels || Boolean(busy)}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 px-3 text-xs font-bold text-tw-text transition hover:border-freq-neon disabled:opacity-40"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-freq-neon" /> New channel
+                  </button>
+                </div>
               </div>
               {loading && channels.length === 0 ? (
                 <div className="space-y-2">
@@ -402,15 +564,6 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
                               </span>
                             </button>
                             <div className="flex shrink-0 items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => { setRenamingId(channel.id); setRenameDraft(channel.name); setError(''); }}
-                                aria-label={`Rename ${channel.name}`}
-                                title="Rename channel"
-                                className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-tw-muted hover:border-white/25 hover:text-white"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
                               {!channel.isLive && (
                                 <button
                                   type="button"
@@ -433,11 +586,11 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
               )}
             </div>
 
-            {channels.length < maxChannels && (
+            {(channels.length === 0 || createOpen) && channels.length < maxChannels && (
               <form onSubmit={onCreate} className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
                 <h3 className="flex items-center gap-2 text-sm font-extrabold text-white">
                   <Plus className="h-4 w-4 text-freq-neon" />
-                  {channels.length === 0 ? 'Create your first channel' : 'Create another channel'}
+                  {channels.length === 0 ? 'Create your first channel' : 'New channel'}
                 </h3>
                 <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)]">
                   <label className="block">
@@ -457,41 +610,80 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
                       value={newGenre}
                       onChange={(event) => setNewGenre(event.target.value)}
                       maxLength={60}
-                      placeholder="House, talk, lofi…"
+                      placeholder="Music"
+                      className="h-10 w-full rounded-xl border border-tw-border bg-black px-3 text-sm text-white placeholder:text-tw-muted focus:border-freq-neon focus:outline-none"
+                    />
+                  </label>
+                  <label className="block sm:col-span-2">
+                    <span className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-tw-muted">Description (optional)</span>
+                    <input
+                      value={newDesc}
+                      onChange={(event) => setNewDesc(event.target.value)}
+                      maxLength={400}
+                      placeholder="Live from my FREQ desk."
                       className="h-10 w-full rounded-xl border border-tw-border bg-black px-3 text-sm text-white placeholder:text-tw-muted focus:border-freq-neon focus:outline-none"
                     />
                   </label>
                 </div>
-                <button
-                  type="submit"
-                  disabled={busy === 'create' || !newName.trim()}
-                  className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-black text-black transition hover:bg-freq-neon disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {busy === 'create' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create channel
-                </button>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={busy === 'create' || !newName.trim()}
+                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-black text-black transition hover:bg-freq-neon disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {busy === 'create' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create channel
+                  </button>
+                  {channels.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => { setCreateOpen(false); setNewName(''); setNewGenre(''); setNewDesc(''); setError(''); }}
+                      className="inline-flex h-10 items-center rounded-xl border border-white/15 px-4 text-sm font-bold text-tw-muted transition hover:text-white"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </form>
             )}
 
             <div className="mt-6 flex flex-col gap-2 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs leading-relaxed text-tw-muted">
                 {selected
-                  ? `Selected: ${selected.name}. FREQ Studio sends your audio — pick this channel there and press Go Live.`
-                  : 'Pick or create a channel, then open FREQ Studio.'}
+                  ? `Selected: ${selected.name}. ${desktopStudio ? 'Next, go live in Studio.' : 'Next, press Go Live in the desk.'}`
+                  : 'Pick or create a channel.'}
               </p>
-              <button
-                type="button"
-                disabled={!selected}
-                onClick={() => {
-                  if (!selected) return;
-                  rememberSelectedChannel(selected);
-                  setOpen(false);
-                  onOpenStudio(selected);
-                }}
-                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-freq-neon px-5 text-sm font-black text-black transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {desktopStudio ? 'Open Studio' : 'Continue to FREQ Studio'} <ArrowRight className="h-4 w-4" />
-              </button>
+              {desktopStudio ? (
+                <button
+                  type="button"
+                  disabled={!selected}
+                  onClick={() => {
+                    if (!selected) return;
+                    rememberSelectedChannel(selected);
+                    setOpen(false);
+                    onOpenStudio(selected);
+                  }}
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-freq-neon px-5 text-sm font-black text-black transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Open Studio <ArrowRight className="h-4 w-4" />
+                </button>
+              ) : (
+                <a
+                  href="/desk"
+                  onClick={() => {
+                    if (selected) rememberSelectedChannel(selected);
+                    setOpen(false);
+                  }}
+                  aria-disabled={!selected}
+                  className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-freq-neon px-5 text-sm font-black text-black transition hover:bg-white ${
+                    selected ? '' : 'pointer-events-none opacity-40'
+                  }`}
+                >
+                  Open desk <ArrowRight className="h-4 w-4" />
+                </a>
+              )}
             </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -412,7 +412,6 @@ function LiveDashboard(props: {
         live={onAir}
         onClose={() => setPickerOpen(false)}
         onGoLive={() => props.onGoOnAir()}
-        onOpenStation={props.onOpenSetup}
       />
     </div>
   );

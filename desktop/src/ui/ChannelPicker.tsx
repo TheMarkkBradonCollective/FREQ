@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import type { StationChannel } from '../../../shared/liveBreakdown';
 import { MAX_CHANNELS } from '../../../shared/liveBreakdown';
-import { readStudioAccount } from '../liveCatalog';
-import { useChannels } from '../channels';
+import { readStudioAccount, signInStudioAccount, studioAccountReady } from '../liveCatalog';
+import { refreshChannels, useChannels } from '../channels';
 
 export type ChannelPickerMode = 'go-live' | 'manage';
 export type ChannelPickerStart = 'pick' | 'create' | 'rename';
@@ -15,8 +15,6 @@ type ChannelPickerProps = {
   onClose: () => void;
   /** Called after the chosen channel is selected, when Go Live is pressed. */
   onGoLive?: (channel: StationChannel) => void;
-  /** Go to the Station tab / account sign in. */
-  onOpenStation?: () => void;
 };
 
 function messageOf(error: unknown, fallback: string): string {
@@ -30,7 +28,6 @@ export function ChannelPicker({
   startAction = 'pick',
   onClose,
   onGoLive,
-  onOpenStation,
 }: ChannelPickerProps) {
   const store = useChannels();
   const { channels, selected, status, error: storeError, refresh, create, rename, select, remove } = store;
@@ -45,6 +42,10 @@ export function ChannelPicker({
   const [editName, setEditName] = useState('');
   const [editGenre, setEditGenre] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   const signedOut = status === 'signed-out' || (!readStudioAccount() && status !== 'loading');
 
@@ -58,6 +59,8 @@ export function ChannelPicker({
     setCreateName('');
     setCreateGenre('');
     setCreateDesc('');
+    setAuthPassword('');
+    setAuthError('');
     if (startAction === 'create') setCreating(true);
     if (startAction === 'rename' && selected) beginEdit(selected);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,9 +78,14 @@ export function ChannelPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, startAction, signedOut, selected?.id]);
 
-  // No channels yet: open straight on the create form instead of an empty list.
+  // No channels yet: open straight on the create form with plain defaults.
   useEffect(() => {
-    if (open && !signedOut && status === 'ready' && channels.length === 0) setCreating(true);
+    if (!open || signedOut || status !== 'ready' || channels.length !== 0) return;
+    setCreating(true);
+    const account = readStudioAccount();
+    setCreateName((prev) => prev || account?.stationName || account?.displayName || account?.handle || '');
+    setCreateGenre((prev) => prev || 'Music');
+    setCreateDesc((prev) => prev || 'Live from my FREQ desk.');
   }, [open, signedOut, status, channels.length]);
 
   useEffect(() => {
@@ -99,6 +107,28 @@ export function ChannelPicker({
     setError('');
     setNotice('');
   }
+
+  const submitSignIn = async () => {
+    setAuthError('');
+    if (!studioAccountReady()) {
+      setAuthError('FREQ account is not configured in this build.');
+      return;
+    }
+    if (!authEmail.trim() || !authPassword) {
+      setAuthError('Type your FREQ account email and password.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      await signInStudioAccount(authEmail, authPassword);
+      setAuthPassword('');
+      await refreshChannels();
+    } catch (err) {
+      setAuthError(messageOf(err, 'Sign in failed.'));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
 
   const run = async (id: string, task: () => Promise<void>) => {
     setBusyId(id);
@@ -162,7 +192,7 @@ export function ChannelPicker({
       setCreateGenre('');
       setCreateDesc('');
       setEditingId('');
-      setNotice(`Channel "${made.name}" is ready${mode === 'go-live' ? '. Pick Go Live on this channel.' : '.'}`);
+      setNotice(`Channel "${made.name}" is ready${mode === 'go-live' ? '. Press Go Live.' : '.'}`);
     });
   };
 
@@ -210,16 +240,45 @@ export function ChannelPicker({
         </div>
 
         {signedOut && (
-          <div className="fq-chan-note fq-chan-note-warn">
-            Sign in with your FREQ account on the Station tab to set up channels.
-            {onOpenStation ? (
-              <div style={{ marginTop: 8 }}>
-                <button type="button" className="btn btn-sm btn-go" onClick={() => { onClose(); onOpenStation(); }}>Open Station</button>
-              </div>
-            ) : (
-              ' Close this box, then sign in below under FREQ account.'
-            )}
-          </div>
+          <form
+            className="fq-chan-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitSignIn();
+            }}
+          >
+            <b style={{ fontSize: 12 }}>Sign in with your FREQ account</b>
+            <p className="fq-chan-row-meta">Use the same account as the FREQ site. You stay right here.</p>
+            <div className="fq-chan-form-row">
+              <label>
+                Email
+                <input
+                  type="email"
+                  autoFocus
+                  value={authEmail}
+                  maxLength={120}
+                  placeholder="you@example.com"
+                  onChange={(event) => setAuthEmail(event.target.value)}
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  type="password"
+                  value={authPassword}
+                  maxLength={120}
+                  placeholder="Your password"
+                  onChange={(event) => setAuthPassword(event.target.value)}
+                />
+              </label>
+            </div>
+            {authError && <p className="fq-chan-error" role="alert">{authError}</p>}
+            <div className="fq-chan-actions">
+              <button type="submit" className="btn btn-sm btn-go" disabled={authBusy || !authEmail.trim() || !authPassword}>
+                {authBusy ? 'Signing in…' : 'Sign in'}
+              </button>
+            </div>
+          </form>
         )}
 
         {!signedOut && live && selected && (
@@ -378,7 +437,7 @@ export function ChannelPicker({
 }
 
 /** Compact channel row for the Setup screen. */
-export function ChannelCard({ live, onOpenStation }: { live: boolean; onOpenStation?: () => void }) {
+export function ChannelCard({ live }: { live: boolean }) {
   const { selected, channels, status } = useChannels();
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState<ChannelPickerStart>('pick');
@@ -395,7 +454,7 @@ export function ChannelCard({ live, onOpenStation }: { live: boolean; onOpenStat
             {selected
               ? `@${selected.relayKey}${selected.genre ? ` · ${selected.genre}` : ''}${selected.isLive ? ' · LIVE' : ''}`
               : status === 'signed-out'
-                ? 'Sign in below with your FREQ account to make a channel.'
+                ? 'Sign in to make a channel.'
                 : 'Make a channel to go live. You can have up to 3.'}
           </small>
         </div>
@@ -411,7 +470,6 @@ export function ChannelCard({ live, onOpenStation }: { live: boolean; onOpenStat
         live={live}
         startAction={start}
         onClose={() => setOpen(false)}
-        onOpenStation={onOpenStation}
       />
     </>
   );

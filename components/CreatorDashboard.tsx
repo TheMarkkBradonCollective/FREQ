@@ -11,7 +11,6 @@ import HostChannelBar from './ChannelGoLive';
 interface CreatorDashboardProps {
   onNavigate: (view: AppView) => void;
   signedIn?: boolean;
-  onNeedSignIn?: () => void;
   onOpenStudio?: (channel: StationChannel | null) => void;
   onChannelsChanged?: () => void;
   desktopStudio?: boolean;
@@ -20,7 +19,6 @@ interface CreatorDashboardProps {
 const CreatorDashboard: React.FC<CreatorDashboardProps> = ({
   onNavigate,
   signedIn = false,
-  onNeedSignIn = () => undefined,
   onOpenStudio = () => onNavigate(AppView.STUDIO),
   onChannelsChanged,
   desktopStudio = false,
@@ -88,7 +86,6 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({
 
           <HostChannelBar
             signedIn={signedIn}
-            onNeedSignIn={onNeedSignIn}
             onOpenStudio={onOpenStudio}
             onChannelsChanged={onChannelsChanged}
             variant="dashboard"

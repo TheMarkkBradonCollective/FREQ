@@ -557,7 +557,6 @@ const App: React.FC = () => {
             hostPanel={
               <HostChannelBar
                 signedIn={Boolean(user)}
-                onNeedSignIn={() => openAuth('signin')}
                 onOpenStudio={openStudioForChannel}
                 onChannelsChanged={() => void refreshUser()}
                 desktopStudio={isDesktopHost()}
@@ -606,7 +605,6 @@ const App: React.FC = () => {
           <CreatorDashboard
             onNavigate={handleNavigation}
             signedIn={Boolean(user)}
-            onNeedSignIn={() => openAuth('signin')}
             onOpenStudio={openStudioForChannel}
             onChannelsChanged={() => void refreshUser()}
             desktopStudio={isDesktopHost()}

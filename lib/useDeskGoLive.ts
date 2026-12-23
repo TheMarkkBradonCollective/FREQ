@@ -20,6 +20,8 @@ export type UseDeskGoLive = {
   signedIn: boolean;
   authChecked: boolean;
   channels: StationChannel[];
+  channelsLoading: boolean;
+  channelError: string;
   selectedChannelId: string;
   selectedChannel: StationChannel | null;
   selectChannel: (id: string) => void;
@@ -47,6 +49,8 @@ export function useDeskGoLive(options: {
   const [token, setToken] = useState<string | null>(() => getSessionToken());
   const [authChecked, setAuthChecked] = useState(false);
   const [channels, setChannels] = useState<StationChannel[]>([]);
+  const [channelsLoading, setChannelsLoading] = useState(false);
+  const [channelError, setChannelError] = useState('');
   const [selectedChannelId, setSelectedChannelId] = useState('');
   const [state, setState] = useState<DeskLiveState>(() => initialLiveState());
   const [driverText, setDriverText] = useState('');
@@ -66,22 +70,24 @@ export function useDeskGoLive(options: {
     });
   })();
   const supportMessage = support.message;
-  const notice = !token
-    ? 'Sign in to FREQ on this site, then come back to this desk to go live.'
-    : '';
+  const notice = !token ? 'Sign in to go live.' : '';
 
   const refreshChannels = useCallback(async () => {
     const current = getSessionToken();
     setToken(current);
     if (!current) {
       setChannels([]);
+      setChannelError('');
+      setChannelsLoading(false);
       setAuthChecked(true);
       return;
     }
+    setChannelsLoading(true);
     try {
       const data = await listChannels();
       const next = Array.isArray(data.channels) ? data.channels : [];
       setChannels(next);
+      setChannelError('');
       const stored = readSelectedChannelId();
       const pick =
         next.find((channel) => channel.id === selectedRef.current) ??
@@ -93,9 +99,10 @@ export function useDeskGoLive(options: {
         setSelectedChannelId(pick.id);
         rememberSelectedChannel({ id: pick.id, name: pick.name });
       }
-    } catch {
-      /* offline or signed out: the plain notice line covers it */
+    } catch (error) {
+      setChannelError(error instanceof Error && error.message ? error.message : 'Could not load your channels.');
     } finally {
+      setChannelsLoading(false);
       setAuthChecked(true);
     }
   }, []);
@@ -204,6 +211,8 @@ export function useDeskGoLive(options: {
     signedIn: Boolean(token),
     authChecked,
     channels,
+    channelsLoading,
+    channelError,
     selectedChannelId,
     selectedChannel,
     selectChannel,

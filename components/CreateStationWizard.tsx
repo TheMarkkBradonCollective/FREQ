@@ -51,7 +51,7 @@ const CreateStationWizard: React.FC<CreateStationWizardProps> = ({ onComplete, o
         <div className="mb-6 text-center">
           <p className="text-[10.5px] font-extrabold uppercase tracking-[0.24em] text-freq-neon">One step · up to 3 channels</p>
           <h1 className="mt-2 text-3xl font-black tracking-tighter text-white sm:text-4xl">MAKE A CHANNEL</h1>
-          <p className="mt-2 text-sm text-tw-muted">Name it once. Then open FREQ Studio, pick this channel and press Go Live.</p>
+          <p className="mt-2 text-sm text-tw-muted">Name it once. Then open the desk and press Go Live.</p>
         </div>
 
         <form onSubmit={submit} className="freq-glass rounded-3xl p-5 sm:p-8">
@@ -105,7 +105,7 @@ const CreateStationWizard: React.FC<CreateStationWizardProps> = ({ onComplete, o
           )}
 
           <ol className="mt-5 grid gap-2 text-xs text-tw-muted sm:grid-cols-3">
-            {['Sign in', 'Make a channel', 'Go Live in Studio'].map((step, index) => (
+            {['Sign in', 'Make a channel', 'Press Go Live'].map((step, index) => (
               <li key={step} className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2">
                 <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-freq-neon/15 font-mono text-[10px] font-bold text-freq-neon">{index + 1}</span>
                 {step}
