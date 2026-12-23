@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { isTransportPlaying, subscribeTransport } from './transportBus';
 import { canvasDpr, isLiteMode } from '../perf';
+import { meterGap, meterInset, meterPalette, type LightsLevel, type MeterPalette } from '../dj/lights';
 
 interface MeterProps {
   read: () => number;
@@ -8,21 +9,20 @@ interface MeterProps {
   className?: string;
   /** DJ desk LED bar: green, amber, then red segments. */
   rgb?: boolean;
+  /** Desk lights level for the LED bar: Soft (dimmer, thinner) or Bright (1.4.13). */
+  level?: LightsLevel;
 }
 
 const SEGMENTS = 24;
 const LIT_COLORS = ['#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#b58f8f'];
 const OFF_COLOR = '#121612';
-const RGB_LIT = ['#4ade80', '#ffc857', '#ff5c5c'] as const;
-const RGB_OFF_COLOR = '#0c110d';
-const RGB_PEAK_COLOR = '#f4f7f2';
 
-function segmentColor(index: number, total: number, rgb: boolean): string {
+function segmentColor(index: number, total: number, rgb: boolean, palette: MeterPalette): string {
   const at = index / Math.max(1, total - 1);
   if (rgb) {
-    if (at < 0.6) return RGB_LIT[0];
-    if (at < 0.82) return RGB_LIT[1];
-    return RGB_LIT[2];
+    if (at < 0.6) return palette.green;
+    if (at < 0.82) return palette.amber;
+    return palette.red;
   }
   if (at < 0.62) return LIT_COLORS[0];
   if (at < 0.74) return LIT_COLORS[3];
@@ -35,7 +35,7 @@ function segmentColor(index: number, total: number, rgb: boolean): string {
  * Segmented LED meter drawn on one canvas. Runs at ~30 fps only while the level
  * or peak hold moves; when idle it falls back to a 4 Hz poll and stops rAF.
  */
-export function Meter({ read, horizontal = false, className = '', rgb = false }: MeterProps) {
+export function Meter({ read, horizontal = false, className = '', rgb = false, level = 'bright' }: MeterProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const readRef = useRef(read);
   readRef.current = read;
@@ -46,6 +46,10 @@ export function Meter({ read, horizontal = false, className = '', rgb = false }:
     if (!el) return;
     const ctx = el.getContext('2d');
     if (!ctx) return;
+    const palette = meterPalette(level);
+    const softMeter = rgb && level === 'soft';
+    const gap = rgb ? meterGap(level) : 1;
+    const inset = rgb ? meterInset(level) : 0;
     let ratio = 1;
     let width = 0;
     let height = 0;
@@ -74,17 +78,19 @@ export function Meter({ read, horizontal = false, className = '', rgb = false }:
       painter.clearRect(0, 0, w, h);
       const lit = Math.round(Math.max(0, Math.min(1, value)) * SEGMENTS);
       const peakAt = Math.round(Math.max(0, Math.min(1, held)) * SEGMENTS);
-      const gap = 1;
       const span = (horizontal ? w : h) / SEGMENTS;
       for (let i = 0; i < SEGMENTS; i += 1) {
         const on = i < lit || (peakAt > 0 && i === Math.min(SEGMENTS - 1, peakAt - 1) && held > 0.01 && i >= lit);
         painter.fillStyle = on
-          ? (i === peakAt - 1 && i >= lit ? (rgb ? RGB_PEAK_COLOR : '#e7ece4') : segmentColor(i, SEGMENTS, rgb))
-          : (rgb ? RGB_OFF_COLOR : OFF_COLOR);
-        const start = i * span;
+          ? (i === peakAt - 1 && i >= lit ? (rgb ? palette.peak : '#e7ece4') : segmentColor(i, SEGMENTS, rgb, palette))
+          : (rgb ? palette.off : OFF_COLOR);
+        const start = i * span + (softMeter ? gap / 2 : 0);
         const len = Math.max(1, span - gap);
-        if (horizontal) painter.fillRect(start, 0, len, h);
-        else painter.fillRect(0, h - start - len, w, len);
+        if (horizontal) {
+          painter.fillRect(start, inset, len, Math.max(1, h - inset * 2));
+        } else {
+          painter.fillRect(inset, h - start - len, Math.max(1, w - inset * 2), len);
+        }
       }
     };
     drawRef.current = draw;
@@ -170,7 +176,7 @@ export function Meter({ read, horizontal = false, className = '', rgb = false }:
       document.removeEventListener('visibilitychange', onVisibility);
       observer?.disconnect();
     };
-  }, [horizontal, rgb]);
+  }, [horizontal, rgb, level]);
 
   return (
     <div className={`meter ${horizontal ? 'meter-h' : ''} ${className}`}>

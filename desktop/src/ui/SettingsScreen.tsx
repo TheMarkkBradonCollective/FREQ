@@ -10,8 +10,8 @@ import { savedTimeLabel, type FolderState } from '../dj/musicFolder';
 import { Dock, Switch } from './Dock';
 import { ShareLinks } from './ShareLinks';
 import { isLiteMode, PERF_EVENT, readPerfSetting, setPerfSetting, systemInfo, type PerfSetting } from '../perf';
-import { setLightsOn } from '../dj/lights';
-import { useLightsOn } from './useLights';
+import { setLightsLevel, setLightsOn, type LightsLevel } from '../dj/lights';
+import { useLightsLevel, useLightsOn } from './useLights';
 
 type Props = {
   role: AppRole;
@@ -36,6 +36,7 @@ export function SettingsScreen(props: Props) {
   const [perf, setPerf] = useState<PerfSetting>(readPerfSetting);
   const [liteNow, setLiteNow] = useState(isLiteMode);
   const lightsOn = useLightsOn();
+  const lightsLevel = useLightsLevel();
   const sys = systemInfo();
   useEffect(() => {
     const sync = () => { setPerf(readPerfSetting()); setLiteNow(isLiteMode()); };
@@ -93,8 +94,26 @@ export function SettingsScreen(props: Props) {
         <Dock title="Desk lights">
           <div className="stack">
             <Switch checked={lightsOn} onChange={(on) => setLightsOn(on)} label="RGB lights on the DJ desk" />
+            <div className="row">
+              <span className="grow">Lights level</span>
+              {([
+                ['soft', 'Soft'],
+                ['bright', 'Bright'],
+              ] as [LightsLevel, string][]).map(([level, label]) => (
+                <button
+                  key={level}
+                  type="button"
+                  className={`btn ${lightsLevel === level ? 'btn-on' : ''}`}
+                  aria-pressed={lightsLevel === level}
+                  onClick={() => setLightsLevel(level)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <p className="hint">
               Lights the DJ buttons, pads, knobs, faders and level meters in colour on the black and green desk. Turn it off for the calm green desk.
+              Soft keeps the light dark and subtle. Bright is the original 1.4.13 look. Both are saved on this computer.
             </p>
           </div>
         </Dock>

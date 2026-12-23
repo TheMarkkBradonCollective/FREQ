@@ -1,8 +1,9 @@
 /**
- * FREQ Studio 1.4.13 — DJ desk lights.
- * Fixed colour per control group, plus simple green/amber/red meter helpers.
+ * FREQ Studio 1.4.15 — DJ desk lights.
+ * Fixed colour per control group, two light levels (Soft default, Bright = 1.4.13),
+ * and simple green/amber/red meter helpers.
  * The lights are pure CSS on top of the charcoal and faded green desk.
- * Turn them off in Settings and the calm 1.4.12 look comes back.
+ * Turn them off in Settings and the calm green desk comes back.
  */
 
 export type LightGroup =
@@ -53,7 +54,7 @@ export const LIGHT_COLORS: Record<LightGroup, string> = {
   record: '#ff5c5c',
 };
 
-/** Meter colours, from the bottom of the bar to the top. */
+/** Bright meter colours (the 1.4.13 look), from the bottom of the bar to the top. */
 export const METER_COLORS = {
   green: '#4ade80',
   amber: '#ffc857',
@@ -62,7 +63,25 @@ export const METER_COLORS = {
   peak: '#f4f7f2',
 } as const;
 
+/** Soft meter colours: low-brightness bands, near-black unlit segments, muted peak. */
+export const METER_COLORS_SOFT = {
+  green: '#4f9a70',
+  amber: '#b08a4a',
+  red: '#ad5555',
+  off: '#080c09',
+  peak: '#c9d2c5',
+} as const;
+
 export type MeterBand = 'green' | 'amber' | 'red';
+export type MeterPalette = { green: string; amber: string; red: string; off: string; peak: string };
+
+/** The two desk light levels: Soft is the new default, Bright is the 1.4.13 look. */
+export type LightsLevel = 'soft' | 'bright';
+export const LIGHTS_DEFAULT_LEVEL: LightsLevel = 'soft';
+
+export function normalizeLightsLevel(value: unknown): LightsLevel {
+  return value === 'bright' ? 'bright' : 'soft';
+}
 
 /** 0 to 1, clamped. Used for meter rings and LED bars. */
 export function clampLevel(level: number): number {
@@ -76,7 +95,7 @@ export function meterLevel(value: number, min: number, max: number): number {
   return clampLevel((value - min) / (max - min));
 }
 
-/** Green up to 60%, amber up to 82%, then red. */
+/** Green up to 60%, amber up to 82%, then red. Same bands at both levels. */
 export function meterBand(level: number): MeterBand {
   const at = clampLevel(level);
   if (at < 0.6) return 'green';
@@ -84,9 +103,23 @@ export function meterBand(level: number): MeterBand {
   return 'red';
 }
 
-/** Colour for a meter ring or bar at this level. */
-export function meterColor(level: number): string {
-  return METER_COLORS[meterBand(level)];
+export function meterPalette(lightsLevel: LightsLevel): MeterPalette {
+  return normalizeLightsLevel(lightsLevel) === 'bright' ? METER_COLORS : METER_COLORS_SOFT;
+}
+
+/** Colour for a meter ring or bar at this level. Defaults to the Soft palette. */
+export function meterColor(level: number, lightsLevel: LightsLevel = LIGHTS_DEFAULT_LEVEL): string {
+  return meterPalette(lightsLevel)[meterBand(level)];
+}
+
+/** Gap between meter segments, in CSS pixels. Soft uses thinner segments. */
+export function meterGap(lightsLevel: LightsLevel): number {
+  return normalizeLightsLevel(lightsLevel) === 'bright' ? 1 : 2;
+}
+
+/** Side inset for meter segments, in CSS pixels. Soft draws a narrower lit strip. */
+export function meterInset(lightsLevel: LightsLevel): number {
+  return normalizeLightsLevel(lightsLevel) === 'bright' ? 0 : 1;
 }
 
 /** Class helper for lit controls: "on" glows, "" is the dim idle state. */
@@ -95,6 +128,7 @@ export function lightClass(on: boolean): 'on' | '' {
 }
 
 const KEY = 'freq.djLights';
+export const LIGHTS_LEVEL_KEY = 'freq.djLightsLevel';
 export const LIGHTS_EVENT = 'freq-lights-change';
 
 /** Lights are on by default. Stored per computer. */
@@ -107,10 +141,30 @@ export function readLightsOn(): boolean {
   }
 }
 
-/** Puts or removes the html.dj-lights class that switches the CSS lights on. */
+/** Soft is the default. Stored per computer; only an explicit "bright" selects Bright. */
+export function readLightsLevel(): LightsLevel {
+  try {
+    if (typeof localStorage === 'undefined') return LIGHTS_DEFAULT_LEVEL;
+    return normalizeLightsLevel(localStorage.getItem(LIGHTS_LEVEL_KEY));
+  } catch {
+    return LIGHTS_DEFAULT_LEVEL;
+  }
+}
+
+/** Puts or removes the html.dj-lights and level classes that switch the CSS lights on. */
 export function applyLights(): void {
   if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('dj-lights', readLightsOn());
+  const root = document.documentElement.classList;
+  const level = readLightsLevel();
+  root.toggle('dj-lights', readLightsOn());
+  root.toggle('dj-lights-soft', level === 'soft');
+  root.toggle('dj-lights-bright', level === 'bright');
+}
+
+function announceLights(level: LightsLevel = readLightsLevel()): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(LIGHTS_EVENT, { detail: { on: readLightsOn(), level } }));
+  }
 }
 
 export function setLightsOn(on: boolean): void {
@@ -120,7 +174,18 @@ export function setLightsOn(on: boolean): void {
     /* private mode */
   }
   applyLights();
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(LIGHTS_EVENT, { detail: { on } }));
+  announceLights();
+}
+
+export function setLightsLevel(level: LightsLevel): void {
+  const next = normalizeLightsLevel(level);
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(LIGHTS_LEVEL_KEY, next);
+  } catch {
+    /* private mode */
+  }
+  applyLights();
+  announceLights(next);
 }
 
 /** Called once at app start before React renders. */
@@ -130,8 +195,8 @@ export function initLights(): void {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key !== KEY) return;
+    if (event.key !== KEY && event.key !== LIGHTS_LEVEL_KEY) return;
     applyLights();
-    window.dispatchEvent(new CustomEvent(LIGHTS_EVENT, { detail: { on: readLightsOn() } }));
+    announceLights();
   });
 }

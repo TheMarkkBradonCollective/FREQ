@@ -12,7 +12,7 @@ import type { DeckId, StudioEngine } from '../studioEngine';
 import { DECKS, DECK_COLOR, type Desk } from './Desk';
 import { PAD_FX_COLORS, PAD_FX_HOLD_LABEL, PAD_FX_KINDS, PAD_FX_LABELS, padColor, padModeColor } from '../dj/padStyle';
 import { LIGHT_COLORS, meterColor, meterLevel } from '../dj/lights';
-import { useLightsOn } from './useLights';
+import { useLightsLevel, useLightsOn } from './useLights';
 import { LibraryView } from './DjLibrary';
 import { ControllerDeck } from './ControllerDeck';
 import { ControllerProfilePanel } from './ControllerProfilePanel';
@@ -78,10 +78,11 @@ const Knob = React.memo(function Knob({
 }) {
   const angle = ((value - min) / (max - min || 1)) * 270 - 135;
   const amount = meterLevel(value, min, max);
+  const lightsLevel = useLightsLevel();
   return (
     <label className={`dj2-knob ${knobClass}`} title={`${label} ${value.toFixed(2)} — double-click to reset`}>
       <span className="dj2-knob-wrap">
-        <span className="dj2-knob-ring" style={{ ['--amt' as string]: amount, ['--lt' as string]: meterColor(amount) }} aria-hidden="true" />
+        <span className="dj2-knob-ring" style={{ ['--amt' as string]: amount, ['--lt' as string]: meterColor(amount, lightsLevel) }} aria-hidden="true" />
         <span className="dj2-knob-dial" style={{ ['--angle' as string]: `${angle}deg` }}>
           <i />
         </span>
@@ -687,6 +688,7 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
   const djMic = showMics.mics.find((mic) => mic.team === 'dj');
   const micOwner = readAppRole() === 'dj' ? 'dj' : 'host';
   const lightsOn = useLightsOn();
+  const lightsLevel = useLightsLevel();
   const micGain = djMic?.gain ?? desk.micGain;
 
   useEffect(() => {
@@ -736,7 +738,7 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
         ))}
       </div>
       <div className="dj2-ch-below">
-        <Meter read={() => engine.level(id)} rgb={lightsOn} />
+        <Meter read={() => engine.level(id)} rgb={lightsOn} level={lightsLevel} />
         <VFader
           value={desk.fader[id]}
           min={0}
@@ -793,7 +795,7 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
         <div className="dj2-ch dj2-ch-mic" style={{ ['--deck' as string]: '#d6bcbc' }}>
           <div className="dj2-ch-head">MIC</div>
           <div className="dj2-ch-below">
-            <Meter read={() => engine.level('MIC')} rgb={lightsOn} />
+            <Meter read={() => engine.level('MIC')} rgb={lightsOn} level={lightsLevel} />
             <VFader
               value={micGain}
               min={0}
@@ -832,8 +834,8 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
           <div className="dj2-master-lr"><span>L</span><span>R</span></div>
           <div className="dj2-ch-below">
             <div className="dj2-master-meters">
-              <Meter read={() => engine.stereoLevel().left} rgb={lightsOn} />
-              <Meter read={() => engine.stereoLevel().right} rgb={lightsOn} />
+              <Meter read={() => engine.stereoLevel().left} rgb={lightsOn} level={lightsLevel} />
+              <Meter read={() => engine.stereoLevel().right} rgb={lightsOn} level={lightsLevel} />
             </div>
             {showMaster && (
               <VFader

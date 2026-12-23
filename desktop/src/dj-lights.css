@@ -1,11 +1,14 @@
 /* =====================================================================
-   FREQ Studio 1.4.13 — DJ desk lights.
+   FREQ Studio 1.4.15 — DJ desk lights.
    Loaded after desk-148.css. Every rule needs html.dj-lights, so turning
-   the setting off in Settings returns the calm 1.4.12 charcoal/green desk.
-   Static CSS only: no animations or loops. Labels stay white on dark.
+   the setting off in Settings returns the calm green and charcoal desk.
+   Two levels live on <html>:
+     html.dj-lights.dj-lights-soft   — new default, dark and subtle console
+     html.dj-lights.dj-lights-bright — the 1.4.13 look, kept unchanged
+   Static CSS only: no animations or loops. Labels stay readable on dark.
    ===================================================================== */
 
-/* ---------- Fixed colour for each control group ---------- */
+/* ---------- Fixed colour for each control group (both levels) ---------- */
 html.dj-lights .dj-screen.dj2 .dj2-play { --lt: #57e389; }
 html.dj-lights .dj-screen.dj2 .dj2-cue { --lt: #ffb44d; }
 html.dj-lights .dj-screen.dj2 .dj2-tbtn { --lt: #4fd8ff; }
@@ -32,8 +35,277 @@ html.dj-lights .dj-screen.dj2 .dj2-mixer .djv-chip { --lt: #b8f25e; }
 html.dj-lights .dj-screen.dj2 .dj2-pitch-btns button { --lt: #5dffa8; }
 html.dj-lights .dj-screen.dj2 .dj2-eject { --lt: #8fae7b; }
 
-/* ---------- Idle state: charcoal with a soft coloured backlight ---------- */
-html.dj-lights .dj-screen.dj2 :is(
+/* ---------- Knob ring frame (both levels) ---------- */
+.dj-screen.dj2 .dj2-knob-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dj-screen.dj2 .dj2-knob-ring {
+  display: none;
+  pointer-events: none;
+}
+
+/* =====================================================================
+   SOFT (default) — dark, calm console. Near-black fills, thin bright edge,
+   small soft accents, cut glow. No bloom into neighbours.
+   ===================================================================== */
+
+/* ---------- Idle buttons: near-black charcoal, almost no tint ---------- */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 :is(
+  .dj2-play, .dj2-cue, .dj2-tbtn, .dj2-loop-btn, .dj2-jump button, .dj2-foot-btn,
+  .dj2-fx-btn, .dj2-fx-on, .dj2-chip, .dj2-ch-pfl, .dj2-ch-assign button,
+  .dj2-pitch-btns button, .dj2-fxbar-beats button, .dj2-eject,
+  .dj2-mixer .djv-chip
+) {
+  color: #c3ccc0;
+  background: linear-gradient(180deg, #101410, #0b0e0b);
+  border-color: color-mix(in srgb, var(--lt, #8fae7b) 16%, #222922);
+  box-shadow:
+    inset 0 0 2px color-mix(in srgb, var(--lt, #8fae7b) 6%, transparent),
+    0 0 1px color-mix(in srgb, var(--lt, #8fae7b) 7%, transparent);
+  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-foot-btn {
+  background: linear-gradient(180deg, #0f130f, #0b0e0b);
+}
+
+/* ---------- Lit buttons: dark tinted fill, thin bright edge, small soft glow ---------- */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 :is(
+  .dj2-play-on, .dj2-cue-on, .dj2-tbtn.on, .dj2-loop-btn.on, .dj2-foot-btn.on,
+  .dj2-fx-btn.on, .dj2-fx-on.on, .dj2-chip.on, .dj2-chip.dj2-rec-on,
+  .dj2-ch-pfl.on, .dj2-ch-assign button.on,
+  .dj2-fxbar-beats button.on, .dj2-mixer .djv-chip.on
+) {
+  color: #e6ede3 !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lt, #5dffa8) 22%, #10140f) 0%,
+    color-mix(in srgb, var(--lt, #5dffa8) 11%, #0a0d0a) 100%
+  ) !important;
+  border-color: color-mix(in srgb, var(--lt, #5dffa8) 64%, #e7ece4) !important;
+  box-shadow:
+    0 0 4px color-mix(in srgb, var(--lt, #5dffa8) 26%, transparent),
+    0 0 1px color-mix(in srgb, var(--lt, #5dffa8) 38%, transparent),
+    inset 0 0 3px color-mix(in srgb, var(--lt, #5dffa8) 12%, transparent) !important;
+  text-shadow: 0 0 2px color-mix(in srgb, var(--lt, #5dffa8) 22%, transparent);
+}
+
+/* Momentary press: a small step up, still calm. */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 :is(
+  .dj2-play, .dj2-loop-btn, .dj2-jump button, .dj2-foot-btn, .dj2-fx-btn,
+  .dj2-chip, .dj2-ch-pfl, .dj2-pitch-btns button, .dj2-fxbar-beats button
+):active:not(:disabled) {
+  color: #eef3ea !important;
+  border-color: color-mix(in srgb, var(--lt, #5dffa8) 58%, #e7ece4) !important;
+  box-shadow:
+    0 0 4px color-mix(in srgb, var(--lt, #5dffa8) 24%, transparent),
+    inset 0 0 3px color-mix(in srgb, var(--lt, #5dffa8) 12%, transparent) !important;
+}
+
+/* Disabled controls stay clearly off. */
+html.dj-lights .dj-screen.dj2 :is(.dj2-play, .dj2-cue, .dj2-chip, .dj2-eject):disabled {
+  box-shadow: none;
+  opacity: 0.3;
+}
+
+/* ---------- Pad modes: faint idle backlight, calm lit accent ---------- */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad-modes button {
+  --lt: var(--mode, #8fae7b);
+  color: #bcc6b9;
+  background: linear-gradient(180deg, #101410, #0b0e0b) !important;
+  border-color: color-mix(in srgb, var(--lt) 18%, #222922) !important;
+  box-shadow:
+    inset 0 0 2px color-mix(in srgb, var(--lt) 6%, transparent),
+    0 0 1px color-mix(in srgb, var(--lt) 6%, transparent) !important;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad-modes button.on {
+  color: #e6ede3 !important;
+  background: color-mix(in srgb, var(--lt) 18%, #0d110d) !important;
+  border-color: color-mix(in srgb, var(--lt) 58%, #e7ece4) !important;
+  box-shadow:
+    0 0 4px color-mix(in srgb, var(--lt) 22%, transparent),
+    inset 0 0 3px color-mix(in srgb, var(--lt) 10%, transparent) !important;
+  text-shadow: 0 0 2px color-mix(in srgb, var(--lt) 18%, transparent);
+}
+
+/* ---------- Pads: faint idle backlight, calm lit glow, no strong bloom ---------- */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad {
+  color: #c3ccc0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--pad, #8fae7b) 9%, #0d110d) 0%,
+    color-mix(in srgb, var(--pad, #8fae7b) 4%, #090c09) 100%
+  );
+  border-color: color-mix(in srgb, var(--pad, #8fae7b) 24%, #1c231b);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  box-shadow:
+    inset 0 0 3px color-mix(in srgb, var(--pad, #8fae7b) 7%, transparent),
+    0 0 2px color-mix(in srgb, var(--pad, #8fae7b) 6%, transparent);
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad::before {
+  background: var(--pad, #8fae7b);
+  opacity: 0.45;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad:hover {
+  color: #e7ece4;
+  border-color: color-mix(in srgb, var(--pad, #8fae7b) 42%, #1c231b);
+  box-shadow:
+    inset 0 0 4px color-mix(in srgb, var(--pad, #8fae7b) 11%, transparent),
+    0 0 3px color-mix(in srgb, var(--pad, #8fae7b) 11%, transparent);
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad.on {
+  color: #e9efe6;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--pad, #8fae7b) 24%, #0e120e) 0%,
+    color-mix(in srgb, var(--pad, #8fae7b) 12%, #080b08) 100%
+  );
+  border-color: color-mix(in srgb, var(--pad, #8fae7b) 60%, #2a3328);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  box-shadow:
+    0 0 4px color-mix(in srgb, var(--pad, #8fae7b) 24%, transparent),
+    0 0 1px color-mix(in srgb, var(--pad, #8fae7b) 38%, transparent),
+    inset 0 0 3px color-mix(in srgb, var(--pad, #8fae7b) 12%, transparent);
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad.on::before {
+  background: color-mix(in srgb, var(--pad, #8fae7b) 72%, #e7ece4);
+  opacity: 0.62;
+}
+/* HOLD pad: dim white accent, not a bright white fill. */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad-hold {
+  color: #cfd7cc;
+  border-color: color-mix(in srgb, #e7ece4 20%, #1c231b);
+  background: linear-gradient(180deg, #111511, #0b0e0b);
+  box-shadow:
+    inset 0 0 2px rgba(231, 236, 228, 0.08),
+    0 0 1px rgba(231, 236, 228, 0.08);
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad-hold::before {
+  background: #cfd6cb;
+  opacity: 0.42;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad-hold.on {
+  color: #dfe5dc !important;
+  background: linear-gradient(180deg, color-mix(in srgb, #e7ece4 20%, #10140f) 0%, color-mix(in srgb, #e7ece4 10%, #0a0d0a) 100%) !important;
+  border-color: color-mix(in srgb, #e7ece4 52%, #2a3328) !important;
+  box-shadow:
+    0 0 4px rgba(231, 236, 228, 0.18),
+    0 0 1px rgba(231, 236, 228, 0.24),
+    inset 0 0 3px rgba(231, 236, 228, 0.09) !important;
+  text-shadow: 0 0 2px rgba(231, 236, 228, 0.16);
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pad-hold.on::before {
+  background: #d7ded4;
+  opacity: 0.55;
+}
+
+/* ---------- Knob rings: thin and muted, low-brightness green/amber/red fill ---------- */
+html.dj-lights .dj-screen.dj2 .dj2-knob-ring {
+  display: block;
+  position: absolute;
+  border-radius: 50%;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-knob-ring {
+  inset: -2px;
+  background: conic-gradient(
+    from 225deg,
+    var(--lt, #4f9a70) 0deg,
+    var(--lt, #4f9a70) calc(var(--amt, 0) * 270deg),
+    rgba(143, 174, 123, 0.16) calc(var(--amt, 0) * 270deg),
+    rgba(143, 174, 123, 0.16) 270deg,
+    transparent 270deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.1px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.1px));
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--lt, #4f9a70) 24%, transparent));
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-knob:hover .dj2-knob-ring {
+  background: conic-gradient(
+    from 225deg,
+    var(--lt, #4f9a70) 0deg,
+    var(--lt, #4f9a70) calc(var(--amt, 0) * 270deg),
+    rgba(143, 174, 123, 0.25) calc(var(--amt, 0) * 270deg),
+    rgba(143, 174, 123, 0.25) 270deg,
+    transparent 270deg
+  );
+}
+html.freq-lite.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-knob-ring {
+  filter: none;
+}
+
+/* ---------- Faders and crossfader: dim tinted line, soft thumb glow ---------- */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .vfader::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--lt, #5dffa8) 32%, #10140f) 0,
+    color-mix(in srgb, var(--lt, #5dffa8) 32%, #10140f) calc(var(--pos, 0) * 100%),
+    #141914 calc(var(--pos, 0) * 100%),
+    #141914 100%
+  );
+  border-color: color-mix(in srgb, var(--lt, #5dffa8) 26%, #222922);
+  box-shadow: inset 0 0 0 1px #000;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .vfader::-webkit-slider-thumb {
+  border-color: color-mix(in srgb, var(--lt, #5dffa8) 38%, #9aa394);
+  box-shadow:
+    0 0 4px color-mix(in srgb, var(--lt, #5dffa8) 24%, transparent),
+    0 2px 3px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-xfader .hfader::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--lt-a, #5dffa8) 32%, #10140f) 0,
+      color-mix(in srgb, var(--lt-b, #4fd8ff) 32%, #10140f) 100%
+    ) 0 0 / calc(var(--pos, 0.5) * 100%) 100% no-repeat,
+    #141914;
+  border-color: color-mix(in srgb, var(--lt-b, #4fd8ff) 26%, #222922);
+  box-shadow: inset 0 0 0 1px #000;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-xfader .hfader::-webkit-slider-thumb {
+  border-color: color-mix(in srgb, #e7ece4 55%, #7c8779);
+  box-shadow:
+    0 0 4px color-mix(in srgb, var(--lt-a, #5dffa8) 22%, transparent),
+    0 0 4px color-mix(in srgb, var(--lt-b, #4fd8ff) 20%, transparent),
+    0 2px 3px rgba(0, 0, 0, 0.65);
+}
+
+/* ---------- Mixer Beat FX bar: dim violet accent ---------- */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-fxbar {
+  border-color: color-mix(in srgb, #c07dff 15%, var(--dj2-line, #252c24));
+  box-shadow: none;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-fxbar-label {
+  color: #b9a6c9;
+  text-shadow: none;
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-fxbar select {
+  color: #dfe6db;
+  border-color: color-mix(in srgb, #c07dff 24%, #222922);
+  box-shadow: 0 0 2px rgba(192, 125, 255, 0.1);
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-fxbar-depth input,
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-fx-depth input {
+  accent-color: color-mix(in srgb, #c07dff 62%, #5a6a5a);
+}
+
+/* ---------- Small desk header lights: dim ---------- */
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-pill-on {
+  box-shadow: 0 0 4px rgba(143, 174, 123, 0.28);
+}
+html.dj-lights.dj-lights-soft .dj-screen.dj2 .dj2-mark {
+  box-shadow: 0 0 5px rgba(93, 255, 168, 0.2), inset 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+/* =====================================================================
+   BRIGHT — the 1.4.13 look, kept pixel for pixel for comparison.
+   ===================================================================== */
+
+/* Idle state: charcoal with a soft coloured backlight. */
+html.dj-lights.dj-lights-bright .dj-screen.dj2 :is(
   .dj2-play, .dj2-cue, .dj2-tbtn, .dj2-loop-btn, .dj2-jump button, .dj2-foot-btn,
   .dj2-fx-btn, .dj2-fx-on, .dj2-chip, .dj2-ch-pfl, .dj2-ch-assign button,
   .dj2-pitch-btns button, .dj2-fxbar-beats button, .dj2-eject,
@@ -46,12 +318,12 @@ html.dj-lights .dj-screen.dj2 :is(
     0 0 3px color-mix(in srgb, var(--lt, #8fae7b) 14%, transparent);
   transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
-html.dj-lights .dj-screen.dj2 .dj2-foot-btn {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-foot-btn {
   background-color: color-mix(in srgb, var(--lt, #8fae7b) 6%, #10140f);
 }
 
-/* ---------- Lit state: bright coloured rim and glow, white label ---------- */
-html.dj-lights .dj-screen.dj2 :is(
+/* Lit state: bright coloured rim and glow, white label. */
+html.dj-lights.dj-lights-bright .dj-screen.dj2 :is(
   .dj2-play-on, .dj2-cue-on, .dj2-tbtn.on, .dj2-loop-btn.on, .dj2-foot-btn.on,
   .dj2-fx-btn.on, .dj2-fx-on.on, .dj2-chip.on, .dj2-chip.dj2-rec-on,
   .dj2-ch-pfl.on, .dj2-ch-assign button.on,
@@ -72,7 +344,7 @@ html.dj-lights .dj-screen.dj2 :is(
 }
 
 /* Momentary press lights the same way. */
-html.dj-lights .dj-screen.dj2 :is(
+html.dj-lights.dj-lights-bright .dj-screen.dj2 :is(
   .dj2-play, .dj2-loop-btn, .dj2-jump button, .dj2-foot-btn, .dj2-fx-btn,
   .dj2-chip, .dj2-ch-pfl, .dj2-pitch-btns button, .dj2-fxbar-beats button
 ):active:not(:disabled) {
@@ -83,14 +355,8 @@ html.dj-lights .dj-screen.dj2 :is(
     inset 0 0 7px color-mix(in srgb, var(--lt, #5dffa8) 32%, transparent) !important;
 }
 
-/* Disabled controls stay clearly off. */
-html.dj-lights .dj-screen.dj2 :is(.dj2-play, .dj2-cue, .dj2-chip, .dj2-eject):disabled {
-  box-shadow: none;
-  opacity: 0.3;
-}
-
-/* ---------- Pad mode selectors and pads ---------- */
-html.dj-lights .dj-screen.dj2 .dj2-pad-modes button {
+/* Pad mode selectors and pads. */
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-pad-modes button {
   --lt: var(--mode, #8fae7b);
   color: #e3ebe0;
   border-color: color-mix(in srgb, var(--lt) 34%, #252c24);
@@ -98,7 +364,7 @@ html.dj-lights .dj-screen.dj2 .dj2-pad-modes button {
     inset 0 0 5px color-mix(in srgb, var(--lt) 15%, transparent),
     0 0 3px color-mix(in srgb, var(--lt) 14%, transparent);
 }
-html.dj-lights .dj-screen.dj2 .dj2-pad-modes button.on {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-pad-modes button.on {
   color: #fff !important;
   background: color-mix(in srgb, var(--lt) 34%, #0c100c) !important;
   border-color: var(--lt) !important;
@@ -109,30 +375,30 @@ html.dj-lights .dj-screen.dj2 .dj2-pad-modes button.on {
   text-shadow: 0 0 6px color-mix(in srgb, var(--lt) 50%, transparent);
 }
 
-html.dj-lights .dj-screen.dj2 .dj2-pad {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-pad {
   box-shadow:
     inset 0 0 7px color-mix(in srgb, var(--pad, #8fae7b) 16%, transparent),
     0 0 4px color-mix(in srgb, var(--pad, #8fae7b) 15%, transparent);
 }
-html.dj-lights .dj-screen.dj2 .dj2-pad:hover {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-pad:hover {
   box-shadow:
     inset 0 0 7px color-mix(in srgb, var(--pad, #8fae7b) 22%, transparent),
     0 0 7px color-mix(in srgb, var(--pad, #8fae7b) 32%, transparent);
 }
-html.dj-lights .dj-screen.dj2 .dj2-pad.on {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-pad.on {
   box-shadow:
     0 0 13px color-mix(in srgb, var(--pad, #8fae7b) 62%, transparent),
     0 0 3px color-mix(in srgb, var(--pad, #8fae7b) 60%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 /* HOLD pad: same lit-pad look in clean white light. */
-html.dj-lights .dj-screen.dj2 .dj2-pad-hold {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-pad-hold {
   border-color: color-mix(in srgb, #e7ece4 42%, #1c231b);
   box-shadow:
     inset 0 0 7px rgba(231, 236, 228, 0.16),
     0 0 4px rgba(231, 236, 228, 0.16);
 }
-html.dj-lights .dj-screen.dj2 .dj2-pad-hold.on {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-pad-hold.on {
   color: #0b100a !important;
   background: linear-gradient(180deg, #f6f8f4 0%, #d8e1d4 100%) !important;
   box-shadow:
@@ -141,22 +407,9 @@ html.dj-lights .dj-screen.dj2 .dj2-pad-hold.on {
     inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
 }
 
-/* ---------- Knobs stay clean; a slim green-to-red ring shows each level ---------- */
-.dj-screen.dj2 .dj2-knob-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.dj-screen.dj2 .dj2-knob-ring {
-  display: none;
-  pointer-events: none;
-}
-html.dj-lights .dj-screen.dj2 .dj2-knob-ring {
-  display: block;
-  position: absolute;
+/* Knob rings: slim green-to-red ring. */
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-knob-ring {
   inset: -3px;
-  border-radius: 50%;
   background: conic-gradient(
     from 225deg,
     var(--lt, #4ade80) 0deg,
@@ -169,10 +422,10 @@ html.dj-lights .dj-screen.dj2 .dj2-knob-ring {
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.6px));
   filter: drop-shadow(0 0 2px color-mix(in srgb, var(--lt, #4ade80) 60%, transparent));
 }
-html.freq-lite.dj-lights .dj-screen.dj2 .dj2-knob-ring {
+html.freq-lite.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-knob-ring {
   filter: none;
 }
-html.dj-lights .dj-screen.dj2 .dj2-knob:hover .dj2-knob-ring {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-knob:hover .dj2-knob-ring {
   background: conic-gradient(
     from 225deg,
     var(--lt, #4ade80) 0deg,
@@ -183,8 +436,8 @@ html.dj-lights .dj-screen.dj2 .dj2-knob:hover .dj2-knob-ring {
   );
 }
 
-/* ---------- Channel faders, mic, master and pitch: coloured edge glow ---------- */
-html.dj-lights .dj-screen.dj2 .vfader::-webkit-slider-runnable-track {
+/* Channel faders, mic, master and pitch. */
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .vfader::-webkit-slider-runnable-track {
   background: linear-gradient(
     to top,
     color-mix(in srgb, var(--lt, #5dffa8) 74%, #121612) 0,
@@ -197,7 +450,7 @@ html.dj-lights .dj-screen.dj2 .vfader::-webkit-slider-runnable-track {
     0 0 6px color-mix(in srgb, var(--lt, #5dffa8) 34%, transparent),
     inset 0 0 0 1px #000;
 }
-html.dj-lights .dj-screen.dj2 .vfader::-webkit-slider-thumb {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .vfader::-webkit-slider-thumb {
   border-color: color-mix(in srgb, var(--lt, #5dffa8) 72%, #e7ece4);
   box-shadow:
     0 0 9px color-mix(in srgb, var(--lt, #5dffa8) 78%, transparent),
@@ -205,8 +458,8 @@ html.dj-lights .dj-screen.dj2 .vfader::-webkit-slider-thumb {
     inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
-/* Crossfader: A light from the left, B light from the right, glow at the thumb. */
-html.dj-lights .dj-screen.dj2 .dj2-xfader .hfader::-webkit-slider-runnable-track {
+/* Crossfader: A light from the left, B light from the right. */
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-xfader .hfader::-webkit-slider-runnable-track {
   background:
     linear-gradient(
       90deg,
@@ -219,7 +472,7 @@ html.dj-lights .dj-screen.dj2 .dj2-xfader .hfader::-webkit-slider-runnable-track
     0 0 7px color-mix(in srgb, var(--lt-b, #4fd8ff) 34%, transparent),
     inset 0 0 0 1px #000;
 }
-html.dj-lights .dj-screen.dj2 .dj2-xfader .hfader::-webkit-slider-thumb {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-xfader .hfader::-webkit-slider-thumb {
   border-color: #f1f5ee;
   box-shadow:
     0 0 10px color-mix(in srgb, var(--lt-a, #5dffa8) 72%, transparent),
@@ -227,30 +480,30 @@ html.dj-lights .dj-screen.dj2 .dj2-xfader .hfader::-webkit-slider-thumb {
     0 2px 4px rgba(0, 0, 0, 0.7);
 }
 
-/* ---------- Mixer Beat FX bar in violet ---------- */
-html.dj-lights .dj-screen.dj2 .dj2-fxbar {
+/* Mixer Beat FX bar in violet. */
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-fxbar {
   border-color: color-mix(in srgb, #c07dff 28%, var(--dj2-line, #252c24));
   box-shadow: inset 0 0 8px rgba(192, 125, 255, 0.08);
 }
-html.dj-lights .dj-screen.dj2 .dj2-fxbar-label {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-fxbar-label {
   color: #d9b8ff;
   text-shadow: 0 0 6px rgba(192, 125, 255, 0.45);
 }
-html.dj-lights .dj-screen.dj2 .dj2-fxbar select {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-fxbar select {
   color: #fff;
   border-color: color-mix(in srgb, #c07dff 46%, #252c24);
   box-shadow: 0 0 5px rgba(192, 125, 255, 0.22);
 }
-html.dj-lights .dj-screen.dj2 .dj2-fxbar-depth input,
-html.dj-lights .dj-screen.dj2 .dj2-fx-depth input {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-fxbar-depth input,
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-fx-depth input {
   accent-color: #c07dff;
 }
 
-/* ---------- Small desk header lights ---------- */
-html.dj-lights .dj-screen.dj2 .dj2-pill-on {
+/* Small desk header lights. */
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-pill-on {
   box-shadow: 0 0 8px rgba(143, 174, 123, 0.55);
 }
-html.dj-lights .dj-screen.dj2 .dj2-mark {
+html.dj-lights.dj-lights-bright .dj-screen.dj2 .dj2-mark {
   box-shadow: 0 0 10px rgba(93, 255, 168, 0.42), inset 0 0 6px rgba(255, 255, 255, 0.12);
 }
 
