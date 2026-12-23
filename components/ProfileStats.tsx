@@ -1,14 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BarChart3, Clock, Headphones, Music2, Radio, Users } from 'lucide-react';
-import { fetchProfileStats, readLocalHistory, timeAgo, type ProfileData } from '../services/socialService';
+import { fetchProfileStats, readChannelHistory, type ProfileData } from '../services/socialService';
+import { formatChannelVisit, type ChannelVisit } from '../shared/channelHistory';
 import { useAuth } from '../context/AuthContext';
 
-/** Profile stats card: real station API stats for the account + this device's listening history. */
+/** Profile stats card: station API stats for the account + this device's channel visits. */
 const ProfileStats: React.FC = () => {
   const { user } = useAuth();
   const [data, setData] = useState<ProfileData | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const local = useMemo(() => readLocalHistory(), []);
+  const [visits, setVisits] = useState<ChannelVisit[]>(() => readChannelHistory());
 
   useEffect(() => {
     let live = true;
@@ -19,17 +20,41 @@ const ProfileStats: React.FC = () => {
     return () => { live = false; };
   }, [user?.id]);
 
-  const localTop = useMemo(() => {
-    const tracks = new Map<string, number>();
-    for (const play of local) tracks.set(play.track, (tracks.get(play.track) || 0) + 1);
-    return [...tracks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([track, plays], index) => ({ rank: index + 1, track, plays }));
-  }, [local]);
+  useEffect(() => {
+    const refresh = () => setVisits(readChannelHistory());
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
 
   const stats = data?.stats;
   const hasServerStats = state === 'ready' && data?.profile && ((stats?.plays || 0) > 0 || data.station);
 
   return (
     <div className="space-y-4">
+      <section className="freq-panel overflow-hidden">
+        <div className="freq-panel-head">
+          <h2 className="freq-panel-title flex items-center gap-2"><Clock className="h-4 w-4 text-freq-neon" /> Your listening on this device</h2>
+          <span className="freq-panel-note">{visits.length} {visits.length === 1 ? 'visit' : 'visits'}</span>
+        </div>
+        {visits.length === 0 ? (
+          <p className="p-4 text-sm text-tw-muted">Tune in to a channel and it shows here with who was on air. No songs are saved.</p>
+        ) : (
+          <ul className="divide-y divide-tw-border">
+            {visits.slice(0, 8).map((visit, index) => (
+              <li key={`${visit.at}-${index}`} className="flex items-center gap-2 px-4 py-2.5 text-[13px]">
+                <Radio className="h-3.5 w-3.5 shrink-0 text-freq-neon" />
+                <span className="min-w-0 flex-1 truncate text-tw-text">{formatChannelVisit(visit)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {user && (
         <section className="freq-panel overflow-hidden">
           <div className="freq-panel-head">
@@ -95,42 +120,6 @@ const ProfileStats: React.FC = () => {
           )}
         </section>
       )}
-
-      <section className="freq-panel overflow-hidden">
-        <div className="freq-panel-head">
-          <h2 className="freq-panel-title flex items-center gap-2"><Clock className="h-4 w-4 text-freq-neon" /> Your listening on this device</h2>
-          <span className="freq-panel-note">{local.length} plays</span>
-        </div>
-        {local.length === 0 ? (
-          <p className="p-4 text-sm text-tw-muted">Play a station and your recent tracks and top tracks appear here on this device.</p>
-        ) : (
-          <div className="grid gap-0 sm:grid-cols-2 sm:divide-x sm:divide-tw-border">
-            <div className="p-4">
-              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-tw-muted">Top tracks here</h3>
-              <ol className="space-y-1.5">
-                {localTop.map((row) => (
-                  <li key={row.track} className="flex items-center gap-2 text-[13px]">
-                    <span className="freq-chart-rank w-5">{row.rank}</span>
-                    <span className="min-w-0 flex-1 truncate text-tw-text">{row.track}</span>
-                    <span className="font-mono text-[11px] text-tw-muted">{row.plays}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <div className="p-4">
-              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-tw-muted">Recent plays</h3>
-              <ul className="space-y-1.5">
-                {local.slice(0, 5).map((play, index) => (
-                  <li key={`${play.at}-${index}`} className="flex items-center gap-2 text-[13px]">
-                    <span className="min-w-0 flex-1 truncate text-tw-text">{play.track}</span>
-                    <span className="shrink-0 text-[11px] text-tw-muted">{timeAgo(play.at)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
-      </section>
     </div>
   );
 };

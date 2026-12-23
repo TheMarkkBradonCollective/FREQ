@@ -48,7 +48,6 @@ interface HomeFeedProps {
   onOpenProfile?: () => void;
   onHostWifi?: () => void;
   onOpenCharts?: () => void;
-  onOpenHistory?: () => void;
   hostPanel?: React.ReactNode;
   liveRow?: React.ReactNode;
 }
@@ -122,7 +121,6 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   onOpenProfile,
   onHostWifi,
   onOpenCharts,
-  onOpenHistory,
   hostPanel,
   liveRow,
 }) => {
@@ -145,7 +143,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
     const Shared = layout === 'desktop' ? DesktopHome : TabletHome;
     return (
       <>
-        {tab === 'HOME' && <FeedPanels stations={stations} onTuneIn={onTuneIn} onHistory={onOpenHistory} />}
+        {tab === 'HOME' && <FeedPanels stations={stations} onTuneIn={onTuneIn} />}
         <Shared
           stations={stations}
           tab={tab}
@@ -262,7 +260,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           {hostPanel}
         </div>
       )}
-      <FeedPanels stations={stations} onTuneIn={onTuneIn} onHistory={onOpenHistory} />
+      <FeedPanels stations={stations} onTuneIn={onTuneIn} />
       <div className="p-4 sm:p-6">
       <FreqHero
         stations={stations}

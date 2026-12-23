@@ -11,6 +11,8 @@ import StudioBreakdownPanel from './StudioBreakdownPanel';
 import { followStation, fetchStationStats, rateStation, type StationStats } from '../services/socialService';
 import { fetchStationChat, postStationChat } from '../services/cohostService';
 import StationOwnerCohosts from './StationOwnerCohosts';
+import SongRequestsPanel from './SongRequestsPanel';
+import HostSongRequests from './HostSongRequests';
 import { describeDriver, type StationChatMessage } from '../shared/cohost';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
@@ -929,6 +931,15 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           </div>
         </div>
 
+        {UUID_RE.test(station.id) && (
+          <SongRequestsPanel
+            stationId={station.id}
+            live={listenerOnAir}
+            signedIn={Boolean(user)}
+            onNeedSignIn={onNeedSignIn}
+          />
+        )}
+
         <div className="tw-scroll flex shrink-0 overflow-x-auto border-b border-tw-border px-2 md:gap-1 md:px-4 lg:gap-1 lg:px-6">
           {tabs.map((item) => (
             <button
@@ -1030,7 +1041,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           )}
 
           {activeTab === 'COHOSTS' && isOwner && (
-            <div className="mx-auto max-w-6xl px-4 pb-8 pt-4 md:px-6">
+            <div className="mx-auto max-w-6xl space-y-4 px-4 pb-8 pt-4 md:px-6">
+              <HostSongRequests stationId={station.id} />
               <StationOwnerCohosts stationId={station.id} />
             </div>
           )}

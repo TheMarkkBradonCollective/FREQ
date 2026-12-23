@@ -3,6 +3,8 @@ import { Check, Loader2, Radio } from 'lucide-react';
 import type { UseDeskGoLive } from '../lib/useDeskGoLive.ts';
 import type { CohostBridgeInfo } from '../lib/useDeskCohostBridge.ts';
 import StationOwnerCohosts from './StationOwnerCohosts.tsx';
+import HostSongRequests from './HostSongRequests.tsx';
+import type { SongRequest } from '../shared/songRequests.ts';
 import type { StationChannel } from '../shared/liveBreakdown.ts';
 import { MAX_CHANNELS } from '../shared/liveBreakdown.ts';
 import type { UserAccount } from '../types/user.ts';
@@ -18,6 +20,7 @@ import {
 type Props = {
   api: UseDeskGoLive;
   bridgeInfo: CohostBridgeInfo;
+  onLoadSongRequest?: (request: SongRequest) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string } | void;
 };
 
 const inputClass =
@@ -29,7 +32,7 @@ function defaultChannelName(user: UserAccount | null): string {
   return user?.stationName?.trim() || user?.displayName?.trim() || user?.handle?.trim() || '';
 }
 
-const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo }) => {
+const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) => {
   const live = api.state.phase === 'live';
   const connecting = api.state.phase === 'connecting';
   const dotClass = live ? 'bg-freq-neon' : connecting ? 'bg-freq-hot' : 'bg-tw-border';
@@ -580,6 +583,10 @@ const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo }) => {
             ? `Co-host bridge online · ${bridgeInfo.activeCohosts} active ${bridgeInfo.activeCohosts === 1 ? 'co-host' : 'co-hosts'}`
             : 'Co-host bridge waiting for the first update…'}
         </p>
+      )}
+
+      {api.signedIn && api.selectedChannelId && (
+        <HostSongRequests stationId={api.selectedChannelId} onLoadTrack={onLoadSongRequest} />
       )}
 
       {api.signedIn && api.selectedChannelId && (

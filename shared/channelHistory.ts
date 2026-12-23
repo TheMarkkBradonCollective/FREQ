@@ -1,0 +1,102 @@
+/**
+ * Listener channel history: only the channel, who was on air and when.
+ * No track names are stored or shown. Shared by the site and Node tests.
+ */
+
+export type ChannelVisit = {
+  stationId: string;
+  stationName: string;
+  hostName: string;
+  at: number;
+};
+
+export type ChannelVisitSource = {
+  id?: string;
+  name?: string;
+  host?: string | null;
+  driverName?: string | null;
+  liveBreakdown?: { djName?: string | null } | null;
+};
+
+function clean(value: unknown, max = 120): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+}
+
+/** The DJ or host on air for a station right now, or '' when unknown. */
+export function visitHostName(source: ChannelVisitSource): string {
+  const driver = clean(source.driverName, 80);
+  if (driver) return driver;
+  const dj = clean(source.liveBreakdown?.djName, 80);
+  if (dj) return dj;
+  const handle = clean(source.host, 60);
+  return handle ? (handle.startsWith('@') ? handle : `@${handle}`) : '';
+}
+
+/** Build one channel visit record. Track fields are never copied. */
+export function makeChannelVisit(source: ChannelVisitSource, at: number = Date.now()): ChannelVisit | null {
+  const stationName = clean(source.name, 120);
+  if (!stationName || !Number.isFinite(at)) return null;
+  const stationId = clean(source.id, 80);
+  return {
+    stationId,
+    stationName,
+    hostName: visitHostName(source),
+    at: Math.floor(at),
+  };
+}
+
+/** Keep only the four history fields from a stored object. */
+export function normalizeChannelVisit(raw: unknown): ChannelVisit | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const body = raw as Record<string, unknown>;
+  const at = Number(body.at);
+  return makeChannelVisit(
+    {
+      id: typeof body.stationId === 'string' ? body.stationId : '',
+      name: typeof body.stationName === 'string' ? body.stationName : '',
+      driverName: typeof body.hostName === 'string' ? body.hostName : '',
+    },
+    at,
+  );
+}
+
+/** Sanitize a stored list and sort newest first. */
+export function normalizeChannelHistory(raw: unknown, limit = 150): ChannelVisit[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ChannelVisit[] = [];
+  for (const item of raw) {
+    const visit = normalizeChannelVisit(item);
+    if (visit) out.push(visit);
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, limit);
+}
+
+/** Add a visit, skipping a repeat of the same channel within the dedupe window. */
+export function addChannelVisit(
+  list: ChannelVisit[],
+  visit: ChannelVisit,
+  options: { now?: number; dedupeMs?: number } = {},
+): ChannelVisit[] {
+  const now = options.now ?? visit.at;
+  const dedupeMs = options.dedupeMs ?? 60_000;
+  const last = list[0];
+  if (last && last.stationId === visit.stationId && Math.abs(now - last.at) <= dedupeMs) return list;
+  return [visit, ...list].slice(0, 200);
+}
+
+export function timeAgoText(at: number, now: number = Date.now()): string {
+  const sec = Math.max(0, Math.floor((now - at) / 1000));
+  if (!Number.isFinite(at) || sec < 45) return 'just now';
+  if (sec < 3600) return `${Math.floor(sec / 60)} min ago`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)} hr ago`;
+  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)} d ago`;
+  return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** One plain line, for example "TheFrequency · DJ Markk · 1 hr ago". */
+export function formatChannelVisit(visit: ChannelVisit, now: number = Date.now()): string {
+  const parts = [visit.stationName];
+  if (visit.hostName) parts.push(visit.hostName);
+  parts.push(timeAgoText(visit.at, now));
+  return parts.join(' · ');
+}

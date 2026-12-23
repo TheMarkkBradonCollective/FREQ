@@ -32,6 +32,15 @@ import {
   type DriverInfo,
   type StationChatMessage,
 } from '../../shared/cohost.ts';
+import {
+  buildSongRequestChatLine,
+  hostMusicList,
+  isSongRequestsEnabled,
+  resolveSongRequestStatus,
+  validateSongRequest,
+  type SongRequest,
+  type SongRequestStatus,
+} from '../../shared/songRequests.ts';
 
 type Row = Record<string, any>;
 type Sql = any;
@@ -200,6 +209,22 @@ export async function ensureCohostSchema(sql: Sql): Promise<boolean> {
       window_start timestamptz not null default now(),
       count integer not null default 0
     )`;
+    await sql`alter table stations add column if not exists song_requests_enabled boolean not null default false`;
+    await sql`create table if not exists station_song_requests (
+      id uuid primary key default gen_random_uuid(),
+      station_id uuid not null references stations(id) on delete cascade,
+      user_id uuid,
+      requester_name text not null default '',
+      track_id text not null,
+      track_title text not null default '',
+      track_artist text not null default '',
+      status text not null default 'pending' check (status in ('pending', 'accepted', 'dismissed')),
+      created_at timestamptz not null default now(),
+      resolved_at timestamptz,
+      resolved_by uuid
+    )`;
+    await sql`create index if not exists station_song_requests_station_idx on station_song_requests(station_id, created_at desc)`;
+    await sql`create index if not exists station_song_requests_pending_idx on station_song_requests(station_id, status, created_at desc)`;
     cohostSchemaReady = true;
     return true;
   } catch (e) {
@@ -346,11 +371,26 @@ function mapBlock(row: Row) {
   };
 }
 
+function mapSongRequestRow(row: Row): SongRequest {
+  const status: SongRequestStatus = row.status === 'accepted' || row.status === 'dismissed' ? row.status : 'pending';
+  return {
+    id: String(row.id || ''),
+    stationId: String(row.station_id || ''),
+    requesterName: String(row.requester_name || 'Listener'),
+    trackId: String(row.track_id || ''),
+    trackTitle: String(row.track_title || 'Untitled track'),
+    trackArtist: String(row.track_artist || ''),
+    status,
+    createdAt: iso(row.created_at) || '',
+    resolvedAt: iso(row.resolved_at),
+  };
+}
+
 async function readStation(sql: Sql, stationId: string): Promise<Row | null> {
   if (!UUID_RE.test(stationId)) return null;
   const rows = (await sql`
     select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
-           artwork_url, relay_key, channel_slot, is_live, updated_at
+           artwork_url, relay_key, channel_slot, song_requests_enabled, updated_at
     from stations where id = ${stationId}::uuid`) as Row[];
   return rows[0] ?? null;
 }
@@ -578,6 +618,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
   const relevant =
     path === '/station-chat' ||
     path === '/station-driver' ||
+    path.startsWith('/station-song-requests') ||
     path === '/station-cohosts' ||
     path.startsWith('/station-cohosts/') ||
     path === '/cohost/invite' ||
@@ -909,6 +950,98 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
       values (${stationId}::uuid, ${uid}::uuid, ${authorKey}, ${String(profile.display_name || profile.handle || 'Listener')}, ${text}, ${kind})
       returning *`) as Row[];
     return json({ ok: true, message: mapChatRow(rows[0]) }, 201);
+  }
+
+  // ---------------------------------------------------------------- song requests: public host music list
+  if (path === '/station-song-requests' && m === 'GET') {
+    const stationId = (url.searchParams.get('stationId') || '').trim();
+    if (!UUID_RE.test(stationId)) throw new HttpError(400, 'A valid stationId is required.');
+    const station = await readStation(sql, stationId);
+    if (!station) throw new HttpError(404, 'Station not found.');
+    const enabled = isSongRequestsEnabled(station.song_requests_enabled);
+    if (!enabled) return json({ ok: true, enabled: false, tracks: [] });
+    const stateRow = await readStateRow(sql, stationId);
+    const snapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
+    return json({ ok: true, enabled: true, tracks: hostMusicList(snapshot, true) });
+  }
+
+  // ---------------------------------------------------------------- song requests: owner on/off switch
+  if (path === '/station-song-requests/setting' && m === 'POST') {
+    const body = await readBody<{ stationId?: string; enabled?: unknown }>(req);
+    const { station } = await requireOwner(deps, body.stationId);
+    if (typeof body.enabled !== 'boolean') throw new HttpError(400, 'Set song requests to on or off.');
+    await sql`update stations set song_requests_enabled = ${body.enabled} where id = ${String(station.id)}::uuid`;
+    return json({ ok: true, enabled: body.enabled });
+  }
+
+  // ---------------------------------------------------------------- song requests: listener posts one
+  if (path === '/station-song-requests' && m === 'POST') {
+    const uid = await sessionUser(req, env);
+    const profile = await readProfile(sql, uid);
+    if (!profile) throw new HttpError(404, 'Account not found.');
+    const body = await readBody<{ stationId?: string; trackId?: string }>(req);
+    const stationId = String(body.stationId || '').trim();
+    if (!UUID_RE.test(stationId)) throw new HttpError(400, 'A valid stationId is required.');
+    const station = await readStation(sql, stationId);
+    if (!station) throw new HttpError(404, 'Station not found.');
+    if (!(await rateLimit(sql, `song-request:${uid}:${stationId}`, 5, 60))) {
+      throw new HttpError(429, 'Slow down: too many song requests. Try again in a minute.', 'rate_limited');
+    }
+    const enabled = isSongRequestsEnabled(station.song_requests_enabled);
+    const stateRow = await readStateRow(sql, stationId);
+    const snapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
+    const tracks = hostMusicList(snapshot, enabled);
+    const check = validateSongRequest({ signedIn: true, enabled, library: tracks, trackId: body.trackId });
+    if (!check.ok) throw new HttpError(check.code === 'requests_off' ? 403 : 400, check.error, check.code);
+    const track = check.track;
+    const requesterName = String(profile.display_name || profile.handle || profile.email || 'Listener').trim().slice(0, 60) || 'Listener';
+    const authorKey = `user:${uid}`;
+    const blocked = (await sql`select 1 from station_chat_blocks where station_id = ${stationId}::uuid and user_key = ${authorKey} limit 1`) as Row[];
+    if (blocked.length) throw new HttpError(403, 'You are blocked from posting in this station chat.', 'chat_blocked');
+    const duplicate = (await sql`select 1 from station_song_requests
+      where station_id = ${stationId}::uuid and user_id = ${uid}::uuid and track_id = ${track.id} and status = 'pending' limit 1`) as Row[];
+    if (duplicate.length) throw new HttpError(409, 'You already requested that song.', 'duplicate_request');
+    const rows = (await sql`insert into station_song_requests
+      (station_id, user_id, requester_name, track_id, track_title, track_artist)
+      values (${stationId}::uuid, ${uid}::uuid, ${requesterName}, ${track.id}, ${track.title}, ${track.artist})
+      returning *`) as Row[];
+    const request = mapSongRequestRow(rows[0]);
+    try {
+      const line = buildSongRequestChatLine(requesterName, track);
+      await sql`insert into station_chat_messages (station_id, user_id, author_key, author_name, body, kind)
+        values (${stationId}::uuid, ${uid}::uuid, ${authorKey}, ${requesterName}, ${line}, 'listener')`;
+    } catch { /* the live chat line is optional */ }
+    return json({ ok: true, request, message: 'Request sent to the host.' }, 201);
+  }
+
+  // ---------------------------------------------------------------- song requests: owner list
+  if (path === '/station-song-requests/host' && m === 'GET') {
+    const stationId = (url.searchParams.get('stationId') || '').trim();
+    const { station } = await requireOwner(deps, stationId);
+    const rows = (await sql`select * from station_song_requests
+      where station_id = ${String(station.id)}::uuid order by created_at desc limit 60`) as Row[];
+    return json({
+      ok: true,
+      enabled: isSongRequestsEnabled(station.song_requests_enabled),
+      requests: rows.map(mapSongRequestRow),
+    });
+  }
+
+  // ---------------------------------------------------------------- song requests: owner accept or dismiss
+  if (path === '/station-song-requests/resolve' && m === 'POST') {
+    const body = await readBody<{ stationId?: string; requestId?: string; action?: string }>(req);
+    const { station } = await requireOwner(deps, body.stationId);
+    const stationId = String(station.id);
+    const requestId = String(body.requestId || '').trim();
+    if (!UUID_RE.test(requestId)) throw new HttpError(400, 'A valid requestId is required.');
+    const resolved = resolveSongRequestStatus(body.action);
+    if (!resolved.ok) throw new HttpError(400, resolved.error, resolved.code);
+    const rows = (await sql`update station_song_requests
+      set status = ${resolved.status}, resolved_at = now(), resolved_by = ${String(station.owner_id)}::uuid
+      where id = ${requestId}::uuid and station_id = ${stationId}::uuid
+      returning *`) as Row[];
+    if (!rows[0]) throw new HttpError(404, 'Song request not found.');
+    return json({ ok: true, request: mapSongRequestRow(rows[0]) });
   }
 
   // ---------------------------------------------------------------- public driver/studio status

@@ -32,7 +32,8 @@ import FollowingPage from './components/FollowingPage';
 import DjPage from './components/DjPage';
 import SiteLanding from './components/SiteLanding';
 import FreqMark from './components/FreqMark';
-import { recordStationPlay } from './services/socialService';
+import { recordChannelVisit } from './services/socialService';
+import { visitHostName } from './shared/channelHistory';
 import DesktopPlayerBar from './components/DesktopPlayerBar';
 import TabletPlayerBar from './components/TabletPlayerBar';
 import { useLayout } from './lib/useLayout';
@@ -363,16 +364,18 @@ const App: React.FC = () => {
     setShowLanding(false);
   }, []);
 
-  // Record a real play when a listener tunes to a station (deduped server-side).
-  const lastPlayedKey = useRef('');
+  // Record one channel visit on tune-in: channel name, DJ/host on air and time. No tracks.
+  const lastVisitKey = useRef('');
   useEffect(() => {
-    if (currentView !== AppView.LISTEN || !activeStation) return;
-    const track = (activeStation.currentTrack || activeStation.showTitle || '').trim();
-    if (!track) return;
-    const key = `${activeStation.id}|${track}`;
-    if (key === lastPlayedKey.current) return;
-    lastPlayedKey.current = key;
-    void recordStationPlay({ id: activeStation.id, name: activeStation.name, host: activeStation.host, currentTrack: track, showTitle: activeStation.showTitle });
+    if (currentView !== AppView.LISTEN) {
+      lastVisitKey.current = '';
+      return;
+    }
+    if (!activeStation) return;
+    const key = `${activeStation.id}|${visitHostName(activeStation)}`;
+    if (key === lastVisitKey.current) return;
+    lastVisitKey.current = key;
+    recordChannelVisit(activeStation);
   }, [currentView, activeStation]);
 
   const openDj = useCallback((station: Station) => {
@@ -552,7 +555,6 @@ const App: React.FC = () => {
             onOpenProfile={() => setCurrentView(AppView.PROFILE)}
             onHostWifi={bundledListener ? undefined : openLocalHost}
             onOpenCharts={() => handleNavigation(AppView.CHARTS)}
-            onOpenHistory={() => handleNavigation(AppView.HISTORY)}
             liveRow={<LiveNowRow stations={listenerStations} onTuneIn={handleTuneIn} />}
             hostPanel={
               <HostChannelBar

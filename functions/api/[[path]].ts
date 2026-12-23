@@ -434,7 +434,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       json, readBody, HttpError,
     });
     if (cohostRes) return cohostRes;
-  } else if (path === '/station-chat' || path === '/station-driver' || path === '/station-cohosts' || path.startsWith('/station-cohosts/') || path === '/cohost/invite' || path.startsWith('/cohost/')) {
+  } else if (path === '/station-chat' || path === '/station-driver' || path.startsWith('/station-song-requests') || path === '/station-cohosts' || path.startsWith('/station-cohosts/') || path === '/cohost/invite' || path.startsWith('/cohost/')) {
     throw new HttpError(503, 'Co-host services are starting. Try again in a moment.', 'cohost_unavailable');
   }
 
@@ -577,18 +577,9 @@ async function handle(req: Request, env: Env): Promise<Response> {
     });
   }
 
-  // Public play ping: listeners tell the API which station/track they are hearing.
+  // Listener song tracking is off. Old clients may still ping; never write a row.
   if (path === '/history' && m === 'POST') {
-    const b = await readBody<{ stationId?: unknown; stationName?: unknown; hostName?: unknown; track?: unknown; listener?: unknown }>(req);
-    if (!(await ensureHistory(sql))) return json({ ok: true, added: false });
-    const added = await addPlay(sql, {
-      stationId: typeof b.stationId === 'string' ? b.stationId : null,
-      stationName: typeof b.stationName === 'string' ? b.stationName : '',
-      hostName: typeof b.hostName === 'string' ? b.hostName : '',
-      trackTitle: typeof b.track === 'string' ? b.track : '',
-      listenerKey: typeof b.listener === 'string' ? b.listener : 'anonymous',
-    });
-    return json({ ok: true, added });
+    return json({ ok: true, added: false, recording: false });
   }
 
   // Profile stats: the signed-in user, or any public handle with ?handle=name.

@@ -4,6 +4,7 @@ import {
   Save, Lock, Sliders, Mic2, AlertTriangle, Radio, EyeOff, CheckCircle
 } from 'lucide-react';
 import StreamSettingsPanel from './StreamSettingsPanel';
+import SiteSongRequestsCard from './SiteSongRequestsCard';
 
 interface SettingsViewProps {
   onBack: () => void;
@@ -107,7 +108,12 @@ const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
         {/* Main Content */}
         <div className="flex-1 bg-black overflow-y-auto p-6 custom-scrollbar">
 
-           {activeTab === 'STREAM' && <StreamSettingsPanel />}
+           {activeTab === 'STREAM' && (
+             <div className="mx-auto max-w-2xl space-y-6">
+               <SiteSongRequestsCard />
+               <StreamSettingsPanel />
+             </div>
+           )}
            
            {/* ACCOUNT TAB */}
            {activeTab === 'ACCOUNT' && (

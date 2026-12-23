@@ -1,6 +1,14 @@
 import type { Station } from '../types';
 import type { LiveBreakdown } from '../shared/liveBreakdown';
-import { api, apiBase } from './apiClient';
+import {
+  addChannelVisit,
+  makeChannelVisit,
+  normalizeChannelHistory,
+  timeAgoText,
+  type ChannelVisit,
+  type ChannelVisitSource,
+} from '../shared/channelHistory';
+import { api } from './apiClient';
 
 export type PlayItem = {
   id: string;
@@ -41,62 +49,32 @@ export type ProfileData = {
   station: { id: string; name: string; host: string; genre: string; isLive: boolean; listeners: number; currentTrack: string | null } | null;
   stats: { plays: number; listeners: number; uniqueListeners: number; topTracks: ChartTrack[]; topArtists: ChartArtist[]; recent: PlayItem[] };
 };
-export type LocalPlay = { stationId: string; stationName: string; hostName: string; track: string; at: number };
 
-const LOCAL_HISTORY_KEY = 'freq.listeningHistory';
-const LISTENER_KEY = 'freq.listener.id';
-const API_READY = () => Boolean(apiBase());
+/** Local channel visits only: channel, DJ/host and time. No track names are saved. */
+const CHANNEL_HISTORY_KEY = 'freq.channelHistory';
+const LEGACY_TRACK_HISTORY_KEY = 'freq.listeningHistory';
 
-function listenerKey(): string {
+export function readChannelHistory(): ChannelVisit[] {
   try {
-    let id = localStorage.getItem(LISTENER_KEY);
-    if (!id) {
-      id = `web_${Math.random().toString(36).slice(2, 12)}`;
-      localStorage.setItem(LISTENER_KEY, id);
-    }
-    return id;
-  } catch {
-    return 'anonymous';
-  }
-}
-
-export function readLocalHistory(): LocalPlay[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(LOCAL_HISTORY_KEY) || '[]') as unknown;
-    return Array.isArray(raw) ? raw.filter((item): item is LocalPlay => Boolean(item && typeof (item as LocalPlay).track === 'string' && typeof (item as LocalPlay).at === 'number')) : [];
+    localStorage.removeItem(LEGACY_TRACK_HISTORY_KEY);
+    const raw = JSON.parse(localStorage.getItem(CHANNEL_HISTORY_KEY) || '[]') as unknown;
+    return normalizeChannelHistory(raw);
   } catch {
     return [];
   }
 }
 
-function writeLocalPlay(play: LocalPlay) {
+export function recordChannelVisit(source: ChannelVisitSource): ChannelVisit | null {
+  const visit = makeChannelVisit(source, Date.now());
+  if (!visit) return null;
   try {
-    const current = readLocalHistory();
-    const last = current[0];
-    if (last && last.stationId === play.stationId && last.track.toLowerCase() === play.track.toLowerCase() && Date.now() - last.at < 60_000) return;
-    localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify([play, ...current].slice(0, 150)));
+    const current = readChannelHistory();
+    const next = addChannelVisit(current, visit, { now: visit.at });
+    localStorage.setItem(CHANNEL_HISTORY_KEY, JSON.stringify(next));
   } catch {
     /* storage unavailable */
   }
-}
-
-/** Record a real play on the station API and in this browser's own history. */
-export function recordStationPlay(station: Pick<Station, 'id' | 'name' | 'host' | 'currentTrack' | 'showTitle'>) {
-  const track = (station.currentTrack || station.showTitle || '').trim();
-  if (!track) return;
-  writeLocalPlay({ stationId: station.id, stationName: station.name, hostName: station.host || '', track, at: Date.now() });
-  if (!API_READY()) return;
-  void api('/history', {
-    method: 'POST',
-    auth: false,
-    body: {
-      stationId: /^[0-9a-f-]{36}$/i.test(station.id) ? station.id : undefined,
-      stationName: station.name,
-      hostName: station.host || '',
-      track,
-      listener: listenerKey(),
-    },
-  }).catch(() => undefined);
+  return visit;
 }
 
 export async function fetchCharts(days = 30): Promise<ChartsData> {
@@ -129,10 +107,5 @@ export async function fetchProfileStats(handle?: string): Promise<ProfileData> {
 
 export function timeAgo(iso: string | number): string {
   const at = typeof iso === 'number' ? iso : new Date(iso).getTime();
-  const sec = Math.max(0, Math.floor((Date.now() - at) / 1000));
-  if (!Number.isFinite(at) || sec < 45) return 'just now';
-  if (sec < 3600) return `${Math.floor(sec / 60)} min ago`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)} hr ago`;
-  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)} d ago`;
-  return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return timeAgoText(at, Date.now());
 }

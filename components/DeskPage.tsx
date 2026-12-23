@@ -1888,6 +1888,22 @@ const DeskPage: React.FC = () => {
     onInfo: setCohostInfo,
   });
 
+  const loadSongRequestOnDesk = useCallback(
+    async (request: { trackId: string }): Promise<{ ok: boolean; error?: string }> => {
+      const libTrack = deskLib.tracks.find((track) => track.id === request.trackId);
+      if (libTrack) {
+        await loadFromLibrary('A', libTrack);
+        return { ok: true };
+      }
+      if (libraryRef.current.some((item) => item.id === request.trackId)) {
+        loadTrack('A', request.trackId);
+        return { ok: true };
+      }
+      return { ok: false, error: 'That song is not in this desk library. Add it to the desk library first.' };
+    },
+    [deskLib.tracks, loadFromLibrary, loadTrack],
+  );
+
   const queueView = (deck: DeskDeckId) =>
     queues[deck].map((entry) => {
       const track = library.find((item) => item.id === entry.id);
@@ -2008,7 +2024,7 @@ const DeskPage: React.FC = () => {
         onClear={() => void clearLibraryAll()}
       />
 
-      <DeskLivePanel api={live} bridgeInfo={cohostInfo} />
+      <DeskLivePanel api={live} bridgeInfo={cohostInfo} onLoadSongRequest={loadSongRequestOnDesk} />
 
       <main className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_320px_minmax(0,1fr)]">
         <DeckPanel {...deckProps('A')} />
