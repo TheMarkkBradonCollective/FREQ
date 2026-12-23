@@ -40,8 +40,11 @@ The 1.4.8 black/faded-green look, channels, Studio, About breakdown and every ot
   - `ListenerDeepLinkTest` (4): station query added, preserved and replaced; encoding; blank id ignored.
   - `BundledWebTest` (3, existing).
 - Android debug build (`./gradlew assembleDebug --no-daemon`): passed.
-- Release workflow `TBD` (`resolve`, `bump`, `build-android`, `build-windows`, `publish`): **to be recorded after dispatch**.
-- Not verifiable on this Linux VM: real phone lockscreen/notification/audio/Doze/call/headphone behavior, iOS Safari interruption behavior, and the signed Windows/Android artifacts. Those are built by the workflow and need the real-phone checks below.
+- Release workflow `51374097277` (`resolve`, `bump`, `build-android`, `build-windows`, `publish`): all passed. `build-android` runs `./gradlew testDebugUnitTest` before `assembleRelease`.
+- Release assets downloaded and checked: Setup `80432704` bytes (SHA-256 matches the published release body), Portable `80211269`, APK `15020646`, `latest.yml` `350`, blockmap `85990`. `latest.yml` SHA-512 matches the downloaded Setup exe.
+- Published APK inspected: package `com.tmbcworks.freq.listener`, `versionCode 26`, `versionName 1.4.9`, target SDK 35; v2 signature verified (signer `CN=FREQ Listener`, certificate SHA-256 `d22e558dc7e4757a50d718685cd521697443cbd90112ff300654fb1077a72383`). Permissions include `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`. Packed web assets include `manifest.webmanifest`, `sw.js`, FREQ icons and `assets/index-B-gI25kW.js` with `stationName`, `updateNowPlaying`, `mediaSession`; resources include `raw/freq_cover`, `drawable/ic_play_freq`, `ic_pause_freq`, `ic_stop_freq` and `color/freq_faded_green`; classes include `FreqPlayback`, `freq-station:` and `freq_playback_group`.
+- Production checked after merge: `https://freq.themarkkbrandoncollective.workers.dev/` serves `assets/index-Bpyhwvtr.js` (contains `mediaSession`, `updateNowPlaying`, `stationName`); `manifest.webmanifest`, `sw.js`, `icons/icon-192.png`, `icons/icon-512.png`, `icons/apple-touch-icon.png` return `200`; manifest name is `FREQ — Radio, Live. Own the Air` with 192/512 icons; `GET /api/stations` returns `200` with TheFrequency (`relay_key: "thefrequency"`, `channel_slot: 1`).
+- Not verifiable on this Linux VM: real phone lockscreen/notification/audio/Doze/call/headphone behavior, iOS Safari interruption behavior, and the Windows installer/Electron GUI. The Android/Windows artifacts were built by the workflow; the real-phone checks below are still needed.
 
 ## Needs a real phone test
 
@@ -52,4 +55,22 @@ The 1.4.8 black/faded-green look, channels, Studio, About breakdown and every ot
 
 ## Release assets
 
-Release `v1.4.9`: **to be filled after the release workflow finishes.**
+Release `v1.4.9` is published: <https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v1.4.9> (tag target `e40498deaea09595498ef065b995a57c0a8a4a3e`; main release commit `a9375a00660bd7bfe8a63d915431a2a7951d42ea`, `chore(release): v1.4.9 full platform artifacts`).
+
+| Asset | Size (bytes) | SHA-256 |
+| --- | ---: | --- |
+| [FREQ-Studio-1.4.9-Setup.exe](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.9/FREQ-Studio-1.4.9-Setup.exe) | 80432704 | `a1dba1d08527da7e14bb1dbcf0f8844a022b8067e15f8b6264f5f4a28dda197b` |
+| [FREQ-Studio-1.4.9-Portable.exe](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.9/FREQ-Studio-1.4.9-Portable.exe) | 80211269 | `559b89d7e64e13f56e6bcc9866137eab8b5423b46b17ec5264b1acc39a157744` |
+| [FREQ-ANDROID-1.4.9.apk](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.9/FREQ-ANDROID-1.4.9.apk) | 15020646 | `2d3a8cc5f659e9d13038ded1d66ae0e01dc20359400022a582e9923503d86ef7` |
+| [latest.yml](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.9/latest.yml) | 350 | `c16b9b3496563685990f2e0c59f1271a1bc444d031bf5080b1f79696efb61f9e` |
+
+Also attached: `FREQ-Studio-1.4.9-Setup.exe.blockmap` (85990 bytes, SHA-256 `bb24c9ed290cccec4a21d9d62c5385c9068b02118c12cc961fc26e2f1e7f847b`).
+
+Auto-update feed `latest.yml`: version `1.4.9`, path `FREQ-Studio-1.4.9-Setup.exe`, size `80432704`, release date `2026-12-23T15:54:32.685Z`, sha512 `BIFoLVMbCoQRrc6xEBdeomzxvSVDcrKt3zx0p5miGMMLRVlQ8iXoiwNga7x7+1PyRCHMEFTVz0lRndEYIW0Rrw==` (matches the downloaded Setup exe).
+
+SHA-512 (base64) for the other assets:
+
+- Portable: `fudzk9j+V3EMLL8OjjbQnBhk+ZBQIkPhERLIBeSo57Ipkiq+/+i0OnRLYQuczYlHGsdoN56nuwxAglqRn+pfeg==`
+- Android APK: `IA6mGO1wL4oaHmhoQ0xScZFkgXsaTy4c/Xo9tv354O8cGAn0YwNLC0Tz8/4BYVIizubw3AsYIYHaESHTEC3Wzw==`
+- latest.yml: `lf/eXtoShSKo8Wf8VgCwzzvwYW+qrr8fMaepshdbkTuLTUylj7hL9wIgnBt342RThQ5eYSqjRSvK+UhW7xTvwg==`
+- blockmap: `lETo9ZAKwme3gGHK1Druo6ShEClDbmIRtA1wy9wARXvONH+04Ir6dIcmHHo4f07tHoiDAJxIgrvySgi9LOvZMg==`
