@@ -79,6 +79,8 @@ Captured from the running web build on a 1440-wide desktop viewport against a lo
 - Desktop TypeScript (`npx tsc --noEmit -p desktop/tsconfig.json`), desktop build (`npm run build`), desktop tests (`node --test desktop/tests/*.test.ts`): passed (93 tests, including new live breakdown tests).
 - API + Worker TypeScript check with `@cloudflare/workers-types`: passed.
 - Mock browser check: main page shows the Live now row and Go Live panel; Go Live opens the picker; creating a third channel succeeds and shows 3 / 3; About shows the breakdown, decks, last 5 and rating; clicking 4 stars posts a rating and shows "your vote: 4/5".
+- Release workflow `51366761313` (`resolve`, `bump`, `build-android`, `build-windows`, `publish`): all passed. Release `v1.4.8` published at <https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v1.4.8>.
+- Production checked after merge: `https://freq.themarkkbrandoncollective.workers.dev/` serves the new bundle (`assets/index-ChBC4Ueg.js`, contains the Go Live picker and Studio live breakdown strings). `GET /api/stations` returns `relay_key: "thefrequency"` and `channel_slot: 1` for TheFrequency, so the channel schema was applied in production. `GET /api/history?limit=5` and `GET /api/charts?days=7` return `200` with real plays, and `GET /api/channels` without a session returns `401` (route is live).
 - Not verifiable on this Linux VM: Electron GUI/audio, Windows installer, real Studio streaming on extra channels and the Android device build. Those are built by the release workflow and need the checks below.
 
 ## Needs a check on the owner's Windows PC / a real station
@@ -92,4 +94,21 @@ Captured from the running web build on a 1440-wide desktop viewport against a lo
 
 ## Release assets
 
-<!-- RELEASE_ASSETS -->
+Release `v1.4.8` is published: <https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v1.4.8> (main commit `735dd850dac07c1740880bf938815fff78fc00ea`, `chore(release): v1.4.8 full platform artifacts`).
+
+| Asset | Size (bytes) | SHA-256 |
+| --- | ---: | --- |
+| [FREQ-Studio-1.4.8-Setup.exe](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.8/FREQ-Studio-1.4.8-Setup.exe) | 80405290 | `706f43822072e2c3d863b94c80c106075a352a4e2eb2bc17e2993d4098f23fce` |
+| [FREQ-Studio-1.4.8-Portable.exe](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.8/FREQ-Studio-1.4.8-Portable.exe) | 80183816 | `0dc27946160a8a3dfe70356aaa9d8bad6130731d7e8fb7f50b94aeba1374ceeb` |
+| [FREQ-ANDROID-1.4.8.apk](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.8/FREQ-ANDROID-1.4.8.apk) | 14946581 | `2b14b603083a0f46375aa505aae7bd163fb8ce2cab8bcb3ac38c87cabe63ef8a` |
+| [latest.yml](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.8/latest.yml) | 350 | `b21798e7742468114174d84fdc08a9fb8a1f20c25ddb60eead417c38b4d6456b` |
+
+Also attached: `FREQ-Studio-1.4.8-Setup.exe.blockmap` (86053 bytes, SHA-256 `7b0756c8490eff2937ed86d695c87fdd6fd38a9e65c74a47ccb7fc837160c512`).
+
+Auto-update feed `latest.yml`: version `1.4.8`, path `FREQ-Studio-1.4.8-Setup.exe`, size `80405290`, release date `2026-12-23T15:20:26.226Z`, sha512 `47EYCh+ZwCO1dOT9ckKbN7aKS729zyRZTUg+du9rtna7i87EN4WfhPPYQfwI4Zh2OcFwRwCoA49UymYJtoBTWA==` (matches the downloaded Setup exe).
+
+SHA-512 (base64) for the other assets:
+
+- Portable: `KV2tsMonPyVRG1N1Bb7YO3pe4y7OyzflW+fNK3xYzcLdz9TGgmIa9+AexmnNcEbNCciQmH+h3Ybq7TvzGMkBJA==`
+- Android APK: `IQRNN5zsWHlkH07B7WovMRjNn6lnI43l2/V85x1fhfu2sk5lid/MaRMtd9+QWETqHeOvMtInZKqG8yDurYp3SQ==`
+- latest.yml: `EEjQ8JY6zNkW2+1FzR3qIuvU9WdUbTdvAlyllV6lR/JrELULIrf3AddpPIRZi65DG0cto0IqTvGH4Ot/krCEEA==`
