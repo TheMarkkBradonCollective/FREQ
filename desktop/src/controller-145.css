@@ -1,0 +1,21 @@
+/* FREQ Studio 1.4.5 — full controller layer UI */
+.cprof-save { flex-wrap: wrap; align-items: center; gap: 6px; }
+.cprof-save .input { min-width: 180px; flex: 1 1 180px; }
+.cprof-status { margin: 6px 0 0; font-size: 11.5px; line-height: 1.4; color: #9ed0ff; }
+.cprof-limits .cprof-source { display: block; line-height: 1.45; }
+.djv-learn-layer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--fq-line);
+  border-radius: 9px;
+  background: rgba(8, 14, 26, 0.65);
+  font-size: 11px;
+  color: var(--fq-text-dim);
+}
+.djv-learn-layer .djv-chip.on { color: #fff; border-color: var(--fq-orange-bright); background: rgba(255, 122, 26, 0.22); }
+.djv-modal-grid .djv-midi-bind span { line-height: 1.3; }
+.djv-midi-card { max-height: min(92vh, 920px); overflow: auto; }

@@ -43,6 +43,17 @@ import type { WavePyramid } from '../../../shared/waveformPyramid';
 import { artworkFromBytes, generatedArtwork, readFileArtwork, type ArtworkPalette, type TrackArtwork } from '../dj/artwork';
 
 export type { DeckId };
+
+export type PadMode = 'cue' | 'loop' | 'jump' | 'fx' | 'sample' | 'roller' | 'key';
+export const PAD_MODE_ORDER: PadMode[] = ['cue', 'loop', 'jump', 'fx', 'sample', 'roller', 'key'];
+export const PAD_LOOP_BEATS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
+export const PAD_JUMPS = [-16, -8, -4, -1, 1, 4, 8, 16];
+export const PAD_KEYS = [-3, -2, -1, 0, 1, 2, 3, 4];
+const PAD_FX_TYPES: FxType[] = ['echo', 'delay', 'reverb', 'flanger'];
+const FX_BEAT_OPTIONS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
+const PAD_MODE_LOOKUP: Record<string, PadMode> = {
+  cue: 'cue', loop: 'loop', jump: 'jump', fx: 'fx', sample: 'sample', sampler: 'sample', roller: 'roller', key: 'key',
+};
 export const DECKS: DeckId[] = ['A', 'B', 'C', 'D'];
 export const DECK_COLOR: Record<DeckId, string> = { A: '#2fa8ff', B: '#ff7a1a', C: '#3ddc84', D: '#b26bff' };
 export const HOT_COLORS = ['#ff3b47', '#ff7a1a', '#f2d21b', '#19d36b', '#2fa8ff', '#7a5cff', '#ff4dcb', '#e6e8eb'];
@@ -223,6 +234,9 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const [fxType, setFxType] = useState<FxType>('echo');
   const [fxBeats, setFxBeats] = useState(1);
   const [fxWet, setFxWet] = useState(0.45);
+  const [padModes, setPadModes] = useState<Record<DeckId, PadMode>>({ A: 'cue', B: 'cue', C: 'cue', D: 'cue' });
+  const [cueMix, setCueMix] = useState(0.5);
+  const [cueLevel, setCueLevel] = useState(0.8);
   const [crates, setCrates] = useState<Crate[]>(readOfflineCrates);
   const [crateId, setCrateId] = useState<string>(readOfflineCrateId);
   const [prepare, setPrepare] = useState<string[]>(readOfflinePrepare);
@@ -271,6 +285,9 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const heldHot = useRef<{ deck: DeckId; index: number; wasPlaying: boolean } | null>(null);
   const loopInMark = useRef<Record<DeckId, number | null>>({ A: null, B: null, C: null, D: null });
   const lastLoop = useRef<Record<DeckId, LoopSpan | null>>({ A: null, B: null, C: null, D: null });
+  const rollerStart = useRef<Record<DeckId, { time: number; at: number } | null>>({ A: null, B: null, C: null, D: null });
+  const padModesRef = useRef(padModes);
+  padModesRef.current = padModes;
   const taps = useRef<Record<DeckId, number[]>>({ A: [], B: [], C: [], D: [] });
   const seekGuard = useRef(0);
   const pitchRangeRef = useRef(pitchRange);
@@ -1175,6 +1192,91 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     engine.seekSeconds(deck, pos.duration ? Math.min(time, Math.max(0, pos.duration - 0.05)) : time);
   };
 
+  const setPadMode = (deck: DeckId, mode: PadMode) => {
+    setPadModes((current) => ({ ...current, [deck]: mode }));
+    noteControllerActivity(`Deck ${deck} pad mode ${mode === 'sample' ? 'sampler' : mode}`);
+  };
+
+  const cyclePadMode = (deck: DeckId) => {
+    const currentMode = padModesRef.current[deck] ?? 'cue';
+    const next = PAD_MODE_ORDER[(PAD_MODE_ORDER.indexOf(currentMode) + 1) % PAD_MODE_ORDER.length];
+    setPadMode(deck, next);
+  };
+
+  /** Pad press in the current pad mode. Used by both the on-screen pads and MIDI pads. */
+  const padDown = (deck: DeckId, index: number) => {
+    const pad = Math.max(0, Math.min(7, Math.trunc(index)));
+    const mode = padModesRef.current[deck] ?? 'cue';
+    if (mode === 'cue') {
+      noteControllerActivity(`Deck ${deck} hot cue ${pad + 1}`);
+      hotDown(deck, pad);
+      return;
+    }
+    if (mode === 'loop') {
+      noteControllerActivity(`Deck ${deck} loop pad ${pad + 1}`);
+      setLoopBeats(deck, PAD_LOOP_BEATS[pad]);
+      return;
+    }
+    if (mode === 'jump') {
+      noteControllerActivity(`Deck ${deck} beat jump ${PAD_JUMPS[pad]}`);
+      beatJump(deck, PAD_JUMPS[pad]);
+      return;
+    }
+    if (mode === 'fx') {
+      setFxType(PAD_FX_TYPES[pad % PAD_FX_TYPES.length]);
+      setFxOn((current) => ({ ...current, [deck]: true }));
+      setFxWet((current) => Math.max(current, 0.7));
+      noteControllerActivity(`Deck ${deck} pad FX ${PAD_FX_TYPES[pad % PAD_FX_TYPES.length]}`);
+      return;
+    }
+    if (mode === 'sample') {
+      noteControllerActivity(`Sampler pad ${pad + 1}`);
+      window.dispatchEvent(new CustomEvent('freq-sampler-pad', { detail: { deck, index: pad } }));
+      return;
+    }
+    if (mode === 'roller') {
+      if (loops[deck]) {
+        exitLoop(deck);
+        rollerStart.current[deck] = null;
+        return;
+      }
+      rollerStart.current[deck] = { time: engine.position(deck).time, at: performance.now() };
+      if (!engine.position(deck).playing) void engine.play(deck);
+      setLoopBeats(deck, PAD_LOOP_BEATS[pad]);
+      noteControllerActivity(`Deck ${deck} loop roll ${PAD_LOOP_BEATS[pad]} beats`);
+      return;
+    }
+    if (mode === 'key') {
+      const shift = PAD_KEYS[pad];
+      setSemitones((current) => ({ ...current, [deck]: current[deck] === shift ? 0 : shift }));
+      noteControllerActivity(`Deck ${deck} key shift ${shift >= 0 ? '+' : ''}${shift}`);
+    }
+  };
+
+  /** Pad release: momentary cues, pad FX and roller return cleanly. */
+  const padUp = (deck: DeckId, index: number) => {
+    const pad = Math.max(0, Math.min(7, Math.trunc(index)));
+    const mode = padModesRef.current[deck] ?? 'cue';
+    if (mode === 'cue') {
+      hotUp(deck, pad);
+      return;
+    }
+    if (mode === 'fx') {
+      setFxOn((current) => ({ ...current, [deck]: false }));
+      return;
+    }
+    if (mode === 'roller') {
+      const start = rollerStart.current[deck];
+      if (!start) return;
+      rollerStart.current[deck] = null;
+      exitLoop(deck);
+      const elapsed = Math.max(0, (performance.now() - start.at) / 1000);
+      const pos = engine.position(deck);
+      const max = pos.duration ? Math.max(0, pos.duration - 0.05) : 1e9;
+      engine.seekSeconds(deck, Math.max(0, Math.min(max, start.time + elapsed)));
+    }
+  };
+
   const tap = (deck: DeckId) => {
     const now = performance.now();
     const list = taps.current[deck].filter((time) => now - time < 2500);
@@ -1281,10 +1383,58 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const midi = (action: string, value: number, edge: MidiEdge, raw = Math.round(value * 127)) => {
     const [kind, a, b] = action.split(':');
     const deck = a as DeckId;
+    if (kind === 'shift') return;
     if (kind === 'browse' && edge === 'cc') {
       const delta = relativeDelta(raw);
       if (delta) browse(delta > 0 ? 1 : -1);
       noteControllerActivity('Browsing the track list');
+      return;
+    }
+    if (kind === 'fxnext' && edge === 'note-on') {
+      setFxType((current) => PAD_FX_TYPES[(PAD_FX_TYPES.indexOf(current) + 1) % PAD_FX_TYPES.length]);
+      noteControllerActivity('Beat FX next');
+      return;
+    }
+    if (kind === 'fxprev' && edge === 'note-on') {
+      setFxType((current) => PAD_FX_TYPES[(PAD_FX_TYPES.indexOf(current) - 1 + PAD_FX_TYPES.length) % PAD_FX_TYPES.length]);
+      noteControllerActivity('Beat FX previous');
+      return;
+    }
+    if (kind === 'fxselect' && edge === 'note-on') {
+      const index = Math.max(0, Math.min(PAD_FX_TYPES.length - 1, Number(a) - 1));
+      setFxType(PAD_FX_TYPES[index]);
+      noteControllerActivity(`Beat FX ${PAD_FX_TYPES[index]}`);
+      return;
+    }
+    if (kind === 'fxbeatnext' && edge === 'note-on') {
+      setFxBeats((current) => FX_BEAT_OPTIONS[(FX_BEAT_OPTIONS.indexOf(current) + 1 + FX_BEAT_OPTIONS.length) % FX_BEAT_OPTIONS.length]);
+      noteControllerActivity('Beat FX beats');
+      return;
+    }
+    if (kind === 'fxbeatprev' && edge === 'note-on') {
+      setFxBeats((current) => FX_BEAT_OPTIONS[(FX_BEAT_OPTIONS.indexOf(current) - 1 + FX_BEAT_OPTIONS.length) % FX_BEAT_OPTIONS.length]);
+      noteControllerActivity('Beat FX beats');
+      return;
+    }
+    if (kind === 'beatfx' && edge === 'note-on') {
+      const target = masterRef.current || 'A';
+      setFxOn((current) => ({ ...current, [target]: !current[target] }));
+      noteControllerActivity('Beat FX on / off');
+      return;
+    }
+    if (kind === 'fxbeats' && edge === 'cc') {
+      const index = Math.max(0, Math.min(FX_BEAT_OPTIONS.length - 1, Math.round(value * (FX_BEAT_OPTIONS.length - 1))));
+      setFxBeats(FX_BEAT_OPTIONS[index]);
+      return;
+    }
+    if (kind === 'cuemix' && edge === 'cc') {
+      setCueMix(value);
+      noteControllerActivity('Headphone mix');
+      return;
+    }
+    if (kind === 'cuelevel' && edge === 'cc') {
+      setCueLevel(value);
+      noteControllerActivity('Headphone level');
       return;
     }
     if (kind === 'quantize' && edge === 'note-on') {
@@ -1370,8 +1520,42 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     }
     if (edge === 'note-off') {
       if (kind === 'cue') cueUp(deck);
-      if (kind === 'hot') hotUp(deck, Number(b));
+      if (kind === 'hot') padUp(deck, Number(b));
       if (kind === 'bend') engine.nudge(deck, 1);
+      return;
+    }
+    if (kind === 'padmode') {
+      const mode = PAD_MODE_LOOKUP[b];
+      if (mode) setPadMode(deck, mode);
+      return;
+    }
+    if (kind === 'padmodecycle') {
+      cyclePadMode(deck);
+      return;
+    }
+    if (kind === 'clearhot') {
+      clearHot(deck, Number(b));
+      noteControllerActivity(`Deck ${deck} clear hot cue ${Number(b) + 1}`);
+      return;
+    }
+    if (kind === 'mastersync') {
+      setMasterDeck(deck);
+      setSync((current) => {
+        const next = { ...current };
+        activeDecks.forEach((item) => { next[item] = item !== deck && Boolean(decksRef.current[item].trackId); });
+        next[deck] = false;
+        return next;
+      });
+      noteControllerActivity(`Deck ${deck} master sync`);
+      return;
+    }
+    if (kind === 'cueset') {
+      setCue(deck);
+      noteControllerActivity(`Deck ${deck} cue point set`);
+      return;
+    }
+    if (kind === 'fxoff') {
+      setFxOn((current) => ({ ...current, [deck]: false }));
       return;
     }
     if (kind === 'load') {
@@ -1449,8 +1633,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       noteControllerActivity(`Deck ${deck} FX`);
     }
     if (kind === 'hot') {
-      noteControllerActivity(`Deck ${deck} hot cue ${Number(b) + 1}`);
-      hotDown(deck, Number(b));
+      padDown(deck, Number(b));
     }
     if (kind === 'bend') {
       noteControllerActivity(`Deck ${deck} pitch bend`);
@@ -1567,6 +1750,15 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     setFxBeats,
     fxWet,
     setFxWet,
+    padModes,
+    setPadMode,
+    cyclePadMode,
+    padDown,
+    padUp,
+    cueMix,
+    setCueMix,
+    cueLevel,
+    setCueLevel,
     crates,
     setCrates,
     crateId,

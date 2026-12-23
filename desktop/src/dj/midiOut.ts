@@ -53,11 +53,22 @@ export type DeckFeedbackState = {
   channelLive: boolean;
   /** Channel output level 0..1 for controllers with channel meter LEDs. */
   meter?: number;
+  /** Active pad mode on this deck. */
+  padMode?: string;
+  /** Track is in the queued / up-next list. */
+  queued?: boolean;
+  /** Beat FX type and beat setting for pad / beat FX LEDs. */
+  fxType?: string;
+  fxBeats?: number;
+  loopBeats?: number | null;
+  semitones?: number;
 };
 
 export type FeedbackState = {
   decks: Partial<Record<DeckLetter, DeckFeedbackState>>;
   beatFxOn: boolean;
+  /** Master output level 0..1 for controllers with a master meter. */
+  masterMeter?: number;
 };
 
 export type OutMessage = {
@@ -170,6 +181,9 @@ function lampModeFor(deck: DeckFeedbackState, key: string): LampMode {
     case 'loopout': return deck.loopActive || deck.loopOut ? 'on' : 'off';
     case 'beatloop': return deck.loopActive ? 'on' : 'off';
     case 'reloop': return deck.loopActive ? 'blink' : deck.reloopReady ? 'on' : 'off';
+    case 'load': return deck.loaded ? 'on' : 'off';
+    case 'queued': return deck.queued ? 'on' : 'off';
+    case 'shift': return 'off';
     default: return 'off';
   }
 }
@@ -193,9 +207,49 @@ const LAMP_LABELS: Record<string, string> = {
   loopout: 'loop out',
   reloop: 'reloop',
   beatloop: '4 beat loop',
+  load: 'track loaded',
+  queued: 'track queued',
+  shift: 'shift',
 };
 
-const LAMP_KEYS: LampKey[] = ['play', 'cue', 'sync', 'master', 'pfl', 'keylock', 'slip', 'quantize', 'loopin', 'loopout', 'reloop', 'beatloop'];
+const LAMP_KEYS: LampKey[] = ['play', 'cue', 'sync', 'master', 'pfl', 'keylock', 'slip', 'quantize', 'loopin', 'loopout', 'reloop', 'beatloop', 'load', 'queued', 'shift'];
+const PAD_MODES = ['cue', 'loop', 'jump', 'fx', 'sampler', 'roller', 'key'] as const;
+const PAD_LOOP_BEATS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
+const PAD_KEYS = [-3, -2, -1, 0, 1, 2, 3, 4];
+const PAD_FX_TYPES = ['echo', 'delay', 'reverb', 'flanger'];
+
+/** Pad LED value for the current pad mode, with loaded/queued states. */
+function padLedValue(
+  deck: DeckFeedbackState,
+  mode: string,
+  pad: number,
+  blinkOn: boolean,
+  color: number,
+  onValue: number,
+): number {
+  const info = deck.hot[pad];
+  const stored = Boolean(info?.stored);
+  const playing = Boolean(info?.playing);
+  if (mode === 'cue') {
+    if (!stored) return 0;
+    return playing ? (blinkOn ? onValue : 0) : color;
+  }
+  const loaded = Boolean(deck.loaded);
+  const dim = loaded ? 1 : 0;
+  if (mode === 'loop' || mode === 'roller') {
+    const active = deck.loopBeats === PAD_LOOP_BEATS[pad];
+    return active ? onValue : dim;
+  }
+  if (mode === 'fx') {
+    const active = Boolean(deck.fxOn) && deck.fxType === PAD_FX_TYPES[pad % PAD_FX_TYPES.length];
+    return active ? onValue : dim;
+  }
+  if (mode === 'key') {
+    return (deck.semitones ?? 0) === PAD_KEYS[pad] ? onValue : dim;
+  }
+  // Beat jump and sampler pads light dim when a deck is loaded and bright when active.
+  return loaded ? color : 0;
+}
 
 /** Split a 14-bit value into MSB and LSB CC values (Pioneer jog display uses MSB on CC n, LSB on CC n+0x20). */
 export function split14(value: number): { msb: number; lsb: number } {
@@ -274,38 +328,50 @@ export function buildFeedback(
       });
     });
 
-    // Hot cue pads.
+    // Performance pads: colour and state follow the active pad mode.
     const padCh = profile.padChannels[ch];
+    const padMode = deck.padMode ?? 'cue';
     if (padCh != null) {
       for (let pad = 0; pad < 8; pad += 1) {
-        const info = deck.hot[pad];
         const color = profile.padColors?.[pad] ?? HOT_CUE_COLORS[pad];
         const storedValue = profile.padStyle === 'color' ? color : 0x7f;
-        const active = Boolean(info?.stored);
-        const playing = Boolean(info?.playing);
+        const value = padLedValue(deck, padMode, pad, blinkOn, storedValue, profile.padStyle === 'color' ? color : 0x7f);
         const learned = custom?.[`${letter}:pad:${pad}`];
         if (learned) {
-          const on = learned.data2 ?? (active ? (playing ? (blinkOn ? storedValue : 0) : storedValue) : 0);
           put({
             key: `pad:${padCh}:${pad}`,
             status: learned.status,
             data1: learned.data1,
-            data2: on,
+            data2: learned.data2 ?? value,
             label: `${label} pad ${pad + 1} (learned)`,
           });
           continue;
         }
-        // Pads with Light Learn disabled? No: pad notes always come from the profile.
         const note = profile.padNotes[pad] ?? pad;
-        const value = active ? (playing ? (blinkOn ? storedValue : 0) : storedValue) : 0;
         put({
           key: `pad:${padCh}:${pad}`,
           status: 0x90 | padCh,
           data1: note,
           data2: value,
-          label: `${label} hot cue ${pad + 1}`,
+          label: `${label} pad ${pad + 1} · ${padMode}`,
         });
       }
+    }
+
+    // Pad mode select lamps: one lit for the active mode.
+    if (profile.padModeLeds) {
+      PAD_MODES.forEach((mode) => {
+        const learned = custom?.[`${letter}:padmode:${mode}`];
+        const wanted = padMode === mode || (mode === 'sampler' && padMode === 'sample');
+        const status = learned?.status ?? ((profile.padModeLeds!.command & 0xf0) | ((profile.padModeLeds!.command & 0x0f) + ch));
+        put({
+          key: `padmode:${ch}:${mode}`,
+          status,
+          data1: learned?.data1 ?? profile.padModeLeds!.notes[mode],
+          data2: learned?.data2 ?? (wanted ? 0x7f : 0x00),
+          label: `${label} pad mode ${mode}${learned ? ' (learned)' : ''}`,
+        });
+      });
     }
 
     // Channel level meter LEDs: one CC per channel, value from the live deck level.
@@ -374,14 +440,30 @@ export function buildFeedback(
     }
   });
 
-  // Latched beat FX lamp on models that have one (DDJ-1000, DDJ-800).
-  if (profile.beatFxNote) {
+  // Latched beat FX lamp on models that have one (DDJ-1000, DDJ-800) or a learned lamp.
+  const learnedBeatFx = custom?.beatfx;
+  if (profile.beatFxNote || learnedBeatFx) {
     put({
       key: 'fx:beatfx',
-      status: profile.beatFxNote.command,
-      data1: profile.beatFxNote.note,
-      data2: state.beatFxOn ? 0x7f : 0x00,
-      label: 'Beat FX on',
+      status: learnedBeatFx?.status ?? profile.beatFxNote!.command,
+      data1: learnedBeatFx?.data1 ?? profile.beatFxNote!.note,
+      data2: learnedBeatFx?.data2 ?? (state.beatFxOn ? 0x7f : 0x00),
+      label: `Beat FX on${learnedBeatFx ? ' (learned)' : ''}`,
+    });
+  }
+
+  // Master output level meter (built-in CC or learned lamp).
+  const deckLevels = (Object.values(state.decks) as (DeckFeedbackState | undefined)[])
+    .map((item) => item?.meter ?? 0);
+  const masterLevel = clamp7((state.masterMeter ?? (deckLevels.length ? Math.max(...deckLevels) : 0)) * 0x7f);
+  const learnedMasterMeter = custom?.mastermeter;
+  if (profile.masterMeter || learnedMasterMeter) {
+    put({
+      key: 'meter:master',
+      status: learnedMasterMeter?.status ?? profile.masterMeter!.command,
+      data1: learnedMasterMeter?.data1 ?? profile.masterMeter!.cc,
+      data2: learnedMasterMeter?.data2 ?? masterLevel,
+      label: `Master level meter${learnedMasterMeter ? ' (learned)' : ''}`,
     });
   }
 
@@ -403,6 +485,19 @@ export function buildFeedback(
           data1: binding.data1,
           data2: binding.data2 ?? lampValue(mode, blinkOn),
           label: `Deck ${letter} ${LAMP_LABELS[target] ?? target} (learned)`,
+        });
+        return;
+      }
+      if (target.startsWith('padmode:')) {
+        if (profile.padModeLeds) return; // already emitted above
+        const modeName = target.slice('padmode:'.length);
+        const wanted = deck.padMode === modeName || (modeName === 'sampler' && deck.padMode === 'sample');
+        put({
+          key: `padmode:${ch}:${modeName}`,
+          status: binding.status,
+          data1: binding.data1,
+          data2: binding.data2 ?? (wanted ? 0x7f : 0x00),
+          label: `Deck ${letter} pad mode ${modeName} (learned)`,
         });
         return;
       }

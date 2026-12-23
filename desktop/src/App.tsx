@@ -85,7 +85,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const midi = useMidi((action, value, edge, raw) => {
     if (!popoutDj) desk.midi(action, value, edge, raw);
   }, midiMonitorOpen);
-  const feedback = useMidiFeedback(desk, engine, midi.inputs[0] || '', !popoutDj);
+  const feedback = useMidiFeedback(desk, engine, midi.activePort || midi.inputs[0] || '', !popoutDj);
   // Current song and controller activity for the public station page.
   const liveInfoRef = useRef({ currentTrack: '', activity: '' });
   {

@@ -56,10 +56,23 @@ export function buildFeedbackState(desk: Desk, engine: StudioEngine): FeedbackSt
       keyIndex: keyPitchClass(state.key),
       channelLive: loaded && desk.fader[letter] > 0.001,
       meter: Math.max(0, Math.min(1, engine.level(letter) || 0)),
+      padMode: desk.padModes[letter],
+      queued: Boolean(state.trackId && desk.prepare.includes(state.trackId)),
+      fxType: desk.fxType,
+      fxBeats: desk.fxBeats,
+      loopBeats: desk.loops[letter]?.beats ?? null,
+      semitones: desk.semitones[letter],
     };
   });
+  let masterMeter = 0;
+  try {
+    masterMeter = Math.max(0, Math.min(1, engine.level('MASTER') || 0));
+  } catch {
+    masterMeter = 0;
+  }
   return {
     decks,
     beatFxOn: beatFxActive && Object.values(desk.fxOn).some(Boolean),
+    masterMeter,
   };
 }

@@ -51,7 +51,7 @@ test('detects a controller profile by port name for every built-in model', () =>
     ['DDJ-SB3', 'ddj-sb3'],
     ['DDJ-FLX4 MIDI', 'ddj-flx4'],
     ['DDJ-1000 MIDI', 'ddj-1000'],
-    ['DDJ-FLX10', 'ddj-1000'],
+    ['DDJ-FLX10', 'ddj-flx10'],
     ['DDJ-800', 'ddj-800'],
     ['DDJ-SX2', 'ddj-sx'],
     ['DDJ-FLX6', 'ddj-flx6'],
@@ -65,7 +65,7 @@ test('detects a controller profile by port name for every built-in model', () =>
     assert.equal(detectControllerProfile(port).id, id, port);
     assert.equal(feedbackModelFor(port), id, port);
   }
-  assert.equal(CONTROLLER_PROFILES.length, 12);
+  assert.ok(CONTROLLER_PROFILES.length >= 45, 'wide controller catalog');
   assert.equal(profileById('generic'), GENERIC_PROFILE);
   assert.equal(profileById('does-not-exist'), undefined);
 });
