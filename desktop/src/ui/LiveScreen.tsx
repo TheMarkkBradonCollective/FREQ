@@ -14,6 +14,7 @@ import { PageTabs } from './Dock';
 import { ShareLinks } from './ShareLinks';
 import { StationScreen, useBroadcastState } from './StationScreen';
 import { ChannelPicker } from './ChannelPicker';
+import { CohostsPanel } from './CohostsPanel';
 import { useChannels } from '../channels';
 import type { AirChannel } from './ProductionScreen';
 
@@ -89,6 +90,7 @@ function LiveDashboard(props: {
   const [listeners, setListeners] = useState<number | null>(null);
   const [stationName, setStationName] = useState(() => readBroadcast().stationName || currentStation()?.details.name || 'Your station');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [cohostsOpen, setCohostsOpen] = useState(false);
   const { selected: selectedChannel } = useChannels();
   const chatList = useRef<HTMLDivElement>(null);
   const chatBase = props.role === 'producer' ? LOCAL_HOST : readHostBase();
@@ -294,6 +296,9 @@ function LiveDashboard(props: {
         <div className="ld-share-row">
           <ShareLinks url={publicUrl} title={shownName} compact />
         </div>
+        <button type="button" className="btn btn-sm cohost-open-btn" onClick={() => setCohostsOpen(true)}>
+          Co-hosts &amp; invite links
+        </button>
         {air.phase === 'day-closed' && (
           <p className="ld-error">Station is closed for the day. Open Setup to reopen it.</p>
         )}
@@ -348,6 +353,18 @@ function LiveDashboard(props: {
         {!props.error && props.status === 'starting' && <p className="ld-hint">Stream is starting. Give it a moment.</p>}
         {!props.error && !onAir && props.status !== 'starting' && <p className="ld-hint">Press Go on air when you are ready.</p>}
       </section>
+
+      {cohostsOpen && (
+        <div className="cohost-modal-backdrop" role="dialog" aria-modal="true" aria-label="Co-hosts">
+          <div className="cohost-modal">
+            <div className="cohost-modal-head">
+              <span>Remote co-host control</span>
+              <button type="button" className="btn btn-sm" onClick={() => setCohostsOpen(false)}>Close</button>
+            </div>
+            <CohostsPanel />
+          </div>
+        </div>
+      )}
 
       <section className="ld-card ld-visual">
         <LiveVisualDock compact />

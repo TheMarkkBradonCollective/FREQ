@@ -81,6 +81,30 @@ response and cache it for offline browsing; they never carry a separate catalog.
 | `POST /api/relay/ingest?station=<handle>` | session | legacy streaming body (local dev only; Cloudflare edge buffers a long streaming POST until it ends) |
 | `POST /api/relay/presence?station=<handle>` | – | player presence ping while playing (`{ id }`, or `{ id, leave: true }` on stop) with a 15s expiry |
 | `GET /api/relay/status?station=<handle>` | – | listener count and live flag |
+| `GET /api/station-cohosts?stationId=<id>` | owner session | co-hosts, invites, action log, driver and Studio bridge status |
+| `POST /api/station-cohosts/invites` | owner session | create a Co-host/Producer invite link (24h, single use by default) |
+| `POST /api/station-cohosts/invites/revoke` | owner session | revoke an unused invite link before first use |
+| `POST /api/station-cohosts/members/revoke` | owner session | revoke a co-host; the scoped token stops working at once |
+| `POST /api/station-cohosts/runtime` | owner session | Studio publishes live desk state and fetches pending co-host commands |
+| `GET /api/cohost/invite?token=<invite>` | – | invite summary (station, role, expiry, active state) for the sign-in gate |
+| `POST /api/cohost/claim` | own FREQ session | accept an invite and receive a station-scoped co-host JWT |
+| `GET /api/cohost/state` | co-host token | live desk/mixer/controller snapshot, driver, chat and blocked viewers |
+| `POST /api/cohost/command` | co-host token | queue deck, FX, mix or relay control (Co-host only; Producer gets 403) |
+| `POST /api/cohost/chat` | co-host token | post in the station live chat |
+| `POST /api/cohost/chat/moderate` | co-host token | remove a message, block or unblock a viewer (Co-host only) |
+| `GET /api/station-chat?stationId=<id>` / `POST` | – / session | public station-page live chat (stored with the station) |
+| `GET /api/station-driver?stationId=<id>` | – | current driver label and Studio bridge online/background state |
+
+### Co-host control (1.4.10)
+
+The Worker/Pages API creates the 1.4.10 tables automatically on first request; the SQL
+migration is [`db/migrations/20261225_cohost_control.sql`](../db/migrations/20261225_cohost_control.sql).
+Co-host tokens are station-scoped JWTs (`typ: "cohost"`, membership id, role, expiry inherited
+from the invite). Every `/api/cohost/*` request re-checks the membership row, so revoking a
+co-host or passing the invite expiry refuses the next request immediately. Co-host tokens
+cannot call account, channel, billing or invite endpoints. Studio keeps its owner session
+and publishes desk state to `POST /api/station-cohosts/runtime`; commands are ordered by a
+monotonic sequence so last transport action wins and track loads are never lost.
 
 ## Live audio relay
 

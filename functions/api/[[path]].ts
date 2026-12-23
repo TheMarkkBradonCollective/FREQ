@@ -13,6 +13,7 @@ import {
   normalizeLiveBreakdown,
   type StationChannel,
 } from '../../shared/liveBreakdown';
+import { ensureCohostSchema, handleCohostRequest, publicDriverFields } from './cohost';
 
 interface Env { DATABASE_URL: string; JWT_SECRET: string; CORS_ORIGIN?: string }
 type Ctx = { request: Request; env: Env };
@@ -423,6 +424,19 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (!env.DATABASE_URL) throw new HttpError(500, 'Server is missing DATABASE_URL.');
   const sql = neon(env.DATABASE_URL);
   const schemaReady = await ensureChannelSchema(sql);
+  const cohostReady = await ensureCohostSchema(sql);
+
+  // FREQ 1.4.10: co-host invites/sessions, live command queue, station chat and action log.
+  if (cohostReady) {
+    const cohostRes = await handleCohostRequest({
+      req, env, sql, url, path, method: m,
+      sessionUser: (request, environment) => sessionUser(sql, request, environment),
+      json, readBody, HttpError,
+    });
+    if (cohostRes) return cohostRes;
+  } else if (path === '/station-chat' || path === '/station-driver' || path === '/station-cohosts' || path.startsWith('/station-cohosts/') || path === '/cohost/invite' || path.startsWith('/cohost/')) {
+    throw new HttpError(503, 'Co-host services are starting. Try again in a moment.', 'cohost_unavailable');
+  }
 
   if (path === '/auth/signup' && m === 'POST') {
     const b = await readBody<{ email?: string; password?: string; displayName?: string }>(req);
@@ -468,12 +482,31 @@ async function handle(req: Request, env: Env): Promise<Response> {
   }
 
   if (path === '/stations' && m === 'GET') {
-    const stations = await sql`
-      select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
-             show_title, show_description, artwork_url, relay_key, channel_slot, live_breakdown, updated_at
-      from stations
-      where is_live and updated_at > now() - interval '60 seconds'
-      order by listeners desc`;
+    let stations: Row[] = [];
+    if (cohostReady) {
+      const rows = (await sql`
+        select s.id, s.owner_id, s.name, s.host_name, s.genre, s.description, s.is_live, s.listeners, s.current_track,
+               s.listen_url, s.show_title, s.show_description, s.artwork_url, s.relay_key, s.channel_slot,
+               s.live_breakdown, s.updated_at, cs.driver, cs.studio_online_at, cs.studio_window_closed
+        from stations s left join station_cohost_state cs on cs.station_id = s.id
+        where s.is_live and s.updated_at > now() - interval '60 seconds'
+        order by s.listeners desc`) as Row[];
+      stations = rows.map((row) => ({
+        id: row.id, owner_id: row.owner_id, name: row.name, host_name: row.host_name, genre: row.genre,
+        description: row.description, is_live: row.is_live, listeners: row.listeners, current_track: row.current_track,
+        listen_url: row.listen_url, show_title: row.show_title, show_description: row.show_description,
+        artwork_url: row.artwork_url, relay_key: row.relay_key, channel_slot: row.channel_slot,
+        live_breakdown: row.live_breakdown, updated_at: row.updated_at,
+        ...publicDriverFields(row.driver, row.studio_online_at, row.studio_window_closed),
+      }));
+    } else {
+      stations = (await sql`
+        select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
+               show_title, show_description, artwork_url, relay_key, channel_slot, live_breakdown, updated_at
+        from stations
+        where is_live and updated_at > now() - interval '60 seconds'
+        order by listeners desc`) as Row[];
+    }
     return json({ stations });
   }
 

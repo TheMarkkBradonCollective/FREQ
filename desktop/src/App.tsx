@@ -38,6 +38,8 @@ import { Popout } from './ui/Popout';
 import { useUpdater } from './updater';
 import { useMidi } from './dj/midi';
 import { useMidiFeedback } from './dj/midiFeedback';
+import { useCohostStudioBridge, type ApplyResult } from './cohostBridge';
+import { describeDriver } from '../../shared/cohost';
 
 type LiveSource = 'studio' | 'device';
 type ScreenId = 'live' | 'dj' | 'sound' | 'audience' | 'crew' | 'settings';
@@ -520,29 +522,42 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   playlistRef.current = playlist;
 
   const goBusy = useRef(false);
-  const goLive = async () => {
-    if (goBusy.current) return;
+  // local = the Studio Go on air button. remote = an authorised co-host command:
+  // it drives the same real relay even when the owner is away from the desk.
+  const runGoLive = async (remote = false, want?: 'start' | 'stop'): Promise<ApplyResult> => {
+    if (goBusy.current) return { ok: false, error: 'Another Go Live action is finishing.' };
     goBusy.current = true;
     try {
       setError('');
-      if (role !== 'producer') {
-        setError('Go on air from the Producer desk on Station.');
-        return;
+      if (!remote && role !== 'producer') {
+        const msg = 'Go on air from the Producer desk on Station.';
+        setError(msg);
+        setScreen('crew');
+        return { ok: false, error: msg };
       }
       if (!window.freqStream?.startStream || !window.freqStream?.stopStream) {
-        setError('Go on air works in the FREQ Studio desktop app. Your setup is saved here.');
-        return;
+        const msg = 'Go on air works in the FREQ Studio desktop app. Your setup is saved here.';
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+      if (remote && !readStudioAccount()) {
+        const msg = 'Owner Studio is not signed in to FREQ. Sign in on the Station tab.';
+        setError(msg);
+        return { ok: false, error: msg };
       }
       const current = await window.freqStream.getStreamStatus?.().catch(() => ({ state: status }));
       const onAirNow = current?.state === 'starting' || current?.state === 'live' || status === 'starting' || status === 'live' || live;
-      if (onAirNow) {
-        if (stopping) return;
-        const seconds = readBroadcast().offAirCountdownSec;
-        if (seconds > 0) {
-          setStopping(true);
-          setStatus('stopping');
-          await new Promise((resolve) => window.setTimeout(resolve, seconds * 1000));
-          setStopping(false);
+      const shouldStop = want === 'stop' ? true : want === 'start' ? false : onAirNow;
+      if (onAirNow && shouldStop) {
+        if (!remote && stopping) return { ok: false, error: 'Already going off air.' };
+        if (!remote) {
+          const seconds = readBroadcast().offAirCountdownSec;
+          if (seconds > 0) {
+            setStopping(true);
+            setStatus('stopping');
+            await new Promise((resolve) => window.setTimeout(resolve, seconds * 1000));
+            setStopping(false);
+          }
         }
         // Stop the encoder first, then stop the PCM feed. This is a real stop, not an error.
         await window.freqStream.stopStream();
@@ -562,23 +577,28 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
           }).catch(() => undefined);
         }
         peakListenersRef.current = 0;
-        return;
+        return { ok: true };
       }
-      const session = readBroadcast();
-      const linked = await fetchHost('http://127.0.0.1:8787').catch(() => ({ desks: [] as { id: string; name: string; role: string }[] }));
-      const deskLabels: Record<string, string> = {};
-      for (const desk of linked.desks) deskLabels[desk.id] = desk.name || desk.role;
-      const reason = readyBlock(session, linked.desks.map((desk) => desk.id), deskLabels);
-      if (reason) {
-        setError(reason);
-        setScreen('live');
-        return;
+      if (!onAirNow && want === 'stop') return { ok: true };
+      if (onAirNow) return { ok: true };
+      if (!remote) {
+        const session = readBroadcast();
+        const linked = await fetchHost('http://127.0.0.1:8787').catch(() => ({ desks: [] as { id: string; name: string; role: string }[] }));
+        const deskLabels: Record<string, string> = {};
+        for (const desk of linked.desks) deskLabels[desk.id] = desk.name || desk.role;
+        const reason = readyBlock(session, linked.desks.map((desk) => desk.id), deskLabels);
+        if (reason) {
+          setError(reason);
+          setScreen('live');
+          return { ok: false, error: reason };
+        }
       }
       const liveSource = separateDj ? 'studio' : source;
       if (liveSource === 'device' && !audioDevice) {
-        setError('Pick the controller audio device on the Sound desk.');
+        const msg = 'Pick the controller audio device on the Sound desk.';
+        setError(msg);
         setScreen('sound');
-        return;
+        return { ok: false, error: msg };
       }
       await engine.resume();
       // Make sure there is a channel to go live on, even when Go Live was
@@ -606,6 +626,11 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       peakListenersRef.current = 0;
       const base = publicSiteBase();
       const account = readStudioAccount();
+      if (remote && (!account?.access_token || !base)) {
+        const msg = 'Owner Studio is not signed in to FREQ. Sign in on the Station tab.';
+        setError(msg);
+        return { ok: false, error: msg };
+      }
       const relayUrl = account && base ? relayIngestUrl(base, stationKey) : undefined;
       let started;
       try {
@@ -625,28 +650,32 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         });
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
-        setError(`Go Live failed: ${detail || 'FFmpeg did not start.'}`);
+        const msg = `Go Live failed: ${detail || 'FFmpeg did not start.'}`;
+        setError(msg);
         setStatus('error');
         setLive(false);
         liveSinceRef.current = null;
         setLiveSince(null);
         engine.setStreaming(false);
-        return;
+        return { ok: false, error: msg };
       }
       if (started?.state === 'error') {
-        setError(started.error || 'Go Live failed: FFmpeg did not start.');
+        const msg = started.error || 'Go Live failed: FFmpeg did not start.';
+        setError(msg);
         setStatus('error');
         setLive(false);
         liveSinceRef.current = null;
         setLiveSince(null);
         engine.setStreaming(false);
-        return;
+        return { ok: false, error: msg };
       }
       engine.setStreaming(liveSource === 'studio');
+      return { ok: true };
     } finally {
       goBusy.current = false;
     }
   };
+  const goLive = async () => { await runGoLive(false); };
 
   const refreshInputs = async () => {
     try {
@@ -692,6 +721,19 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   refreshRef.current = refreshInputs;
   const deskRef = useRef(desk);
   deskRef.current = desk;
+
+  // FREQ 1.4.10: remote co-host bridge (state publisher + command executor).
+  const cohostBridge = useCohostStudioBridge({
+    engine,
+    desk,
+    channelId: selectedChannel?.id ?? null,
+    live,
+    status,
+    showTitle: selectedChannel?.name || stationName,
+    controllerNames: controllers,
+    relay: (want) => runGoLive(true, want),
+  });
+  const [dismissedNotice, setDismissedNotice] = useState('');
 
   const airChannels = (): StudioSnapshot['channels'] =>
     desk.activeDecks.map((id, index) => {
@@ -997,6 +1039,9 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         </nav>
         <div className="fq-top-status">
           <span className={`net-chip ${online ? '' : 'net-chip-off'}`} title={online ? 'Connected' : 'Offline: local playback and controllers still work'}><i className="fq-net-dot" />{online ? 'Online' : 'Offline'}</span>
+          <span className={`cohost-driver-chip ${cohostBridge.activeCohosts > 0 ? 'on' : ''}`} title="Who is currently driving the station">
+            Driving: {describeDriver(cohostBridge.driver)}{cohostBridge.activeCohosts > 0 ? ` · ${cohostBridge.activeCohosts} co-host${cohostBridge.activeCohosts === 1 ? '' : 's'} on` : ''}
+          </span>
           {shareUrl && <ShareLinks url={shareUrl} title={stationName || 'FREQ station'} compact />}
           {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
           <div className="master-h">
@@ -1046,6 +1091,28 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         <div className="upd-banner upd-banner-quiet" role="status">
           <span>{updater.failureNotice}</span>
           <button type="button" className="btn btn-sm btn-ghost" onClick={updater.dismissFailure}>Close</button>
+        </div>
+      )}
+
+      {cohostBridge.notice && dismissedNotice !== cohostBridge.notice && (
+        <div className="upd-banner cohost-studio-banner" role="status">
+          <div className="upd-banner-text">
+            <b>{cohostBridge.windowClosed ? 'Studio is running in the background' : 'Studio stayed on air'}</b>
+            <span>{cohostBridge.notice}</span>
+          </div>
+          <div className="upd-banner-actions">
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDismissedNotice(cohostBridge.notice)}>OK</button>
+          </div>
+        </div>
+      )}
+      {cohostBridge.lastError && (
+        <div className="upd-banner cohost-studio-banner cohost-studio-banner-err" role="alert">
+          <div className="upd-banner-text"><b>Co-host control notice</b><span>{cohostBridge.lastError}</span></div>
+        </div>
+      )}
+      {cohostBridge.lastApplied && (
+        <div className="cohost-studio-toast" role="status">
+          Last co-host action: {cohostBridge.lastApplied}
         </div>
       )}
 

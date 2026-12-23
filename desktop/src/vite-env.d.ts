@@ -66,6 +66,11 @@ declare global {
       liveAction?: (action: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; show?: PublicLiveShow }>;
       onCallerPcm?: (cb: (payload: { pcm: Uint8Array; rate: number; bus?: 'caller' | 'dj' | 'production' }) => void) => () => void;
       openView?: (view?: string) => Promise<void>;
+      setRemoteKeepAlive?: (active: boolean) => void;
+      showMainWindow?: () => Promise<boolean>;
+      remoteStatus?: () => Promise<{ keepAlive: boolean; windowHidden: boolean }>;
+      onWindowHidden?: (cb: () => void) => () => void;
+      onWindowShown?: (cb: () => void) => () => void;
       freqLibrary?: {
         pickFolder: () => Promise<{ canceled: true } | { canceled: false; opened: MusicFolderOpened | { error: string } }>;
         openFolder: (folder: string) => Promise<MusicFolderOpened | { error: string }>;
