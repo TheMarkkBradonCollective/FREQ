@@ -1040,7 +1040,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         <div className="fq-top-status">
           <span className={`net-chip ${online ? '' : 'net-chip-off'}`} title={online ? 'Connected' : 'Offline: local playback and controllers still work'}><i className="fq-net-dot" />{online ? 'Online' : 'Offline'}</span>
           <span className={`cohost-driver-chip ${cohostBridge.activeCohosts > 0 ? 'on' : ''}`} title="Who is currently driving the station">
-            Driving: {describeDriver(cohostBridge.driver)}{cohostBridge.activeCohosts > 0 ? ` · ${cohostBridge.activeCohosts} co-host${cohostBridge.activeCohosts === 1 ? '' : 's'} on` : ''}
+            On the controls: {describeDriver(cohostBridge.driver)}{cohostBridge.activeCohosts > 0 ? ` · ${cohostBridge.activeCohosts} co-host${cohostBridge.activeCohosts === 1 ? '' : 's'} on` : ''}
           </span>
           {shareUrl && <ShareLinks url={shareUrl} title={stationName || 'FREQ station'} compact />}
           {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}

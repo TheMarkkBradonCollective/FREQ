@@ -9,7 +9,8 @@ import { addShowMic, removeShowMic, setMicLevel, useMics } from '../mics';
 import { useOnline } from '../offline';
 import { formatClock, formatDuration } from '../dj/theory';
 import type { DeckId, StudioEngine } from '../studioEngine';
-import { DECKS, DECK_COLOR, HOT_COLORS, type Desk } from './Desk';
+import { DECKS, DECK_COLOR, type Desk } from './Desk';
+import { PAD_FX_COLORS, PAD_FX_HOLD_LABEL, PAD_FX_KINDS, PAD_FX_LABELS, padColor, padModeColor } from '../dj/padStyle';
 import { LibraryView } from './DjLibrary';
 import { ControllerDeck } from './ControllerDeck';
 import { ControllerProfilePanel } from './ControllerProfilePanel';
@@ -32,23 +33,13 @@ const LOOP_BEATS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 const AUTO_LOOPS = [0.5, 0.25, 0.125, 0.0625, 0.03125, 1, 2, 4];
 const JUMPS = [-16, -8, -4, -1, 1, 4, 8, 16];
 const KEYS = [-3, -2, -1, 0, 1, 2, 3, 4];
-const FX_REAL = [
-  { id: 'echo', label: 'ECHO' },
-  { id: 'delay', label: 'DELAY' },
-  { id: 'reverb', label: 'REVERB' },
-  { id: 'flanger', label: 'FLANGER' },
-] as const;
-const FX_UNAVAILABLE = ['ROLL', 'LOOP', 'SPIRAL'];
-const STEMS = ['VOCAL', 'INSTRU', 'BASS', 'KICK', 'HIHAT'];
 const RING_CIRCUMFERENCE = 2 * Math.PI * 46;
-
-const PAD_FX_NAMES = ['ECHO', 'DELAY', 'VERB', 'FLANGE'];
 
 function padLabel(mode: PadMode, index: number) {
   if (mode === 'cue') return String(index + 1);
   if (mode === 'loop' || mode === 'roller') return LOOP_BEATS[index] < 1 ? `1/${1 / LOOP_BEATS[index]}` : String(LOOP_BEATS[index]);
   if (mode === 'jump') return JUMPS[index] > 0 ? `+${JUMPS[index]}` : String(JUMPS[index]);
-  if (mode === 'fx') return PAD_FX_NAMES[index % PAD_FX_NAMES.length];
+  if (mode === 'fx') return index < PAD_FX_LABELS.length ? PAD_FX_LABELS[index] : PAD_FX_HOLD_LABEL;
   if (mode === 'key') return KEYS[index] > 0 ? `+${KEYS[index]}` : String(KEYS[index]);
   return String(index + 1);
 }
@@ -328,6 +319,13 @@ function DeckPanel({
       /* pointer already released */
     }
   };
+  const platterWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    if (!loaded) return;
+    const pos = engine.position(id);
+    const step = event.deltaY > 0 ? 0.4 : -0.4;
+    const max = pos.duration ? Math.max(0, pos.duration - 0.05) : 1e9;
+    engine.seekSeconds(id, Math.max(0, Math.min(max, pos.time + step)));
+  };
 
   const dropTrack = (event: React.DragEvent) => {
     event.preventDefault();
@@ -344,35 +342,53 @@ function DeckPanel({
   const pickFx = (type: Desk['fxType']) => {
     if (activeFx(type)) {
       desk.setFxOn((current) => ({ ...current, [id]: false }));
+      desk.setFxHold((current) => ({ ...current, [id]: false }));
       return;
     }
     desk.setFxType(type);
+    desk.setFxWet((current) => Math.max(current, 0.45));
+    desk.setFxOn((current) => ({ ...current, [id]: true }));
+  };
+  const toggleFxOn = () => {
+    if (desk.fxOn[id]) {
+      desk.setFxOn((current) => ({ ...current, [id]: false }));
+      desk.setFxHold((current) => ({ ...current, [id]: false }));
+      return;
+    }
     desk.setFxOn((current) => ({ ...current, [id]: true }));
   };
 
   const pads = (
     <>
-      <div className="dj2-pad-modes">
+      <div className="dj2-pad-modes" style={{ ['--pad-mode' as string]: padModeColor(mode) }}>
         {PAD_MODES.map((item) => (
-          <button key={item.id} type="button" className={mode === item.id ? 'on' : ''} onClick={() => setMode(item.id)} title={item.label}>{item.short}</button>
+          <button
+            key={item.id}
+            type="button"
+            className={mode === item.id ? 'on' : ''}
+            style={{ ['--mode' as string]: padModeColor(item.id) }}
+            onClick={() => setMode(item.id)}
+            title={item.label}
+          >{item.short}</button>
         ))}
       </div>
       <div className="dj2-pads">
         {Array.from({ length: 8 }, (_, index) => {
           const cue = desk.hotCues[id][index];
+          const holdPad = index >= PAD_FX_KINDS.length;
           const active = (mode === 'cue' && cue)
             || (mode === 'loop' && desk.loops[id]?.beats === LOOP_BEATS[index])
-            || (mode === 'fx' && desk.fxOn[id] && desk.fxType === (['echo', 'delay', 'reverb', 'flanger'] as const)[index % 4])
+            || (mode === 'fx' && (holdPad ? desk.fxHold[id] && desk.fxOn[id] : desk.fxOn[id] && desk.fxType === PAD_FX_KINDS[index]))
             || (mode === 'roller' && desk.loops[id]?.beats === LOOP_BEATS[index])
             || (mode === 'key' && desk.semitones[id] === KEYS[index])
             || (mode === 'sample' && sampleOn[index]);
-          const color = mode === 'cue' && cue ? cue.color : HOT_COLORS[index];
+          const color = padColor(mode, index, mode === 'cue' ? cue?.color : null);
           return (
             <button
               key={index}
               type="button"
               className={`dj2-pad ${active ? 'on' : ''} ${mode === 'cue' && liveCue === index ? 'dj2-pad-play' : ''}`}
-              style={{ ['--pad' as string]: color }}
+              style={{ ['--pad' as string]: color, ['--pad-mode' as string]: padModeColor(mode) }}
               onPointerDown={() => onPad(index, true)}
               onPointerUp={() => onPad(index, false)}
               onPointerLeave={() => onPad(index, false)}
@@ -384,7 +400,7 @@ function DeckPanel({
                   fileRef.current?.click();
                 }
               }}
-              title={mode === 'sample' ? sampleNames[index] || 'Load a sample' : mode === 'cue' ? (cue ? 'Jump. Right-click clears.' : 'Set hot cue') : padLabel(mode, index)}
+              title={mode === 'sample' ? sampleNames[index] || 'Load a sample (right-click to change)' : mode === 'cue' ? (cue ? 'Jump. Right-click clears.' : 'Set hot cue') : mode === 'fx' && holdPad ? 'Hold: keep the selected FX on after you let go' : padLabel(mode, index)}
             >
               {mode === 'sample' && sampleNames[index] ? sampleNames[index]!.slice(0, 8) : padLabel(mode, index)}
             </button>
@@ -501,7 +517,8 @@ function DeckPanel({
                 onPointerMove={platterMove}
                 onPointerUp={platterUp}
                 onPointerCancel={platterUp}
-                title="Jog wheel: drag left or right to scrub"
+                onWheel={platterWheel}
+                title="Jog wheel: drag left or right to scrub, or use the mouse wheel"
               >
                 <svg className="dj2-jog-ring" viewBox="0 0 100 100" aria-hidden="true">
                   <circle className="ring-bg" cx="50" cy="50" r="46" />
@@ -606,32 +623,25 @@ function DeckPanel({
         <div className="dj2-fxstem">
           <div className="dj2-fx-row">
             <span className="dj2-sect-label">BEAT FX</span>
-            {FX_REAL.map((fx) => (
-              <button key={fx.id} type="button" className={`dj2-fx-btn ${activeFx(fx.id) ? 'on' : ''}`} onClick={() => pickFx(fx.id)} title={`${fx.label} on deck ${id}`}>
-                {fx.label}
+            {PAD_FX_KINDS.map((fx, fxIndex) => (
+              <button
+                key={fx}
+                type="button"
+                className={`dj2-fx-btn ${activeFx(fx) ? 'on' : ''}`}
+                style={{ ['--fx' as string]: PAD_FX_COLORS[fxIndex] }}
+                onClick={() => pickFx(fx)}
+                title={`${PAD_FX_LABELS[fxIndex]} on deck ${id}`}
+              >
+                {PAD_FX_LABELS[fxIndex]}
               </button>
             ))}
-            {FX_UNAVAILABLE.map((name) => (
-              <button key={name} type="button" className="dj2-fx-btn" disabled title={`${name} is not available in the audio engine yet`}>
-                {name}
-              </button>
-            ))}
-            <button type="button" className={`dj2-fx-on ${desk.fxOn[id] ? 'on' : ''}`} onClick={() => desk.setFxOn((current) => ({ ...current, [id]: !current[id] }))} title={`Send deck ${id} to beat FX`}>
+            <button type="button" className={`dj2-fx-on ${desk.fxOn[id] ? 'on' : ''}`} onClick={toggleFxOn} title={`Send deck ${id} to beat FX`}>
               ON
             </button>
             <label className="dj2-fx-depth" title="FX depth (shared beat FX unit)">
               <span>DEPTH</span>
               <input type="range" min={0} max={1} step={0.01} aria-label={`Deck ${id} FX depth`} value={desk.fxWet} onChange={(event) => desk.setFxWet(Number(event.target.value))} />
             </label>
-          </div>
-          <div className="dj2-stems-row" aria-label={`Deck ${id} stems (unavailable)`}>
-            <span className="dj2-sect-label">STEMS</span>
-            {STEMS.map((stem) => (
-              <button key={stem} type="button" className="dj2-stem-btn" disabled title="Stem separation is not available in this audio engine">
-                {stem}
-              </button>
-            ))}
-            <em className="dj2-stem-note">not supported by engine</em>
           </div>
         </div>
       )}
@@ -1106,7 +1116,6 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
     const onSampler = (event: Event) => {
       const index = Number((event as CustomEvent<{ index?: number }>).detail?.index);
       if (!Number.isInteger(index) || index < 0 || index > 7) return;
-      if (index >= 4) return;
       hitSample(index);
     };
     window.addEventListener('freq-sampler-pad', onSampler);

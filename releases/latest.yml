@@ -1,8 +1,8 @@
-version: 1.4.11
+version: 1.4.12
 files:
-  - url: FREQ-Studio-1.4.11-Setup.exe
-    sha512: WxmplInxKjYeup9fDNSLRsPpCoHCpdRPhZbu7BMxOid98jrUhFN3peBQWKPnf2+u73IvfSo86PvS2hZcZuKzjg==
-    size: 80556558
-path: FREQ-Studio-1.4.11-Setup.exe
-sha512: WxmplInxKjYeup9fDNSLRsPpCoHCpdRPhZbu7BMxOid98jrUhFN3peBQWKPnf2+u73IvfSo86PvS2hZcZuKzjg==
-releaseDate: '2026-12-23T19:00:09.475Z'
+  - url: FREQ-Studio-1.4.12-Setup.exe
+    sha512: k0cyYEvFOWhKgXYdDYJMP7G+1YaHWWrVZqNVZ9fFGejhzaCGVh/CBrH+E4XejeQenLsgW8E2duZ58c0lXB1IrQ==
+    size: 80565539
+path: FREQ-Studio-1.4.12-Setup.exe
+sha512: k0cyYEvFOWhKgXYdDYJMP7G+1YaHWWrVZqNVZ9fFGejhzaCGVh/CBrH+E4XejeQenLsgW8E2duZ58c0lXB1IrQ==
+releaseDate: '2026-12-23T21:42:47.151Z'
