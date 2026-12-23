@@ -32,9 +32,9 @@ device, so nothing is lost.
 | Station discovery | `GET /api/stations` from the same FREQ API the website uses |
 | Sign in / sign up | Same accounts, same JWT session as the site (`/api/auth/*`) |
 | Playback | Native Media3/ExoPlayer media session, not the WebView |
-| Background audio | Foreground service with `mediaPlayback` type, wake mode network |
-| Lock screen / notification | `MediaSessionService` transport controls |
-| Bluetooth | Standard media buttons, plus auto-pause on route loss |
+| Background audio | Foreground `mediaPlayback` service + media session, partial wake lock and high-perf Wi-Fi lock while playing; auto-reconnect keeps the card alive |
+| Lock screen / notification | FREQ card with track title, station name, FREQ icon, fade-green theme, play/pause, Stop and swipe-to-stop; tap opens the station |
+| Bluetooth / audio focus | Play/pause and Stop buttons; calls/transient interruptions resume after, headphones pulled pause, route loss stops playback |
 | Android Auto | Media browser (`MediaBrowserService`) with a Live stations list |
 | Studio on WiFi | Optional Studio address in Settings plays `<studio>/live.mp3` |
 
@@ -42,11 +42,24 @@ The WebView renders the interface and asks the native session to play; the play
 button, notification, lock screen, Bluetooth buttons and car controls all drive
 the same player.
 
+## Background playback (1.4.9)
+
+- Audio runs in the foreground media service, so screen lock, backgrounding,
+  another app or task removal do not stop a live show.
+- Pause keeps the service and card ready. Stop, swiping the card away, or task
+  removal after a pause closes it.
+- If the stream drops, the card stays in buffering and playback reconnects with
+  backoff (1, 2, 4, 8, then 15 seconds).
+- Calls/transient interruptions resume when audio focus returns; pulling
+  headphones pauses.
+
 ## Tested
 
 What was verified on an Android 13 emulator, what could not be verified without a
 physical phone, a head unit or a live FREQ deployment, and every open blocker are
 listed in [`docs/ANDROID-RELEASE-1.3.3.md`](../docs/ANDROID-RELEASE-1.3.3.md).
+Release 1.4.9 checks and the real-phone checklist are in
+[`docs/RELEASE-v1.4.9.md`](../docs/RELEASE-v1.4.9.md).
 
 ## Build
 
