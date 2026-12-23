@@ -6,14 +6,24 @@ interface MeterProps {
   read: () => number;
   horizontal?: boolean;
   className?: string;
+  /** DJ desk LED bar: green, amber, then red segments. */
+  rgb?: boolean;
 }
 
 const SEGMENTS = 24;
 const LIT_COLORS = ['#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#b58f8f'];
 const OFF_COLOR = '#121612';
+const RGB_LIT = ['#4ade80', '#ffc857', '#ff5c5c'] as const;
+const RGB_OFF_COLOR = '#0c110d';
+const RGB_PEAK_COLOR = '#f4f7f2';
 
-function segmentColor(index: number, total: number): string {
+function segmentColor(index: number, total: number, rgb: boolean): string {
   const at = index / Math.max(1, total - 1);
+  if (rgb) {
+    if (at < 0.6) return RGB_LIT[0];
+    if (at < 0.82) return RGB_LIT[1];
+    return RGB_LIT[2];
+  }
   if (at < 0.62) return LIT_COLORS[0];
   if (at < 0.74) return LIT_COLORS[3];
   if (at < 0.84) return LIT_COLORS[4];
@@ -25,7 +35,7 @@ function segmentColor(index: number, total: number): string {
  * Segmented LED meter drawn on one canvas. Runs at ~30 fps only while the level
  * or peak hold moves; when idle it falls back to a 4 Hz poll and stops rAF.
  */
-export function Meter({ read, horizontal = false, className = '' }: MeterProps) {
+export function Meter({ read, horizontal = false, className = '', rgb = false }: MeterProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const readRef = useRef(read);
   readRef.current = read;
@@ -68,7 +78,9 @@ export function Meter({ read, horizontal = false, className = '' }: MeterProps) 
       const span = (horizontal ? w : h) / SEGMENTS;
       for (let i = 0; i < SEGMENTS; i += 1) {
         const on = i < lit || (peakAt > 0 && i === Math.min(SEGMENTS - 1, peakAt - 1) && held > 0.01 && i >= lit);
-        painter.fillStyle = on ? (i === peakAt - 1 && i >= lit ? '#e7ece4' : segmentColor(i, SEGMENTS)) : OFF_COLOR;
+        painter.fillStyle = on
+          ? (i === peakAt - 1 && i >= lit ? (rgb ? RGB_PEAK_COLOR : '#e7ece4') : segmentColor(i, SEGMENTS, rgb))
+          : (rgb ? RGB_OFF_COLOR : OFF_COLOR);
         const start = i * span;
         const len = Math.max(1, span - gap);
         if (horizontal) painter.fillRect(start, 0, len, h);
@@ -158,7 +170,7 @@ export function Meter({ read, horizontal = false, className = '' }: MeterProps) 
       document.removeEventListener('visibilitychange', onVisibility);
       observer?.disconnect();
     };
-  }, [horizontal]);
+  }, [horizontal, rgb]);
 
   return (
     <div className={`meter ${horizontal ? 'meter-h' : ''} ${className}`}>

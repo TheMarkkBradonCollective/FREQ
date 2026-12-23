@@ -10,6 +10,8 @@ import { savedTimeLabel, type FolderState } from '../dj/musicFolder';
 import { Dock, Switch } from './Dock';
 import { ShareLinks } from './ShareLinks';
 import { isLiteMode, PERF_EVENT, readPerfSetting, setPerfSetting, systemInfo, type PerfSetting } from '../perf';
+import { setLightsOn } from '../dj/lights';
+import { useLightsOn } from './useLights';
 
 type Props = {
   role: AppRole;
@@ -33,6 +35,7 @@ export function SettingsScreen(props: Props) {
   const busy = updater.state.phase === 'checking' || updater.state.phase === 'downloading';
   const [perf, setPerf] = useState<PerfSetting>(readPerfSetting);
   const [liteNow, setLiteNow] = useState(isLiteMode);
+  const lightsOn = useLightsOn();
   const sys = systemInfo();
   useEffect(() => {
     const sync = () => { setPerf(readPerfSetting()); setLiteNow(isLiteMode()); };
@@ -85,6 +88,14 @@ export function SettingsScreen(props: Props) {
               ))}
             </div>
             {props.note && <p className="dim">{props.note}</p>}
+          </div>
+        </Dock>
+        <Dock title="Desk lights">
+          <div className="stack">
+            <Switch checked={lightsOn} onChange={(on) => setLightsOn(on)} label="RGB lights on the DJ desk" />
+            <p className="hint">
+              Lights the DJ buttons, pads, knobs, faders and level meters in colour on the black and green desk. Turn it off for the calm green desk.
+            </p>
           </div>
         </Dock>
         <Dock title="Speed and battery">
