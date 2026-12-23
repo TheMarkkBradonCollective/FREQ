@@ -1,7 +1,7 @@
 {
   "name": "FREQ — Radio, Live. Own the Air",
   "short_name": "FREQ",
-  "description": "Live radio made simple. Listen to FREQ stations, follow hosts, and keep the show playing in the background.",
+  "description": "Live radio made simple, plus a local two-deck browser DJ desk.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -22,6 +22,21 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "DJ Desk",
+      "short_name": "Desk",
+      "description": "Local two-deck browser DJ desk",
+      "url": "./desk",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
