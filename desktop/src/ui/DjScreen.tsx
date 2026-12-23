@@ -19,9 +19,11 @@ import { ScrollWave, StackWave } from './ProWave';
 
 const PAD_MODES = [
   { id: 'cue', label: 'HOT CUE', short: 'HOT' },
-  { id: 'loop', label: 'LOOP', short: 'LOOP' },
-  { id: 'jump', label: 'JUMP', short: 'JUMP' },
+  { id: 'loop', label: 'BEAT LOOP', short: 'LOOP' },
+  { id: 'jump', label: 'BEAT JUMP', short: 'JUMP' },
+  { id: 'fx', label: 'PAD FX', short: 'FX' },
   { id: 'sample', label: 'SAMPLER', short: 'SAMP' },
+  { id: 'roller', label: 'ROLLER', short: 'ROLL' },
   { id: 'key', label: 'KEY', short: 'KEY' },
 ] as const;
 type PadMode = (typeof PAD_MODES)[number]['id'];
@@ -39,10 +41,13 @@ const FX_UNAVAILABLE = ['ROLL', 'LOOP', 'SPIRAL'];
 const STEMS = ['VOCAL', 'INSTRU', 'BASS', 'KICK', 'HIHAT'];
 const RING_CIRCUMFERENCE = 2 * Math.PI * 46;
 
+const PAD_FX_NAMES = ['ECHO', 'DELAY', 'VERB', 'FLANGE'];
+
 function padLabel(mode: PadMode, index: number) {
   if (mode === 'cue') return String(index + 1);
-  if (mode === 'loop') return LOOP_BEATS[index] < 1 ? `1/${1 / LOOP_BEATS[index]}` : String(LOOP_BEATS[index]);
+  if (mode === 'loop' || mode === 'roller') return LOOP_BEATS[index] < 1 ? `1/${1 / LOOP_BEATS[index]}` : String(LOOP_BEATS[index]);
   if (mode === 'jump') return JUMPS[index] > 0 ? `+${JUMPS[index]}` : String(JUMPS[index]);
+  if (mode === 'fx') return PAD_FX_NAMES[index % PAD_FX_NAMES.length];
   if (mode === 'key') return KEYS[index] > 0 ? `+${KEYS[index]}` : String(KEYS[index]);
   return String(index + 1);
 }
@@ -291,23 +296,13 @@ function DeckPanel({
   const bands = state.low && state.mid && state.high ? { low: state.low, mid: state.mid, high: state.high } : null;
 
   const onPad = (index: number, down: boolean) => {
-    if (mode === 'cue') {
-      if (down) desk.hotDown(id, index);
-      else desk.hotUp(id, index);
+    if (mode === 'sample' && down && !sampleNames[index]) {
+      loadSlot.current = index;
+      fileRef.current?.click();
       return;
     }
-    if (!down) return;
-    if (mode === 'loop') desk.setLoopBeats(id, LOOP_BEATS[index]);
-    if (mode === 'jump') desk.beatJump(id, JUMPS[index]);
-    if (mode === 'key') desk.setSemitones((current) => ({ ...current, [id]: KEYS[index] }));
-    if (mode === 'sample') {
-      if (!sampleNames[index]) {
-        loadSlot.current = index;
-        fileRef.current?.click();
-        return;
-      }
-      onSample(index);
-    }
+    if (down) desk.padDown(id, index);
+    else desk.padUp(id, index);
   };
 
   const platterDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -364,7 +359,12 @@ function DeckPanel({
       <div className="dj2-pads">
         {Array.from({ length: 8 }, (_, index) => {
           const cue = desk.hotCues[id][index];
-          const active = (mode === 'cue' && cue) || (mode === 'loop' && desk.loops[id]?.beats === LOOP_BEATS[index]) || (mode === 'key' && desk.semitones[id] === KEYS[index]) || (mode === 'sample' && sampleOn[index]);
+          const active = (mode === 'cue' && cue)
+            || (mode === 'loop' && desk.loops[id]?.beats === LOOP_BEATS[index])
+            || (mode === 'fx' && desk.fxOn[id] && desk.fxType === (['echo', 'delay', 'reverb', 'flanger'] as const)[index % 4])
+            || (mode === 'roller' && desk.loops[id]?.beats === LOOP_BEATS[index])
+            || (mode === 'key' && desk.semitones[id] === KEYS[index])
+            || (mode === 'sample' && sampleOn[index]);
           const color = mode === 'cue' && cue ? cue.color : HOT_COLORS[index];
           return (
             <button
@@ -892,23 +892,40 @@ function MidiOutPanel({ feedback }: { feedback: MidiFeedback }) {
   );
 }
 
+const PAD_MODE_LIST = ['cue', 'loop', 'jump', 'fx', 'sampler', 'roller', 'key'] as const;
+
 const MIDI_ROWS: { id: string; label: string }[] = [
   { id: 'cross', label: 'Crossfader' },
-  { id: 'fxwet', label: 'FX depth' },
+  { id: 'fxwet', label: 'Beat FX level' },
+  { id: 'fxbeats', label: 'Beat FX beat select' },
+  { id: 'beatfx', label: 'Beat FX on / off' },
+  { id: 'fxnext', label: 'Beat FX next' },
+  { id: 'fxprev', label: 'Beat FX previous' },
+  { id: 'fxbeatnext', label: 'Beat FX beats +' },
+  { id: 'fxbeatprev', label: 'Beat FX beats -' },
   { id: 'mic', label: 'Mic level' },
-  { id: 'mastergain', label: 'Master' },
+  { id: 'cuemix', label: 'Headphone mix' },
+  { id: 'cuelevel', label: 'Headphone level' },
+  { id: 'mastergain', label: 'Master level' },
   { id: 'browse', label: 'Browse / select track' },
   { id: 'quantize', label: 'Quantize' },
+  { id: 'shift', label: 'Shift layer button' },
+  ...Array.from({ length: 4 }, (_, index) => ({ id: `fxselect:${index + 1}`, label: `Beat FX ${index + 1}` })),
   ...DECKS.flatMap((deck) => [
     { id: `play:${deck}`, label: `Deck ${deck} play` },
     { id: `cue:${deck}`, label: `Deck ${deck} cue` },
+    { id: `cueset:${deck}`, label: `Deck ${deck} set cue` },
     { id: `sync:${deck}`, label: `Deck ${deck} sync` },
     { id: `master:${deck}`, label: `Deck ${deck} master` },
+    { id: `mastersync:${deck}`, label: `Deck ${deck} master sync` },
     { id: `pfl:${deck}`, label: `Deck ${deck} cue/PFL` },
     { id: `slip:${deck}`, label: `Deck ${deck} slip` },
     { id: `key:${deck}`, label: `Deck ${deck} key lock` },
-    { id: `fx:${deck}`, label: `Deck ${deck} FX` },
+    { id: `fx:${deck}`, label: `Deck ${deck} channel FX` },
+    { id: `fxoff:${deck}`, label: `Deck ${deck} channel FX off` },
     { id: `load:${deck}`, label: `Load track to deck ${deck}` },
+    { id: `padmodecycle:${deck}`, label: `Deck ${deck} next pad mode` },
+    ...PAD_MODE_LIST.map((mode) => ({ id: `padmode:${deck}:${mode}`, label: `Deck ${deck} pad mode ${mode}` })),
     { id: `loopin:${deck}`, label: `Deck ${deck} loop in` },
     { id: `loopout:${deck}`, label: `Deck ${deck} loop out` },
     { id: `reloop:${deck}`, label: `Deck ${deck} reloop / exit` },
@@ -943,7 +960,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
   midiOpen: boolean;
   onToggleMidi: () => void;
 }) {
-  const [modes, setModes] = useState<Record<DeckId, PadMode>>({ A: 'cue', B: 'cue', C: 'cue', D: 'cue' });
+  const modes = desk.padModes;
   const [sampleNames, setSampleNames] = useState<(string | null)[]>(Array.from({ length: 8 }, () => null));
   const [sampleOn, setSampleOn] = useState<boolean[]>(Array.from({ length: 8 }, () => false));
   const [sampleLoop, setSampleLoop] = useState(false);
@@ -1026,6 +1043,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const [connectRequest, setConnectRequest] = useState(() => (takeConnectRequest() ? 1 : 0));
+  const [learnShift, setLearnShift] = useState(false);
   const online = useOnline();
   const link = useControllerLink(desk);
   const deskRef = useRef(desk);
@@ -1081,6 +1099,20 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
     });
   };
 
+  // MIDI/sampler pad presses arrive as a window event from Desk.
+  useEffect(() => {
+    const onSampler = (event: Event) => {
+      const index = Number((event as CustomEvent<{ index?: number }>).detail?.index);
+      if (!Number.isInteger(index) || index < 0 || index > 7) return;
+      if (index >= 4) return;
+      hitSample(index);
+    };
+    window.addEventListener('freq-sampler-pad', onSampler);
+    return () => window.removeEventListener('freq-sampler-pad', onSampler);
+    // hitSample uses the stable engine and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine]);
+
   const midiRows = MIDI_ROWS.filter((row) => {
     const deck = row.id.split(':')[1] as DeckId | undefined;
     return !deck || !DECKS.includes(deck) || desk.activeDecks.includes(deck);
@@ -1094,7 +1126,7 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
       desk={desk}
       compact={compact}
       mode={modes[id]}
-      setMode={(mode) => setModes((current) => ({ ...current, [id]: mode }))}
+      setMode={(mode) => desk.setPadMode(id, mode)}
       sampleNames={sampleNames}
       sampleOn={sampleOn}
       onSample={hitSample}
@@ -1357,28 +1389,43 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
               </div>
             </section>
 
-            <ControllerProfilePanel midi={midi} port={midi.inputs[0] || ''} />
+            <ControllerProfilePanel midi={midi} port={midi.activePort || midi.inputs[0] || ''} />
 
             <MidiOutPanel feedback={feedback} />
 
+            <div className="djv-learn-layer">
+              <button
+                type="button"
+                className={`djv-chip ${learnShift ? 'on' : ''}`}
+                onClick={() => { setLearnShift((value) => !value); midi.setArmed(null); }}
+                title="Learn the shifted function of a control (hold Shift on the controller, or hold your learned Shift key, then press the control)"
+              >
+                {learnShift ? 'Shift layer ON — next learned control is Shift + control' : 'Learn normal layer (click for Shift layer)'}
+              </button>
+              <span>Shift supports clear hot cue, master, loop half/double, reloop and next pad mode — and every control can be learned on the Shift layer.</span>
+            </div>
+
             <p className="djv-modal-tip">
               {midi.armed
-                ? `Now move the knob, fader, or pad you want for ${MIDI_ROWS.find((row) => row.id === midi.armed)?.label}. Press Esc or click the row again to cancel.`
-                : 'DDJ-1000, DDJ-RB, DDJ-400 and similar Pioneer models work automatically. Click a control below, then move the matching knob, fader, or pad to bind a control FREQ does not map yet. Right-click a row to remove a custom binding.'}
+                ? `Now press or move the control you want for ${MIDI_ROWS.find((row) => row.id === midi.armed)?.label}${midi.armedShift ? ' on the Shift layer' : ''}. Press Esc or click the row again to cancel.`
+                : `Any controller works: ${midi.profile.name} is active. Click any control below, then press or move it on the controller. For a shifted function turn on Shift layer first. Right-click a row to remove its custom binding.`}
             </p>
             <div className="djv-modal-grid">
-              {midiRows.map((row) => (
-                <button
-                  key={row.id}
-                  type="button"
-                  className={`djv-midi-bind ${midi.armed === row.id ? 'on' : ''}`}
-                  onClick={() => midi.setArmed(midi.armed === row.id ? null : row.id)}
-                  onContextMenu={(event) => { event.preventDefault(); midi.clear(row.id); }}
-                >
-                  <b>{row.label}</b>
-                  <span>{midi.label(row.id) || 'Learn'}</span>
-                </button>
-              ))}
+              {midiRows.map((row) => {
+                const isArmed = midi.armed === row.id && midi.armedShift === learnShift;
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    className={`djv-midi-bind ${isArmed ? 'on' : ''}`}
+                    onClick={() => midi.setArmed(isArmed ? null : row.id, learnShift)}
+                    onContextMenu={(event) => { event.preventDefault(); midi.clear(row.id, learnShift); }}
+                  >
+                    <b>{row.label}</b>
+                    <span>{midi.label(row.id, learnShift) || (learnShift ? 'Learn Shift + control' : 'Learn')}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

@@ -14,7 +14,7 @@ export function PopoutDjTab() {
   const desk = useDesk(engine);
   const [midiOpen, setMidiOpen] = useState(false);
   const midi = useMidi((action, value, edge, raw) => desk.midi(action, value, edge, raw), midiOpen);
-  const feedback = useMidiFeedback(desk, engine, midi.inputs[0] || '');
+  const feedback = useMidiFeedback(desk, engine, midi.activePort || midi.inputs[0] || '');
 
   useEffect(() => {
     publishPopout('dj', true);

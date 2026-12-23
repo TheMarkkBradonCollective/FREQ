@@ -5,7 +5,7 @@ import { midiOutputNames, sendMidi, subscribeMidiOut } from '../gear/access';
 import { onMidiIncoming } from './midi';
 import { buildFeedbackState } from './feedbackState';
 import { FeedbackEngine, feedbackModelFor, messageBytes, profileForModel } from './midiOut';
-import { customBindingsFor } from '../../../shared/controllerProfiles.ts';
+import { MAPPING_EVENT, readMappingProfile } from '../../../shared/midiMappings.ts';
 import { logMidiOut } from './midiOutLog';
 import { isTransportPlaying } from '../ui/transportBus';
 
@@ -49,8 +49,7 @@ export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: str
   }, []);
 
   const syncCustom = () => {
-    const profile = profileForModel(feedbackModelFor(inputPort));
-    mirror.current.setCustom(customBindingsFor(profile, inputPort));
+    mirror.current.setCustom(readMappingProfile(inputPort).lights);
   };
 
   useEffect(() => {
@@ -60,9 +59,16 @@ export function useMidiFeedback(desk: Desk, engine: StudioEngine, inputPort: str
   }, [inputPort]);
 
   useEffect(() => {
-    const onChange = () => syncCustom();
+    const onChange = () => {
+      syncCustom();
+      mirror.current.reset();
+    };
     window.addEventListener('freq-midi-lights', onChange);
-    return () => window.removeEventListener('freq-midi-lights', onChange);
+    window.addEventListener(MAPPING_EVENT, onChange);
+    return () => {
+      window.removeEventListener('freq-midi-lights', onChange);
+      window.removeEventListener(MAPPING_EVENT, onChange);
+    };
   }, [inputPort]);
 
   useEffect(() => {

@@ -53,7 +53,7 @@ function find(state: FeedbackState, model: 'ddj-1000' | 'ddj-two-deck', key: str
 
 test('model selection covers DDJ-1000 class and 2-deck units', () => {
   assert.equal(feedbackModelFor('DDJ-1000 MIDI'), 'ddj-1000');
-  assert.equal(feedbackModelFor('DDJ-FLX10'), 'ddj-1000');
+  assert.equal(feedbackModelFor('DDJ-FLX10'), 'ddj-flx10');
   assert.equal(feedbackModelFor('DDJ-400'), 'ddj-400');
   assert.equal(feedbackModelFor('DDJ-RB MIDI'), 'ddj-rb');
   assert.deepEqual(padChannelFor('ddj-1000', 'A'), 7);

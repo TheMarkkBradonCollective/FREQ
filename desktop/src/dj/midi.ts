@@ -1,27 +1,40 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { connectMidi, listenMidi, subscribeMidi } from '../gear/access';
 import {
-  customBindingsFor,
-  customProfileKey,
   detectControllerProfile,
-  learnLightBinding,
-  readCustomProfiles,
-  writeCustomProfiles,
+  LIGHT_TARGETS,
+  type LightBinding,
+  type LightLearnMessage,
 } from '../../../shared/controllerProfiles.ts';
 import {
+  MAPPING_EVENT,
+  addBinding,
+  bindingLabel,
+  clearAllBindings,
+  clearAllLights,
+  clearBinding,
+  clearLightBinding,
+  exportMappingProfile,
+  importMappingProfile,
+  pickActivePort,
+  readMappingProfile,
+  rememberController,
+  renameMappingProfile,
+  setLightBinding,
+  type MappingProfile,
+  type MidiBinding,
+} from '../../../shared/midiMappings.ts';
+import {
   actionName,
-  decodeMidi,
-  defaultBindingFor,
   defaultBindingForAction,
   midiMessageText,
+  MidiControllerEngine,
   rawHex,
   type MidiEdge,
   type RawMidiInput,
 } from './controllerMap';
 
 export type { MidiEdge } from './controllerMap';
-
-type Binding = { type: 'note' | 'cc'; channel: number; number: number; action: string };
 
 export type MidiMonitorRow = {
   id: number;
@@ -33,13 +46,12 @@ export type MidiMonitorRow = {
   action: string;
 };
 
-const STORAGE = 'freq.midiMap';
-const LIGHT_ARM_KEY = 'freq.midi.lightArm';
-const MAX_ROWS = 16;
+const MAX_ROWS = 80;
+const CC_FLUSH_MS = 24;
 
 let incomingHook: ((status: number, data1: number, data2: number) => void) | null = null;
 
-/** Lets the MIDI output layer suppress echoes of messages that just arrived. */
+/** Lets the output feedback layer suppress echoes of messages that just arrived. */
 export function onMidiIncoming(hook: (status: number, data1: number, data2: number) => void) {
   incomingHook = hook;
   return () => {
@@ -47,82 +59,89 @@ export function onMidiIncoming(hook: (status: number, data1: number, data2: numb
   };
 }
 
-function loadBindings(): Binding[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE) || '[]') as Binding[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function bindingText(binding: { type: 'note' | 'cc'; channel: number; number: number }): string {
-  return binding.type === 'cc' ? `CC ${binding.number}` : `Note ${binding.number}`;
+function lightTargetLabel(target: string): string {
+  const [first, ...rest] = target.split(':');
+  const key = rest.length ? rest.join(':') : first;
+  const found = LIGHT_TARGETS.find((item) => item.key === key);
+  if (found?.global || !rest.length) return found?.label ?? key;
+  return `Deck ${first} · ${found?.label ?? key}`;
 }
 
 /**
- * Web MIDI listener with built-in DDJ-family defaults, custom MIDI Learn bindings,
- * a live raw message monitor, and a test lamp that lights when any control moves.
+ * Web MIDI input hook driven by the pure MidiControllerEngine.
+ * Supports any controller profile, saved MIDI Learn mappings per controller,
+ * shift layers, 14-bit CC pairs, relative encoders, stuck-note cleanup,
+ * unplug/reconnect and MIDI Learn for inputs and lights.
  */
 export function useMidi(onAction: (action: string, value: number, edge: MidiEdge, raw?: number) => void, monitorEnabled = false) {
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
   const monitorRef = useRef(monitorEnabled);
   monitorRef.current = monitorEnabled;
-  const bindingsRef = useRef<Binding[]>(loadBindings());
-  const armedRef = useRef<string | null>(null);
-  const lightArmedRef = useRef<string | null>(null);
-  const [lightArmed, setLightArmedState] = useState<string | null>(null);
-  const [lightVersion, setLightVersion] = useState(0);
-  const portRef = useRef('');
-  const [bindings, setBindings] = useState<Binding[]>(bindingsRef.current);
-  const [armed, setArmedState] = useState<string | null>(null);
   const [inputs, setInputs] = useState<string[]>([]);
+  const [activePort, setActivePort] = useState('');
+  const activePortRef = useRef('');
+  activePortRef.current = activePort;
   const [error, setError] = useState('');
   const [monitor, setMonitor] = useState<MidiMonitorRow[]>([]);
   const [messageCount, setMessageCount] = useState(0);
   const [testOn, setTestOn] = useState(false);
+  const [mappingVersion, setMappingVersion] = useState(0);
+  const [armed, setArmedState] = useState<string | null>(null);
+  const armedRef = useRef<string | null>(null);
+  const [armedShift, setArmedShiftState] = useState(false);
+  const armedShiftRef = useRef(false);
+  const [lightArmed, setLightArmedState] = useState<string | null>(null);
+  const lightArmedRef = useRef<string | null>(null);
+  const [lightVersion, setLightVersion] = useState(0);
+  const enginesRef = useRef(new Map<string, MidiControllerEngine>());
+  const lastPortRef = useRef('');
+  const eventCountRef = useRef(0);
 
-  const persist = (next: Binding[]) => {
-    bindingsRef.current = next;
-    setBindings(next);
-    try {
-      localStorage.setItem(STORAGE, JSON.stringify(next));
-    } catch {
-      /* private mode */
+  const getEngine = useCallback((port: string): MidiControllerEngine => {
+    const key = port || 'MIDI input';
+    let engine = enginesRef.current.get(key);
+    if (!engine) {
+      engine = new MidiControllerEngine(key, readMappingProfile(key).bindings);
+      enginesRef.current.set(key, engine);
     }
-  };
+    return engine;
+  }, []);
 
-  const setArmed = (action: string | null) => {
+  const setArmed = useCallback((action: string | null, shift = false) => {
     armedRef.current = action;
+    armedShiftRef.current = shift;
     setArmedState(action);
-  };
+    setArmedShiftState(shift);
+  }, []);
 
-  const setLightArmed = (target: string | null) => {
+  const setLightArmed = useCallback((target: string | null) => {
     lightArmedRef.current = target;
     setLightArmedState(target);
-  };
+  }, []);
 
-  const notifyLights = () => {
+  const notifyMappingChanged = useCallback(() => {
+    enginesRef.current.clear();
+    setMappingVersion((value) => value + 1);
     setLightVersion((value) => value + 1);
-    try {
-      window.dispatchEvent(new CustomEvent('freq-midi-lights'));
-    } catch {
-      /* no window in tests */
-    }
-  };
+  }, []);
 
-  /** Save a custom Light Learn profile for the current port/model. */
-  const saveLightProfile = (port: string, updater: (profile: { name: string; bindings: Record<string, { status: number; data1: number; data2?: number; label?: string }> }) => void) => {
-    const profile = detectControllerProfile(port);
-    const key = customProfileKey(profile, port);
-    const all = readCustomProfiles();
-    const current = all[key] ?? { name: `${profile.name} custom lights`, bindings: {} };
-    updater(current);
-    all[key] = current;
-    writeCustomProfiles(all);
-    notifyLights();
-  };
+  const selectPort = useCallback((name: string) => {
+    if (!name) return;
+    setActivePort(name);
+    rememberController(name);
+    enginesRef.current.clear();
+    setMappingVersion((value) => value + 1);
+  }, []);
+
+  useEffect(() => {
+    const onChange = () => {
+      enginesRef.current.clear();
+      setMappingVersion((value) => value + 1);
+    };
+    window.addEventListener(MAPPING_EVENT, onChange);
+    return () => window.removeEventListener(MAPPING_EVENT, onChange);
+  }, []);
 
   useEffect(() => {
     let dead = false;
@@ -132,10 +151,10 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
     let sequence = 0;
     let count = 0;
     let lamp = false;
-    const pending: MidiMonitorRow[] = [];
-    // Continuous controls are coalesced into one update per ~30 ms. Jog encoders
-    // accumulate their movement so a fast spin cannot flood React or the engine.
-    const queued = new Map<string, { value: number; raw: number; edge: MidiEdge }>();
+    const pendingRows: MidiMonitorRow[] = [];
+    // Continuous controls are coalesced into one update per ~24 ms. Relative
+    // encoders accumulate their movement so fast spins do not flood React.
+    const queued = new Map<string, { value: number; raw: number; edge: MidiEdge; bits: 7 | 14; relative?: boolean }>();
 
     const flush = () => {
       flushTimer = 0;
@@ -150,12 +169,12 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
 
     const flushMonitor = () => {
       idleTimer = 0;
-      if (dead || !pending.length) return;
+      if (dead || !pendingRows.length) return;
       if (!monitorRef.current) {
-        pending.length = 0;
+        pendingRows.length = 0;
         return;
       }
-      const batch = pending.splice(0, pending.length);
+      const batch = pendingRows.splice(0, pendingRows.length);
       setMonitor((previous) => [...batch.slice().reverse(), ...previous].slice(0, MAX_ROWS));
       setMessageCount(count);
     };
@@ -174,73 +193,66 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
       }, 240);
     };
 
+    const dispatchEvent = (action: string, value: number, edge: MidiEdge, raw: number) => {
+      if (edge === 'cc') {
+        const key = action;
+        const prev = queued.get(key);
+        if (key.startsWith('jog:') || key === 'browse' || key === 'fxbeat' || key === 'fxselect') {
+          const delta = (raw || 64) - 64;
+          const prevDelta = prev && prev.relative ? prev.raw - 64 : 0;
+          const nextDelta = Math.max(-64, Math.min(63, prevDelta + delta));
+          queued.set(key, {
+            value: Math.min(1, Math.abs(nextDelta) / 64),
+            raw: 64 + nextDelta,
+            edge: 'cc',
+            bits: 7,
+            relative: true,
+          });
+        } else {
+          queued.set(key, { value, raw, edge: 'cc', bits: 7 });
+        }
+        if (!flushTimer) flushTimer = window.setTimeout(flush, CC_FLUSH_MS);
+      } else {
+        onActionRef.current(action, value, edge, raw);
+      }
+    };
+
     const stopListen = listenMidi((event, port) => {
       if (dead) return;
       const data = event.data;
       if (!data || !data.length) return;
       if (data.length >= 2) incomingHook?.(Number(data[0]) & 0xff, Number(data[1]) & 0x7f, Number(data[2] ?? 0) & 0x7f);
-      const parsed = decodeMidi(data);
-      const cleanPort = port || portRef.current || 'MIDI input';
-      if (port) portRef.current = port;
-      let action = '';
-      let mapped = '';
+      const cleanPort = port || lastPortRef.current || 'MIDI input';
+      lastPortRef.current = cleanPort;
+      const engine = getEngine(cleanPort);
+      engine.arm(armedRef.current, armedShiftRef.current);
+      const result = engine.handle(data, cleanPort, Date.now());
+      const parsed: RawMidiInput | undefined = result.raw;
+      let action = result.action;
+      let mapped = result.mapped;
 
       if (parsed && lightArmedRef.current && (parsed.edge === 'note-on' || (parsed.type === 'cc' && parsed.value > 0))) {
         const target = lightArmedRef.current;
-        const binding = learnLightBinding(
-          { type: parsed.type, channel: parsed.channel, number: parsed.number, value: parsed.value },
-          target.endsWith(':meter'),
-        );
-        saveLightProfile(cleanPort, (profile) => {
-          profile.bindings[target] = binding;
-        });
+        const key = target.split(':').slice(1).join(':') || target;
+        const continuous = LIGHT_TARGETS.find((item) => item.key === key)?.continuous === true;
+        const message: LightLearnMessage = {
+          type: parsed.type, channel: parsed.channel, number: parsed.number, value: parsed.value,
+        };
+        setLightBinding(cleanPort, target, message, continuous);
         setLightArmed(null);
-        mapped = `Light saved: ${target} · ${binding.label}`;
-      } else if (parsed) {
-        mapped = 'Not mapped';
-        const armedAction = armedRef.current;
-        if (armedAction && (parsed.type === 'cc' || parsed.edge === 'note-on')) {
-          const next = bindingsRef.current.filter((item) => item.action !== armedAction);
-          next.push({ type: parsed.type, channel: parsed.channel, number: parsed.number, action: armedAction });
-          persist(next);
-          setArmed(null);
-          action = armedAction;
-          mapped = `Bound: ${actionName(armedAction)}`;
-        } else {
-          const learned = bindingsRef.current.find(
-            (item) => item.channel === parsed.channel && item.number === parsed.number && item.type === parsed.type,
-          );
-          let resolved: string | undefined = learned?.action;
-          if (resolved) mapped = `${actionName(resolved)} · custom`;
-          else {
-            const def = defaultBindingFor(parsed, cleanPort);
-            if (def) {
-              resolved = def.action;
-              mapped = actionName(resolved);
-            }
-          }
-          if (resolved) {
-            action = resolved;
-            if (parsed.edge === 'note-off') {
-              // Button release: send at once so cue and hot-cue release never lag.
-              onActionRef.current(resolved, 0, 'note-off', parsed.value);
-            } else if (parsed.type === 'cc') {
-              const isJog = resolved.startsWith('jog:') || resolved === 'browse';
-              if (isJog) {
-                const prev = queued.get(resolved);
-                const accumulated = (prev ? prev.raw - 64 : 0) + (parsed.value - 64);
-                const clamped = Math.max(0, Math.min(127, 64 + accumulated));
-                queued.set(resolved, { value: (prev?.value ?? 0) + parsed.value / 127, raw: clamped, edge: 'cc' });
-              } else {
-                queued.set(resolved, { value: parsed.value / 127, raw: parsed.value, edge: 'cc' });
-              }
-              if (!flushTimer) flushTimer = window.setTimeout(flush, 30);
-            } else {
-              // Button press: immediate.
-              onActionRef.current(resolved, parsed.value / 127, 'note-on', parsed.value);
-            }
-          }
-        }
+        mapped = `Light saved: ${lightTargetLabel(target)} · ${parsed.type === 'cc' ? 'CC' : 'Note'} ${parsed.number}`;
+        action = '';
+        notifyMappingChanged();
+      } else if (result.learn) {
+        addBinding(cleanPort, result.learn.binding);
+        setArmed(null);
+        mapped = `Bound: ${actionName(result.learn.action)}${result.learn.shift ? ' · shift' : ''}`;
+        notifyMappingChanged();
+      }
+
+      if (result.event && !result.learn) {
+        const ev = result.event;
+        dispatchEvent(ev.action, ev.value, ev.edge, ev.raw);
       }
 
       if (monitorRef.current) {
@@ -253,36 +265,83 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
           mapped,
           action,
         };
-        pending.push(row);
+        pendingRows.push(row);
       }
-      count += 1;
+      eventCountRef.current += 1;
+      count = eventCountRef.current;
       if (!idleTimer) idleTimer = window.setTimeout(flushMonitor, 80);
       pulse();
     });
 
     const stopState = subscribeMidi((names, err) => {
       if (dead) return;
-      if (names.length && !portRef.current) portRef.current = names[0];
       setInputs(names);
       setError(err);
+      const nextActive = pickActivePort(names);
+      if (nextActive) {
+        setActivePort(nextActive);
+        rememberController(nextActive);
+      } else {
+        setActivePort('');
+        // Controller unplugged: release held notes and shift state.
+        enginesRef.current.forEach((engine) => engine.reset());
+      }
+      // Remove engines for ports that disappeared (fresh mapping on replug).
+      const live = new Set(names);
+      for (const key of [...enginesRef.current.keys()]) {
+        if (!live.has(key)) enginesRef.current.delete(key);
+      }
     });
+
+    // Stuck-note failsafe: a missed note-off must never leave cue or a pad held.
+    const sweep = window.setInterval(() => {
+      if (dead) return;
+      const now = Date.now();
+      enginesRef.current.forEach((engine) => {
+        const released = engine.releaseStuck(now, 6000);
+        for (const ev of released) dispatchEvent(ev.action, ev.value, ev.edge, ev.raw);
+      });
+    }, 700);
+
     void connectMidi();
     return () => {
       dead = true;
+      window.clearInterval(sweep);
       if (flushTimer) window.clearTimeout(flushTimer);
       if (idleTimer) window.clearTimeout(idleTimer);
       if (pulseTimer) window.clearTimeout(pulseTimer);
       stopListen();
       stopState();
     };
-    // persist/setArmed are stable enough for the session; the listener reads refs.
+    // Stable refs keep this listener alive for the app session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const port = activePort || inputs[0] || '';
+  const profile = useMemo(() => detectControllerProfile(port), [port]);
+  const mapping = useMemo<MappingProfile>(() => {
+    void mappingVersion;
+    return readMappingProfile(port);
+  }, [port, mappingVersion, lightVersion]);
+  const bindings = mapping.bindings;
+
+  const saveBindings = (next: MidiBinding[]) => {
+    // Kept for callers that inspect bindings; mutations go through mapping store helpers.
+    void next;
+    notifyMappingChanged();
+  };
+  void saveBindings;
+
   return {
     inputs,
+    activePort: port,
+    selectPort,
+    profile,
+    mappingProfile: mapping,
+    mapName: mapping.name,
     bindings,
     armed,
+    armedShift,
     error,
     monitor,
     messageCount,
@@ -291,45 +350,72 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
     lightArmed,
     lightVersion,
     setLightArmed,
-    lightBindings(port: string) {
-      return customBindingsFor(detectControllerProfile(port), port);
+    label(action: string, shift = false) {
+      const found = bindings.find((item) => item.action === action && Boolean(item.shift) === shift);
+      if (found) return bindingLabel(found);
+      const def = defaultBindingForAction(action, port, shift);
+      return def ? `Default · ${bindingLabel({ ...def, shift })}` : '';
     },
-    lightProfileName(port: string) {
-      const profile = detectControllerProfile(port);
-      const saved = readCustomProfiles()[customProfileKey(profile, port)];
-      return saved?.name ?? '';
+    lightBindings(forPort: string) {
+      void lightVersion;
+      return readMappingProfile(forPort || port).lights;
     },
-    renameLightProfile(port: string, name: string) {
-      saveLightProfile(port, (profile) => {
-        profile.name = name.trim() || profile.name;
-      });
+    lightProfileName(forPort: string) {
+      return readMappingProfile(forPort || port).name;
     },
-    clearLight(port: string, target: string) {
-      saveLightProfile(port, (profile) => {
-        delete profile.bindings[target];
-      });
+    renameLightProfile(forPort: string, name: string) {
+      renameMappingProfile(forPort || port, name);
+      notifyMappingChanged();
     },
-    clearLightProfile(port: string) {
-      const profile = detectControllerProfile(port);
-      const all = readCustomProfiles();
-      delete all[customProfileKey(profile, port)];
-      writeCustomProfiles(all);
-      notifyLights();
+    renameMapping(name: string) {
+      renameMappingProfile(port, name);
+      notifyMappingChanged();
     },
-    clear(action: string) {
-      persist(bindingsRef.current.filter((item) => item.action !== action));
+    clearLight(forPort: string, target: string) {
+      clearLightBinding(forPort || port, target);
+      notifyMappingChanged();
+    },
+    clearLightProfile(forPort: string) {
+      clearAllLights(forPort || port);
+      notifyMappingChanged();
+    },
+    clearLights() {
+      clearAllLights(port);
+      notifyMappingChanged();
+    },
+    clear(action: string, shift = false) {
+      clearBinding(port, action, shift);
+      notifyMappingChanged();
     },
     clearAll() {
-      persist([]);
+      clearAllBindings(port);
+      notifyMappingChanged();
     },
-    /** Label shown on a learn row: the custom binding if present, else the built-in DDJ default. */
-    label(action: string) {
-      const found = bindings.find((item) => item.action === action);
-      if (found) return bindingText(found);
-      const def = defaultBindingForAction(action, portRef.current);
-      return def ? `Default · ${bindingText(def)}` : '';
+    exportMap() {
+      return exportMappingProfile(port);
     },
+    importMap(json: string) {
+      const result = importMappingProfile(port, json);
+      if (result.ok) notifyMappingChanged();
+      return result;
+    },
+    /** Force a refresh after light/mapping changes from another window. */
+    refreshMappings: notifyMappingChanged,
     connect: connectMidi,
+    lightTargets: LIGHT_TARGETS,
+    lightTargetLabel,
+    previewMidi(data: ArrayLike<number>, forPort = port) {
+      // Test helper used by the virtual MIDI port test page.
+      return getEngine(forPort).handle(data, forPort, Date.now());
+    },
+    /** Direct access for unit tests (virtual MIDI port). */
+    __engineForTest(forPort: string) {
+      return getEngine(forPort);
+    },
+    /** Exposed so UI can show a binding entry label. */
+    bindingText(binding: Pick<LightBinding, 'status' | 'data1'> & { label?: string }) {
+      return binding.label ?? `0x${binding.status.toString(16).toUpperCase()} · ${binding.data1}`;
+    },
   };
 }
 
