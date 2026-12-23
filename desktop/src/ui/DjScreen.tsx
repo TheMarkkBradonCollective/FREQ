@@ -11,6 +11,8 @@ import { formatClock, formatDuration } from '../dj/theory';
 import type { DeckId, StudioEngine } from '../studioEngine';
 import { DECKS, DECK_COLOR, type Desk } from './Desk';
 import { PAD_FX_COLORS, PAD_FX_HOLD_LABEL, PAD_FX_KINDS, PAD_FX_LABELS, padColor, padModeColor } from '../dj/padStyle';
+import { LIGHT_COLORS, meterColor, meterLevel } from '../dj/lights';
+import { useLightsLevel, useLightsOn } from './useLights';
 import { LibraryView } from './DjLibrary';
 import { ControllerDeck } from './ControllerDeck';
 import { ControllerProfilePanel } from './ControllerProfilePanel';
@@ -18,6 +20,7 @@ import { Meter } from './Meter';
 import { VFader } from './Dock';
 import { ScrollWave, StackWave } from './ProWave';
 import { isLiteMode } from '../perf';
+import { useDeckLock } from '../team/teamStore';
 
 const PAD_MODES = [
   { id: 'cue', label: 'HOT CUE', short: 'HOT' },
@@ -34,6 +37,7 @@ const AUTO_LOOPS = [0.5, 0.25, 0.125, 0.0625, 0.03125, 1, 2, 4];
 const JUMPS = [-16, -8, -4, -1, 1, 4, 8, 16];
 const KEYS = [-3, -2, -1, 0, 1, 2, 3, 4];
 const RING_CIRCUMFERENCE = 2 * Math.PI * 46;
+const DECK_LIGHT: Record<DeckId, string> = { A: LIGHT_COLORS.deckA, B: LIGHT_COLORS.deckB, C: LIGHT_COLORS.deckC, D: LIGHT_COLORS.deckD };
 
 function padLabel(mode: PadMode, index: number) {
   if (mode === 'cue') return String(index + 1);
@@ -73,10 +77,15 @@ const Knob = React.memo(function Knob({
   knobClass?: string;
 }) {
   const angle = ((value - min) / (max - min || 1)) * 270 - 135;
+  const amount = meterLevel(value, min, max);
+  const lightsLevel = useLightsLevel();
   return (
     <label className={`dj2-knob ${knobClass}`} title={`${label} ${value.toFixed(2)} — double-click to reset`}>
-      <span className="dj2-knob-dial" style={{ ['--angle' as string]: `${angle}deg` }}>
-        <i />
+      <span className="dj2-knob-wrap">
+        <span className="dj2-knob-ring" style={{ ['--amt' as string]: amount, ['--lt' as string]: meterColor(amount, lightsLevel) }} aria-hidden="true" />
+        <span className="dj2-knob-dial" style={{ ['--angle' as string]: `${angle}deg` }}>
+          <i />
+        </span>
       </span>
       <input
         type="range"
@@ -117,6 +126,7 @@ function DeckPanel({
   compact?: boolean;
 }) {
   const state = desk.decks[id];
+  const lock = useDeckLock(id);
   const [playing, setPlaying] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const [cueing, setCueing] = useState(false);
@@ -138,6 +148,7 @@ function DeckPanel({
   rangeRef.current = desk.pitchRange;
   const loaded = Boolean(state.url);
   const track = desk.library.find((item) => item.id === state.trackId);
+  const pitchPos = Math.max(0, Math.min(1, (desk.pitch[id] + desk.pitchRange) / (desk.pitchRange * 2 || 1)));
   const artist = track?.artist || '';
   const palette = state.artPalette || track?.artPalette || null;
   const artColor = palette?.primary || DECK_COLOR[id];
@@ -387,7 +398,7 @@ function DeckPanel({
             <button
               key={index}
               type="button"
-              className={`dj2-pad ${active ? 'on' : ''} ${mode === 'cue' && liveCue === index ? 'dj2-pad-play' : ''}`}
+              className={`dj2-pad ${active ? 'on' : ''} ${mode === 'fx' && holdPad ? 'dj2-pad-hold' : ''} ${mode === 'cue' && liveCue === index ? 'dj2-pad-play' : ''}`}
               style={{ ['--pad' as string]: color, ['--pad-mode' as string]: padModeColor(mode) }}
               onPointerDown={() => onPad(index, true)}
               onPointerUp={() => onPad(index, false)}
@@ -427,14 +438,14 @@ function DeckPanel({
       >
         CUE
       </button>
-      <button type="button" className={`dj2-tbtn ${desk.sync[id] ? 'on' : ''}`} onClick={() => desk.toggleSync(id)} title="Beat sync to the master deck">SYNC</button>
+      <button type="button" className={`dj2-tbtn dj2-tbtn-sync ${desk.sync[id] ? 'on' : ''}`} onClick={() => desk.toggleSync(id)} title="Beat sync to the master deck">SYNC</button>
       <button type="button" className={`dj2-tbtn dj2-tbtn-master ${desk.masterDeck === id ? 'on' : ''}`} onClick={() => desk.toggleMaster(id)} title="Tempo master">MASTER</button>
     </div>
   );
 
   return (
     <section
-      className={`dj2-deck dj2-deck-${id.toLowerCase()} ${compact ? 'dj2-deck-compact' : ''} ${playing ? 'dj2-deck-live' : ''} ${flash ? 'dj2-deck-flash' : ''} ${state.loading ? 'dj2-deck-loading' : ''}`}
+      className={`dj2-deck dj2-deck-${id.toLowerCase()} ${compact ? 'dj2-deck-compact' : ''} ${playing ? 'dj2-deck-live' : ''} ${flash ? 'dj2-deck-flash' : ''} ${state.loading ? 'dj2-deck-loading' : ''} ${lock.locked ? 'dj2-deck-locked' : ''}`}
       style={{ ['--deck' as string]: DECK_COLOR[id], ['--art' as string]: artColor }}
       onDragOver={(event) => event.preventDefault()}
       onDrop={dropTrack}
@@ -468,6 +479,13 @@ function DeckPanel({
         </div>
         <button type="button" className="dj2-eject" disabled={!loaded} onClick={() => desk.eject(id)} title="Eject track" aria-label={`Eject deck ${id}`}>⏏</button>
       </div>
+
+      {lock.locked && (
+        <div className="dj2-deck-lock" role="status">
+          <b>{lock.title}</b>
+          <span>{lock.line}</span>
+        </div>
+      )}
 
       {compact && (
         <div className="dj2-mini-wave">
@@ -551,6 +569,7 @@ function DeckPanel({
                   max={desk.pitchRange}
                   step={0.01}
                   label={`Deck ${id} pitch`}
+                  style={{ ['--pos' as string]: pitchPos, ['--lt' as string]: DECK_LIGHT[id] }}
                   onChange={(value) => desk.setPitch((current) => ({ ...current, [id]: value }))}
                 />
               </div>
@@ -605,13 +624,13 @@ function DeckPanel({
                 ))}
               </div>
               <div className="dj2-deck-foot">
-                <button type="button" className="dj2-foot-btn" onClick={() => desk.tap(id)} title="Tap tempo (4 taps)">TAP</button>
-                <button type="button" className="dj2-foot-btn" onClick={() => desk.nudgeGrid(id, -0.01)} title="Nudge beat grid earlier">GRID ‹</button>
-                <button type="button" className="dj2-foot-btn" onClick={() => desk.nudgeGrid(id, 0.01)} title="Nudge beat grid later">GRID ›</button>
-                <button type="button" className={`dj2-foot-btn ${desk.keyLock[id] ? 'on' : ''}`} onClick={() => desk.setKeyLock((current) => ({ ...current, [id]: !current[id] }))} title="Key lock keeps the musical key while tempo changes">KEY LOCK</button>
-                <button type="button" className={`dj2-foot-btn ${desk.slip[id] ? 'on' : ''}`} onClick={() => desk.toggleSlip(id)} title="Slip: loops and hot cues return to the running playhead">SLIP</button>
-                <button type="button" className={`dj2-foot-btn ${desk.pfl[id] ? 'on' : ''}`} onClick={() => desk.setPfl((current) => ({ ...current, [id]: !current[id] }))} title="Cue to headphones">PFL</button>
-                <button type="button" className={`dj2-foot-btn ${desk.quantize ? 'on' : ''}`} onClick={() => desk.setQuantize((on) => !on)} title="Quantize cues, loops and jumps to the beat">QUANT</button>
+                <button type="button" className="dj2-foot-btn dj2-foot-tap" onClick={() => desk.tap(id)} title="Tap tempo (4 taps)">TAP</button>
+                <button type="button" className="dj2-foot-btn dj2-foot-grid" onClick={() => desk.nudgeGrid(id, -0.01)} title="Nudge beat grid earlier">GRID ‹</button>
+                <button type="button" className="dj2-foot-btn dj2-foot-grid" onClick={() => desk.nudgeGrid(id, 0.01)} title="Nudge beat grid later">GRID ›</button>
+                <button type="button" className={`dj2-foot-btn dj2-foot-key ${desk.keyLock[id] ? 'on' : ''}`} onClick={() => desk.setKeyLock((current) => ({ ...current, [id]: !current[id] }))} title="Key lock keeps the musical key while tempo changes">KEY LOCK</button>
+                <button type="button" className={`dj2-foot-btn dj2-foot-slip ${desk.slip[id] ? 'on' : ''}`} onClick={() => desk.toggleSlip(id)} title="Slip: loops and hot cues return to the running playhead">SLIP</button>
+                <button type="button" className={`dj2-foot-btn dj2-foot-pfl ${desk.pfl[id] ? 'on' : ''}`} onClick={() => desk.setPfl((current) => ({ ...current, [id]: !current[id] }))} title="Cue to headphones">PFL</button>
+                <button type="button" className={`dj2-foot-btn dj2-foot-quant ${desk.quantize ? 'on' : ''}`} onClick={() => desk.setQuantize((on) => !on)} title="Quantize cues, loops and jumps to the beat">QUANT</button>
                 <span className="dj2-shift mono">{desk.semitones[id] > 0 ? `+${desk.semitones[id]}` : desk.semitones[id]} st</span>
               </div>
             </>
@@ -668,6 +687,9 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
   const showMics = useMics();
   const djMic = showMics.mics.find((mic) => mic.team === 'dj');
   const micOwner = readAppRole() === 'dj' ? 'dj' : 'host';
+  const lightsOn = useLightsOn();
+  const lightsLevel = useLightsLevel();
+  const micGain = djMic?.gain ?? desk.micGain;
 
   useEffect(() => {
     const load = async () => {
@@ -716,8 +738,16 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
         ))}
       </div>
       <div className="dj2-ch-below">
-        <Meter read={() => engine.level(id)} />
-        <VFader value={desk.fader[id]} min={0} max={1} step={0.01} label={`Channel ${index + 1} fader`} onChange={(value) => desk.setFader((current) => ({ ...current, [id]: value }))} />
+        <Meter read={() => engine.level(id)} rgb={lightsOn} level={lightsLevel} />
+        <VFader
+          value={desk.fader[id]}
+          min={0}
+          max={1}
+          step={0.01}
+          label={`Channel ${index + 1} fader`}
+          style={{ ['--pos' as string]: desk.fader[id], ['--lt' as string]: DECK_LIGHT[id] }}
+          onChange={(value) => desk.setFader((current) => ({ ...current, [id]: value }))}
+        />
       </div>
     </div>
   );
@@ -765,13 +795,14 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
         <div className="dj2-ch dj2-ch-mic" style={{ ['--deck' as string]: '#d6bcbc' }}>
           <div className="dj2-ch-head">MIC</div>
           <div className="dj2-ch-below">
-            <Meter read={() => engine.level('MIC')} />
+            <Meter read={() => engine.level('MIC')} rgb={lightsOn} level={lightsLevel} />
             <VFader
-              value={djMic?.gain ?? desk.micGain}
+              value={micGain}
               min={0}
               max={1.5}
               step={0.01}
               label="Mic level"
+              style={{ ['--pos' as string]: Math.min(1, micGain / 1.5), ['--lt' as string]: LIGHT_COLORS.mic }}
               onChange={(value) => {
                 if (djMic) setMicLevel(djMic.id, value);
                 else {
@@ -803,10 +834,20 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
           <div className="dj2-master-lr"><span>L</span><span>R</span></div>
           <div className="dj2-ch-below">
             <div className="dj2-master-meters">
-              <Meter read={() => engine.stereoLevel().left} />
-              <Meter read={() => engine.stereoLevel().right} />
+              <Meter read={() => engine.stereoLevel().left} rgb={lightsOn} level={lightsLevel} />
+              <Meter read={() => engine.stereoLevel().right} rgb={lightsOn} level={lightsLevel} />
             </div>
-            {showMaster && <VFader value={desk.master} min={0} max={1.5} step={0.01} label="Master" onChange={desk.setMaster} />}
+            {showMaster && (
+              <VFader
+                value={desk.master}
+                min={0}
+                max={1.5}
+                step={0.01}
+                label="Master"
+                style={{ ['--pos' as string]: Math.min(1, desk.master / 1.5), ['--lt' as string]: LIGHT_COLORS.deckA }}
+                onChange={desk.setMaster}
+              />
+            )}
           </div>
           <span className="dj2-ch-val">{Math.round(desk.master * 100)}</span>
         </div>
@@ -820,7 +861,18 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
 
       <div className="dj2-xfader">
         <span className="dj2-xf-a">A</span>
-        <input className="hfader" type="range" aria-label="Crossfader" min={0} max={1} step={0.01} value={desk.cross} onChange={(event) => desk.setCross(Number(event.target.value))} onDoubleClick={() => desk.setCross(0.5)} />
+        <input
+          className="hfader"
+          type="range"
+          aria-label="Crossfader"
+          min={0}
+          max={1}
+          step={0.01}
+          value={desk.cross}
+          style={{ ['--pos' as string]: desk.cross, ['--lt-a' as string]: LIGHT_COLORS.deckA, ['--lt-b' as string]: LIGHT_COLORS.deckB }}
+          onChange={(event) => desk.setCross(Number(event.target.value))}
+          onDoubleClick={() => desk.setCross(0.5)}
+        />
         <span className="dj2-xf-b">B</span>
       </div>
 

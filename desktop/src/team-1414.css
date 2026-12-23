@@ -1,0 +1,522 @@
+/* =====================================================================
+   FREQ Studio 1.4.14 — Channel team panel + deck locks.
+   Loaded after dj-lights.css. Plain charcoal, black and faded green.
+   Static CSS only: no animations, no timers, low-end laptop friendly.
+   ===================================================================== */
+
+/* ---------- Go Live header: Channel team button + on-air name ---------- */
+.friendly-dash .fd-hero-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.friendly-dash .fd-onair-line {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: #9aa394;
+}
+.friendly-dash .fd-onair-line span {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8fae7b;
+}
+.friendly-dash .fd-onair-line b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #dce8d3;
+  font-weight: 700;
+}
+
+/* ---------- Channel team modal ---------- */
+/* Keep the header below the Studio top bar and the footer bar on screen. */
+.tm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 74px 18px 32px;
+  background: rgba(4, 6, 4, 0.84);
+}
+.tm-modal {
+  width: min(980px, 97vw);
+  max-height: min(90vh, calc(100vh - 106px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(173, 200, 153, 0.42);
+  border-radius: 16px;
+  background: #0b0f0b;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
+}
+.tm-modal-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid #232d21;
+  background: #0e130e;
+  color: #adc899;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.tm-modal-body {
+  overflow-y: auto;
+  padding: 13px 15px 17px;
+}
+
+/* ---------- Channel team panel ---------- */
+.tm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+  color: #e8eee4;
+}
+.tm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tm-head > div {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.tm-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #f5f8f3;
+}
+.tm-sub {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #9aa394;
+}
+.tm-head .tm-sub {
+  margin-top: 3px;
+}
+.tm-sub b {
+  color: #adc899;
+  font-weight: 700;
+}
+.tm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #44553f;
+  border-radius: 10px;
+  background: #1a2318;
+  color: #dce8d3;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tm-btn:hover {
+  border-color: #7f9d70;
+  color: #fff;
+}
+.tm-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tm-btn:focus-visible,
+.tm-input:focus-visible,
+.tm-select:focus-visible,
+.tm-check input:focus-visible {
+  outline: 2px solid #8fae7b;
+  outline-offset: 1px;
+}
+.tm-btn-primary {
+  border-color: #adc899;
+  background: #adc899;
+  color: #0b100a;
+}
+.tm-btn-primary:hover {
+  background: #c0d8ac;
+  border-color: #c0d8ac;
+  color: #0b100a;
+}
+.tm-btn-outline {
+  border-color: rgba(173, 200, 153, 0.6);
+  background: rgba(173, 200, 153, 0.08);
+  color: #c8ddb8;
+}
+.tm-btn-outline:hover {
+  background: rgba(173, 200, 153, 0.16);
+  color: #fff;
+}
+.tm-btn-ghost {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border-color: #344031;
+  background: rgba(255, 255, 255, 0.03);
+  color: #cbd5c3;
+  font-size: 11.5px;
+}
+.tm-btn-danger {
+  border-color: rgba(196, 128, 128, 0.45);
+  background: rgba(196, 128, 128, 0.06);
+  color: #e2b7b7;
+}
+.tm-btn-danger:hover {
+  border-color: rgba(196, 128, 128, 0.65);
+  background: rgba(196, 128, 128, 0.16);
+  color: #f3d2d2;
+}
+.tm-msg {
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid #334031;
+  border-radius: 9px;
+  background: #121712;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #cfd9c7;
+}
+.tm-msg-error {
+  border-color: rgba(196, 128, 128, 0.5);
+  background: rgba(196, 128, 128, 0.1);
+  color: #e8c5c5;
+}
+.tm-msg-ok {
+  border-color: rgba(173, 200, 153, 0.45);
+  background: rgba(173, 200, 153, 0.1);
+  color: #c8ddb8;
+}
+.tm-msg-quiet {
+  border-color: #2a3328;
+  background: #0f130f;
+  color: #9aa394;
+}
+.tm-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.tm-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid #253024;
+  border-radius: 12px;
+  background: #111611;
+}
+.tm-card h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 750;
+  color: #eef3ea;
+}
+.tm-card h4 {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #adc899;
+}
+.tm-kicker {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #adc899;
+}
+.tm-kicker-dim {
+  color: #9aa394;
+}
+.tm-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.tm-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid #253024;
+  border-radius: 9px;
+  background: #0d120d;
+}
+.tm-row-main {
+  min-width: 0;
+  flex: 1 1 150px;
+}
+.tm-row-main b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: #f0f4ed;
+}
+.tm-row-main small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #8e9a88;
+}
+.tm-row-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tm-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+.tm-decks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+.tm-decks-handover {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+.tm-self-end {
+  align-self: end;
+}
+.tm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  color: #9aa394;
+}
+.tm-input,
+.tm-select {
+  height: 34px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 9px;
+  border: 1px solid #2f3a2d;
+  border-radius: 8px;
+  background: #080b08;
+  color: #eef3ea;
+  font-size: 12.5px;
+  color-scheme: dark;
+}
+.tm-select-sm {
+  height: 30px;
+  width: auto;
+  min-width: 104px;
+  font-size: 12px;
+}
+.tm-input:focus,
+.tm-select:focus {
+  outline: none;
+  border-color: #7f9d70;
+}
+.tm-input::placeholder {
+  color: #6f7c69;
+}
+.tm-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #cfd9c7;
+}
+.tm-check input {
+  accent-color: #adc899;
+}
+.tm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid #2f3a2d;
+  border-radius: 999px;
+  background: #0e130e;
+  font-size: 11px;
+  color: #9aa394;
+  white-space: nowrap;
+}
+.tm-chip b {
+  color: #dfe8d8;
+  font-weight: 700;
+}
+.tm-chip-live {
+  border-color: #5b7054;
+  color: #adc899;
+}
+.tm-chip-live b {
+  color: #c8ddb8;
+}
+.tm-owner-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid rgba(173, 200, 153, 0.5);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #adc899;
+}
+.tm-roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.tm-role {
+  padding: 8px 10px;
+  border: 1px solid #253024;
+  border-radius: 9px;
+  background: #0d120d;
+}
+.tm-role b {
+  display: block;
+  font-size: 11.5px;
+  color: #adc899;
+}
+.tm-role span {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #9aa394;
+}
+.tm-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+}
+.tm-history li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  color: #9aa394;
+}
+.tm-history li b {
+  color: #dce4d7;
+  font-weight: 600;
+}
+.tm-divider {
+  height: 1px;
+  margin: 2px 0;
+  border: 0;
+  background: #253024;
+}
+
+/* ---------- Studio deck locks ---------- */
+.dj2-deck {
+  position: relative;
+}
+.dj2-deck-locked {
+  border-color: rgba(173, 200, 153, 0.42);
+}
+.dj2-deck-locked .dj2-readouts,
+.dj2-deck-locked .dj2-deck-body,
+.dj2-deck-locked .dj2-mini-wave,
+.dj2-deck-locked .dj2-fxstem,
+.dj2-deck-locked .dj2-deck-foot {
+  opacity: 0.34;
+  filter: saturate(0.35);
+  pointer-events: none;
+}
+.dj2-deck-lock {
+  position: absolute;
+  z-index: 8;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(92%, 330px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid rgba(173, 200, 153, 0.6);
+  border-radius: 9px;
+  background: rgba(8, 11, 8, 0.95);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  color: #e7ede3;
+  text-align: center;
+  pointer-events: none;
+}
+.dj2-deck-lock b {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #adc899;
+}
+.dj2-deck-lock span {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #e7ede3;
+}
+.dj2-deck-compact .dj2-deck-lock {
+  padding: 6px 8px;
+}
+.dj2-deck-compact .dj2-deck-lock span {
+  font-size: 10.5px;
+}
+
+@media (max-width: 760px) {
+  .tm-grid2,
+  .tm-roles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tm-form,
+  .tm-decks,
+  .tm-decks-handover {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tm-select-sm {
+    width: 100%;
+  }
+}

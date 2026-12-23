@@ -87,6 +87,7 @@ export function VFader({
   onChange,
   label,
   title,
+  style,
 }: {
   value: number;
   min: number;
@@ -95,10 +96,12 @@ export function VFader({
   onChange: (next: number) => void;
   label: string;
   title?: string;
+  style?: React.CSSProperties;
 }) {
   return (
     <input
       className="vfader"
+      style={style}
       type="range"
       aria-label={label}
       title={title}

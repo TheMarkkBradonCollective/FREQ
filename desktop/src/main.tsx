@@ -14,13 +14,17 @@ import './production-147.css';
 import './channels.css';
 import './cohost.css';
 import './desk-148.css';
+import './dj-lights.css';
+import './team-1414.css';
 import { initPerfMode, isLiteMode, PERF_EVENT } from './perf';
+import { initLights } from './dj/lights';
 import { setAnalysisLiteMode } from './dj/trackAnalysis';
 import { installFreqTheme } from '../../shared/freqTheme';
 
 installFreqTheme();
 
 initPerfMode();
+initLights();
 setAnalysisLiteMode(isLiteMode());
 window.addEventListener(PERF_EVENT, () => setAnalysisLiteMode(isLiteMode()));
 
