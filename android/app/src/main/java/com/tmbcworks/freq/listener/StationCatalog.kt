@@ -23,6 +23,8 @@ internal class StationCatalog(private val context: Context) {
         val id: String,
         val name: String,
         val host: String,
+        /** Relay key for this channel: handle, handle_2 or handle_3. */
+        val relayKey: String = "",
         val genre: String,
         val listeners: Int,
         val isLive: Boolean,
@@ -111,6 +113,7 @@ internal class StationCatalog(private val context: Context) {
                     id = row.optString("id"),
                     name = name,
                     host = row.optString("host_name"),
+                    relayKey = row.optString("relay_key").takeIf { it.isNotBlank() && it != "null" } ?: row.optString("host_name"),
                     genre = row.optString("genre"),
                     listeners = row.optInt("listeners"),
                     isLive = row.optBoolean("is_live"),
@@ -133,6 +136,7 @@ internal class StationCatalog(private val context: Context) {
             id = LOCAL_STUDIO_ID,
             name = "Studio on this network",
             host = host.removePrefix("http://").removePrefix("https://"),
+            relayKey = "",
             genre = "Local WiFi",
             listeners = 0,
             isLive = true,
@@ -154,6 +158,7 @@ internal class StationCatalog(private val context: Context) {
                     .put("id", station.id)
                     .put("name", station.name)
                     .put("host_name", station.host)
+                    .put("relay_key", station.relayKey)
                     .put("genre", station.genre)
                     .put("listeners", station.listeners)
                     .put("is_live", station.isLive)

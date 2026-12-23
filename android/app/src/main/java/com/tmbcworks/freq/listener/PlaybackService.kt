@@ -221,7 +221,7 @@ internal fun StationCatalog.Station.toMediaItem(): MediaItem {
         .setArtist(currentTrack?.takeIf { it.isNotBlank() } ?: host.ifBlank { genre })
         .setIsBrowsable(false)
         .setIsPlayable(playable)
-        .setExtras(Bundle().apply { putString("freq_host", host) })
+        .setExtras(Bundle().apply { putString("freq_host", relayKey.ifBlank { host }) })
     return MediaItem.Builder()
         .setMediaId(mediaId())
         .setUri(listenUrl)

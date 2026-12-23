@@ -33,6 +33,8 @@ import {
 } from '../stationLibrary';
 import { Dock, Switch } from './Dock';
 import { JoinDesk } from './JoinDesk';
+import { ChannelCard, ChannelPicker } from './ChannelPicker';
+import { createChannel, renameChannel, useChannels } from '../channels';
 import { StudioAccount } from './StudioAccount';
 import { LiveVisualDock } from './LiveVisualDock';
 import { ShareLinks } from './ShareLinks';
@@ -83,6 +85,8 @@ export function StationScreen(props: Props) {
   const [midiPorts, setMidiPorts] = useState<string[]>([]);
   const [clock, setClock] = useState(() => airClock(props.stationSince));
   const [account, setAccount] = useState(readStudioAccount);
+  const { selected: selectedChannel, channels: ownedChannels, status: channelStatus } = useChannels();
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     if (!props.live) return;
@@ -136,6 +140,18 @@ export function StationScreen(props: Props) {
     return () => window.clearInterval(timer);
   }, [producer]);
 
+  // The picked channel owns the name listeners see. Keep Setup fields in step.
+  useEffect(() => {
+    if (!selectedChannel) return;
+    const owner = normalizeHandle(selectedChannel.host || readStudioAccount()?.handle || readBroadcast().handle || '');
+    setNameDraft(selectedChannel.name);
+    if (owner) setHandleDraft(owner);
+    const current = readBroadcast();
+    if (current.stationName !== selectedChannel.name || (owner && current.handle !== owner)) {
+      setSession(patchBroadcast({ stationName: selectedChannel.name, ...(owner ? { handle: owner } : {}) }));
+    }
+  }, [selectedChannel?.id, selectedChannel?.name, selectedChannel?.host]);
+
   useEffect(() => {
     if (!producer || !navigator.requestMIDIAccess) return;
     let dead = false;
@@ -178,13 +194,28 @@ export function StationScreen(props: Props) {
   const phaseLabel = session.phase === 'on-air' ? BROADCAST.onAir : session.phase === 'day-closed' ? BROADCAST.closedForDay : BROADCAST.preStream;
   const visibleShows = props.extended ? shows : shows.filter((item) => item.id === (activeId || shows[0]?.id)).slice(0, 1);
 
+  /** Open the channel picker for Go Live, making the first channel from the setup name when needed. */
+  const askGoLive = (name: string) => {
+    const owner = readStudioAccount();
+    if (!selectedChannel && (channelStatus === 'ready' || channelStatus === 'error') && ownedChannels.length === 0 && owner && name.trim()) {
+      void createChannel({ name: name.trim().slice(0, 60) })
+        .catch(() => undefined)
+        .finally(() => setPickerOpen(true));
+      return;
+    }
+    setPickerOpen(true);
+  };
+
   /** One-time simple setup: name the station, name the show, done. */
   const quickSetup = (andGo: boolean) => {
     setNotice('');
-    const name = nameDraft.trim() || session.stationName.trim() || 'My Station';
+    const name = nameDraft.trim() || selectedChannel?.name.trim() || session.stationName.trim() || 'My Station';
     const title = draft.trim() || name;
-    const handle = normalizeHandle(handleDraft) || normalizeHandle(name) || normalizeHandle(session.handle) || 'station';
+    const handle = normalizeHandle(handleDraft) || normalizeHandle(selectedChannel?.host || '') || normalizeHandle(name) || normalizeHandle(session.handle) || 'station';
     const current = readBroadcast();
+    if (selectedChannel && name.trim() && name.trim() !== selectedChannel.name) {
+      void renameChannel(selectedChannel.id, { name: name.trim().slice(0, 60) }).catch(() => undefined);
+    }
     patchBroadcast({ stationName: name.slice(0, 80), handle, extended: props.extended });
     setHandle(handle);
     setHandleDraft(handle);
@@ -192,7 +223,7 @@ export function StationScreen(props: Props) {
     if (current.showId && currentStation()) {
       writeStationDetails({ ...readStationDetails(), name: name.slice(0, 80), at: Date.now() });
       setSession(readBroadcast());
-      if (andGo) props.onGoOnAir();
+      if (andGo) askGoLive(name);
       else setNotice('Station name saved. Press Go on air when you are ready.');
       return;
     }
@@ -206,7 +237,7 @@ export function StationScreen(props: Props) {
     setShows(listStations());
     setActiveId(saved.id);
     setSession(readBroadcast());
-    if (andGo) props.onGoOnAir();
+    if (andGo) askGoLive(name);
     else setNotice('Setup saved. Press Go on air when you are ready.');
   };
 
@@ -215,6 +246,9 @@ export function StationScreen(props: Props) {
     if (!handle) {
       setNotice('Type a station name first. FREQ makes the link from it.');
       return;
+    }
+    if (selectedChannel && nameDraft.trim() && nameDraft.trim() !== selectedChannel.name) {
+      void renameChannel(selectedChannel.id, { name: nameDraft.trim().slice(0, 60) }).catch(() => undefined);
     }
     setSession(setHandle(handle));
     setSession(patchBroadcast({ stationName: nameDraft.trim().slice(0, 80), handle, extended: props.extended }));
@@ -296,11 +330,14 @@ export function StationScreen(props: Props) {
 
   const hasShow = Boolean(session.showId && open);
   const onAir = props.live || session.phase === 'on-air';
-  const stationUrl = handleDraft && normalizeHandle(handleDraft)
-    ? `${PUBLIC_SITE}/?station=${normalizeHandle(handleDraft)}`
-    : PUBLIC_SITE;
+  const stationUrl = selectedChannel?.id
+    ? `${PUBLIC_SITE}/?station=${selectedChannel.id}`
+    : handleDraft && normalizeHandle(handleDraft)
+      ? `${PUBLIC_SITE}/?station=${normalizeHandle(handleDraft)}`
+      : PUBLIC_SITE;
   const ready = [
     { label: accountReady ? (account ? 'Account signed in' : 'Sign in to publish') : 'Account', done: !accountReady || Boolean(account) },
+    { label: selectedChannel ? `Channel ${selectedChannel.name}` : 'Make a channel', done: Boolean(selectedChannel) },
     { label: 'Station setup', done: hasShow },
     { label: 'Team ready', done: !block },
   ];
@@ -329,11 +366,11 @@ export function StationScreen(props: Props) {
                   type="button"
                   className="btn-air"
                   disabled={props.stopping || session.phase === 'day-closed'}
-                  onClick={() => (hasShow ? props.onGoOnAir() : quickSetup(true))}
+                  onClick={() => (hasShow ? setPickerOpen(true) : quickSetup(true))}
                 >
                   <span className="btn-air-ring" aria-hidden="true" />
                   <b>{hasShow ? BROADCAST.goOnAir : 'Set up and go on air'}</b>
-                  <small>{hasShow ? 'Listeners hear you right away' : 'Takes 10 seconds'}</small>
+                  <small>{hasShow ? 'Pick your channel' : 'Takes 10 seconds'}</small>
                 </button>
               ) : (
                 <button type="button" className="btn-air btn-air-stop" disabled={props.stopping} onClick={goOff}>
@@ -407,6 +444,7 @@ export function StationScreen(props: Props) {
         </div>
 
         <div className="go-account">
+          <ChannelCard live={onAir} />
           <StudioAccount onAccountChange={setAccount} />
         </div>
 
@@ -578,6 +616,13 @@ export function StationScreen(props: Props) {
           </div>
         </details>
       </div>
+      <ChannelPicker
+        open={pickerOpen}
+        mode="go-live"
+        live={onAir}
+        onClose={() => setPickerOpen(false)}
+        onGoLive={() => props.onGoOnAir()}
+      />
     </div>
   );
 }

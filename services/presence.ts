@@ -59,7 +59,8 @@ function sendPresence(host: string, leave: boolean): void {
  * close sends a leave message at once.
  */
 export function useListenerPresence(station: Station | null | undefined, playing: boolean): void {
-  const host = (station?.host || '').trim().toLowerCase();
+  // First channel uses the account handle; extra channels use their own relay key.
+  const host = (station?.relayKey || station?.host || '').trim().toLowerCase();
   // In the Android APK the native player sends presence pings (also while the
   // screen is off), so the WebView must not count the same listener twice.
   const native = nativePlaybackAvailable();

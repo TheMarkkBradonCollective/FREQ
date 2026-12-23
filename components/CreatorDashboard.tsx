@@ -1,16 +1,30 @@
 import React from 'react';
-import { 
-  Mic, Calendar, Upload, Settings, Users, DollarSign, 
-  Radio, TrendingUp, ArrowRight, Clock, MoreHorizontal, BarChart2 
+import {
+  Calendar, Upload, Settings, Users, DollarSign,
+  Radio, TrendingUp, ArrowRight, Clock, MoreHorizontal, BarChart2
 } from 'lucide-react';
 import { AppView } from '../types';
 import { BROADCAST } from '../shared/broadcastLanguage';
+import type { StationChannel } from '../shared/liveBreakdown';
+import HostChannelBar from './ChannelGoLive';
 
 interface CreatorDashboardProps {
   onNavigate: (view: AppView) => void;
+  signedIn?: boolean;
+  onNeedSignIn?: () => void;
+  onOpenStudio?: (channel: StationChannel | null) => void;
+  onChannelsChanged?: () => void;
+  desktopStudio?: boolean;
 }
 
-const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
+const CreatorDashboard: React.FC<CreatorDashboardProps> = ({
+  onNavigate,
+  signedIn = false,
+  onNeedSignIn = () => undefined,
+  onOpenStudio = () => onNavigate(AppView.STUDIO),
+  onChannelsChanged,
+  desktopStudio = false,
+}) => {
   // Mock Data for Dashboard
   const stats = [
     { label: 'Listeners on air', value: '0', icon: Radio, change: BROADCAST.offAir, color: 'text-tw-text', bg: 'bg-tw-card', action: () => onNavigate(AppView.ANALYTICS) },
@@ -69,27 +83,19 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ onNavigate }) => {
           
           <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-freq-neon" />
-            Quick Actions
+            Go Live
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Go Live Button - Primary */}
-            <button 
-              onClick={() => onNavigate(AppView.STUDIO)}
-              className="col-span-1 md:col-span-2 p-6 bg-freq-neon text-black rounded-xl border border-transparent hover:bg-white transition-all shadow-none hover:shadow-none group flex items-center justify-between"
-            >
-              <div className="flex items-center gap-4">
-                 <div className="w-12 h-12 bg-black/10 rounded-full flex items-center justify-center group-hover:bg-black/5">
-                    <Mic className="w-6 h-6" />
-                 </div>
-                 <div className="text-left">
-                    <h3 className="font-black text-xl tracking-tighter">{BROADCAST.goOnAir.toUpperCase()}</h3>
-                    <p className="text-sm font-medium opacity-70">Go on air from FREQ Host Studio on your PC. The website cannot host audio.</p>
-                 </div>
-              </div>
-              <ArrowRight className="w-6 h-6 transform group-hover:translate-x-1 transition-transform" />
-            </button>
+          <HostChannelBar
+            signedIn={signedIn}
+            onNeedSignIn={onNeedSignIn}
+            onOpenStudio={onOpenStudio}
+            onChannelsChanged={onChannelsChanged}
+            variant="dashboard"
+            desktopStudio={desktopStudio}
+          />
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Secondary Actions */}
             <button 
                onClick={() => onNavigate(AppView.SCHEDULE)}

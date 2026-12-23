@@ -1,4 +1,5 @@
 import { SESSION_ENDED_MESSAGE } from '../../shared/activeSession';
+import type { LiveBreakdown } from '../../shared/liveBreakdown';
 import { isNetworkError, isOnline, offlineMessage, readCache, writeCache } from './offline';
 
 const TOKEN_KEY = 'freq.session.studio';
@@ -219,12 +220,18 @@ export type StudioAirInput = {
   host: string;
   isLive: boolean;
   listenUrl: string;
+  /** Channel row this publish belongs to (1 to 3 per account). */
+  channelId?: string;
+  /** Relay key for the channel: handle, handle_2 or handle_3. */
+  relayKey?: string;
   genre?: string;
   description?: string;
   showTitle?: string;
   showDescription?: string;
   artworkUrl?: string;
   currentTrack?: string;
+  /** Real Studio state shown on the station About tab. */
+  liveBreakdown?: LiveBreakdown;
 };
 
 async function sendStudioAir(input: StudioAirInput): Promise<void> {
@@ -240,12 +247,14 @@ async function sendStudioAir(input: StudioAirInput): Promise<void> {
       host: input.host.trim(),
       isLive: input.isLive,
       listenUrl: input.listenUrl || null,
+      ...(input.channelId ? { channelId: input.channelId } : {}),
       ...(input.genre !== undefined ? { genre: input.genre.trim() } : {}),
       ...(input.description !== undefined ? { description: input.description.trim() } : {}),
       ...(input.showTitle !== undefined ? { showTitle: input.showTitle.trim() } : {}),
       ...(input.showDescription !== undefined ? { showDescription: input.showDescription.trim() } : {}),
       ...(input.artworkUrl !== undefined ? { artworkUrl: input.artworkUrl.trim() } : {}),
       ...(input.currentTrack !== undefined ? { currentTrack: input.currentTrack.trim() || null } : {}),
+      ...(input.liveBreakdown !== undefined ? { liveBreakdown: input.liveBreakdown } : {}),
     }),
   });
   if (!response.ok) {
@@ -255,8 +264,15 @@ async function sendStudioAir(input: StudioAirInput): Promise<void> {
       ended.name = 'SessionEndedError';
       throw ended;
     }
-    const text = await response.text();
-    throw new Error(text || 'Could not update the live catalog.');
+    const raw = await response.text();
+    let detail = raw;
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed?.error) detail = parsed.error;
+    } catch {
+      /* plain text error */
+    }
+    throw new Error(detail || 'Could not update the live catalog.');
   }
   rememberStation(input);
 }
@@ -306,14 +322,14 @@ export async function publishStudioAir(input: StudioAirInput): Promise<void> {
   }
 }
 
-/** Current song and controller activity for the public station page. */
+/** Current song and controller activity for the public station page. Pass the channel relay key (not always the account handle). */
 export async function publishStudioLive(
-  host: string,
+  relayKey: string,
   info: { currentTrack?: string; activity?: string },
 ): Promise<void> {
   const base = apiBase();
   const session = readStudioAccount();
-  const station = host.trim().toLowerCase();
+  const station = relayKey.trim().toLowerCase();
   if (!base || !session || !station || !isOnline()) return;
   try {
     const response = await fetch(`${base}/api/relay/show?station=${encodeURIComponent(station)}`, {
@@ -328,6 +344,33 @@ export async function publishStudioLive(
     if (response.status === 401) handleDeadStudioSession();
   } catch {
     /* show info is best effort */
+  }
+}
+
+/** Full live Studio breakdown (decks, controller, DJ, timers) for the About tab. */
+export async function publishStudioBreakdown(
+  channelId: string,
+  currentTrack: string,
+  liveBreakdown: LiveBreakdown,
+): Promise<void> {
+  const base = apiBase();
+  const session = readStudioAccount();
+  if (!base || !session || !channelId || !isOnline()) return;
+  try {
+    const response = await fetch(`${base}/api/stations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channelId,
+        isLive: true,
+        currentTrack: (currentTrack || '').trim() || null,
+        liveBreakdown,
+      }),
+      cache: 'no-store',
+    });
+    if (response.status === 401) handleDeadStudioSession();
+  } catch {
+    /* the 4 second breakdown tick is best effort; the heartbeat retries */
   }
 }
 

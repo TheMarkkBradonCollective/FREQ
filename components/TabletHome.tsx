@@ -21,6 +21,8 @@ interface TabletHomeProps {
   onSignIn: () => void;
   onSignUp: () => void;
   onHostWifi?: () => void;
+  hostPanel?: React.ReactNode;
+  liveRow?: React.ReactNode;
 }
 
 const CATEGORIES = [
@@ -75,6 +77,8 @@ const TabletHome: React.FC<TabletHomeProps> = ({
   onSignIn,
   onSignUp,
   onHostWifi,
+  hostPanel,
+  liveRow,
 }) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
@@ -227,6 +231,12 @@ const TabletHome: React.FC<TabletHomeProps> = ({
   return (
     <div className="h-full min-h-0 overflow-y-auto tw-scroll">
       <div className="tablet-home mx-auto w-full max-w-[980px] px-5 py-5">
+        {(liveRow || hostPanel) && (
+          <div className="mb-4 space-y-3">
+            {liveRow}
+            {hostPanel}
+          </div>
+        )}
         <section className="freq-glass tablet-hero relative mb-5 grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] items-center gap-5 overflow-hidden rounded-3xl p-6">
           <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-freq-electric/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-freq-neon/15 blur-3xl" />

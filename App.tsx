@@ -6,6 +6,9 @@ import StationListenerView from './components/StationListenerView';
 import DesktopBroadcastControls from './components/DesktopBroadcastControls';
 import CreateStationWizard from './components/CreateStationWizard';
 import CreatorDashboard from './components/CreatorDashboard';
+import HostChannelBar, { LiveNowRow } from './components/ChannelGoLive';
+import type { StationChannel } from './shared/liveBreakdown';
+import { readSelectedChannelName } from './services/channelService';
 import ShowScheduler from './components/ShowScheduler';
 import MusicManager from './components/MusicManager';
 import MonetizationHub from './components/MonetizationHub';
@@ -90,6 +93,7 @@ const App: React.FC = () => {
   );
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [liveStations, setLiveStations] = useState<Station[]>([]);
+  const [selectedChannelName, setSelectedChannelName] = useState(() => readSelectedChannelName());
 
   const online = useOnline();
   const layout = useLayout();
@@ -103,7 +107,7 @@ const App: React.FC = () => {
     if (deepLinkDone.current) return;
     const wanted = new URLSearchParams(window.location.search).get('station');
     if (!wanted || listenerStations.length === 0) return;
-    const match = listenerStations.find((station) => station.id === wanted || station.host === wanted);
+    const match = listenerStations.find((station) => station.id === wanted || station.host === wanted || station.relayKey === wanted);
     if (!match) return;
     deepLinkDone.current = true;
     setActiveStation(match);
@@ -149,6 +153,7 @@ const App: React.FC = () => {
         controllerActivity: undefined,
         visualUrl: undefined,
         visualType: undefined,
+        liveBreakdown: undefined,
       };
     });
   }, [liveStations]);
@@ -231,8 +236,17 @@ const App: React.FC = () => {
     setNotifications(notifications.map((n) => ({ ...n, read: true })));
   };
 
-  const handleStationCreated = async (data: { name?: string }) => {
-    if (user) {
+  const openStudioForChannel = useCallback((channel: StationChannel | null) => {
+    if (channel) setSelectedChannelName(channel.name);
+    setNavMode('CREATOR');
+    setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
+  }, []);
+
+  const handleStationCreated = async (data: { name?: string; channel?: StationChannel }) => {
+    if (data.channel) {
+      setSelectedChannelName(data.channel.name);
+      if (user) refreshUser();
+    } else if (user) {
       await markStationCreated(data.name ?? 'My Station');
       refreshUser();
     }
@@ -386,6 +400,16 @@ const App: React.FC = () => {
             onHostWifi={bundledListener ? undefined : openLocalHost}
             onOpenCharts={() => handleNavigation(AppView.CHARTS)}
             onOpenHistory={() => handleNavigation(AppView.HISTORY)}
+            liveRow={<LiveNowRow stations={listenerStations} onTuneIn={handleTuneIn} />}
+            hostPanel={
+              <HostChannelBar
+                signedIn={Boolean(user)}
+                onNeedSignIn={() => openAuth('signin')}
+                onOpenStudio={openStudioForChannel}
+                onChannelsChanged={() => void refreshUser()}
+                desktopStudio={isDesktopHost()}
+              />
+            }
           />
         )}
         {currentView === AppView.STUDIO && isDesktopHost() && (
@@ -420,12 +444,21 @@ const App: React.FC = () => {
           <BillingView onBack={() => setCurrentView(AppView.PROFILE)} onNavigate={handleNavigation} />
         )}
         {currentView === AppView.HOST_APPS && (
-          <HostAppsGate onBack={closeHostApps} />
+          <HostAppsGate onBack={closeHostApps} channelName={selectedChannelName} />
         )}
         {currentView === AppView.CREATE_STATION && (
           <CreateStationWizard onComplete={handleStationCreated} onCancel={() => setCurrentView(AppView.HOME)} />
         )}
-        {currentView === AppView.DASHBOARD && user && <CreatorDashboard onNavigate={handleNavigation} />}
+        {currentView === AppView.DASHBOARD && user && (
+          <CreatorDashboard
+            onNavigate={handleNavigation}
+            signedIn={Boolean(user)}
+            onNeedSignIn={() => openAuth('signin')}
+            onOpenStudio={openStudioForChannel}
+            onChannelsChanged={() => void refreshUser()}
+            desktopStudio={isDesktopHost()}
+          />
+        )}
         {currentView === AppView.SCHEDULE && <ShowScheduler onBack={() => setCurrentView(AppView.DASHBOARD)} />}
         {currentView === AppView.MUSIC_MANAGER && <MusicManager onBack={() => setCurrentView(AppView.DASHBOARD)} />}
         {currentView === AppView.MONETIZATION && (

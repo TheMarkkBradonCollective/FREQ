@@ -1,4 +1,5 @@
 import type { Station } from '../types';
+import type { LiveBreakdown } from '../shared/liveBreakdown';
 import { api, apiBase } from './apiClient';
 
 export type PlayItem = {
@@ -26,9 +27,14 @@ export type StationStats = {
   topArtists: ChartArtist[];
   recent: PlayItem[];
   station: {
-    id: string; name: string; host: string; genre: string; description: string;
+    id: string; name: string; host: string; hostName?: string; genre: string; description: string;
     isLive: boolean; listeners: number; currentTrack: string | null; artworkUrl: string | null; updatedAt: string | null;
+    relayKey?: string; channelSlot?: number; liveBreakdown?: LiveBreakdown;
+    showStartedAt?: string | null; peakListeners?: number;
   } | null;
+  followers?: number;
+  following?: boolean;
+  rating?: { average: number; count: number; myRating: number | null };
 };
 export type ProfileData = {
   profile: { id: string; displayName: string; handle: string; hasStation: boolean; stationName: string | null; createdAt: string | null } | null;
@@ -104,8 +110,16 @@ export async function fetchHistory(limit = 40, stationId?: string): Promise<Play
   return Array.isArray(data.plays) ? data.plays : [];
 }
 
-export async function fetchStationStats(stationId: string): Promise<StationStats> {
-  return api<StationStats>(`/station-stats?station=${encodeURIComponent(stationId)}`, { auth: false });
+export async function fetchStationStats(stationId: string, signedIn = false): Promise<StationStats> {
+  return api<StationStats>(`/station-stats?station=${encodeURIComponent(stationId)}`, { auth: signedIn });
+}
+
+export async function rateStation(stationId: string, rating: number): Promise<{ rating: { average: number; count: number; myRating: number } }> {
+  return api(`/station-rating`, { method: 'POST', body: { stationId, rating } });
+}
+
+export async function followStation(stationId: string, follow: boolean): Promise<{ followers: number; following: boolean }> {
+  return api(`/station-follow`, { method: 'POST', body: { stationId, follow } });
 }
 
 export async function fetchProfileStats(handle?: string): Promise<ProfileData> {

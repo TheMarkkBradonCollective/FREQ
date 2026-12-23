@@ -28,6 +28,7 @@ create table if not exists profiles (
   handle text not null unique,
   has_station boolean not null default false,
   station_name text,
+  active_channel_id uuid,
   created_at timestamptz not null default now()
 );
 
@@ -66,7 +67,7 @@ create index if not exists staff_members_role_idx on staff_members(role);
 
 create table if not exists stations (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null unique references profiles(id) on delete cascade,
+  owner_id uuid not null references profiles(id) on delete cascade,
   name text not null,
   host_name text not null default '',
   genre text not null default '',
@@ -78,9 +79,34 @@ create table if not exists stations (
   show_title text,
   show_description text,
   artwork_url text,
+  relay_key text,
+  channel_slot integer not null default 1,
+  live_breakdown jsonb,
   updated_at timestamptz not null default now()
 );
 create index if not exists stations_live_idx on stations(is_live, listeners desc);
+create index if not exists stations_owner_idx on stations(owner_id, channel_slot);
+create index if not exists stations_relay_key_idx on stations(relay_key);
+
+create table if not exists station_ratings (
+  id uuid primary key default gen_random_uuid(),
+  station_id uuid not null references stations(id) on delete cascade,
+  user_id uuid not null references profiles(id) on delete cascade,
+  rating integer not null check (rating between 1 and 5),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (station_id, user_id)
+);
+create index if not exists station_ratings_station_idx on station_ratings(station_id);
+
+create table if not exists station_follows (
+  id uuid primary key default gen_random_uuid(),
+  station_id uuid not null references stations(id) on delete cascade,
+  user_id uuid not null references profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (station_id, user_id)
+);
+create index if not exists station_follows_station_idx on station_follows(station_id);
 
 create table if not exists station_plays (
   id uuid primary key default gen_random_uuid(),

@@ -1,4 +1,5 @@
 import type { Station } from '../types';
+import { normalizeLiveBreakdown } from '../shared/liveBreakdown';
 import { stationAvatar } from '../lib/stationArt';
 import { api, getSessionToken, isBackendConfigured } from './apiClient';
 
@@ -19,6 +20,9 @@ interface StationRow {
   controller_activity?: string | null;
   visual_url?: string | null;
   visual_type?: string | null;
+  relay_key?: string | null;
+  channel_slot?: number | null;
+  live_breakdown?: unknown;
 }
 
 const CACHE_KEY = 'freq.cachedStations';
@@ -41,6 +45,9 @@ function mapStation(row: StationRow): Station {
     controllerActivity: row.controller_activity ?? undefined,
     visualUrl: row.visual_url ?? undefined,
     visualType: row.visual_type ?? undefined,
+    relayKey: row.relay_key ? String(row.relay_key).toLowerCase() : undefined,
+    channelSlot: row.channel_slot ? Number(row.channel_slot) : undefined,
+    liveBreakdown: row.live_breakdown ? normalizeLiveBreakdown(row.live_breakdown) : undefined,
     phase: row.is_live ? 'on-air' : undefined,
     premiumStream: Boolean(row.listen_url),
   };
@@ -90,6 +97,8 @@ export async function publishOwnedStation(input: {
   listeners?: number;
   currentTrack?: string;
   listenUrl?: string;
+  channelId?: string;
+  liveBreakdown?: unknown;
 }): Promise<void> {
   if (!isBackendConfigured() || !getSessionToken()) return;
   await api('/stations', {
@@ -103,6 +112,8 @@ export async function publishOwnedStation(input: {
       listeners: input.listeners ?? 0,
       currentTrack: input.currentTrack ?? null,
       listenUrl: input.listenUrl ?? null,
+      ...(input.channelId ? { channelId: input.channelId } : {}),
+      ...(input.liveBreakdown ? { liveBreakdown: input.liveBreakdown } : {}),
     },
   });
 }
