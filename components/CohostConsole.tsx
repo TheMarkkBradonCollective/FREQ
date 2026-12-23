@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CohostApiError,
   clearCohostSession,
@@ -15,7 +15,6 @@ import {
   canPostChat,
   canRunCommand,
   describeCommand,
-  describeDriver,
   roleLabel,
   type CohostRole,
   type DeckView,
@@ -350,7 +349,7 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
     }
   };
 
-  const driverText = useMemo(() => describeDriver(state?.driver), [state?.driver]);
+  const driverText = state?.driver?.name || 'Someone';
 
   if (fatal) {
     return (
@@ -391,11 +390,12 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
                 {streamLabel}
               </span>
               <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${role === 'cohost' ? 'border-freq-neon/50 bg-freq-neon/10 text-freq-neon' : 'border-tw-border bg-tw-card text-tw-muted'}`}>
-                {roleLabel(role)} console
+                {state.member.displayName || state.member.handle || 'Someone'}
+                <span className="ml-1 rounded border border-tw-border/70 px-1 text-[9px] font-semibold normal-case text-tw-muted">{roleLabel(role)}</span>
               </span>
             </div>
             <p className="mt-0.5 truncate text-[11px] text-tw-muted">
-              {state.member.displayName}{state.member.handle ? ` @${state.member.handle.replace(/^@/, '')}` : ''} · {station.host ? `@${station.host.replace(/^@/, '')}` : 'FREQ station'}
+              {state.member.handle ? `@${state.member.handle.replace(/^@/, '')} · ` : ''}{station.host ? `@${station.host.replace(/^@/, '')}` : 'FREQ station'}
               {state.member.expiresAt ? ` · access until ${fmtWhen(state.member.expiresAt)}` : ''}
             </p>
           </div>
@@ -403,6 +403,9 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
             <span className="inline-flex items-center gap-1.5 rounded-full border border-tw-border bg-tw-card px-3 py-1.5 text-[11px] font-bold text-tw-text" title="Who is currently driving the station">
               <i className={`inline-block h-2 w-2 rounded-full ${state.driver?.role === 'owner' ? 'bg-[#9aa394]' : 'bg-freq-neon'}`} />
               Driving: {driverText}
+              {state.driver && (
+                <span className="rounded border border-tw-border px-1 text-[9px] font-semibold uppercase tracking-wide text-tw-muted">{roleLabel(state.driver.role)}</span>
+              )}
             </span>
             <a href={`/?station=${encodeURIComponent(station.id)}&listen=1`} className="rounded-full border border-tw-border px-3 py-1.5 text-[11px] font-bold text-tw-muted transition hover:border-freq-neon hover:text-tw-text">Listener page</a>
             {onExit && <button type="button" onClick={onExit} className="rounded-full border border-tw-border px-3 py-1.5 text-[11px] font-bold text-tw-muted transition hover:border-freq-neon hover:text-tw-text">Close console</button>}
@@ -568,7 +571,7 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
                 <div key={message.id} className={`group rounded-lg px-2 py-1.5 text-[13px] leading-5 ${message.deleted ? 'opacity-60' : 'hover:bg-white/5'}`}>
                   <div className="flex flex-wrap items-baseline gap-x-1.5">
                     <time className="font-mono text-[10px] text-tw-muted">{new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-                    <span className={`font-bold ${isStaff ? 'text-freq-neon' : 'text-[#adc899]'}`}>{message.authorName}</span>
+                    <span className={`font-bold ${isStaff ? 'text-freq-neon' : 'text-[#adc899]'}`}>{message.authorName || 'Someone'}</span>
                     {badge && <span className="rounded border border-freq-neon/35 px-1 text-[9px] font-bold uppercase tracking-wider text-freq-neon">{badge}</span>}
                   </div>
                   {message.deleted

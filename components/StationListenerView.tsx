@@ -14,7 +14,14 @@ import StationOwnerCohosts from './StationOwnerCohosts';
 import ChannelTeamPanel from './ChannelTeamPanel';
 import SongRequestsPanel from './SongRequestsPanel';
 import HostSongRequests from './HostSongRequests';
-import { describeDriver, type StationChatMessage } from '../shared/cohost';
+import { roleLabel as cohostRoleLabel, type StationChatMessage } from '../shared/cohost';
+import {
+  CHAT_SEND_FAILED_TEXT,
+  CHAT_SIGN_IN_TEXT,
+  chatAuthorName,
+  sendStationChat,
+  type ChatSendPrompt,
+} from '../shared/stationChat';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
 import { readFollows, toggleFollow, writeFollows } from '../lib/follows';
@@ -98,9 +105,11 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const webInterruptedRef = useRef(false);
   const [host] = useState(getStoredHost);
   const localStudio = isLocalStudioSession() || Boolean(host);
-  const cloudChat = !host && !servedByStudioWifi() && !localStudio && UUID_RE.test(station.id);
+  // A real cloud station always uses the cloud chat, even if this browser has an old
+  // local Studio host saved. Local WiFi stations use their own local chat.
+  const cloudChat = UUID_RE.test(station.id) && !servedByStudioWifi();
   const isOwner = Boolean(user && station.ownerId && user.id === station.ownerId);
-  const localBeta = isLocalBetaTestMode() || Boolean(host);
+  const localBeta = (isLocalBetaTestMode() || Boolean(host)) && !cloudChat;
   const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
   const streamContext = {
     origin: typeof window !== 'undefined' ? window.location.origin : '',
@@ -144,6 +153,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const [stats, setStats] = useState<StationStats | null>(null);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [optimisticChats, setOptimisticChats] = useState<StationChatMessage[]>([]);
+  const [chatError, setChatError] = useState<ChatSendPrompt | null>(null);
   const [poll, setPoll] = useState(() => (localBeta ? freshLocalBetaPoll() : INITIAL_POLL));
   const [voted, setVoted] = useState<number | null>(null);
   const [betaToast, setBetaToast] = useState('');
@@ -488,37 +499,81 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     window.setTimeout(() => setBetaToast(''), 2200);
   };
 
-  const send = (text: string, isRequest: boolean) => {
-    if (!user) return;
-    const label = user.displayName || user.email || 'Listener';
+  useEffect(() => {
+    if (user) setChatError(null);
+  }, [user]);
+
+  const displayMessages = useMemo(
+    () => [...messages, ...optimisticChats.map(cloudChatToMessage)],
+    [messages, optimisticChats],
+  );
+
+  const send = async (text: string, isRequest: boolean): Promise<boolean> => {
+    const clean = text.trim();
+    if (!clean) return false;
     // Public station page: chat goes through the FREQ station chat API so co-hosts
     // and the owner can read and moderate it from anywhere.
     if (cloudChat) {
-      void postStationChat(station.id, text)
-        .then((line) => {
+      if (!user) {
+        setChatError({ text: CHAT_SIGN_IN_TEXT, signIn: true });
+        onNeedSignIn();
+        return false;
+      }
+      setChatError(null);
+      const result = await sendStationChat({
+        signedIn: true,
+        stationId: station.id,
+        text: clean,
+        authorName: chatAuthorName(user),
+        post: postStationChat,
+        onOptimistic: (line) => setOptimisticChats((current) => (current.some((item) => item.id === line.id) ? current : [...current, line])),
+        onConfirm: (pendingId, line) => {
+          setOptimisticChats((current) => current.filter((item) => item.id !== pendingId));
           setMessages((current) => (current.some((item) => item.id === line.id) ? current : [...current, cloudChatToMessage(line)]));
-        })
-        .catch((err) => flashBetaToast(err instanceof Error ? err.message : 'Could not send that message.'));
-      return;
+        },
+        onRollback: (pendingId) => setOptimisticChats((current) => current.filter((item) => item.id !== pendingId)),
+      });
+      if (!result.ok) {
+        setChatError(result.error);
+        if (result.error.signIn) onNeedSignIn();
+        return false;
+      }
+      return true;
     }
+    if (!user && !localStudio) {
+      setChatError({ text: CHAT_SIGN_IN_TEXT, signIn: true });
+      onNeedSignIn();
+      return false;
+    }
+    setChatError(null);
+    const label = user ? chatAuthorName(user) : 'Guest';
+    const messageId = `u-${Date.now()}`;
     const color = USER_COLORS[label.length % USER_COLORS.length];
     const message: ChatMessage = {
-      id: `u-${Date.now()}`,
+      id: messageId,
       user: label,
-      text,
+      text: clean,
       timestamp: new Date(),
       color,
       isRequest,
-      badges: user.billing.planId === 'pro' ? ['sub'] : undefined,
+      badges: user?.billing.planId === 'pro' ? ['sub'] : undefined,
     };
     setMessages((current) => [...current, message]);
     const root = host || (servedByStudioWifi() ? window.location.origin : '');
-    if (!root) return;
-    void fetch(`${root}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user: label, text, from: 'listener' }),
-    }).catch(() => undefined);
+    if (!root) return true;
+    try {
+      const response = await fetch(`${root}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user: label, text: clean, from: 'listener' }),
+      });
+      if (!response.ok) throw new Error(`Chat request failed (${response.status})`);
+      return true;
+    } catch {
+      setMessages((current) => current.filter((item) => item.id !== messageId));
+      setChatError({ text: CHAT_SEND_FAILED_TEXT, signIn: false });
+      return false;
+    }
   };
 
   useEffect(() => {
@@ -769,7 +824,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               </span>
               {(listenerOnAir || station.teamLive) && (
                 <span className="max-w-[70vw] truncate rounded-full border border-freq-neon/40 bg-black/75 px-2.5 py-1 text-xs font-bold text-[#dbe6d3] backdrop-blur" title="Who is on air right now">
-                  On air: {station.onAirName || station.name}
+                  On air: {station.onAirName || station.driverName || station.name}
                 </span>
               )}
               {listenerOnAir && (station.deckAHolderName || station.deckBHolderName) && (
@@ -779,15 +834,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                   {station.deckBHolderName ? `Deck B: ${station.deckBHolderName}` : 'Deck B: open'}
                 </span>
               )}
-              {listenerOnAir && (
-                <span className="rounded-full border border-freq-neon/40 bg-black/75 px-2.5 py-1 text-xs font-bold text-[#dbe6d3] backdrop-blur" title="Who is currently driving the station">
-                  Driving: {describeDriver({
-                    role: station.driverRole === 'cohost' || station.driverRole === 'producer' ? station.driverRole : 'owner',
-                    name: station.driverName || station.host || '',
-                    at: station.driverAt || 0,
-                  })}
-                </span>
-              )}
+              {listenerOnAir && (() => {
+                const driverName = (station.driverName || station.host || station.onAirName || station.name || '').trim();
+                const driverRole = station.driverRole === 'cohost' || station.driverRole === 'producer' ? station.driverRole : 'owner';
+                return (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-freq-neon/40 bg-black/75 px-2.5 py-1 text-xs font-bold text-[#dbe6d3] backdrop-blur" title="Who is currently driving the station">
+                    Driving: {driverName}
+                    <span className="rounded border border-tw-border/70 px-1 text-[9px] font-semibold uppercase tracking-wide text-tw-muted">{cohostRoleLabel(driverRole)}</span>
+                  </span>
+                );
+              })()}
             </div>
             <button
               type="button"
@@ -934,7 +990,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
         <div className="min-h-0 flex-1 overflow-y-auto md:flex-none md:overflow-visible md:pb-8">
           {activeTab === 'CHAT' && (
             <div className="h-full md:hidden">
-              <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="h-full" compact guestChat={localStudio} />
+              <ChatPanel messages={displayMessages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="h-full" compact guestChat={localStudio && !cloudChat} error={chatError} />
             </div>
           )}
 
@@ -953,7 +1009,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               <div className="mx-auto max-w-2xl px-4 pt-4 md:px-6">
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-freq-neon/35 bg-tw-card px-4 py-3">
                   <span className="text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">On air</span>
-                  <span className="text-sm font-bold text-white">{station.onAirName || station.name}</span>
+                  <span className="text-sm font-bold text-white">{station.onAirName || station.driverName || station.name}</span>
                   {station.deckAHolderName && (
                     <span className="rounded-full border border-tw-border px-2 py-0.5 text-[11px] text-tw-text">Deck A: {station.deckAHolderName}</span>
                   )}
@@ -1066,7 +1122,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
       {station.shown?.chat !== false && (
       <aside className="hidden h-full w-[250px] shrink-0 border-l border-black md:flex lg:w-[300px] xl:w-[340px]">
-        <ChatPanel messages={messages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" />
+        <ChatPanel messages={displayMessages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" guestChat={localStudio && !cloudChat} error={chatError} />
       </aside>
       )}
       {betaToast && (

@@ -6,7 +6,7 @@ import {
   revokeOwnerMember,
   type OwnerOverview,
 } from '../services/cohostService';
-import { describeDriver, type CohostRole } from '../shared/cohost';
+import { roleLabel, type CohostRole } from '../shared/cohost';
 
 function when(value: string | null | undefined): string {
   if (!value) return '—';
@@ -124,7 +124,12 @@ export const StationOwnerCohosts: React.FC<{ stationId: string }> = ({ stationId
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className="rounded-xl border border-tw-border bg-black/20 p-3">
             <div className="text-[10px] font-bold uppercase tracking-wider text-tw-muted">Driving now</div>
-            <div className="mt-0.5 truncate text-xs font-bold text-tw-text">{describeDriver(overview.driver)}</div>
+            <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs font-bold text-tw-text">
+              {overview.driver?.name || 'Someone'}
+              {overview.driver && (
+                <span className="rounded border border-tw-border px-1 text-[9px] font-semibold uppercase tracking-wide text-tw-muted">{roleLabel(overview.driver.role)}</span>
+              )}
+            </div>
           </div>
           <div className="rounded-xl border border-tw-border bg-black/20 p-3">
             <div className="text-[10px] font-bold uppercase tracking-wider text-tw-muted">Co-hosts</div>

@@ -9,6 +9,7 @@ import {
 } from '../shared/channelTeam';
 import type { StationChatMessage } from '../shared/cohost';
 import type { SongRequest } from '../shared/songRequests';
+import { chatAuthorName, sendStationChat, type ChatSendPrompt } from '../shared/stationChat';
 import { postStationChat } from '../services/cohostService';
 import { fetchHostSongRequests, resolveSongRequest } from '../services/songRequestService';
 import {
@@ -30,6 +31,8 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
   const [busy, setBusy] = useState('');
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
+  const [chatError, setChatError] = useState<ChatSendPrompt | null>(null);
+  const [pendingChats, setPendingChats] = useState<StationChatMessage[]>([]);
   const [libraryPick, setLibraryPick] = useState<Record<DeckId, string>>({ A: '', B: '' });
   const [requests, setRequests] = useState<SongRequest[]>([]);
   const timerRef = useRef<number>(0);
@@ -72,9 +75,14 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
     void loadRequests();
   }, [loadRequests, state?.revision]);
 
+  const displayMessages = useMemo(
+    () => [...(state?.messages ?? []), ...pendingChats],
+    [state?.messages, pendingChats],
+  );
+
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ block: 'end' });
-  }, [state?.messages.length]);
+  }, [displayMessages.length, displayMessages[displayMessages.length - 1]?.id]);
 
   const act = async (key: string, fn: () => Promise<void | string>) => {
     setBusy(key);
@@ -100,18 +108,28 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
   const sendChat = async (event: React.FormEvent) => {
     event.preventDefault();
     const text = chatDraft.trim();
-    if (!text) return;
+    if (!text || chatSending) return;
     setChatSending(true);
-    setError('');
-    try {
-      await postStationChat(stationId, text);
-      setChatDraft('');
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not post in chat.');
-    } finally {
-      setChatSending(false);
+    setChatError(null);
+    const result = await sendStationChat({
+      signedIn: true,
+      stationId,
+      text,
+      authorName: chatAuthorName({ displayName: state?.member.displayName, handle: state?.member.handle }),
+      post: postStationChat,
+      onOptimistic: (line) => setPendingChats((current) => (current.some((item) => item.id === line.id) ? current : [...current, line])),
+      onConfirm: async (pendingId) => {
+        setPendingChats((current) => current.filter((item) => item.id !== pendingId));
+        await refresh();
+      },
+      onRollback: (pendingId) => setPendingChats((current) => current.filter((item) => item.id !== pendingId)),
+    });
+    setChatSending(false);
+    if (!result.ok) {
+      setChatError(result.error);
+      return;
     }
+    setChatDraft('');
   };
 
   if (!state) {
@@ -209,8 +227,9 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-black tracking-tight text-white sm:text-lg">{state.station.name}</h1>
           <p className="text-[11px] text-tw-muted">
-            Team room · You are <span className="font-bold text-freq-neon">{state.member.roleLabel}</span>
-            {' · '}On air: <span className="text-tw-text">{state.onAirName || state.station.name}</span>
+            Team room · You are <span className="font-bold text-freq-neon">{state.member.displayName || state.member.handle || 'Someone'}</span>
+            <span className="ml-1 rounded border border-tw-border px-1 text-[9px] font-semibold uppercase tracking-wide text-tw-muted">{state.member.roleLabel}</span>
+            {' · '}On air: <span className="text-tw-text">{state.onAirName || state.driver?.name || state.station.name}</span>
             {' · '}<span className={state.live || state.station.isLive ? 'text-freq-neon' : ''}>{state.live || state.station.isLive ? 'Live' : 'Off air'}</span>
           </p>
         </div>
@@ -361,15 +380,15 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
             )}
           </div>
           <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-2">
-            {state.messages.length === 0 && <p className="py-6 text-center text-xs text-tw-muted">No messages yet.</p>}
-            {state.messages.map((message: StationChatMessage) => {
+            {displayMessages.length === 0 && <p className="py-6 text-center text-xs text-tw-muted">No messages yet.</p>}
+            {displayMessages.map((message: StationChatMessage) => {
               const staff = message.kind === 'host' || message.kind === 'cohost' || message.kind === 'producer';
               return (
                 <div key={message.id} className={`text-[12px] leading-5 ${message.deleted ? 'opacity-55' : ''}`}>
                   <span className="font-mono text-[10px] text-tw-muted">
                     {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>{' '}
-                  <span className={`font-bold ${staff ? 'text-freq-neon' : 'text-white'}`}>{message.authorName}</span>
+                  <span className={`font-bold ${staff ? 'text-freq-neon' : 'text-white'}`}>{message.authorName || 'Someone'}</span>
                   <div className={`break-words ${message.deleted ? 'italic text-tw-muted' : 'text-tw-text'}`}>
                     {message.deleted ? 'Message removed' : message.body}
                   </div>
@@ -390,9 +409,14 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
                   className="h-9 min-w-0 flex-1 bg-transparent px-2 text-sm text-white placeholder:text-tw-muted focus:outline-none"
                 />
                 <button type="submit" disabled={chatSending || !chatDraft.trim()} className="h-9 rounded bg-freq-neon px-3 text-xs font-bold text-black disabled:opacity-40">
-                  Send
+                  {chatSending ? 'Sending' : 'Send'}
                 </button>
               </div>
+              {chatError && (
+                <p role="alert" className="mt-1.5 flex flex-wrap items-center gap-2 rounded border border-[#c48080]/45 bg-[#c48080]/10 px-2 py-1.5 text-[11px] font-semibold text-[#e2b7b7]">
+                  <span>{chatError.text}</span>
+                </p>
+              )}
             </form>
           ) : (
             <p className="border-t border-tw-border p-3 text-[11px] text-tw-muted">Your role can watch but cannot post in chat.</p>
