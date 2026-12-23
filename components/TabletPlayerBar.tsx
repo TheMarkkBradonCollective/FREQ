@@ -3,6 +3,7 @@ import { ArrowRight, Compass, Pause, Play, Volume2, VolumeX } from 'lucide-react
 import type { Station } from '../types';
 import { compact } from '../lib/format';
 import { getStoredHost, isLocalStudioSession } from '../lib/hostBase';
+import { useListenerPresence, withListenerParam } from '../services/presence';
 import { describePlayError, localStreamUrl, resolveStreamUrl } from '../shared/listenState';
 import { BROADCAST } from '../shared/broadcastLanguage';
 import ShareSheet from './ShareSheet';
@@ -23,8 +24,11 @@ const TabletPlayerBar: React.FC<TabletPlayerBarProps> = ({ station, onOpen, onBr
 
   const host = typeof window !== 'undefined' ? getStoredHost() : '';
   const streamContext = { origin: typeof window !== 'undefined' ? window.location.origin : '', localSession: isLocalStudioSession(), localHost: host };
-  const streamUrl = resolveStreamUrl(station?.listenUrl, streamContext) || resolveStreamUrl(localStreamUrl(streamContext), streamContext);
+  const streamUrl = withListenerParam(
+    resolveStreamUrl(station?.listenUrl, streamContext) || resolveStreamUrl(localStreamUrl(streamContext), streamContext),
+  );
   const onAir = Boolean(station && (station.isLive || station.phase === 'on-air'));
+  useListenerPresence(station, playing && onAir);
 
   useEffect(() => {
     setPlaying(false);

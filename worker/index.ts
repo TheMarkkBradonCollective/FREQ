@@ -33,6 +33,15 @@ const RELAY_HEADERS = {
 /** An ingest with no MP3 bytes for this long is treated as dead. */
 const INGEST_IDLE_MS = 10_000;
 
+/** A playing listener that stops pinging is removed after this grace period. */
+const PRESENCE_TTL_MS = 15_000;
+
+/** Listener ids come from the player. Keep them short and plain. */
+function cleanListenerId(raw: string): string {
+  const id = raw.trim().slice(0, 80);
+  return /^[A-Za-z0-9_.:-]+$/.test(id) ? id : '';
+}
+
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -93,6 +102,10 @@ async function verifyIngestToken(secret: string, token: string, station: string)
  */
 export class LiveRelay {
   private listeners = new Map<number, ReadableStreamDefaultController<Uint8Array>>();
+  /** Stream connection id -> the player's listener id (when it sent one). */
+  private listenerOwner = new Map<number, string>();
+  /** Listener id -> last presence ping time (ms). */
+  private presences = new Map<string, number>();
   private nextListenerId = 1;
   /** First bytes of the current stream (ID3 tag + first MP3 frames). Sent to each new listener. */
   private primer: Uint8Array[] = [];
@@ -139,6 +152,9 @@ export class LiveRelay {
     if (url.pathname === '/chunk' && request.method === 'POST') {
       return this.chunk(request);
     }
+    if (url.pathname === '/presence' && request.method === 'POST') {
+      return this.presence(request);
+    }
     if (url.pathname === '/end' && request.method === 'POST') {
       this.endAll();
       return json({ ok: true });
@@ -147,25 +163,59 @@ export class LiveRelay {
       return this.ingest(request);
     }
     if (url.pathname === '/status' && request.method === 'GET') {
-      return json({ listeners: this.listeners.size, live: this.isLiveNow() });
+      return json(this.counts());
     }
     return new Response('Not found', { status: 404 });
   }
 
-  private listen(_request: Request): Response {
+  /** Live listener count: active players plus raw stream connections with no player id. */
+  private counts(): { listeners: number; live: boolean } {
+    if (!this.isLiveNow()) return { listeners: 0, live: false };
+    const now = Date.now();
+    for (const [id, at] of [...this.presences]) {
+      if (now - at > PRESENCE_TTL_MS) this.presences.delete(id);
+    }
+    let anonymous = 0;
+    for (const id of this.listeners.keys()) {
+      if (!this.listenerOwner.has(id)) anonymous += 1;
+    }
+    return { listeners: this.presences.size + anonymous, live: true };
+  }
+
+  private async presence(request: Request): Promise<Response> {
+    let body: { id?: unknown; leave?: unknown } = {};
+    try {
+      body = (await request.json()) as { id?: unknown; leave?: unknown };
+    } catch {
+      body = {};
+    }
+    const id = cleanListenerId(typeof body.id === 'string' ? body.id : '');
+    if (!id) return json({ error: 'Missing listener id.' }, 400);
+    if (body.leave || !this.isLiveNow()) this.presences.delete(id);
+    else this.presences.set(id, Date.now());
+    return json({ ok: true, ...this.counts() });
+  }
+
+  private listen(request: Request): Response {
     if (!this.isLiveNow()) {
       return json({ error: 'This station is off air.' }, 404);
     }
+    const listenerId = cleanListenerId(new URL(request.url).searchParams.get('listener') || '');
     let id = 0;
     const stream = new ReadableStream<Uint8Array>({
       start: (controller) => {
         id = this.nextListenerId++;
         this.listeners.set(id, controller);
+        if (listenerId) {
+          this.listenerOwner.set(id, listenerId);
+          this.presences.set(listenerId, Date.now());
+        }
         // Start a late listener on a valid MP3 boundary (ID3 tag + frames), not mid-frame.
         for (const head of this.primer) controller.enqueue(head);
       },
       cancel: () => {
         this.listeners.delete(id);
+        this.listenerOwner.delete(id);
       },
     });
     const headers = new Headers(RELAY_HEADERS);
@@ -227,6 +277,7 @@ export class LiveRelay {
         controller.enqueue(chunk);
       } catch {
         this.listeners.delete(id);
+        this.listenerOwner.delete(id);
       }
     }
   }
@@ -240,6 +291,8 @@ export class LiveRelay {
     this.lastChunkAt = 0;
     this.primer = [];
     this.primerBytes = 0;
+    this.presences.clear();
+    this.listenerOwner.clear();
     for (const [id, controller] of [...this.listeners]) {
       this.listeners.delete(id);
       try {
@@ -283,12 +336,32 @@ async function handleRelay(request: Request, env: WorkerEnv, url: URL): Promise<
   const stub = env.LIVE_RELAY.get(env.LIVE_RELAY.idFromName(station));
 
   if (url.pathname === '/api/relay/stream' && request.method === 'GET') {
-    const inner = await stub.fetch('https://relay.internal/listen', { method: 'GET' });
+    const listener = cleanListenerId(url.searchParams.get('listener') || '');
+    const target = listener
+      ? `https://relay.internal/listen?listener=${encodeURIComponent(listener)}`
+      : 'https://relay.internal/listen';
+    const inner = await stub.fetch(target, { method: 'GET' });
     if (!inner.ok) {
       return json({ error: 'This station is off air.' }, inner.status === 404 ? 404 : inner.status);
     }
     const headers = new Headers(RELAY_HEADERS);
     return new Response(inner.body, { status: 200, headers });
+  }
+
+  // Public presence ping from the player while it is actually playing.
+  // No account needed: the owner and every other listener count the same way.
+  if (url.pathname === '/api/relay/presence' && request.method === 'POST') {
+    let body: { id?: string; leave?: boolean } = {};
+    try {
+      body = (await request.json()) as { id?: string; leave?: boolean };
+    } catch {
+      body = {};
+    }
+    return stub.fetch('https://relay.internal/presence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: body.id, leave: body.leave }),
+    });
   }
 
   if (url.pathname === '/api/relay/status' && request.method === 'GET') {
