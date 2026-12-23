@@ -3,7 +3,7 @@
  * Pure functions so the site, the players, and the tests share one source of truth.
  */
 
-export type ListenPhase = 'idle' | 'connecting' | 'live' | 'buffering' | 'error';
+export type ListenPhase = 'idle' | 'connecting' | 'live' | 'buffering' | 'error' | 'interrupted';
 
 export interface ListenState {
   phase: ListenPhase;
@@ -16,6 +16,7 @@ export type ListenEvent =
   | { type: 'waiting' }
   | { type: 'ended' }
   | { type: 'pause' }
+  | { type: 'interrupted' }
   | { type: 'error'; code?: number | null; message?: string; detail?: string };
 
 export const LISTEN_IDLE: ListenState = { phase: 'idle' };
@@ -61,7 +62,10 @@ export function nextListenState(state: ListenState, event: ListenEvent): ListenS
       if (state.phase === 'idle') return state;
       return { phase: 'error', error: 'The stream ended. The host may have gone off air.' };
     case 'pause':
-      return { phase: 'idle' };
+      return state.phase === 'interrupted' ? state : { phase: 'idle' };
+    case 'interrupted':
+      if (state.phase === 'idle' || state.phase === 'error') return state;
+      return { phase: 'interrupted' };
     case 'error':
       return { phase: 'error', error: describeMediaError(event.code, event.message, event.detail) };
     default:
@@ -78,6 +82,8 @@ export function listenStatusText(state: ListenState): string {
       return 'Live';
     case 'buffering':
       return 'Buffering…';
+    case 'interrupted':
+      return 'Paused by a call or another app. It will resume when audio is free.';
     case 'error':
       return state.error || 'The stream could not play.';
     default:

@@ -23,6 +23,7 @@ interface FreqNativeBridge {
   canPlayInBackground?: () => boolean;
   playbackState?: () => string;
   playStation?: (payload: string) => void;
+  updateNowPlaying?: (payload: string) => void;
   pausePlayback?: () => void;
   resumePlayback?: () => void;
   stopPlayback?: () => void;
@@ -92,21 +93,40 @@ export function onNativePlayback(handler: (state: NativePlaybackState) => void):
   };
 }
 
+/**
+ * Native card payload: station name is the artist, current track is the title.
+ * `stationHost` is the relay key (handle for channel 1, handle_2 / handle_3 for
+ * extra channels), used for listener presence.
+ */
+function nativeStationPayload(station: Station, streamUrl?: string): string {
+  return JSON.stringify({
+    id: station.id,
+    stationName: station.name,
+    trackTitle: station.currentTrack || '',
+    showTitle: station.showTitle || '',
+    host: station.host || '',
+    stationHost: station.relayKey || station.host || '',
+    ...(streamUrl ? { url: streamUrl } : {}),
+  });
+}
+
 export function playInNative(station: Station, streamUrl: string): boolean {
   const bridge = typeof window === 'undefined' ? undefined : window.FreqNative;
   if (!bridge?.playStation || !streamUrl) return false;
   try {
-    bridge.playStation(
-      JSON.stringify({
-        id: station.id,
-        name: station.name,
-        host: station.currentTrack || station.host || '',
-        // Relay presence uses the channel key (handle for channel 1, handle_2 / handle_3 for extra channels).
-        stationHost: station.relayKey || station.host || '',
-        url: streamUrl,
-        artwork: /^https?:/.test(station.avatarUrl ?? '') ? station.avatarUrl : '',
-      }),
-    );
+    bridge.playStation(nativeStationPayload(station, streamUrl));
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+/** Update track title / station name without restarting the live stream. */
+export function updateNowPlayingInNative(station: Station): boolean {
+  const bridge = typeof window === 'undefined' ? undefined : window.FreqNative;
+  if (!bridge?.updateNowPlaying) return false;
+  try {
+    bridge.updateNowPlaying(nativeStationPayload(station));
   } catch {
     return false;
   }

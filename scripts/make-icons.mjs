@@ -211,3 +211,21 @@ fs.writeFileSync(path.join(OUT, 'installerHeader.bmp'), makeBmp(150, 57, (px) =>
   for (let x = 70; x < 144; x++) { px(x, 47, C.deep); px(x, 48, C.deep); }
 }));
 console.log('installer art written to desktop/build');
+
+// ---------- Web / installed-app icons + Android media card cover ----------
+// Same black / faded-green mark for the mobile site manifest, iOS home screen,
+// lock-screen artwork and the APK notification card.
+const webIconsDir = path.resolve('public/icons');
+fs.mkdirSync(webIconsDir, { recursive: true });
+const webSizes = [32, 96, 128, 180, 192, 256, 384, 512];
+for (const size of webSizes) {
+  const png = renderIcon(size, size <= 256 ? 3 : 2);
+  const name = size === 180 ? 'apple-touch-icon.png' : `icon-${size}.png`;
+  fs.writeFileSync(path.join(webIconsDir, name), png);
+  if (size === 512) {
+    const rawDir = path.resolve('android/app/src/main/res/raw');
+    fs.mkdirSync(rawDir, { recursive: true });
+    fs.writeFileSync(path.join(rawDir, 'freq_cover.png'), png);
+  }
+}
+console.log('web icons:', fs.readdirSync(webIconsDir).join(', '));

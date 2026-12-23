@@ -59,6 +59,19 @@ test('pause returns to idle and clears the error', () => {
   assert.deepEqual(nextListenState({ phase: 'error', error: 'x' }, { type: 'pause' }), LISTEN_IDLE);
 });
 
+test('a call or another app interrupts live audio without losing the station', () => {
+  const live = nextListenState({ phase: 'live' }, { type: 'interrupted' });
+  assert.equal(live.phase, 'interrupted');
+  assert.match(listenStatusText(live), /call or another app/i);
+  assert.equal(listenStatusText(live), 'Paused by a call or another app. It will resume when audio is free.');
+  // The browser can fire pause while audio is interrupted; do not turn it into idle.
+  assert.equal(nextListenState(live, { type: 'pause' }).phase, 'interrupted');
+  assert.equal(nextListenState(live, { type: 'playing' }).phase, 'live');
+  // Idle and error states ignore a stray interruption notice.
+  assert.deepEqual(nextListenState(LISTEN_IDLE, { type: 'interrupted' }), LISTEN_IDLE);
+  assert.equal(nextListenState({ phase: 'error', error: 'x' }, { type: 'interrupted' }).phase, 'error');
+});
+
 test('public site never resolves a LAN or http stream link', () => {
   const origin = 'https://freq.themarkkbrandoncollective.workers.dev';
   const ctx = { origin, localSession: false };

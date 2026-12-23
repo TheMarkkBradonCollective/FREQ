@@ -1,0 +1,75 @@
+package com.tmbcworks.freq.listener
+
+import androidx.media3.common.Player
+
+/**
+ * Pure reconnect and session-state rules. Kept separate from Android services so
+ * unit tests can verify the backoff and the state the notification sees while a
+ * stream reconnects.
+ */
+internal object ReconnectPolicy {
+    const val BASE_DELAY_MS = 1_000L
+    const val MAX_DELAY_MS = 15_000L
+
+    /** Delay before reconnect attempt [attempt] (1-based): 1s, 2s, 4s, 8s, then 15s. */
+    fun delayMs(attempt: Int): Long {
+        if (attempt <= 1) return BASE_DELAY_MS
+        var delay = BASE_DELAY_MS
+        repeat((attempt - 1).coerceAtMost(8)) {
+            delay = (delay * 2).coerceAtMost(MAX_DELAY_MS)
+        }
+        return delay
+    }
+
+    fun shouldAutoReconnect(wantsPlayback: Boolean, hasStation: Boolean): Boolean =
+        wantsPlayback && hasStation
+
+    /**
+     * Playback state reported to the media session and notification.
+     *
+     * ExoPlayer moves to IDLE after a stream error and to ENDED when a live
+     * connection closes. While the listener still wants the show, report
+     * BUFFERING so the foreground notification and controls stay alive until the
+     * next reconnect attempt succeeds.
+     */
+    fun sessionPlaybackState(
+        rawState: Int,
+        wantsPlayback: Boolean,
+        hasStation: Boolean,
+        reconnecting: Boolean,
+    ): Int {
+        if (!hasStation) return rawState
+        if (!wantsPlayback) return rawState
+        if (reconnecting) return Player.STATE_BUFFERING
+        if (rawState == Player.STATE_IDLE || rawState == Player.STATE_ENDED) return Player.STATE_BUFFERING
+        return rawState
+    }
+
+    /**
+     * Play intent reported to the media session. While the listener wants the
+     * show and a station is loaded, keep playWhenReady true so Media3 keeps the
+     * service in the foreground during reconnect and buffering.
+     */
+    fun sessionPlayWhenReady(
+        rawPlayWhenReady: Boolean,
+        wantsPlayback: Boolean,
+        hasStation: Boolean,
+        reconnecting: Boolean,
+    ): Boolean {
+        if (hasStation) return wantsPlayback
+        return rawPlayWhenReady
+    }
+
+    /**
+     * What a playWhenReady=false event means for user intent.
+     * Audio focus loss (permanent), headphones pulled and an explicit pause stop
+     * the "wants to play" state. Transient focus loss does not change playWhenReady.
+     */
+    fun clearsUserIntent(reason: Int): Boolean = when (reason) {
+        Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+        -> true
+        else -> false
+    }
+}

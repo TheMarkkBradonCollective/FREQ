@@ -170,6 +170,9 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
             echo "keyPassword=$KEY_PASSWORD"
           } > android/keystore.properties
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon
       - name: assembleRelease
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
