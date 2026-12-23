@@ -30,6 +30,14 @@ import {
 } from './portableStore';
 import { startUpdater, stopUpdater } from './updater/updater';
 
+// Studio is a live desk. Keep the renderer at full speed while another app has
+// focus or the window is minimized, so Web MIDI controls, deck timers and lights
+// keep running. Windows native occlusion can also slow hidden windows.
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 onCallerAudio((pcm, rate, bus) => {
   const payload = { pcm: new Uint8Array(pcm), rate, bus };
   for (const win of BrowserWindow.getAllWindows()) {
@@ -153,7 +161,7 @@ function loadStudio(win: BrowserWindow, query: Record<string, string>) {
   void win.loadFile(path.join(__dirname, '../dist', 'index.html'), { query });
 }
 
-function openPopoutWindow(screen?: string) {
+function openPopoutWindow(screenId?: string) {
   if (popoutWindow && !popoutWindow.isDestroyed()) {
     popoutWindow.focus();
     return;
@@ -173,6 +181,7 @@ function openPopoutWindow(screen?: string) {
       contextIsolation: true,
       nodeIntegration: false,
       enableBlinkFeatures: 'Midi',
+      backgroundThrottling: false,
     },
   });
   popoutWindow = win;
@@ -180,7 +189,7 @@ function openPopoutWindow(screen?: string) {
     if (popoutWindow === win) popoutWindow = null;
   });
   const query: Record<string, string> = { mirror: '1' };
-  if (screen) query.screen = screen;
+  if (screenId) query.screen = screenId;
   loadStudio(win, query);
 }
 
@@ -191,8 +200,9 @@ function createWindow() {
     y: area.y,
     width: area.width,
     height: area.height,
-    minWidth: 960,
-    minHeight: 640,
+    minWidth: 800,
+    minHeight: 520,
+    fullscreen: true,
     title: 'FREQ Studio',
     backgroundColor: '#050505',
     webPreferences: {
@@ -200,7 +210,16 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       enableBlinkFeatures: 'Midi',
+      backgroundThrottling: false,
     },
+  });
+  win.webContents.setBackgroundThrottling(false);
+  // F11 toggles full screen if the producer wants a windowed view.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11') {
+      event.preventDefault();
+      win.setFullScreen(!win.isFullScreen());
+    }
   });
 
   if (process.env.VITE_DEV_SERVER_URL) {
@@ -210,7 +229,9 @@ function createWindow() {
   } else {
     win.loadFile(path.join(__dirname, '../dist', 'index.html'));
   }
-  win.maximize();
+  win.once('ready-to-show', () => {
+    if (!win.isFullScreen()) win.setFullScreen(true);
+  });
 }
 
 app.whenReady().then(() => {
