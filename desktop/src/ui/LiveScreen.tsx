@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BROADCAST } from '../../../shared/broadcastLanguage';
 import { normalizeHandle } from '../../../shared/broadcastSession';
 import type { AppRole } from '../appRole';
 import { BROADCAST_EVENT, readBroadcast } from '../broadcastSession';
@@ -8,6 +7,8 @@ import { readHostBase } from '../deskLink';
 import { readBoard } from '../sound/board';
 import { readShowBug, subscribeShowBug, writeShowBug } from '../showBug';
 import { currentStation, LIBRARY_EVENT } from '../stationLibrary';
+import { readStationDetails, STATION_EVENT } from '../stationDetails';
+import { readStudioAccount } from '../liveCatalog';
 import { HostScreen } from './HostScreen';
 import { LiveVisualDock } from './LiveVisualDock';
 import { PageTabs } from './Dock';
@@ -58,12 +59,13 @@ function clockText(since: number | null | undefined, now: number) {
   return `${h}:${m}:${s}`;
 }
 
+/** Friendly dashboards never show raw status codes or tech words. */
 function streamLabel(live: boolean, phase: string, status: string) {
-  if (live || phase === 'on-air') return BROADCAST.onAir;
-  if (status === 'starting') return 'Starting…';
-  if (status === 'stopping') return 'Stopping…';
-  if (status === 'error') return 'Stream error';
-  if (phase === 'day-closed') return BROADCAST.closedForDay;
+  if (live || phase === 'on-air') return 'On air';
+  if (status === 'starting') return 'Going live…';
+  if (status === 'stopping') return 'Ending the show…';
+  if (status === 'error') return 'Needs a look';
+  if (phase === 'day-closed') return 'Closed for today';
   return 'Off air';
 }
 
@@ -89,8 +91,10 @@ function LiveDashboard(props: {
   const [chatNotice, setChatNotice] = useState('');
   const [listeners, setListeners] = useState<number | null>(null);
   const [stationName, setStationName] = useState(() => readBroadcast().stationName || currentStation()?.details.name || 'Your station');
+  const [hostName, setHostName] = useState(() => readStationDetails().host.trim());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [cohostsOpen, setCohostsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { selected: selectedChannel } = useChannels();
   const chatList = useRef<HTMLDivElement>(null);
   const chatBase = props.role === 'producer' ? LOCAL_HOST : readHostBase();
@@ -101,13 +105,16 @@ function LiveDashboard(props: {
     const refresh = () => {
       const session = readBroadcast();
       setStationName(session.stationName.trim() || currentStation()?.details.name.trim() || 'Your station');
+      setHostName(readStationDetails().host.trim());
     };
     window.addEventListener(BROADCAST_EVENT, refresh);
     window.addEventListener(LIBRARY_EVENT, refresh);
+    window.addEventListener(STATION_EVENT, refresh);
     refresh();
     return () => {
       window.removeEventListener(BROADCAST_EVENT, refresh);
       window.removeEventListener(LIBRARY_EVENT, refresh);
+      window.removeEventListener(STATION_EVENT, refresh);
     };
   }, []);
 
@@ -219,6 +226,8 @@ function LiveDashboard(props: {
   };
 
   const onAir = props.live || air.phase === 'on-air';
+  const starting = props.status === 'starting';
+  const ending = props.stopping || props.status === 'stopping';
   const phaseText = streamLabel(props.live, air.phase, props.status);
   const station = currentStation();
   const hasShow = Boolean(air.showId && station);
@@ -227,6 +236,8 @@ function LiveDashboard(props: {
   const loaded = playing ?? active[0];
   const controller = currentControllerActivity();
   const board = readBoard();
+  const account = readStudioAccount();
+  const greetingName = hostName || account?.displayName?.trim() || account?.handle?.trim() || air.handle?.trim() || 'there';
   const reactionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const emoji of REACTIONS) counts[emoji] = 0;
@@ -239,140 +250,93 @@ function LiveDashboard(props: {
     return counts;
   }, [chat]);
 
+  const stateLine = onAir
+    ? listeners === null
+      ? "You're live."
+      : `You're live, ${listeners} listening.`
+    : starting
+      ? 'Going live now…'
+      : ending
+        ? 'Ending the show…'
+        : air.phase === 'day-closed'
+          ? 'Your station is closed for today.'
+          : "You're off air. Ready when you are.";
+  const helperLine = onAir
+    ? 'Your show is going out now. Press End show when you are done.'
+    : hasShow
+      ? 'Press Go live. Your listeners hear you as soon as you are on air.'
+      : 'Press Set up your show to add your show details once.';
+  const timeOnAir = onAir && props.stationSince ? clockText(props.stationSince, now) : '';
+
   return (
-    <div className="live-dash">
-      <section className="ld-card ld-show">
-        <div className="ld-card-head">
-          <span className="ld-kicker">Show</span>
-          <span className={`ld-pill ${onAir ? 'on' : ''}`}><i />{phaseText}</span>
+    <div className="live-dash friendly-dash">
+      <section className="fd-hero">
+        <div className="fd-hero-top">
+          <span className={`fd-pill ${onAir ? 'on' : props.status === 'error' ? 'err' : ''}`}><i />{phaseText}</span>
+          <button type="button" className="fd-more-btn" onClick={() => setMoreOpen(true)} title="Decks, co-hosts, station picture and broadcast details">
+            More <span aria-hidden="true">⋯</span>
+          </button>
         </div>
-        <div className="ld-show-head">
-          <div className="ld-show-title">
-            <h1>{shownName}</h1>
-            <p>
-              {relayKey ? `@${relayKey}` : handle ? `@${handle}` : 'No channel link yet'}
-              {onAir && props.stationSince ? <span className="mono"> · {clockText(props.stationSince, now)}</span> : null}
-            </p>
+        <h1>Hello, {greetingName}!</h1>
+        <p className={`fd-state ${onAir ? 'on' : ''}`}>
+          {onAir && <i className="fd-live-dot" aria-hidden="true" />}
+          <span>{stateLine}</span>
+          {timeOnAir && <em>{timeOnAir}</em>}
+        </p>
+        <div className="fd-hero-action">
+          {!onAir ? (
             <button
               type="button"
-              className="ld-channel-btn"
-              onClick={() => setPickerOpen(true)}
-              title="Pick which channel goes live"
+              className="fd-go"
+              disabled={ending || air.phase === 'day-closed'}
+              onClick={() => (hasShow ? setPickerOpen(true) : props.onOpenSetup())}
             >
-              {selectedChannel ? `Channel: ${selectedChannel.name}` : 'Choose a channel'} <span>{onAir ? 'Live · change blocked' : 'Change'}</span>
+              {hasShow ? 'Go live' : 'Set up your show'}
             </button>
-          </div>
-          <div className="ld-air-btn-wrap">
-            {!onAir ? (
-              <button
-                type="button"
-                className="btn-air ld-go"
-                disabled={props.stopping || air.phase === 'day-closed'}
-                onClick={() => (hasShow ? setPickerOpen(true) : props.onOpenSetup())}
-              >
-                <span className="btn-air-ring" aria-hidden="true" />
-                <b>{hasShow ? BROADCAST.goOnAir : 'Set up show'}</b>
-                <small>{hasShow ? 'Pick your channel' : 'Open Setup'}</small>
-              </button>
-            ) : (
-              <button type="button" className="btn-air btn-air-stop ld-go" disabled={props.stopping} onClick={props.onGoOffAir}>
-                <span className="btn-air-ring" aria-hidden="true" />
-                <b>{props.stopping ? 'Going off air…' : BROADCAST.goOffAir}</b>
-                <small>{air.offAirCountdownSec === 10 ? '10 second countdown' : 'Stops right away'}</small>
-              </button>
-            )}
-          </div>
+          ) : (
+            <button type="button" className="fd-go fd-go-stop" disabled={ending} onClick={props.onGoOffAir}>
+              {ending ? 'Ending the show…' : 'End show'}
+            </button>
+          )}
+          <p className="fd-help">{helperLine}</p>
         </div>
-        <div className="ld-fields">
+        {props.error && <p className="fd-error" role="alert">{props.error}</p>}
+        {air.phase === 'day-closed' && !props.error && (
+          <p className="fd-error">Your station is closed for today. Open Setup to open it again.</p>
+        )}
+      </section>
+
+      <section className="fd-card fd-show">
+        <div className="fd-card-head">
+          <h2>Your show</h2>
+          <span>{selectedChannel ? selectedChannel.name : 'No channel yet'}</span>
+        </div>
+        <p className="fd-help">These two lines sit at the top of your station page while you talk.</p>
+        <div className="fd-fields">
           <label>
             <span>Show title</span>
             <input value={bug.title} onChange={(event) => setBugField({ title: event.target.value })} placeholder="Show title" />
           </label>
           <label>
-            <span>Subtitle</span>
-            <input value={bug.subtitle} onChange={(event) => setBugField({ subtitle: event.target.value })} placeholder="Now playing or a short line" />
+            <span>Line under it</span>
+            <input value={bug.subtitle} onChange={(event) => setBugField({ subtitle: event.target.value })} placeholder="Now playing, a guest name, or a short hello" />
           </label>
         </div>
-        <div className="ld-share-row">
-          <ShareLinks url={publicUrl} title={shownName} compact />
-        </div>
-        <button type="button" className="btn btn-sm cohost-open-btn" onClick={() => setCohostsOpen(true)}>
-          Co-hosts &amp; invite links
-        </button>
-        {air.phase === 'day-closed' && (
-          <p className="ld-error">Station is closed for the day. Open Setup to reopen it.</p>
-        )}
-        {props.error && <p className="ld-error" role="alert">{props.error}</p>}
-      </section>
-
-      <section className="ld-card ld-now">
-        <div className="ld-card-head">
-          <span className="ld-kicker">Now playing</span>
-          <span className="ld-dim">{controller || (playing ? 'Deck live' : loaded ? 'Deck ready' : 'No deck')}</span>
-        </div>
-        <div className="ld-now-current">
-          <b>{loaded ? loaded.title : 'No track loaded'}</b>
-          <span>
-            {loaded
-              ? `${loaded.playing ? 'Playing' : 'Ready'} on deck ${loaded.id}${loaded.bpm ? ` · ${loaded.bpm} BPM` : ''}${loaded.key ? ` · ${loaded.key}` : ''}${loaded.elapsed ? ` · ${loaded.elapsed}` : ''}`
-              : 'Load a track on the DJ tab.'}
-          </span>
-          {controller && <small>On the decks: {controller}</small>}
-        </div>
-        <div className="ld-decks">
-          {props.channels.length === 0 && <span className="ld-empty">No decks open.</span>}
-          {props.channels.map((channel) => (
-            <div key={channel.id} className={`ld-deck ld-deck-${channel.id.toLowerCase()} ${channel.playing ? 'on' : ''}`}>
-              <div className="ld-deck-top"><b>{channel.id}</b><span>{channel.playing ? 'PLAYING' : channel.title && channel.title !== 'Empty' ? 'READY' : 'EMPTY'}</span></div>
-              <strong>{channel.title || 'Empty'}</strong>
-              <div className="ld-deck-meta mono">
-                <span>{channel.bpm || '—'}</span>
-                <span>{channel.key || '—'}</span>
-                <span>{channel.elapsed || '0:00'}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="ld-card ld-stream">
-        <div className="ld-card-head">
-          <span className="ld-kicker">Stream</span>
-          <span className={`ld-pill ${onAir ? 'on' : props.status === 'error' ? 'err' : ''}`}><i />{phaseText}</span>
-        </div>
-        <div className="ld-stats">
-          <div className="ld-stat-big">
-            <span>Listeners</span>
-            <b>{listeners === null ? '—' : listeners}</b>
-          </div>
-          <div><span>Encoder</span><b>{board.bitrate} kbps · {board.sampleRate === 48000 ? '48' : '44.1'} kHz</b></div>
-          <div><span>Source</span><b>{props.source === 'device' ? 'Controller / sound card' : 'Studio mix'}</b></div>
-          <div><span>On air</span><b className="mono">{onAir && props.stationSince ? clockText(props.stationSince, now) : '—'}</b></div>
-        </div>
-        {props.error && <p className="ld-error">{props.error}</p>}
-        {!props.error && props.status === 'starting' && <p className="ld-hint">Stream is starting. Give it a moment.</p>}
-        {!props.error && !onAir && props.status !== 'starting' && <p className="ld-hint">Press Go on air when you are ready.</p>}
-      </section>
-
-      {cohostsOpen && (
-        <div className="cohost-modal-backdrop" role="dialog" aria-modal="true" aria-label="Co-hosts">
-          <div className="cohost-modal">
-            <div className="cohost-modal-head">
-              <span>Remote co-host control</span>
-              <button type="button" className="btn btn-sm" onClick={() => setCohostsOpen(false)}>Close</button>
-            </div>
-            <CohostsPanel />
+        <div className="fd-show-foot">
+          <button type="button" className="fd-channel-btn" onClick={() => setPickerOpen(true)} title="Pick which channel goes live">
+            <span>Channel</span>
+            <b>{selectedChannel ? selectedChannel.name : 'Choose a channel'}</b>
+            <em>{onAir ? 'Live now' : 'Change'}</em>
+          </button>
+          <div className="fd-share">
+            <ShareLinks url={publicUrl} title={shownName} compact />
           </div>
         </div>
-      )}
-
-      <section className="ld-card ld-visual">
-        <LiveVisualDock compact />
       </section>
 
-      <section className="ld-card ld-chat">
-        <div className="ld-card-head">
-          <span className="ld-kicker">Chat &amp; reactions</span>
+      <section className="fd-card fd-room" aria-label="Listener chat">
+        <div className="fd-card-head">
+          <h2>Listener chat</h2>
           <div className="ld-reaction-counts" aria-label="Listener reactions">
             {REACTIONS.map((emoji) => (
               <button key={emoji} type="button" className="ld-reaction-chip" title={`Send ${emoji} as host`} onClick={() => void postChat(emoji)}>
@@ -383,8 +347,8 @@ function LiveDashboard(props: {
         </div>
         <div className="ld-chat-list" ref={chatList}>
           {chat.length === 0 && (
-            <p className="ld-empty">
-              No comments yet. Comments and reactions from the station page show here while the show is live.
+            <p className="fd-empty">
+              No messages yet. When listeners say hello on your station page, it shows here.
             </p>
           )}
           {chat.slice(-80).map((line) => (
@@ -399,13 +363,94 @@ function LiveDashboard(props: {
             value={reply}
             onChange={(event) => setReply(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') sendReply(); }}
-            placeholder="Reply to listeners"
-            aria-label="Reply to listeners"
+            placeholder="Say hello to your listeners"
+            aria-label="Say hello to your listeners"
           />
-          <button type="button" className="btn btn-sm btn-primary" disabled={!reply.trim()} onClick={sendReply}>Send</button>
+          <button type="button" className="fd-send" disabled={!reply.trim()} onClick={sendReply}>Send</button>
         </div>
-        {chatNotice && <p className="ld-hint" role="status">{chatNotice}</p>}
+        {chatNotice && <p className="fd-help" role="status">{chatNotice}</p>}
       </section>
+
+      {moreOpen && (
+        <div className="fd-modal" role="dialog" aria-modal="true" aria-label="More options">
+          <div className="fd-modal-card">
+            <header className="fd-modal-head">
+              <div>
+                <h2>More options</h2>
+                <p>Everything else for your show, in one place.</p>
+              </div>
+              <button type="button" className="fd-close" onClick={() => setMoreOpen(false)}>Close</button>
+            </header>
+            <div className="fd-modal-grid">
+              <section className="fd-more-card fd-more-now">
+                <h3>On the decks</h3>
+                <div className="ld-now-current">
+                  <b>{loaded ? loaded.title : 'No track loaded'}</b>
+                  <span>
+                    {loaded
+                      ? `${loaded.playing ? 'Playing' : 'Ready'} on deck ${loaded.id}${loaded.bpm ? ` · ${loaded.bpm} BPM` : ''}${loaded.key ? ` · ${loaded.key}` : ''}${loaded.elapsed ? ` · ${loaded.elapsed}` : ''}`
+                      : 'Load a track on the DJ tab.'}
+                  </span>
+                  {controller && <small>On the decks: {controller}</small>}
+                </div>
+                <div className="ld-decks">
+                  {props.channels.length === 0 && <span className="ld-empty">No decks open.</span>}
+                  {props.channels.map((channel) => (
+                    <div key={channel.id} className={`ld-deck ld-deck-${channel.id.toLowerCase()} ${channel.playing ? 'on' : ''}`}>
+                      <div className="ld-deck-top"><b>Deck {channel.id}</b><span>{channel.playing ? 'PLAYING' : channel.title && channel.title !== 'Empty' ? 'READY' : 'EMPTY'}</span></div>
+                      <strong>{channel.title || 'Empty'}</strong>
+                      <div className="ld-deck-meta mono">
+                        <span>{channel.bpm || '—'}</span>
+                        <span>{channel.key || '—'}</span>
+                        <span>{channel.elapsed || '0:00'}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="fd-more-card">
+                <h3>Invite a co-host</h3>
+                <p className="fd-help">Let someone you trust take the controls for a while, or send listeners the station link.</p>
+                <button type="button" className="fd-soft-btn" onClick={() => { setMoreOpen(false); setCohostsOpen(true); }}>
+                  Co-hosts &amp; invite links
+                </button>
+              </section>
+
+              <section className="fd-more-card fd-more-visual">
+                <h3>Picture on your station page</h3>
+                <LiveVisualDock compact />
+              </section>
+
+              <section className="fd-more-card">
+                <h3>Broadcast details</h3>
+                <div className="fd-stats">
+                  <div><span>People listening</span><b>{listeners === null ? '—' : listeners}</b></div>
+                  <div><span>Sound quality</span><b>{board.bitrate} kbps · {board.sampleRate === 48000 ? '48' : '44.1'} kHz</b></div>
+                  <div><span>Sound comes from</span><b>{props.source === 'device' ? 'Controller or sound card' : 'Studio mix'}</b></div>
+                  <div><span>Live for</span><b className="mono">{timeOnAir || '—'}</b></div>
+                </div>
+                {!props.error && starting && <p className="fd-help">Going live. Give it a moment.</p>}
+                {!props.error && !onAir && !starting && <p className="fd-help">Press Go live when you are ready.</p>}
+                {props.error && <p className="fd-error">{props.error}</p>}
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cohostsOpen && (
+        <div className="cohost-modal-backdrop" role="dialog" aria-modal="true" aria-label="Co-hosts">
+          <div className="cohost-modal">
+            <div className="cohost-modal-head">
+              <span>Co-hosts &amp; invite links</span>
+              <button type="button" className="btn btn-sm" onClick={() => setCohostsOpen(false)}>Close</button>
+            </div>
+            <CohostsPanel />
+          </div>
+        </div>
+      )}
+
       <ChannelPicker
         open={pickerOpen}
         mode="go-live"
@@ -422,16 +467,16 @@ export function LiveScreen(props: LiveScreenProps) {
   const host = props.role === 'host';
   const tabs: { id: LiveTab; label: string }[] = producer
     ? [
-        { id: 'onair', label: 'On Air' },
-        { id: 'host', label: 'Host' },
+        { id: 'onair', label: 'On air' },
+        { id: 'host', label: 'Host desk' },
         { id: 'setup', label: 'Setup' },
       ]
     : host
       ? [
-          { id: 'host', label: 'Host' },
-          { id: 'join', label: 'Join' },
+          { id: 'host', label: 'Host desk' },
+          { id: 'join', label: 'Station' },
         ]
-      : [{ id: 'join', label: 'Join' }];
+      : [{ id: 'join', label: 'Station' }];
   const [tab, setTab] = useState<LiveTab>(props.initialTab && tabs.some((item) => item.id === props.initialTab)
     ? props.initialTab
     : producer ? 'onair' : host ? 'host' : 'join');
@@ -476,7 +521,7 @@ export function LiveScreen(props: LiveScreenProps) {
           />
         )}
         {tab === 'host' && (producer || host) && (
-          <div className="merged-scroll">
+          <div className="merged-scroll host-merged">
             <HostScreen
               channels={props.channels}
               playlist={props.playlist}

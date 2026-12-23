@@ -79,32 +79,32 @@ export default function HostShowPanel() {
 
       <div className="sec">
         <div className="sec-head">
-          <h3>Voice lines</h3>
+          <h3>Callers</h3>
           <button type="button" className={show.linesOpen ? 'btn btn-stop' : 'btn btn-go'} onClick={() => act({ type: 'setLinesOpen', open: !show.linesOpen })}>
-            {show.linesOpen ? 'Close lines' : 'Open lines'}
+            {show.linesOpen ? 'Close the phone line' : 'Open the phone line'}
           </button>
         </div>
-        <p className="hint">When lines are open, listeners can ask to talk on air. Answer one at a time, or decline.</p>
+        <p className="hint">When the phone line is open, listeners can ask to talk on air. Say yes to one at a time, or say no.</p>
         <div className="row">
           <label className="inline">
-            Cooldown
+            Wait between calls
             <input className="input num" type="number" min={10} value={cooldownSec} onChange={(event) => setCooldownSec(Number(event.target.value))} />
-            <em>sec</em>
+            <em>seconds</em>
           </label>
           <label className="inline">
-            Queue limit
+            Longest wait
             <input className="input num" type="number" min={30} value={queueMaxSec} onChange={(event) => setQueueMaxSec(Number(event.target.value))} />
-            <em>sec</em>
+            <em>seconds</em>
           </label>
-          <button type="button" className="btn" onClick={() => act({ type: 'setTimings', cooldownSec, queueMaxSec })}>Save timings</button>
+          <button type="button" className="btn" onClick={() => act({ type: 'setTimings', cooldownSec, queueMaxSec })}>Save</button>
         </div>
         <ul className="rows">
-          {show.callers.length === 0 && <li className="row-empty">No one is waiting. Open lines when you are ready for callers.</li>}
+          {show.callers.length === 0 && <li className="row-empty">No one is waiting. Open the phone line when you are ready for callers.</li>}
           {show.callers.map((caller) => (
             <li key={caller.id} className="row-item">
               <span className={`dot ${caller.status === 'live' ? 'dot-live' : 'dot-wait'}`} />
               <span className="grow">{caller.name}</span>
-              <span className="dim mono">{caller.status === 'live' ? 'ON AIR' : `${caller.waitingSec}s`}</span>
+              <span className="dim mono">{caller.status === 'live' ? 'On air' : `${caller.waitingSec}s`}</span>
               {caller.status === 'queued' && (
                 <>
                   <button type="button" className="btn btn-go btn-sm" onClick={() => act({ type: 'answer', id: caller.id })}>Answer</button>
@@ -122,17 +122,17 @@ export default function HostShowPanel() {
       <div className="sec">
         <div className="sec-head">
           <h3>Poll</h3>
-          {show.poll && <span className="pill">{show.poll.phase.toUpperCase()} · {votes} votes</span>}
+          {show.poll && <span className="pill">{show.poll.phase === 'running' ? 'Voting open' : show.poll.phase === 'paused' ? 'Voting paused' : 'Voting closed'} · {votes} {votes === 1 ? 'vote' : 'votes'}</span>}
         </div>
-        <p className="hint">Write a question and at least two choices. Start opens voting; you can pause, stop, or reopen it.</p>
+        <p className="hint">Write a question and at least two choices. Start poll lets listeners vote. You can pause, stop, or show it again.</p>
         <input className="input" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Question" aria-label="Poll question" />
         <textarea className="input" value={choices} onChange={(event) => setChoices(event.target.value)} rows={3} placeholder="One choice per line" aria-label="Poll choices" />
         <div className="row">
           <button type="button" className="btn btn-go" disabled={!question.trim() || lines.length < 2} onClick={() => act({ type: 'startPoll', question: question.trim(), options: lines })}>Start poll</button>
           <button type="button" className="btn" disabled={!show.poll || show.poll.phase !== 'running'} onClick={() => act({ type: 'pausePoll' })}>Pause</button>
           <button type="button" className="btn" disabled={!show.poll || show.poll.phase === 'stopped'} onClick={() => act({ type: 'stopPoll' })}>Stop</button>
-          <button type="button" className="btn" disabled={!show.poll} onClick={() => act({ type: 'bringBackPoll', allowChange: true })}>Reopen (can change)</button>
-          <button type="button" className="btn" disabled={!show.poll} onClick={() => act({ type: 'bringBackPoll', allowChange: false })}>Reopen (locked)</button>
+          <button type="button" className="btn" disabled={!show.poll} onClick={() => act({ type: 'bringBackPoll', allowChange: true })}>Show again, votes can change</button>
+          <button type="button" className="btn" disabled={!show.poll} onClick={() => act({ type: 'bringBackPoll', allowChange: false })}>Show again, votes locked</button>
         </div>
         {!show.poll && <p className="hint">No poll yet. Start one above and the live results show here.</p>}
         {show.poll && (
@@ -153,7 +153,7 @@ export default function HostShowPanel() {
         <div className="sec-head">
           <h3>Song requests</h3>
         </div>
-        <p className="hint">Turn requests on in Station so listeners can ask for a song. Clear removes a request when you have played it.</p>
+        <p className="hint">Turn requests on in your station page details so listeners can ask for a song. Clear removes a request when you have played it.</p>
         <ul className="rows">
           {show.requests.length === 0 && <li className="row-empty">No song requests yet.</li>}
           {show.requests.map((request) => (

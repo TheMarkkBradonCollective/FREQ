@@ -13,6 +13,7 @@ import './speed-146.css';
 import './production-147.css';
 import './channels.css';
 import './cohost.css';
+import './desk-148.css';
 import { initPerfMode, isLiteMode, PERF_EVENT } from './perf';
 import { setAnalysisLiteMode } from './dj/trackAnalysis';
 import { installFreqTheme } from '../../shared/freqTheme';

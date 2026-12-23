@@ -46,6 +46,7 @@ import { requestTrackAnalysis } from '../dj/trackAnalysis';
 import { setAnalysisPaused } from '../dj/analysisClient';
 import { isLiteMode } from '../perf';
 import { artworkFromBytes, generatedArtwork, readFileArtwork, type ArtworkPalette, type TrackArtwork } from '../dj/artwork';
+import { PAD_CUE_COLORS, PAD_FX_KINDS } from '../dj/padStyle';
 
 export type { DeckId };
 
@@ -54,14 +55,14 @@ export const PAD_MODE_ORDER: PadMode[] = ['cue', 'loop', 'jump', 'fx', 'sample',
 export const PAD_LOOP_BEATS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 export const PAD_JUMPS = [-16, -8, -4, -1, 1, 4, 8, 16];
 export const PAD_KEYS = [-3, -2, -1, 0, 1, 2, 3, 4];
-const PAD_FX_TYPES: FxType[] = ['echo', 'delay', 'reverb', 'flanger'];
+const PAD_FX_TYPES: FxType[] = [...PAD_FX_KINDS];
 const FX_BEAT_OPTIONS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 const PAD_MODE_LOOKUP: Record<string, PadMode> = {
   cue: 'cue', loop: 'loop', jump: 'jump', fx: 'fx', sample: 'sample', sampler: 'sample', roller: 'roller', key: 'key',
 };
 export const DECKS: DeckId[] = ['A', 'B', 'C', 'D'];
 export const DECK_COLOR: Record<DeckId, string> = { A: '#adc899', B: '#8fae7b', C: '#8fae7b', D: '#dbe6d3' };
-export const HOT_COLORS = ['#b58f8f', '#8fae7b', '#8fae7b', '#6e8a5e', '#adc899', '#adc899', '#adc899', '#f2f5f0'];
+export const HOT_COLORS: string[] = [...PAD_CUE_COLORS];
 
 export type HotCue = { time: number; color: string } | null;
 export type Track = {
@@ -223,6 +224,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const [quantize, setQuantize] = useState(true);
   const [pfl, setPfl] = useState<Record<DeckId, boolean>>({ A: false, B: false, C: false, D: false });
   const [fxOn, setFxOn] = useState<Record<DeckId, boolean>>({ A: false, B: false, C: false, D: false });
+  const [fxHold, setFxHold] = useState<Record<DeckId, boolean>>({ A: false, B: false, C: false, D: false });
   const [fxType, setFxType] = useState<FxType>('echo');
   const [fxBeats, setFxBeats] = useState(1);
   const [fxWet, setFxWet] = useState(0.45);
@@ -282,6 +284,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const rollerStart = useRef<Record<DeckId, { time: number; at: number } | null>>({ A: null, B: null, C: null, D: null });
   const padModesRef = useRef(padModes);
   padModesRef.current = padModes;
+  const fxHoldRef = useRef(fxHold);
+  fxHoldRef.current = fxHold;
   const taps = useRef<Record<DeckId, number[]>>({ A: [], B: [], C: [], D: [] });
   const seekGuard = useRef(0);
   const pitchRangeRef = useRef(pitchRange);
@@ -1301,6 +1305,15 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       return;
     }
     if (mode === 'fx') {
+      if (pad >= PAD_FX_TYPES.length) {
+        // Pad 8 is HOLD: keep the selected FX on after the finger lifts.
+        const next = !(fxHoldRef.current[deck] && fxOn[deck]);
+        setFxHold((current) => ({ ...current, [deck]: next }));
+        setFxOn((current) => ({ ...current, [deck]: next }));
+        if (next) setFxWet((current) => Math.max(current, 0.7));
+        noteControllerActivity(`Deck ${deck} pad FX hold ${next ? 'on' : 'off'}`);
+        return;
+      }
       setFxType(PAD_FX_TYPES[pad % PAD_FX_TYPES.length]);
       setFxOn((current) => ({ ...current, [deck]: true }));
       setFxWet((current) => Math.max(current, 0.7));
@@ -1340,6 +1353,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       return;
     }
     if (mode === 'fx') {
+      if (pad >= PAD_FX_TYPES.length) return;
+      if (fxHoldRef.current[deck] && fxOn[deck]) return;
       setFxOn((current) => ({ ...current, [deck]: false }));
       return;
     }
@@ -1496,7 +1511,9 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     }
     if (kind === 'beatfx' && edge === 'note-on') {
       const target = masterRef.current || 'A';
-      setFxOn((current) => ({ ...current, [target]: !current[target] }));
+      const nextOn = !fxOn[target];
+      setFxOn((current) => ({ ...current, [target]: nextOn }));
+      if (!nextOn) setFxHold((current) => ({ ...current, [target]: false }));
       noteControllerActivity('Beat FX on / off');
       return;
     }
@@ -1822,6 +1839,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     setPfl,
     fxOn,
     setFxOn,
+    fxHold,
+    setFxHold,
     fxType,
     setFxType,
     fxBeats,
