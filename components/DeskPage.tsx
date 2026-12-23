@@ -7,7 +7,18 @@ import { DESK_LEARN_TARGETS, jogBendFactor, jogKind, jogSeekOffset, profileHasLi
 import { parseAudioTags } from '../shared/audioTags';
 import { quickWaveformFromBytes } from '../shared/quickWaveform';
 import DeskLibraryPanel from './DeskLibraryPanel';
+import DeskLivePanel from './DeskLivePanel';
 import { useDeskLibrary } from '../lib/useDeskLibrary';
+import { useDeskGoLive } from '../lib/useDeskGoLive';
+import { useDeskCohostBridge, type CohostBridgeInfo } from '../lib/useDeskCohostBridge';
+import { currentAirTrack } from '../shared/deskLive';
+import {
+  applyDeskCohostCommand,
+  buildDeskCohostSnapshot,
+  deskLibraryItems,
+  type DeskCohostActions,
+} from '../shared/deskCohost';
+import type { CohostStateSnapshot } from '../shared/cohost';
 import {
   analysisFromRecord,
   formatLoudness,
@@ -840,6 +851,7 @@ const DeskPage: React.FC = () => {
   const loadRef = useRef<(deck: DeskDeckId, trackId: string) => void>(() => undefined);
 
   const patchDeck = useCallback((deck: DeskDeckId, patch: Partial<DeckUi>) => {
+    decksRef.current = { ...decksRef.current, [deck]: { ...decksRef.current[deck], ...patch } };
     setDecks((prev) => ({ ...prev, [deck]: { ...prev[deck], ...patch } }));
   }, []);
 
@@ -1706,6 +1718,176 @@ const DeskPage: React.FC = () => {
     setBrowseId(null);
   }, [deskLib]);
 
+  /* ---------------- Browser Go Live + co-host bridge ---------------- */
+
+  const deskLibTracksRef = useRef(deskLib.tracks);
+  deskLibTracksRef.current = deskLib.tracks;
+
+  const getAirTrack = useCallback(() => {
+    const air = currentAirTrack([
+      { id: 'A', loadedId: decksRef.current.A.loadedId, title: decksRef.current.A.title, artist: decksRef.current.A.artist, playing: decksRef.current.A.playing },
+      { id: 'B', loadedId: decksRef.current.B.loadedId, title: decksRef.current.B.title, artist: decksRef.current.B.artist, playing: decksRef.current.B.playing },
+    ]);
+    const libTrack = air.artworkTrackId ? deskLibTracksRef.current.find((track) => track.id === air.artworkTrackId) : undefined;
+    return { line: air.line, artwork: libTrack?.artwork ?? null };
+  }, []);
+
+  const live = useDeskGoLive({ engineRef, getAirTrack });
+
+  useEffect(() => {
+    if (live.state.phase !== 'live') return;
+    const air = getAirTrack();
+    live.updateTrack(air.line, air.artwork);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    live.state.phase,
+    decks.A.title,
+    decks.A.artist,
+    decks.A.playing,
+    decks.A.loadedId,
+    decks.B.title,
+    decks.B.artist,
+    decks.B.playing,
+    decks.B.loadedId,
+    deskLib.tracks,
+  ]);
+
+  const [cohostInfo, setCohostInfo] = useState<CohostBridgeInfo>({
+    studioOnline: false,
+    activeCohosts: 0,
+    driver: null,
+    lastError: '',
+  });
+
+  const cohostSnapshot = useCallback((): CohostStateSnapshot => {
+    const engine = engineRef.current;
+    const deckSnap = (deck: DeskDeckId) => {
+      const d = decksRef.current[deck];
+      const rate = engine ? engine.currentRate(deck) : 1;
+      return {
+        id: deck,
+        trackId: d.loadedId,
+        title: d.title,
+        artist: d.artist,
+        positionSec: engine?.currentTime(deck) ?? 0,
+        durationSec: d.duration || engine?.duration(deck) || 0,
+        playing: d.playing || Boolean(engine?.isPlaying(deck)),
+        bpm: d.bpm ? d.bpm * rate : 0,
+        key: d.key || d.keyName ? `${d.key}${d.keyName ? ` ${d.keyName}` : ''}`.trim() : '',
+        fxOn: d.fxOn,
+        hasTrack: Boolean(d.loadedId),
+      };
+    };
+    return buildDeskCohostSnapshot({
+      live: live.state.phase === 'live',
+      streamState: live.state.phase === 'live' ? 'live' : live.state.phase === 'connecting' ? 'starting' : 'idle',
+      showTitle: live.selectedChannel?.name || '',
+      currentTrack: getAirTrack().line,
+      decks: { A: deckSnap('A'), B: deckSnap('B') },
+      fader: { A: mixRef.current.A.fader, B: mixRef.current.B.fader },
+      crossfader: mixRef.current.cross,
+      assign: { A: 'A', B: 'B' },
+      fx: { type: fxRef.current.type, beats: fxRef.current.beats, wet: fxRef.current.wet },
+      controller: {
+        name: midi.activePort || midi.profile?.name || '',
+        connected: midi.status === 'ready' && midi.inputs.length > 0,
+      },
+      library: deskLibraryItems([
+        ...deskLib.tracks.map((track) => ({
+          id: track.id,
+          title: track.title,
+          artist: track.artist,
+          bpm: track.bpm,
+          key: track.key,
+          keyName: track.keyName,
+          duration: track.duration,
+        })),
+        ...libraryRef.current
+          .filter((item) => !deskLib.tracks.some((track) => track.id === item.id))
+          .map((item) => ({
+            id: item.id,
+            title: item.title,
+            artist: item.artist,
+            bpm: item.bpm,
+            key: item.key,
+            keyName: item.keyName,
+            duration: 0,
+          })),
+      ]),
+    });
+  }, [deskLib.tracks, getAirTrack, live.selectedChannel, live.state.phase, midi]);
+
+  const cohostActions = useMemo<DeskCohostActions>(
+    () => ({
+      loadTrack: async (deck, trackId) => {
+        const libTrack = deskLib.tracks.find((track) => track.id === trackId);
+        if (libTrack) {
+          await loadFromLibrary(deck, libTrack);
+          return { ok: true };
+        }
+        if (libraryRef.current.some((item) => item.id === trackId)) {
+          loadTrack(deck, trackId);
+          return { ok: true };
+        }
+        return { ok: false, error: 'That track is not in the desk library.' };
+      },
+      play: async (deck) => {
+        if (!decksRef.current[deck].loadedId) return { ok: false, error: `Load a track on Deck ${deck} first.` };
+        await engineRef.current?.play(deck);
+        return { ok: true };
+      },
+      pause: async (deck) => {
+        engineRef.current?.pause(deck);
+        return { ok: true };
+      },
+      cue: async (deck) => {
+        cue(deck);
+        return { ok: true };
+      },
+      setTempo: async (deck, percent) => {
+        changeTempo(deck, percent);
+        return { ok: true };
+      },
+      setFxOn: async (deck, on) => {
+        engineRef.current?.setFxOn(deck, on);
+        patchDeck(deck, { fxOn: on });
+        return { ok: true };
+      },
+      setFx: async (type, beats, wet) => {
+        if (type) setFxType(type as DeskFxType);
+        if (beats !== null) changeFxBeats(beats);
+        if (wet !== null) changeFxWet(wet);
+        return { ok: true };
+      },
+      setFader: async (deck, value) => {
+        changeChannel(deck, { fader: clamp(value, 0, 1) });
+        return { ok: true };
+      },
+      setCrossfader: async (value) => {
+        changeCross(clamp(value, 0, 1));
+        return { ok: true };
+      },
+      setAssign: async (deck, value) => {
+        engineRef.current?.setAssign(deck, value as XfAssign);
+        return { ok: true };
+      },
+      relayStart: async () => live.goLive(),
+      relayStop: async () => {
+        await live.stop();
+        return { ok: true };
+      },
+    }),
+    [deskLib.tracks, loadFromLibrary, loadTrack, cue, changeTempo, patchDeck, changeChannel, changeCross, setFxType, changeFxBeats, changeFxWet, live],
+  );
+
+  useDeskCohostBridge({
+    token: live.token,
+    stationId: live.selectedChannelId,
+    getSnapshot: cohostSnapshot,
+    execute: (command) => applyDeskCohostCommand('cohost', command, cohostActions),
+    onInfo: setCohostInfo,
+  });
+
   const queueView = (deck: DeskDeckId) =>
     queues[deck].map((entry) => {
       const track = library.find((item) => item.id === entry.id);
@@ -1825,6 +2007,8 @@ const DeskPage: React.FC = () => {
         onRemove={(id) => void removeLibraryTrack(id)}
         onClear={() => void clearLibraryAll()}
       />
+
+      <DeskLivePanel api={live} bridgeInfo={cohostInfo} />
 
       <main className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_320px_minmax(0,1fr)]">
         <DeckPanel {...deckProps('A')} />

@@ -427,6 +427,57 @@ export class DeskAudioEngine {
     return !audio.paused && !audio.ended && Boolean(audio.src);
   }
 
+  /**
+   * Tap the master mix for browser broadcast. Returns a stop function, or
+   * null when this browser cannot build the capture node.
+   */
+  beginBroadcast(onSamples: (left: Float32Array, right: Float32Array, sampleRate: number) => void): (() => void) | null {
+    if (typeof window === 'undefined') return null;
+    let ctx: AudioContext;
+    try {
+      ctx = this.ensure();
+    } catch {
+      return null;
+    }
+    if (!this.master) return null;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    let processor: ScriptProcessorNode;
+    try {
+      processor = ctx.createScriptProcessor(4096, 2, 2);
+    } catch {
+      return null;
+    }
+    const sink = ctx.createGain();
+    sink.gain.value = 0;
+    processor.onaudioprocess = (event) => {
+      const input = event.inputBuffer;
+      if (!input || input.numberOfChannels < 1) return;
+      const left = new Float32Array(input.getChannelData(0));
+      const right = input.numberOfChannels > 1 ? new Float32Array(input.getChannelData(1)) : left;
+      onSamples(left, right, input.sampleRate || ctx.sampleRate);
+    };
+    this.master.connect(processor);
+    processor.connect(sink);
+    sink.connect(ctx.destination);
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      processor.onaudioprocess = null;
+      try {
+        this.master?.disconnect(processor);
+      } catch {
+        /* already disconnected */
+      }
+      try {
+        processor.disconnect();
+        sink.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+    };
+  }
+
   dispose() {
     if (this.ticker) window.clearInterval(this.ticker);
     this.ticker = 0;

@@ -121,6 +121,7 @@ export type ControlCommandKind =
   | 'deck.play'
   | 'deck.pause'
   | 'deck.cue'
+  | 'deck.tempo'
   | 'deck.fx'
   | 'fx.set'
   | 'mix.fader'
@@ -134,6 +135,7 @@ export const CONTROL_COMMAND_KINDS: ControlCommandKind[] = [
   'deck.play',
   'deck.pause',
   'deck.cue',
+  'deck.tempo',
   'deck.fx',
   'fx.set',
   'mix.fader',
@@ -184,6 +186,15 @@ export function validateCommand(kindRaw: unknown, rawPayload: unknown): CommandV
       const deck = deckOf(body.deck);
       if (!deck) return { ok: false, error: 'Deck must be A or B.' };
       return { ok: true, kind, payload: { deck } };
+    }
+    case 'deck.tempo': {
+      const deck = deckOf(body.deck);
+      if (!deck) return { ok: false, error: 'Deck must be A or B.' };
+      const percent = Number(body.percent);
+      if (!Number.isFinite(percent) || percent < -16 || percent > 16) {
+        return { ok: false, error: 'Tempo must be between -16% and +16%.' };
+      }
+      return { ok: true, kind, payload: { deck, percent: Math.round(percent * 100) / 100 } };
     }
     case 'deck.fx': {
       const deck = deckOf(body.deck);
@@ -256,6 +267,10 @@ export function describeCommand(kind: string, payload: Record<string, unknown> =
       return `Paused Deck ${deck}`;
     case 'deck.cue':
       return `Cued Deck ${deck}`;
+    case 'deck.tempo': {
+      const pct = Number(payload.percent ?? 0);
+      return `Set Deck ${deck} tempo to ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    }
     case 'deck.fx':
       return `${payload.on ? 'Turned on' : 'Turned off'} FX on Deck ${deck}`;
     case 'fx.set': {

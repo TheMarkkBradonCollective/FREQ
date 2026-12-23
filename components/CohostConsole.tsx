@@ -108,6 +108,13 @@ const DeckCard: React.FC<{
   onCommand: (kind: string, payload?: Record<string, unknown>) => void;
 }> = ({ id, deck, role, disabled, busy, library, onCommand }) => {
   const [pick, setPick] = useState('');
+  const [tempo, setTempo] = useState(0);
+  const sentTempo = useRef(0);
+  const sendTempo = () => {
+    if (Math.abs(tempo - sentTempo.current) < 0.001) return;
+    sentTempo.current = tempo;
+    onCommand('deck.tempo', { deck: id, percent: tempo });
+  };
   const canControl = canRunCommand(role, 'deck.play');
   const blocked = disabled || !canControl;
   const isBusy = busy.startsWith(`deck.${id}`);
@@ -153,6 +160,28 @@ const DeckCard: React.FC<{
           Cue
         </button>
       </div>
+
+      <label className="block select-none">
+        <span className="mb-1 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-tw-muted">
+          <span>Tempo</span>
+          <b className="font-mono text-freq-neon">{tempo > 0 ? '+' : ''}{tempo.toFixed(1)}%</b>
+        </span>
+        <input
+          type="range"
+          min={-16}
+          max={16}
+          step={0.1}
+          value={tempo}
+          disabled={blocked}
+          onChange={(event) => setTempo(Number(event.target.value))}
+          onPointerUp={sendTempo}
+          onTouchEnd={sendTempo}
+          onKeyUp={sendTempo}
+          onBlur={sendTempo}
+          className="h-6 w-full cursor-pointer accent-[#8fae7b] disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label={`Tempo for Deck ${id}`}
+        />
+      </label>
 
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={blocked || isBusy} onClick={() => onCommand('deck.fx', { deck: id, on: !deck.fxOn })}
