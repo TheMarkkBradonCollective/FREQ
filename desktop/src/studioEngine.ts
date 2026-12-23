@@ -1,6 +1,7 @@
 import type { TrackAnalysis } from './dj/analyze';
 import { analyzeInWorker, setAnalysisPaused } from './dj/analysisClient';
 import type { MicTeam } from './mics';
+import { setTransportPlaying } from './ui/transportBus';
 
 export type DeckId = 'A' | 'B' | 'C' | 'D';
 export type MeterId = DeckId | 'MIC' | 'MASTER';
@@ -276,7 +277,10 @@ export class StudioEngine {
       this.decks[id].preload = 'auto';
       this.cues[id].gain.value = 0;
       this.sends[id].gain.value = 0;
-      this.ctx.createMediaElementSource(this.decks[id]).connect(this.shifters[id].input);
+      const audio = this.decks[id];
+      const sync = () => this.syncTransport();
+      ['play', 'playing', 'pause', 'ended', 'emptied', 'abort', 'error'].forEach((name) => audio.addEventListener(name, sync));
+      this.ctx.createMediaElementSource(audio).connect(this.shifters[id].input);
       this.shifters[id].output.connect(this.trims[id]);
       const eq = this.eqs[id];
       this.trims[id].connect(eq.low);
@@ -818,13 +822,23 @@ export class StudioEngine {
     this.decks[deck].preservesPitch = this.keyLock[deck];
   }
 
+  private syncTransport() {
+    const any = DECKS.some((id) => {
+      const audio = this.decks[id];
+      return !audio.paused && !audio.ended && Boolean(audio.getAttribute('src'));
+    });
+    setTransportPlaying(any);
+  }
+
   async play(deck: DeckId) {
     await this.resume();
     if (this.decks[deck].paused) await this.decks[deck].play();
+    this.syncTransport();
   }
 
   pause(deck: DeckId) {
     this.decks[deck].pause();
+    this.syncTransport();
   }
 
   async toggle(deck: DeckId) {

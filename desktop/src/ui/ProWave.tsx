@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { WaveBands, WaveOverlay } from './Waveform';
+import { isTransportPlaying, subscribeTransport } from './transportBus';
 import {
   barLines,
   beatLines,
@@ -116,13 +117,18 @@ function useWaveCanvas(
       }
       if (idle < IDLE_LIMIT && !stopped) raf = requestAnimationFrame(frame);
     };
-    const wake = () => {
+    const wake = (burst = true) => {
       stopped = false;
-      idle = 0;
+      // A full wake resets the idle counter; a light wake only draws one more frame.
+      idle = burst ? 0 : Math.max(idle, IDLE_LIMIT - 1);
       if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
     };
-    wakeRef.current = wake;
+    wakeRef.current = () => wake(true);
     wake();
+    const wakeLight = () => wake(false);
+    const unsubTransport = subscribeTransport(() => {
+      if (isTransportPlaying()) wake(true);
+    });
     const onVisibility = () => {
       if (document.hidden) {
         stopped = true;
@@ -140,8 +146,16 @@ function useWaveCanvas(
       if (raf) cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', onVisibility);
       observer?.disconnect();
+      unsubTransport();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restartKey]);
+
+  // Every render may carry new progress/overlay closures; redraw at most one frame
+  // unless the transport loop is already running.
+  useEffect(() => {
+    wakeRef.current();
+  });
 
   return { canvas, wake: wakeRef };
 }
@@ -176,6 +190,54 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.lineTo(x, y + radius);
   ctx.arcTo(x, y, x + radius, y, radius);
   ctx.closePath();
+}
+
+type WaveCols = { low: Float32Array; mid: Float32Array; high: Float32Array; rms: Float32Array; top: Float32Array; bot: Float32Array };
+
+function ensureCols(store: { current: WaveCols | null }, n: number): WaveCols {
+  const need = n + 1;
+  let cols = store.current;
+  if (!cols || cols.low.length !== need) {
+    cols = { low: new Float32Array(need), mid: new Float32Array(need), high: new Float32Array(need), rms: new Float32Array(need), top: new Float32Array(need), bot: new Float32Array(need) };
+    store.current = cols;
+  }
+  return cols;
+}
+
+/** Fill a smooth symmetric envelope from a precomputed column array. */
+function fillEnvelopeArr(ctx: CanvasRenderingContext2D, mid: number, amp: number, arr: Float32Array, scale = 1) {
+  const n = Math.max(1, arr.length - 1);
+  ctx.beginPath();
+  for (let i = 0; i <= n; i += 1) {
+    const v = Math.max(0, Math.min(1, arr[i] * scale));
+    const y = mid - v * amp;
+    if (i === 0) ctx.moveTo(0, y);
+    else ctx.lineTo((i / n) * (n), y);
+  }
+  for (let i = n; i >= 0; i -= 1) {
+    const v = Math.max(0, Math.min(1, arr[i] * scale));
+    ctx.lineTo(i, mid + v * amp);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Fill a peak envelope from precomputed max/min column arrays. */
+function fillPeaksArr(ctx: CanvasRenderingContext2D, mid: number, amp: number, top: Float32Array, bottom: Float32Array, topScale = 1, bottomScale = 1) {
+  const n = Math.max(1, top.length - 1);
+  ctx.beginPath();
+  for (let i = 0; i <= n; i += 1) {
+    const v = Math.max(0, Math.min(1, top[i] * topScale));
+    const y = mid - v * amp;
+    if (i === 0) ctx.moveTo(0, y);
+    else ctx.lineTo(i, y);
+  }
+  for (let i = n; i >= 0; i -= 1) {
+    const v = Math.max(0, Math.min(1, bottom[i] * bottomScale));
+    ctx.lineTo(i, mid + v * amp);
+  }
+  ctx.closePath();
+  ctx.fill();
 }
 
 /** Fill a smooth symmetric envelope (top and bottom mirrored) across the canvas. */
@@ -330,10 +392,12 @@ export function ScrollWave({
     peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom, title, artist, artColor, showGrid,
   };
   const restartKey = useMemo(
-    () => ({ peaks, bands, pyramid, color, overlay, zoom, title, artist, artColor, loadingProgress, showGrid }),
-    [peaks, bands, pyramid, color, overlay, zoom, title, artist, artColor, loadingProgress, showGrid],
+    () => ({ peaks, bands, pyramid, color, zoom, title, artist, artColor, loadingProgress, showGrid }),
+    [peaks, bands, pyramid, color, zoom, title, artist, artColor, loadingProgress, showGrid],
   );
   const lastFrame = useRef('');
+  const colStore = useRef<WaveCols | null>(null);
+  const colCache = useRef<{ key: string; cols: WaveCols } | null>(null);
 
   const paint = (ctx: CanvasRenderingContext2D, w: number, h: number, ratio: number) => {
     const s = state.current;
@@ -383,14 +447,10 @@ export function ScrollWave({
       const time = xToTime(x, centerTime, pps, w);
       return interpolateLevel(level, time * columnsPerSecond);
     };
-    // One interpolation per pixel column, reused by every layer.
+    // One interpolation per pixel column, reused by every layer. Arrays are preallocated.
     const n = Math.max(2, Math.ceil(w));
-    const cLow = new Float32Array(n + 1);
-    const cMid = new Float32Array(n + 1);
-    const cHigh = new Float32Array(n + 1);
-    const cRms = new Float32Array(n + 1);
-    const cTop = new Float32Array(n + 1);
-    const cBot = new Float32Array(n + 1);
+    const cols = ensureCols(colStore, n);
+    const { low: cLow, mid: cMid, high: cHigh, rms: cRms, top: cTop, bot: cBot } = cols;
     for (let i = 0; i <= n; i += 1) {
       const v = at((i / n) * w);
       cLow[i] = v.low;
@@ -400,7 +460,6 @@ export function ScrollWave({
       cTop[i] = Math.max(v.max, 0);
       cBot[i] = Math.max(-v.min, 0);
     }
-    const idx = (x: number) => Math.max(0, Math.min(n, Math.round(x)));
 
     // Soft grid backdrop: bar lines are behind the wave.
     const detail = s.overlay?.();
@@ -414,25 +473,25 @@ export function ScrollWave({
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = hexToRgba(s.color, 0.1);
-    fillPeaks(ctx, w, mid, amp * 1.04, (x) => cTop[idx(x)], (x) => cBot[idx(x)]);
+    fillPeaksArr(ctx, mid, amp * 1.04, cTop, cBot);
     ctx.restore();
 
     // Frequency layers: sub/low blue, mid orange, high near-white core.
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = 'rgba(47,125,255,0.62)';
-    fillEnvelope(ctx, w, mid, amp, (x) => cLow[idx(x)] * 0.96);
+    fillEnvelopeArr(ctx, mid, amp, cLow, 0.96);
     ctx.fillStyle = 'rgba(255,122,26,0.62)';
-    fillEnvelope(ctx, w, mid, amp, (x) => cMid[idx(x)] * 0.88);
+    fillEnvelopeArr(ctx, mid, amp, cMid, 0.88);
     ctx.fillStyle = 'rgba(255,241,226,0.52)';
-    fillEnvelope(ctx, w, mid, amp, (x) => cHigh[idx(x)] * 0.72);
+    fillEnvelopeArr(ctx, mid, amp, cHigh, 0.72);
     ctx.globalCompositeOperation = 'source-over';
     // Crisp transient silhouette on top of the band body.
     ctx.fillStyle = hexToRgba(s.color, 0.34);
-    fillPeaks(ctx, w, mid, amp, (x) => cTop[idx(x)], (x) => cBot[idx(x)]);
+    fillPeaksArr(ctx, mid, amp, cTop, cBot);
     // RMS body gives the wave weight in the centre.
     ctx.fillStyle = 'rgba(6,11,20,0.22)';
-    fillEnvelope(ctx, w, mid, amp * 0.5, (x) => cRms[idx(x)]);
+    fillEnvelopeArr(ctx, mid, amp * 0.5, cRms);
     ctx.restore();
 
     // Markers on top of the wave.
@@ -554,10 +613,12 @@ export function StackWave({
     peaks, bands, pyramid, color, progress, duration, overlay, emptyLabel, loadingProgress, zoom: 1, title, artist, artColor, showGrid,
   };
   const restartKey = useMemo(
-    () => ({ peaks, bands, pyramid, color, overlay, title, artist, artColor, loadingProgress, showGrid }),
-    [peaks, bands, pyramid, color, overlay, title, artist, artColor, loadingProgress, showGrid],
+    () => ({ peaks, bands, pyramid, color, title, artist, artColor, loadingProgress, showGrid }),
+    [peaks, bands, pyramid, color, title, artist, artColor, loadingProgress, showGrid],
   );
   const lastFrame = useRef('');
+  const colStore = useRef<WaveCols | null>(null);
+  const colCache = useRef<{ key: string; cols: WaveCols } | null>(null);
 
   const paint = (ctx: CanvasRenderingContext2D, w: number, h: number, ratio: number) => {
     const s = state.current;
@@ -591,38 +652,44 @@ export function StackWave({
       drawIntroOutro(ctx, w, h, detail, (time) => (time / seconds) * w);
     }
 
+    // Overview columns are static for a given track/size: cache them and redraw
+    // only the moving progress mask while the deck plays.
     const n = Math.max(2, Math.ceil(w));
-    const cLow = new Float32Array(n + 1);
-    const cMid = new Float32Array(n + 1);
-    const cHigh = new Float32Array(n + 1);
-    const cRms = new Float32Array(n + 1);
-    const cTop = new Float32Array(n + 1);
-    const cBot = new Float32Array(n + 1);
-    for (let i = 0; i <= n; i += 1) {
-      const v = sampleAt(level, (i / n) * w, w, seconds, colsPerCss);
-      cLow[i] = v.low;
-      cMid[i] = v.mid;
-      cHigh[i] = v.high;
-      cRms[i] = v.rms;
-      cTop[i] = Math.max(-1, Math.min(1, v.max));
-      cBot[i] = Math.max(-1, Math.min(1, -v.min));
+    const cache = colCache.current;
+    const cacheKey = `${w}:${ratio}:${seconds}:${level.columnsPerSecond}`;
+    let cols: WaveCols;
+    if (cache && cache.key === cacheKey) {
+      cols = cache.cols;
+    } else {
+      cols = ensureCols(colStore, n);
+      const { low: cLow, mid: cMid, high: cHigh, rms: cRms, top: cTop, bot: cBot } = cols;
+      for (let i = 0; i <= n; i += 1) {
+        const v = sampleAt(level, (i / n) * w, w, seconds, colsPerCss);
+        cLow[i] = v.low;
+        cMid[i] = v.mid;
+        cHigh[i] = v.high;
+        cRms[i] = v.rms;
+        cTop[i] = Math.max(-1, Math.min(1, v.max));
+        cBot[i] = Math.max(-1, Math.min(1, -v.min));
+      }
+      colCache.current = { key: cacheKey, cols };
     }
-    const idx = (x: number) => Math.max(0, Math.min(n, Math.round(x)));
+    const { low: cLow, mid: cMid, high: cHigh, rms: cRms, top: cTop, bot: cBot } = cols;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = hexToRgba(s.color, 0.14);
-    fillPeaks(ctx, w, mid, amp * 1.04, (x) => cTop[idx(x)], (x) => cBot[idx(x)]);
+    fillPeaksArr(ctx, mid, amp * 1.04, cTop, cBot);
     ctx.fillStyle = 'rgba(47,125,255,0.5)';
-    fillEnvelope(ctx, w, mid, amp, (x) => cLow[idx(x)] * 0.95);
+    fillEnvelopeArr(ctx, mid, amp, cLow, 0.95);
     ctx.fillStyle = 'rgba(255,122,26,0.5)';
-    fillEnvelope(ctx, w, mid, amp, (x) => cMid[idx(x)] * 0.86);
+    fillEnvelopeArr(ctx, mid, amp, cMid, 0.86);
     ctx.fillStyle = 'rgba(255,241,226,0.42)';
-    fillEnvelope(ctx, w, mid, amp, (x) => cHigh[idx(x)] * 0.68);
+    fillEnvelopeArr(ctx, mid, amp, cHigh, 0.68);
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = hexToRgba(s.color, 0.42);
-    fillPeaks(ctx, w, mid, amp, (x) => cTop[idx(x)], (x) => cBot[idx(x)]);
+    fillPeaksArr(ctx, mid, amp, cTop, cBot);
     ctx.fillStyle = 'rgba(6,11,20,0.2)';
-    fillEnvelope(ctx, w, mid, amp * 0.48, (x) => cRms[idx(x)]);
+    fillEnvelopeArr(ctx, mid, amp * 0.48, cRms);
     ctx.restore();
 
     if (s.showGrid && detail) {

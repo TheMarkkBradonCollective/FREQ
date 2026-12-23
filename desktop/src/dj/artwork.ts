@@ -124,6 +124,33 @@ function makeCoverUrl(picture: AudioPicture): string | undefined {
   return undefined;
 }
 
+/** Decode the embedded cover once and keep a small 96 px thumbnail instead of the full image. */
+async function shrinkPicture(picture: AudioPicture): Promise<string | undefined> {
+  try {
+    if (typeof createImageBitmap === 'function' && typeof document !== 'undefined') {
+      const blob = new Blob([picture.data as unknown as BlobPart], { type: picture.mime });
+      const bitmap = await createImageBitmap(blob);
+      const scale = Math.min(1, 96 / Math.max(bitmap.width, bitmap.height, 1));
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(bitmap, 0, 0, w, h);
+        bitmap.close?.();
+        const thumb = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+        if (thumb) return URL.createObjectURL(thumb);
+      }
+      bitmap.close?.();
+    }
+  } catch {
+    /* fall back to the original blobs */
+  }
+  return makeCoverUrl(picture);
+}
+
 /**
  * Build artwork info from raw file bytes. Pure tag/cover extraction plus a
  * cookie-object URL for the cover (when running in a browser).
@@ -162,7 +189,15 @@ export async function readFileArtwork(file: File | Blob, nameHint?: string): Pro
     } else {
       bytes = new Uint8Array(await file.arrayBuffer());
     }
-    return artworkFromBytes(bytes, name);
+    const art = artworkFromBytes(bytes, name);
+    if (art.tags.picture) {
+      const full = art.coverUrl;
+      const small = await shrinkPicture(art.tags.picture);
+      if (small && full && small !== full) URL.revokeObjectURL(full);
+      const coverUrl = small ?? full;
+      return { ...art, coverUrl, generated: !coverUrl };
+    }
+    return art;
   } catch {
     return generatedArtwork(name);
   }

@@ -64,9 +64,11 @@ function bindingText(binding: { type: 'note' | 'cc'; channel: number; number: nu
  * Web MIDI listener with built-in DDJ-family defaults, custom MIDI Learn bindings,
  * a live raw message monitor, and a test lamp that lights when any control moves.
  */
-export function useMidi(onAction: (action: string, value: number, edge: MidiEdge, raw?: number) => void) {
+export function useMidi(onAction: (action: string, value: number, edge: MidiEdge, raw?: number) => void, monitorEnabled = false) {
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
+  const monitorRef = useRef(monitorEnabled);
+  monitorRef.current = monitorEnabled;
   const bindingsRef = useRef<Binding[]>(loadBindings());
   const armedRef = useRef<string | null>(null);
   const lightArmedRef = useRef<string | null>(null);
@@ -125,25 +127,41 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
   useEffect(() => {
     let dead = false;
     let flushTimer = 0;
+    let idleTimer = 0;
     let pulseTimer = 0;
     let sequence = 0;
     let count = 0;
     let lamp = false;
     const pending: MidiMonitorRow[] = [];
+    // Continuous controls are coalesced into one update per ~30 ms. Jog encoders
+    // accumulate their movement so a fast spin cannot flood React or the engine.
+    const queued = new Map<string, { value: number; raw: number; edge: MidiEdge }>();
 
     const flush = () => {
       flushTimer = 0;
+      if (dead || !queued.size) return;
+      const batch = Array.from(queued.entries());
+      queued.clear();
+      for (const [action, item] of batch) {
+        if (dead) return;
+        onActionRef.current(action, item.value, item.edge, item.raw);
+      }
+    };
+
+    const flushMonitor = () => {
+      idleTimer = 0;
       if (dead || !pending.length) return;
+      if (!monitorRef.current) {
+        pending.length = 0;
+        return;
+      }
       const batch = pending.splice(0, pending.length);
       setMonitor((previous) => [...batch.slice().reverse(), ...previous].slice(0, MAX_ROWS));
       setMessageCount(count);
     };
 
-    const schedule = () => {
-      if (!flushTimer) flushTimer = window.setTimeout(flush, 60);
-    };
-
     const pulse = () => {
+      if (!monitorRef.current) return;
       if (!lamp) {
         lamp = true;
         setTestOn(true);
@@ -203,25 +221,42 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
           }
           if (resolved) {
             action = resolved;
-            if (parsed.edge === 'note-off') onActionRef.current(resolved, 0, 'note-off', parsed.value);
-            else if (parsed.type === 'cc') onActionRef.current(resolved, parsed.value / 127, 'cc', parsed.value);
-            else onActionRef.current(resolved, parsed.value / 127, 'note-on', parsed.value);
+            if (parsed.edge === 'note-off') {
+              // Button release: send at once so cue and hot-cue release never lag.
+              onActionRef.current(resolved, 0, 'note-off', parsed.value);
+            } else if (parsed.type === 'cc') {
+              const isJog = resolved.startsWith('jog:') || resolved === 'browse';
+              if (isJog) {
+                const prev = queued.get(resolved);
+                const accumulated = (prev ? prev.raw - 64 : 0) + (parsed.value - 64);
+                const clamped = Math.max(0, Math.min(127, 64 + accumulated));
+                queued.set(resolved, { value: (prev?.value ?? 0) + parsed.value / 127, raw: clamped, edge: 'cc' });
+              } else {
+                queued.set(resolved, { value: parsed.value / 127, raw: parsed.value, edge: 'cc' });
+              }
+              if (!flushTimer) flushTimer = window.setTimeout(flush, 30);
+            } else {
+              // Button press: immediate.
+              onActionRef.current(resolved, parsed.value / 127, 'note-on', parsed.value);
+            }
           }
         }
       }
 
-      const row: MidiMonitorRow = {
-        id: ++sequence,
-        at: Date.now(),
-        port: cleanPort,
-        raw: rawHex(data),
-        text: parsed ? midiMessageText(parsed) : 'Other MIDI message',
-        mapped,
-        action,
-      };
-      pending.push(row);
+      if (monitorRef.current) {
+        const row: MidiMonitorRow = {
+          id: ++sequence,
+          at: Date.now(),
+          port: cleanPort,
+          raw: rawHex(data),
+          text: parsed ? midiMessageText(parsed) : 'Other MIDI message',
+          mapped,
+          action,
+        };
+        pending.push(row);
+      }
       count += 1;
-      schedule();
+      if (!idleTimer) idleTimer = window.setTimeout(flushMonitor, 80);
       pulse();
     });
 
@@ -235,6 +270,7 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
     return () => {
       dead = true;
       if (flushTimer) window.clearTimeout(flushTimer);
+      if (idleTimer) window.clearTimeout(idleTimer);
       if (pulseTimer) window.clearTimeout(pulseTimer);
       stopListen();
       stopState();

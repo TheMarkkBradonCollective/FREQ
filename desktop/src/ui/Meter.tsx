@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { isTransportPlaying, subscribeTransport } from './transportBus';
 
 interface MeterProps {
   read: () => number;
@@ -6,20 +7,93 @@ interface MeterProps {
   className?: string;
 }
 
-/** Segmented LED meter with a falling peak hold. Throttled to ~30 fps and paused while the tab is hidden. */
+const SEGMENTS = 24;
+const LIT_COLORS = ['#14d461', '#14d461', '#14d461', '#b6e026', '#f2d21b', '#ff8c1a', '#ff2f3d'];
+const OFF_COLOR = '#0b1220';
+
+function segmentColor(index: number, total: number): string {
+  const at = index / Math.max(1, total - 1);
+  if (at < 0.62) return LIT_COLORS[0];
+  if (at < 0.74) return LIT_COLORS[3];
+  if (at < 0.84) return LIT_COLORS[4];
+  if (at < 0.92) return LIT_COLORS[5];
+  return LIT_COLORS[6];
+}
+
+/**
+ * Segmented LED meter drawn on one canvas. Runs at ~30 fps only while the level
+ * or peak hold moves; when idle it falls back to a 4 Hz poll and stops rAF.
+ */
 export function Meter({ read, horizontal = false, className = '' }: MeterProps) {
-  const cover = useRef<HTMLDivElement>(null);
-  const peak = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const readRef = useRef(read);
   readRef.current = read;
+  const drawRef = useRef<(value: number, held: number) => void>(() => undefined);
 
   useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const ctx = el.getContext('2d');
+    if (!ctx) return;
+    let ratio = 1;
+    let width = 0;
+    let height = 0;
+    const size = () => {
+      ratio = Math.min(2.5, window.devicePixelRatio || 1);
+      const nextW = Math.max(1, Math.round(el.clientWidth * ratio));
+      const nextH = Math.max(1, Math.round(el.clientHeight * ratio));
+      if (nextW !== el.width || nextH !== el.height) {
+        el.width = nextW;
+        el.height = nextH;
+        width = el.clientWidth;
+        height = el.clientHeight;
+        drawRef.current(lastValue, lastHeld);
+      }
+    };
+    let lastValue = 0;
+    let lastHeld = 0;
+    const draw = (value: number, held: number) => {
+      lastValue = value;
+      lastHeld = held;
+      const w = Math.max(1, width);
+      const h = Math.max(1, height);
+      const painter = el.getContext('2d');
+      if (!painter) return;
+      painter.setTransform(ratio, 0, 0, ratio, 0, 0);
+      painter.clearRect(0, 0, w, h);
+      const lit = Math.round(Math.max(0, Math.min(1, value)) * SEGMENTS);
+      const peakAt = Math.round(Math.max(0, Math.min(1, held)) * SEGMENTS);
+      const gap = 1;
+      const span = (horizontal ? w : h) / SEGMENTS;
+      for (let i = 0; i < SEGMENTS; i += 1) {
+        const on = i < lit || (peakAt > 0 && i === Math.min(SEGMENTS - 1, peakAt - 1) && held > 0.01 && i >= lit);
+        painter.fillStyle = on ? (i === peakAt - 1 && i >= lit ? '#ffffff' : segmentColor(i, SEGMENTS)) : OFF_COLOR;
+        const start = i * span;
+        const len = Math.max(1, span - gap);
+        if (horizontal) painter.fillRect(start, 0, len, h);
+        else painter.fillRect(0, h - start - len, w, len);
+      }
+    };
+    drawRef.current = draw;
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => size()) : null;
+    observer?.observe(el);
+    // Initial paint so the meter shows its empty segments before audio starts.
+    width = el.clientWidth;
+    height = el.clientHeight;
+    size();
+
     let raf = 0;
+    let idleTimer = 0;
     let held = 0;
     let lastAt = 0;
-    let lastValue = -1;
-    let lastHeld = -1;
+    let lastDrawValue = -1;
+    let lastDrawHeld = -1;
     const FRAME_MS = 32;
+
+    const stopRaf = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    };
     const tick = (now: number) => {
       raf = 0;
       if (document.hidden) return;
@@ -27,33 +101,49 @@ export function Meter({ read, horizontal = false, className = '' }: MeterProps) 
         lastAt = now;
         const value = readRef.current();
         held = Math.max(value, held - 0.016);
-        if (Math.abs(value - lastValue) > 0.002 || Math.abs(held - lastHeld) > 0.002) {
-          lastValue = value;
-          lastHeld = held;
-          const empty = `${(1 - value) * 100}%`;
-          if (cover.current) {
-            if (horizontal) cover.current.style.width = empty;
-            else cover.current.style.height = empty;
-          }
-          if (peak.current) {
-            const at = `${Math.min(0.985, held) * 100}%`;
-            if (horizontal) peak.current.style.left = at;
-            else peak.current.style.bottom = at;
-          }
+        if (Math.abs(value - lastDrawValue) > 0.002 || Math.abs(held - lastDrawHeld) > 0.002) {
+          lastDrawValue = value;
+          lastDrawHeld = held;
+          draw(value, held);
+        }
+        // Sleep the rAF loop once the level has settled and no deck is playing.
+        if (!isTransportPlaying() && value < 0.003 && held < 0.004) {
+          idleTimer = window.setInterval(() => {
+            if (document.hidden) return;
+            const next = readRef.current();
+            held = Math.max(next, held - 0.06);
+            if (Math.abs(next - lastDrawValue) > 0.002 || Math.abs(held - lastDrawHeld) > 0.002) {
+              lastDrawValue = next;
+              lastDrawHeld = held;
+              draw(next, held);
+            }
+            if (next > 0.003 || isTransportPlaying()) start();
+          }, 250);
+          return;
         }
       }
       raf = requestAnimationFrame(tick);
     };
     const start = () => {
+      if (idleTimer) {
+        window.clearInterval(idleTimer);
+        idleTimer = 0;
+      }
       if (!raf && !document.hidden) {
         lastAt = 0;
         raf = requestAnimationFrame(tick);
       }
     };
+    const unsub = subscribeTransport(() => {
+      if (isTransportPlaying()) start();
+    });
     const onVisibility = () => {
-      if (document.hidden && raf) {
-        cancelAnimationFrame(raf);
-        raf = 0;
+      if (document.hidden) {
+        stopRaf();
+        if (idleTimer) {
+          window.clearInterval(idleTimer);
+          idleTimer = 0;
+        }
       } else {
         start();
       }
@@ -61,16 +151,17 @@ export function Meter({ read, horizontal = false, className = '' }: MeterProps) 
     start();
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      if (raf) cancelAnimationFrame(raf);
+      stopRaf();
+      if (idleTimer) window.clearInterval(idleTimer);
+      unsub();
       document.removeEventListener('visibilitychange', onVisibility);
+      observer?.disconnect();
     };
   }, [horizontal]);
 
   return (
     <div className={`meter ${horizontal ? 'meter-h' : ''} ${className}`}>
-      <div className="meter-cover" ref={cover} />
-      <div className="meter-peak" ref={peak} />
-      <div className="meter-grid" />
+      <canvas ref={canvasRef} className="meter-canvas" aria-hidden="true" />
     </div>
   );
 }
