@@ -12,6 +12,7 @@ import { readFollows, toggleFollow } from '../lib/follows';
 import { LOCAL_NETWORK_STATION_ID } from '../lib/localStation';
 import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
+import { useListenerPresence, withListenerParam } from '../services/presence';
 import { getStoredHost, hostAvailable, isLocalStudioSession, saveHost, servedByStudioWifi } from '../lib/hostBase';
 import { isBundledListener } from '../lib/clientMode';
 import {
@@ -85,15 +86,18 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const relayFallback =
     listenerOnAir && !localStudio && origin.startsWith('http') && station.host ? relayStreamUrl(origin, station.host) : '';
-  const streamUrl =
+  const streamUrl = withListenerParam(
     resolveStreamUrl(station.listenUrl, streamContext) ||
-    resolveStreamUrl(relayFallback, streamContext) ||
-    resolveStreamUrl(localStreamUrl(streamContext), streamContext);
+      resolveStreamUrl(relayFallback, streamContext) ||
+      resolveStreamUrl(localStreamUrl(streamContext), streamContext),
+  );
   const canHear = listenerOnAir || preStream;
   const nativePlayer = useMemo(() => nativePlaybackAvailable(), []);
   const [nativeState, setNativeState] = useState(currentNativePlayback);
   const [listen, setListen] = useState<ListenState>(LISTEN_IDLE);
   const isPlaying = listen.phase === 'live' || listen.phase === 'buffering';
+  // A station counts as listening only after the player actually starts audio.
+  useListenerPresence(station, listenerOnAir && !preStream && isPlaying);
   const listenError = listen.phase === 'error' ? listen.error || 'The stream could not play.' : '';
   const [volume, setVolume] = useState(80);
   const [muted, setMuted] = useState(false);

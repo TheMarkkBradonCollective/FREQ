@@ -79,6 +79,7 @@ response and cache it for offline browsing; they never carry a separate catalog.
 | `POST /api/relay/ingest/chunk?station=<handle>` | ingest token | Studio posts one small MP3 chunk (complete body) |
 | `POST /api/relay/ingest/end?station=<handle>` | ingest token | Studio ends the show; relay closes listeners |
 | `POST /api/relay/ingest?station=<handle>` | session | legacy streaming body (local dev only; Cloudflare edge buffers a long streaming POST until it ends) |
+| `POST /api/relay/presence?station=<handle>` | – | player presence ping while playing (`{ id }`, or `{ id, leave: true }` on stop) with a 15s expiry |
 | `GET /api/relay/status?station=<handle>` | – | listener count and live flag |
 
 ## Live audio relay
@@ -93,9 +94,11 @@ response. Each new listener gets the start of the stream (ID3 tag and first fram
 so the browser can decode it at once. Studio publishes that HTTPS link in the station
 catalog, never a LAN link (`http://192.168.x.x:8787/live.mp3`), so the public site never
 asks a listener for local network access. The relay returns 404 when no show is on air,
-closes listeners when the upload stops, drops an upload that sends no audio for 10s, and
-counts only listeners that are still connected. `GET /api/stations` reads the relay live
-flag and listener count, so an ended or crashed show clears at once. Deploy with
+closes listeners when the upload stops and drops an upload that sends no audio for 10s.
+Each player pings `/api/relay/presence` while it is actually playing (every 5s, 15s expiry,
+and a leave message on pause or close). The relay counts those players plus raw stream
+connections that carry no player id. `GET /api/relay/status` and `GET /api/stations` read
+the same count and live flag, so an ended or crashed show clears at once. Deploy with
 `npm run deploy:worker` (needs a Cloudflare API token) or through Cloudflare Workers
 Builds on `main`.
 

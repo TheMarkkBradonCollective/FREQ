@@ -35,7 +35,7 @@ function notifySessionEnded(message: string): void {
   for (const listener of sessionEndedListeners) listener(message);
 }
 
-function apiBase(): string {
+export function apiBase(): string {
   const raw = import.meta.env.VITE_FREQ_API_BASE || '';
   if (raw) return raw.replace(/\/+$/, '');
   if (typeof window === 'undefined') return '';
