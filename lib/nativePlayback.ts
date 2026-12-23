@@ -101,6 +101,7 @@ export function playInNative(station: Station, streamUrl: string): boolean {
         id: station.id,
         name: station.name,
         host: station.currentTrack || station.host || '',
+        stationHost: station.host || '',
         url: streamUrl,
         artwork: /^https?:/.test(station.avatarUrl ?? '') ? station.avatarUrl : '',
       }),

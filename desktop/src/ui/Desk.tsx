@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { decksForCount, describeHardware, readSavedDeckCount, writeSavedDeckCount } from '../dj/decks';
 import type { MidiEdge } from '../dj/midi';
+import { noteControllerActivity } from '../controllerActivity';
 import { relativeDelta } from '../dj/controllerMap';
 import { compatibleKeys, formatDuration, jumpBeats, quantizeTime, splitName } from '../dj/theory';
 import { readMics, setMicLevel } from '../mics';
@@ -1283,19 +1284,23 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     if (kind === 'browse' && edge === 'cc') {
       const delta = relativeDelta(raw);
       if (delta) browse(delta > 0 ? 1 : -1);
+      noteControllerActivity('Browsing the track list');
       return;
     }
     if (kind === 'quantize' && edge === 'note-on') {
       setQuantize((on) => !on);
+      noteControllerActivity('Quantize button');
       return;
     }
     if (kind === 'cross' && edge === 'cc') {
       setCross(value);
+      noteControllerActivity(`Crossfader ${Math.round(value * 100)}%`);
       return;
     }
     if (kind === 'mic' && edge === 'cc') {
       const level = value * 1.5;
       setMicGain(level);
+      noteControllerActivity('Mic volume');
       const mic = readMics().mics.find((item) => item.team === 'dj');
       if (mic) setMicLevel(mic.id, level);
       else engine.setMicGain(level);
@@ -1303,10 +1308,12 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     }
     if (kind === 'fxwet' && edge === 'cc') {
       setFxWet(value);
+      noteControllerActivity('FX knob');
       return;
     }
     if (kind === 'mastergain' && edge === 'cc') {
       setMaster(value * 1.5);
+      noteControllerActivity('Master volume');
       return;
     }
     if (!DECKS.includes(deck)) return;
@@ -1314,6 +1321,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       if (kind === 'jog') {
         const delta = relativeDelta(raw);
         if (!delta) return;
+        noteControllerActivity(b === 'side' ? `Jog wheel nudge · Deck ${deck}` : `Jog wheel scratch · Deck ${deck}`);
         if (b === 'side') {
           engine.nudge(deck, delta > 0 ? 1.025 : 0.975);
           if (!jogSideTimer.current[deck]) {
@@ -1329,13 +1337,35 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         }
         return;
       }
-      if (kind === 'fader') setFader((current) => ({ ...current, [deck]: value }));
-      if (kind === 'pitch') setPitch((current) => ({ ...current, [deck]: (value * 2 - 1) * pitchRangeRef.current }));
-      if (kind === 'filter') setFilter((current) => ({ ...current, [deck]: value * 2 - 1 }));
-      if (kind === 'trim') setTrim((current) => ({ ...current, [deck]: value * 1.5 }));
-      if (kind === 'eqhi') setEq((current) => ({ ...current, [deck]: { ...current[deck], hi: value } }));
-      if (kind === 'eqmid') setEq((current) => ({ ...current, [deck]: { ...current[deck], mid: value } }));
-      if (kind === 'eqlow') setEq((current) => ({ ...current, [deck]: { ...current[deck], low: value } }));
+      if (kind === 'fader') {
+        setFader((current) => ({ ...current, [deck]: value }));
+        noteControllerActivity(`Deck ${deck} fader ${Math.round(value * 100)}%`);
+      }
+      if (kind === 'pitch') {
+        const amount = (value * 2 - 1) * pitchRangeRef.current;
+        setPitch((current) => ({ ...current, [deck]: amount }));
+        noteControllerActivity(`Deck ${deck} pitch ${amount >= 0 ? '+' : ''}${amount.toFixed(1)}%`);
+      }
+      if (kind === 'filter') {
+        setFilter((current) => ({ ...current, [deck]: value * 2 - 1 }));
+        noteControllerActivity(`Deck ${deck} filter`);
+      }
+      if (kind === 'trim') {
+        setTrim((current) => ({ ...current, [deck]: value * 1.5 }));
+        noteControllerActivity(`Deck ${deck} trim`);
+      }
+      if (kind === 'eqhi') {
+        setEq((current) => ({ ...current, [deck]: { ...current[deck], hi: value } }));
+        noteControllerActivity(`Deck ${deck} high EQ`);
+      }
+      if (kind === 'eqmid') {
+        setEq((current) => ({ ...current, [deck]: { ...current[deck], mid: value } }));
+        noteControllerActivity(`Deck ${deck} mid EQ`);
+      }
+      if (kind === 'eqlow') {
+        setEq((current) => ({ ...current, [deck]: { ...current[deck], low: value } }));
+        noteControllerActivity(`Deck ${deck} low EQ`);
+      }
       return;
     }
     if (edge === 'note-off') {
@@ -1347,47 +1377,85 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     if (kind === 'load') {
       const track = libraryRef.current.find((item) => item.id === browserTrackIdRef.current) ?? libraryRef.current[0];
       if (track) loadDeck(deck, track);
+      noteControllerActivity(`Loaded a song on Deck ${deck}`);
       return;
     }
     if (kind === 'loopin') {
       markLoopIn(deck);
+      noteControllerActivity(`Deck ${deck} loop in`);
       return;
     }
     if (kind === 'loopout') {
       markLoopOut(deck);
+      noteControllerActivity(`Deck ${deck} loop out`);
       return;
     }
     if (kind === 'reloop') {
       if (loops[deck]) exitLoop(deck);
       else reloop(deck);
+      noteControllerActivity(`Deck ${deck} loop`);
       return;
     }
     if (kind === 'beatloop') {
       setLoopBeats(deck, 4);
+      noteControllerActivity(`Deck ${deck} beat loop`);
       return;
     }
     if (kind === 'loophalf') {
       if (loops[deck]) scaleLoop(deck, 0.5);
+      noteControllerActivity(`Deck ${deck} loop half`);
       return;
     }
     if (kind === 'loopdouble') {
       if (loops[deck]) scaleLoop(deck, 2);
+      noteControllerActivity(`Deck ${deck} loop double`);
       return;
     }
     if (kind === 'assign') {
       if (b === 'A' || b === 'THRU' || b === 'B') setAssign((current) => ({ ...current, [deck]: b }));
+      noteControllerActivity(`Deck ${deck} FX assign ${b}`);
       return;
     }
-    if (kind === 'play') void play(deck);
-    if (kind === 'cue') void cueDown(deck);
-    if (kind === 'sync') toggleSync(deck);
-    if (kind === 'master') toggleMaster(deck);
-    if (kind === 'pfl') setPfl((current) => ({ ...current, [deck]: !current[deck] }));
-    if (kind === 'slip') toggleSlip(deck);
-    if (kind === 'key') setKeyLock((current) => ({ ...current, [deck]: !current[deck] }));
-    if (kind === 'fx') setFxOn((current) => ({ ...current, [deck]: !current[deck] }));
-    if (kind === 'hot') hotDown(deck, Number(b));
-    if (kind === 'bend') engine.nudge(deck, b === 'down' ? 0.96 : 1.04);
+    if (kind === 'play') {
+      noteControllerActivity(`Deck ${deck} ${engine.position(deck).playing ? 'pause' : 'play'}`);
+      void play(deck);
+    }
+    if (kind === 'cue') {
+      noteControllerActivity(`Deck ${deck} cue`);
+      void cueDown(deck);
+    }
+    if (kind === 'sync') {
+      toggleSync(deck);
+      noteControllerActivity(`Deck ${deck} sync`);
+    }
+    if (kind === 'master') {
+      toggleMaster(deck);
+      noteControllerActivity(`Deck ${deck} master`);
+    }
+    if (kind === 'pfl') {
+      setPfl((current) => ({ ...current, [deck]: !current[deck] }));
+      noteControllerActivity(`Deck ${deck} headphone cue`);
+    }
+    if (kind === 'slip') {
+      toggleSlip(deck);
+      noteControllerActivity(`Deck ${deck} slip`);
+    }
+    if (kind === 'key') {
+      setKeyLock((current) => ({ ...current, [deck]: !current[deck] }));
+      noteControllerActivity(`Deck ${deck} key lock`);
+    }
+    if (kind === 'fx') {
+      setFxOn((current) => ({ ...current, [deck]: !current[deck] }));
+      noteControllerActivity(`Deck ${deck} FX`);
+    }
+    if (kind === 'hot') {
+      noteControllerActivity(`Deck ${deck} hot cue ${Number(b) + 1}`);
+      hotDown(deck, Number(b));
+    }
+    if (kind === 'bend') {
+      noteControllerActivity(`Deck ${deck} pitch bend`);
+      engine.nudge(deck, b === 'down' ? 0.96 : 1.04);
+    }
   };
 
   const channels = useCallback(

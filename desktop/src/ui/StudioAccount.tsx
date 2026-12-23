@@ -3,6 +3,7 @@ import {
   STUDIO_SESSION_ENDED_EVENT,
   pendingAirCount,
   readCachedCatalog,
+  changeStudioHandle,
   readStudioAccount,
   refreshStudioCatalog,
   signInStudioAccount,
@@ -22,7 +23,14 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [catalog, setCatalog] = useState<StudioCatalogCache | null>(readCachedCatalog);
+  const [handleDraft, setHandleDraft] = useState(() => readStudioAccount()?.handle || '');
+  const [handleBusy, setHandleBusy] = useState(false);
+  const [handleNote, setHandleNote] = useState('');
   const online = useOnline();
+
+  useEffect(() => {
+    if (account?.handle) setHandleDraft(account.handle);
+  }, [account?.handle]);
 
   useEffect(() => {
     const onEnded = (event: Event) => {
@@ -87,21 +95,57 @@ export function StudioAccount({ onAccountChange }: { onAccountChange?: (account:
           {!online && <span className="hint">Sign in and station publishing need internet. The last catalog stays below.</span>}
         </div>
         {account ? (
-          <div className="row">
-            <span className="grow mono">{account.email}</span>
-            <span className="hint">Signed in. Ready to publish.</span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                signOutStudioAccount();
-                setNotice('Signed out.');
-                setAccount(null);
-                onAccountChange?.(null);
+          <div className="stack">
+            <div className="row">
+              <span className="grow mono">{account.email}</span>
+              <span className="hint">Signed in. Ready to publish.</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  signOutStudioAccount();
+                  setNotice('Signed out.');
+                  setAccount(null);
+                  onAccountChange?.(null);
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+            <form
+              className="row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setHandleBusy(true);
+                setHandleNote('');
+                void changeStudioHandle(handleDraft)
+                  .then((result) => {
+                    if (!result.ok) {
+                      setHandleNote(result.error || 'Could not change the handle.');
+                      return;
+                    }
+                    setAccount(readStudioAccount());
+                    onAccountChange?.(readStudioAccount());
+                    setNotice(`Handle changed to @${result.handle}.`);
+                  })
+                  .finally(() => setHandleBusy(false));
               }}
             >
-              Sign out
-            </button>
+              <span className="hint">@{account.handle || 'handle'}</span>
+              <input
+                className="input grow"
+                value={handleDraft}
+                placeholder="your_handle"
+                aria-label="Handle"
+                maxLength={20}
+                disabled={!online || handleBusy}
+                onChange={(event) => setHandleDraft(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+              />
+              <button type="submit" className="btn btn-sm" disabled={!online || handleBusy || !handleDraft.trim() || handleDraft === account.handle}>
+                {handleBusy ? 'Saving…' : 'Change handle'}
+              </button>
+            </form>
+            {handleNote && <p className="hint" role="alert">{handleNote}</p>}
           </div>
         ) : (
           <form

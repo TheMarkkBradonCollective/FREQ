@@ -42,6 +42,23 @@ function cleanListenerId(raw: string): string {
   return /^[A-Za-z0-9_.:-]+$/.test(id) ? id : '';
 }
 
+type RelayStatus = {
+  listeners?: number;
+  live?: boolean;
+  currentTrack?: string;
+  activity?: string;
+  visualVersion?: number;
+  visualType?: string;
+};
+
+type ShowState = { currentTrack: string; activity: string; updatedAt: number };
+type VisualMeta = { type: string; size: number; chunks: number; updatedAt: number };
+
+const VISUAL_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm'];
+const MAX_VISUAL_BYTES = 12 * 1024 * 1024;
+const VISUAL_CHUNK_BYTES = 60 * 1024;
+const SHOW_TTL_MS = 25_000;
+
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -115,8 +132,33 @@ export class LiveRelay {
   private lastChunkAt = 0;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly maxPrimerBytes = 16_384;
+  private state: DurableObjectState;
+  private loaded = false;
+  private show: ShowState = { currentTrack: '', activity: '', updatedAt: 0 };
+  private visualMeta: VisualMeta | null = null;
+  private visualVersion = 0;
 
-  constructor(_state: DurableObjectState, _env: unknown) {}
+  constructor(state: DurableObjectState, _env: unknown) {
+    this.state = state;
+  }
+
+  /** Show info and live visual survive Durable Object restarts in storage. */
+  private async ensureLoaded() {
+    if (this.loaded) return;
+    this.loaded = true;
+    try {
+      const [show, meta, version] = await Promise.all([
+        this.state.storage.get<ShowState>('show'),
+        this.state.storage.get<VisualMeta>('visualMeta'),
+        this.state.storage.get<number>('visualVersion'),
+      ]);
+      if (show) this.show = show;
+      if (meta && meta.chunks > 0 && meta.size > 0) this.visualMeta = meta;
+      if (typeof version === 'number') this.visualVersion = version;
+    } catch {
+      /* start fresh if storage is unavailable */
+    }
+  }
 
   private isLiveNow(): boolean {
     return this.generation > 0 && this.lastChunkAt > 0 && Date.now() - this.lastChunkAt < INGEST_IDLE_MS;
@@ -163,9 +205,132 @@ export class LiveRelay {
       return this.ingest(request);
     }
     if (url.pathname === '/status' && request.method === 'GET') {
-      return json(this.counts());
+      await this.ensureLoaded();
+      return json(this.statusNow());
+    }
+    if (url.pathname === '/show' && request.method === 'POST') {
+      return this.setShow(request);
+    }
+    if (url.pathname === '/visual') {
+      if (request.method === 'GET') return this.getVisual();
+      if (request.method === 'POST') return this.putVisual(request);
+      if (request.method === 'DELETE') return this.deleteVisual();
     }
     return new Response('Not found', { status: 404 });
+  }
+
+  /** Listener count plus what the studio is doing right now. */
+  private statusNow(): RelayStatus {
+    const base = this.counts();
+    const out: RelayStatus = { ...base };
+    if (base.live && this.show.updatedAt > 0 && Date.now() - this.show.updatedAt < SHOW_TTL_MS) {
+      if (this.show.currentTrack) out.currentTrack = this.show.currentTrack;
+      if (this.show.activity) out.activity = this.show.activity;
+    }
+    if (this.visualMeta) {
+      out.visualVersion = this.visualVersion || 1;
+      out.visualType = this.visualMeta.type;
+    }
+    return out;
+  }
+
+  private async setShow(request: Request): Promise<Response> {
+    await this.ensureLoaded();
+    let body: { currentTrack?: unknown; activity?: unknown } = {};
+    try {
+      body = (await request.json()) as { currentTrack?: unknown; activity?: unknown };
+    } catch {
+      body = {};
+    }
+    this.show = {
+      currentTrack: typeof body.currentTrack === 'string' ? body.currentTrack.trim().slice(0, 160) : '',
+      activity: typeof body.activity === 'string' ? body.activity.trim().slice(0, 200) : '',
+      updatedAt: Date.now(),
+    };
+    try {
+      await this.state.storage.put('show', this.show);
+    } catch {
+      /* status still works from memory */
+    }
+    return json({ ok: true });
+  }
+
+  private async getVisual(): Promise<Response> {
+    await this.ensureLoaded();
+    const meta = this.visualMeta;
+    if (!meta || meta.chunks <= 0) return json({ error: 'No live visual set.' }, 404);
+    try {
+      const parts = await Promise.all(
+        Array.from({ length: meta.chunks }, (_, index) => this.state.storage.get<ArrayBuffer>(`visual:${index}`)),
+      );
+      const bytes = new Uint8Array(meta.size);
+      let offset = 0;
+      for (const part of parts) {
+        if (!part) continue;
+        const view = new Uint8Array(part);
+        const take = Math.min(view.byteLength, bytes.byteLength - offset);
+        bytes.set(view.subarray(0, take), offset);
+        offset += take;
+      }
+      const headers = new Headers({
+        'Content-Type': meta.type,
+        'Content-Length': String(offset),
+        'Cache-Control': 'public, max-age=86400, immutable',
+        'Access-Control-Allow-Origin': '*',
+      });
+      return new Response(bytes.subarray(0, offset), { status: 200, headers });
+    } catch {
+      return json({ error: 'Could not read the live visual.' }, 500);
+    }
+  }
+
+  private async putVisual(request: Request): Promise<Response> {
+    await this.ensureLoaded();
+    const rawType = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+    if (!VISUAL_TYPES.includes(rawType)) {
+      return json({ error: 'Use a PNG, JPG, GIF, WebP, MP4 or WebM file.' }, 415);
+    }
+    const body = new Uint8Array(await request.arrayBuffer());
+    if (!body.byteLength) return json({ error: 'The file is empty.' }, 400);
+    if (body.byteLength > MAX_VISUAL_BYTES) {
+      return json({ error: 'The live visual is too big. Keep it under 12 MB.' }, 413);
+    }
+    const chunks = Math.ceil(body.byteLength / VISUAL_CHUNK_BYTES);
+    const previous = this.visualMeta?.chunks ?? 0;
+    try {
+      for (let index = 0; index < chunks; index += 1) {
+        const slice = body.slice(index * VISUAL_CHUNK_BYTES, (index + 1) * VISUAL_CHUNK_BYTES);
+        await this.state.storage.put(`visual:${index}`, slice.buffer);
+      }
+      for (let index = chunks; index < previous; index += 1) {
+        await this.state.storage.delete(`visual:${index}`);
+      }
+      const meta: VisualMeta = { type: rawType, size: body.byteLength, chunks, updatedAt: Date.now() };
+      this.visualMeta = meta;
+      this.visualVersion += 1;
+      await this.state.storage.put('visualMeta', meta);
+      await this.state.storage.put('visualVersion', this.visualVersion);
+      return json({ ok: true, version: this.visualVersion, bytes: body.byteLength, type: rawType });
+    } catch {
+      return json({ error: 'Could not save the live visual.' }, 500);
+    }
+  }
+
+  private async deleteVisual(): Promise<Response> {
+    await this.ensureLoaded();
+    const previous = this.visualMeta?.chunks ?? 0;
+    try {
+      for (let index = 0; index < previous; index += 1) {
+        await this.state.storage.delete(`visual:${index}`);
+      }
+      await this.state.storage.delete('visualMeta');
+      this.visualMeta = null;
+      this.visualVersion += 1;
+      await this.state.storage.put('visualVersion', this.visualVersion);
+      return json({ ok: true, version: this.visualVersion });
+    } catch {
+      return json({ error: 'Could not remove the live visual.' }, 500);
+    }
   }
 
   /** Live listener count: active players plus raw stream connections with no player id. */
@@ -327,7 +492,7 @@ async function handleRelay(request: Request, env: WorkerEnv, url: URL): Promise<
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
       },
     });
   }
@@ -370,6 +535,47 @@ async function handleRelay(request: Request, env: WorkerEnv, url: URL): Promise<
     headers.set('Access-Control-Allow-Origin', '*');
     headers.set('Cache-Control', 'no-store');
     return new Response(res.body, { status: res.status, headers });
+  }
+
+  // Studio sends the current song and controller activity while on air. The
+  // listener page reads them from GET /api/stations (merged below).
+  if (url.pathname === '/api/relay/show' && request.method === 'POST') {
+    if (!(await accountAllowsIngest(request, env, url))) {
+      return json({ error: 'Sign in to publish show info.' }, 401);
+    }
+    let body: { currentTrack?: unknown; activity?: unknown } = {};
+    try {
+      body = (await request.json()) as { currentTrack?: unknown; activity?: unknown };
+    } catch {
+      body = {};
+    }
+    return stub.fetch('https://relay.internal/show', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentTrack: body.currentTrack, activity: body.activity }),
+    });
+  }
+
+  // Live visual for a show: picture, GIF or short video. Public read, owner write.
+  if (url.pathname === '/api/relay/visual') {
+    if (request.method === 'GET') {
+      return stub.fetch('https://relay.internal/visual', { method: 'GET' });
+    }
+    if (request.method === 'POST' || request.method === 'DELETE') {
+      if (!(await accountAllowsIngest(request, env, url))) {
+        return json({ error: 'Sign in to set a live visual.' }, 401);
+      }
+      if (request.method === 'DELETE') {
+        return stub.fetch('https://relay.internal/visual', { method: 'DELETE' });
+      }
+      const body = await request.arrayBuffer();
+      if (body.byteLength > MAX_VISUAL_BYTES + 1024) return json({ error: 'The live visual is too big. Keep it under 12 MB.' }, 413);
+      return stub.fetch('https://relay.internal/visual', {
+        method: 'POST',
+        headers: { 'Content-Type': request.headers.get('Content-Type') || 'application/octet-stream' },
+        body,
+      });
+    }
   }
 
   // New Studio path: start, then small chunk uploads, then end. Each request
@@ -434,12 +640,12 @@ async function handleStations(request: Request, env: WorkerEnv, url: URL): Promi
   const live: Array<Record<string, unknown>> = [];
   for (const row of rows) {
     const handle = String(row.host_name ?? '').trim().toLowerCase();
-    let relay: { listeners?: number; live?: boolean } | null = null;
+    let relay: RelayStatus | null = null;
     if (handle && env.LIVE_RELAY) {
       try {
         const stub = env.LIVE_RELAY.get(env.LIVE_RELAY.idFromName(handle));
         const statusRes = await stub.fetch('https://relay.internal/status', { method: 'GET' });
-        if (statusRes.ok) relay = (await statusRes.json()) as { listeners?: number; live?: boolean };
+        if (statusRes.ok) relay = (await statusRes.json()) as RelayStatus;
       } catch {
         relay = null;
       }
@@ -455,7 +661,21 @@ async function handleStations(request: Request, env: WorkerEnv, url: URL): Promi
         : handle
           ? `${url.origin}/api/relay/stream?station=${encodeURIComponent(handle)}`
           : null;
-    live.push({ ...row, listeners, listen_url: listenUrl, is_live: true });
+    const relayTrack = typeof relay?.currentTrack === 'string' ? relay.currentTrack.trim() : '';
+    const activity = typeof relay?.activity === 'string' ? relay.activity.trim() : '';
+    const visualVersion = typeof relay?.visualVersion === 'number' ? relay.visualVersion : 0;
+    live.push({
+      ...row,
+      current_track: relayTrack || row.current_track || null,
+      controller_activity: activity || null,
+      visual_url: visualVersion > 0 && handle
+        ? `${url.origin}/api/relay/visual?station=${encodeURIComponent(handle)}&v=${visualVersion}`
+        : null,
+      visual_type: visualVersion > 0 ? relay?.visualType || null : null,
+      listeners,
+      listen_url: listenUrl,
+      is_live: true,
+    });
   }
   live.sort((a, b) => (Number(b.listeners) || 0) - (Number(a.listeners) || 0));
   return json({ stations: live });

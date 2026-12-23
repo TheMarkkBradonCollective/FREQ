@@ -17,9 +17,9 @@ import { normalizeHandle, readyBlock } from '../../shared/broadcastSession';
 import { relayIngestUrl, relayStreamUrl } from '../../shared/listenState';
 import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, patchBroadcast, readBroadcast, writeBroadcast } from './broadcastSession';
-import { publicSiteBase, publishStudioAir, readStudioAccount } from './liveCatalog';
-import { readShowBug } from './showBug';
-import { resolveStationIdentity } from '../../shared/stationIdentity';
+import { publicSiteBase, publishStudioAir, publishStudioLive, readStudioAccount } from './liveCatalog';
+import { currentAirPublish } from './airPublish';
+import { currentControllerActivity } from './controllerActivity';
 import { useOnline } from './offline';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended, writeExtended } from './license/extended';
@@ -52,33 +52,6 @@ function homeScreen(): ScreenId {
   return 'station';
 }
 
-/** What Studio publishes to the public station page when it goes on air or sends a heartbeat. */
-function currentAirPublish() {
-  const air = readBroadcast();
-  const details = readStationDetails();
-  const bug = readShowBug();
-  const account = readStudioAccount();
-  const identity = resolveStationIdentity({
-    name: details.name,
-    showTitle: bug.title,
-    sessionName: air.stationName,
-    sessionHandle: air.handle,
-    accountHandle: account?.handle,
-    accountStationName: account?.stationName,
-    displayName: account?.displayName,
-    email: account?.email,
-  });
-  const showTitle = bug.title.trim() && !/^my station$/i.test(bug.title.trim()) ? bug.title.trim() : identity.name;
-  return {
-    name: identity.name,
-    host: identity.host,
-    genre: details.genre.trim(),
-    description: details.description.trim() || bug.subtitle.trim(),
-    showTitle: showTitle.slice(0, 120),
-    showDescription: bug.subtitle.trim().slice(0, 600),
-  };
-}
-
 function timer(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = String(Math.floor(total / 3600)).padStart(2, '0');
@@ -104,6 +77,25 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const [separateDj, setSeparateDj] = useState(false);
   const [linkedRoles, setLinkedRoles] = useState<ReadonlySet<string>>(() => new Set());
   const desk = useDesk(engine, !separateDj);
+  // Current song and controller activity for the public station page.
+  const liveInfoRef = useRef({ currentTrack: '', activity: '' });
+  {
+    const active = desk.activeDecks.map((id) => ({ id, deck: desk.decks[id], pos: engine.position(id) }));
+    const playing = active.find((item) => item.pos.playing && item.deck.trackId);
+    const loaded = active.find((item) => item.deck.trackId) ?? active.find((item) => item.deck.title && item.deck.title !== 'Empty');
+    const pick = playing ?? loaded;
+    const title = pick ? pick.deck.title.trim() : '';
+    let activity = currentControllerActivity();
+    if (!activity) {
+      if (playing) {
+        const bpm = pick?.deck.bpm ? ` · ${pick.deck.bpm.toFixed(1)} BPM` : '';
+        activity = `Deck ${playing.id} playing${bpm}`;
+      } else if (loaded) {
+        activity = `Deck ${loaded.id} ready`;
+      }
+    }
+    liveInfoRef.current = { currentTrack: title && title !== 'Empty' ? title : '', activity };
+  }
   const [extended, setExtended] = useState(readExtended);
   const [teamHost, setTeamHost] = useState(() => localStorage.getItem('freq.team.host') !== '0');
   const [teamDj, setTeamDj] = useState(() => localStorage.getItem('freq.team.dj') !== '0');
@@ -226,15 +218,19 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     };
     window.addEventListener(GEAR_SCAN_EVENT, onGear);
     if (!window.freqStream) return () => window.removeEventListener(GEAR_SCAN_EVENT, onGear);
-    window.freqStream.getDevices().then((snap) => {
-      setDevices(snap.audioDevices);
-      const plugged = snap.detected.filter((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices].some((name) => !/\(dev\)/i.test(name)));
-      const names = plugged.map((item) => item.profile.name);
-      setControllers(names);
-      writeGearNames(names);
-      desk.noteHardware('devices', plugged.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]));
-      if (snap.suggestedAudioDevice) setAudioDevice(snap.suggestedAudioDevice);
-    });
+    // Wait until the window is painted before asking for device lists. Windows
+    // enumeration is slow and must never hold up the first usable screen.
+    const deviceTimer = window.setTimeout(() => {
+      void window.freqStream.getDevices(false).then((snap) => {
+        setDevices(snap.audioDevices);
+        const plugged = snap.detected.filter((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices].some((name) => !/\(dev\)/i.test(name)));
+        const names = plugged.map((item) => item.profile.name);
+        setControllers(names);
+        writeGearNames(names);
+        desk.noteHardware('devices', plugged.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]));
+        if (snap.suggestedAudioDevice) setAudioDevice(snap.suggestedAudioDevice);
+      }).catch(() => undefined);
+    }, 1500);
     if (role === 'producer') {
       window.freqStream.startWifiShare?.().then((share) => setWifiUrls(share.urls));
     }
@@ -243,11 +239,13 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     const publishLive = () => {
       const payload = currentAirPublish();
       const base = publicSiteBase();
+      const info = liveInfoRef.current;
       return publishStudioAir({
         ...payload,
+        currentTrack: info.currentTrack || undefined,
         isLive: true,
         listenUrl: base ? relayStreamUrl(base, payload.host) : '',
-      });
+      }).then(() => publishStudioLive(payload.host, info));
     };
     const stopStatus = window.freqStream.subscribeStreamStatus?.((next) => {
       setStatus(next.state);
@@ -289,9 +287,17 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       if (!wasLiveRef.current) return;
       void publishLive().catch(() => undefined);
     }, 15_000);
+    // Faster show tick: current song and controller activity for listeners.
+    const showTick = window.setInterval(() => {
+      if (!wasLiveRef.current) return;
+      const payload = currentAirPublish();
+      void publishStudioLive(payload.host, liveInfoRef.current);
+    }, 4000);
     return () => {
       window.removeEventListener(GEAR_SCAN_EVENT, onGear);
       window.clearInterval(heartbeat);
+      window.clearInterval(showTick);
+      window.clearTimeout(deviceTimer);
       stopStatus?.();
     };
   }, []);

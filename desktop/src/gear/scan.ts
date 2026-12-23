@@ -53,9 +53,9 @@ export type ControllerScan = {
  * Controller-only scan for automatic connection. Does not ask for microphone access.
  * Safe to run on a timer and on USB or MIDI state changes.
  */
-export async function scanControllers(): Promise<ControllerScan> {
+export async function scanControllers(options: { refresh?: boolean } = {}): Promise<ControllerScan> {
   const midi = await connectMidi();
-  const snap = await (window.freqStream?.getDevices?.().catch(() => null) ?? Promise.resolve(null));
+  const snap = await (window.freqStream?.getDevices?.(Boolean(options.refresh)).catch(() => null) ?? Promise.resolve(null));
   const midiNames = visibleGearNames(midi.names);
   const { devices, profiles } = systemNames(snap);
   const drivers = driversFromLines(
@@ -114,7 +114,7 @@ async function runScan(): Promise<GearScan> {
   const [midi, mics, snap] = await Promise.all([
     connectMidi(),
     connectMics(),
-    window.freqStream?.getDevices?.().catch(() => null) ?? Promise.resolve(null),
+    window.freqStream?.getDevices?.(true).catch(() => null) ?? Promise.resolve(null),
   ]);
   const midiNames = visibleGearNames(midi.names);
   const { devices, profiles } = systemNames(snap);

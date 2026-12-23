@@ -75,6 +75,7 @@ export function useControllerLink(desk: Desk): ControllerLink {
   const [busy, setBusy] = useState(false);
   const selectedIdRef = useRef('');
   const midiErrorRef = useRef('');
+  const lastCommit = useRef('');
 
   const reportHardware = useCallback((device: GearDevice | null, scan: ControllerScan) => {
     if (device) {
@@ -88,12 +89,7 @@ export function useControllerLink(desk: Desk): ControllerLink {
 
   const commit = useCallback((scan: ControllerScan, forceId?: string) => {
     const list = scan.devices;
-    setDevices(list);
-    setDrivers(scan.drivers.map((driver) => driver.label));
-    setMidiError(scan.midiError);
-    midiErrorRef.current = scan.midiError;
     const last = readLast();
-    if (last.name) setRemembered(last.name);
     const live = list.filter((device) => isReceiving(device));
     const wantedId = forceId || selectedIdRef.current || last.id;
     const rememberedDevice = last.name ? list.find((device) => device.id === last.id || sameController(device.name, last.name)) : undefined;
@@ -101,6 +97,23 @@ export function useControllerLink(desk: Desk): ControllerLink {
     let target = wantedId ? list.find((device) => device.id === wantedId && isReceiving(device)) : undefined;
     if (!target && rememberedDevice && isReceiving(rememberedDevice)) target = rememberedDevice;
     if (!target && live.length > 0) target = live[0];
+    const plugged = list.find((device) => device.id === wantedId) ?? rememberedDevice ?? list[0];
+    // Skip React updates when nothing changed: the 3.5 s poll must not re-render the DJ desk.
+    const signature = JSON.stringify([
+      list.map((device) => [device.id, device.name, device.midiLive, device.kind, device.driver ?? '']),
+      scan.drivers.map((driver) => driver.label),
+      scan.midiError,
+      target?.id ?? '',
+      plugged?.id ?? '',
+      last.name,
+    ]);
+    if (signature === lastCommit.current) return;
+    lastCommit.current = signature;
+    setDevices(list);
+    setDrivers(scan.drivers.map((driver) => driver.label));
+    setMidiError(scan.midiError);
+    midiErrorRef.current = scan.midiError;
+    if (last.name) setRemembered(last.name);
 
     if (target && isReceiving(target)) {
       selectedIdRef.current = target.id;
@@ -115,7 +128,6 @@ export function useControllerLink(desk: Desk): ControllerLink {
     }
 
     // Nothing is receiving MIDI. A USB/driver match alone is not a connection.
-    const plugged = list.find((device) => device.id === wantedId) ?? rememberedDevice ?? list[0];
     if (plugged) {
       selectedIdRef.current = plugged.id;
       setSelected(plugged);
@@ -147,7 +159,8 @@ export function useControllerLink(desk: Desk): ControllerLink {
   const run = useCallback(async (forceId?: string, manual = false) => {
     if (manual) setBusy(true);
     try {
-      const scan = await scanControllers();
+      // Only a manual Rescan forces fresh Windows device enumeration.
+      const scan = await scanControllers({ refresh: manual });
       commit(scan, forceId);
     } finally {
       if (manual) setBusy(false);
@@ -175,21 +188,29 @@ export function useControllerLink(desk: Desk): ControllerLink {
 
   useEffect(() => {
     let dead = false;
-    const tick = () => {
+    const tick = (refresh = false) => {
       if (dead) return;
-      void scanControllers().then((scan) => {
+      void scanControllers({ refresh }).then((scan) => {
         if (!dead) commit(scan);
       }).catch(() => undefined);
     };
-    const start = window.setTimeout(tick, 150);
-    const timer = window.setInterval(tick, POLL_MS);
-    const onChange = () => tick();
-    const stopMidi = subscribeMidi(() => tick());
+    // One real scan when the DJ desk opens; after that polls read the cached snapshot.
+    const start = window.setTimeout(() => tick(true), 150);
+    const timer = window.setInterval(() => tick(false), POLL_MS);
+    let lastChangeRefresh = 0;
+    const onChange = () => {
+      const now = Date.now();
+      if (now - lastChangeRefresh < 4000) return;
+      lastChangeRefresh = now;
+      tick(true);
+    };
+    const stopMidi = subscribeMidi(onChange);
     navigator.mediaDevices?.addEventListener?.('devicechange', onChange);
-    window.addEventListener('focus', onChange);
+    const onFocus = () => tick(false);
+    window.addEventListener('focus', onFocus);
     // Freq Studio opens MIDI at launch. A browser may only allow it after the first click.
     const onPointer = () => {
-      if (midiErrorRef.current) tick();
+      if (midiErrorRef.current) tick(false);
     };
     window.addEventListener('pointerdown', onPointer);
     return () => {
@@ -198,7 +219,7 @@ export function useControllerLink(desk: Desk): ControllerLink {
       window.clearInterval(timer);
       stopMidi();
       navigator.mediaDevices?.removeEventListener?.('devicechange', onChange);
-      window.removeEventListener('focus', onChange);
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener('pointerdown', onPointer);
     };
     // commit and scanControllers are stable for the session; refs carry the changing state.
