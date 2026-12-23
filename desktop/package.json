@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "dist:win": "node scripts/ensure-ffmpeg-win.mjs && npm --prefix .. run build:listener && npm run build && electron-builder --win --x64",
+    "dist:win": "node scripts/ensure-ffmpeg-win.mjs && npm --prefix .. run build:listener && npm run build && electron-builder --win --x64 --publish never",
     "dist:dir": "node scripts/ensure-ffmpeg-win.mjs && npm --prefix .. run build:listener && npm run build && electron-builder --win --x64 --dir"
   },
   "dependencies": {
