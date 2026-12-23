@@ -229,14 +229,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release-bundle | Out-Null
-          Get-ChildItem desktop/release -Filter *.exe -Recurse | ForEach-Object {
-            Copy-Item $_.FullName -Destination release-bundle/
-          }
+          # Only the installers in the top folder; never win-unpacked exes.
+          Get-ChildItem desktop/release -File -Filter 'FREQ-Studio-*-Setup.exe' | Copy-Item -Destination release-bundle/
+          Get-ChildItem desktop/release -File -Filter 'FREQ-Studio-*-Portable.exe' | Copy-Item -Destination release-bundle/
           Copy-Item desktop/release/latest.yml -Destination release-bundle/
-          Get-ChildItem desktop/release -Filter *.blockmap | ForEach-Object {
-            Copy-Item $_.FullName -Destination release-bundle/
-          }
-          if (-not (Get-ChildItem release-bundle/*.exe)) { throw "No .exe outputs" }
+          Get-ChildItem desktop/release -File -Filter '*.blockmap' | Copy-Item -Destination release-bundle/
+          if (-not (Get-ChildItem release-bundle/FREQ-Studio-*.exe)) { throw "No installer outputs" }
           if (-not (Test-Path release-bundle/latest.yml)) { throw "Missing latest.yml for auto-update" }
       - uses: actions/upload-artifact@v4
         with:
@@ -266,7 +264,7 @@ jobs:
           APK_NAME=$(./scripts/release-apk-filename.sh "$VER")
           mkdir -p release-bundle
           find artifacts -type f -name '*.apk' -exec cp {} "release-bundle/$APK_NAME" \;
-          find artifacts -type f -name '*.exe' -exec cp {} release-bundle/ \;
+          find artifacts -type f -name 'FREQ-Studio-*.exe' -exec cp {} release-bundle/ \;
           find artifacts -type f -name 'latest.yml' -exec cp {} release-bundle/ \;
           find artifacts -type f -name '*.blockmap' -exec cp {} release-bundle/ \;
           ls -la release-bundle/
