@@ -47,6 +47,7 @@ import { setAnalysisPaused } from '../dj/analysisClient';
 import { isLiteMode } from '../perf';
 import { artworkFromBytes, generatedArtwork, readFileArtwork, type ArtworkPalette, type TrackArtwork } from '../dj/artwork';
 import { PAD_CUE_COLORS, PAD_FX_KINDS } from '../dj/padStyle';
+import { isDeckLockedNow, subscribeTeamStore } from '../team/teamStore';
 
 export type { DeckId };
 
@@ -198,6 +199,12 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const hardwareKey = useRef('');
   const hardwareNames = useRef<{ midi: string[]; devices: string[] }>({ midi: [], devices: [] });
   const activeDecks = decksForCount(deckCount);
+  // Channel team deck locks: if this signed-in user is not the holder, stop any audio already playing.
+  useEffect(() => subscribeTeamStore(() => {
+    for (const deck of ['A', 'B'] as const) {
+      if (isDeckLockedNow(deck) && engine.position(deck).playing) engine.pause(deck);
+    }
+  }), [engine]);
   const [trim, setTrim] = useState<Record<DeckId, number>>({ A: 1, B: 1, C: 1, D: 1 });
   const [eq, setEq] = useState<Record<DeckId, Eq>>({
     A: { hi: 0.5, mid: 0.5, low: 0.5 },
@@ -1086,7 +1093,10 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     }
   };
 
+  const deckLockedForTeam = (deck: DeckId) => (deck === 'A' || deck === 'B') && isDeckLockedNow(deck);
+
   const loadDeck = (deck: DeckId, track: Track) => {
+    if (deckLockedForTeam(deck)) return;
     setBrowserTrackId(track.id);
     if (track.url || !track.relPath || !folderStateRef.current.portable) {
       applyLoad(deck, track, track.url);
@@ -1139,6 +1149,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   };
 
   const play = async (deck: DeckId) => {
+    if (deckLockedForTeam(deck)) return;
     const was = engine.position(deck).playing;
     await engine.toggle(deck);
     if (!was && engine.position(deck).playing) {
@@ -1150,6 +1161,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   };
 
   const cueDown = async (deck: DeckId) => {
+    if (deckLockedForTeam(deck)) return;
     const pos = engine.position(deck);
     const at = cueRef.current[deck] || 0;
     if (pos.playing) {
@@ -1287,6 +1299,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
 
   /** Pad press in the current pad mode. Used by both the on-screen pads and MIDI pads. */
   const padDown = (deck: DeckId, index: number) => {
+    if (deckLockedForTeam(deck)) return;
     const pad = Math.max(0, Math.min(7, Math.trunc(index)));
     const mode = padModesRef.current[deck] ?? 'cue';
     if (mode === 'cue') {
@@ -1477,6 +1490,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     const [kind, a, b] = action.split(':');
     const deck = a as DeckId;
     if (kind === 'shift') return;
+    // A locked deck ignores every controller action, including load, play and cue.
+    if ((deck === 'A' || deck === 'B') && isDeckLockedNow(deck)) return;
     if (kind === 'browse' && edge === 'cc') {
       const delta = relativeDelta(raw);
       if (delta) browse(delta > 0 ? 1 : -1);

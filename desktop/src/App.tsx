@@ -19,6 +19,8 @@ import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, patchBroadcast, readBroadcast, writeBroadcast } from './broadcastSession';
 import { publicSiteBase, publishStudioAir, publishStudioBreakdown, publishStudioLive, readStudioAccount } from './liveCatalog';
 import { createChannel, currentChannel, refreshChannels, useChannels } from './channels';
+import { markTeamLiveQuiet, useTeamLive, useTeamOnAirName, useTeamSession } from './team/teamStore';
+import { onAirDisplay } from './team/teamLogic';
 import { buildStudioBreakdown } from './liveBreakdown';
 import type { LiveBreakdown } from '../../shared/liveBreakdown';
 import { currentAirPublish } from './airPublish';
@@ -76,6 +78,9 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const { selected: selectedChannel } = useChannels();
   const selectedChannelRef = useRef(selectedChannel);
   selectedChannelRef.current = selectedChannel;
+  useTeamSession(selectedChannel?.id ?? null, signedIn);
+  const teamOnAirName = useTeamOnAirName();
+  const teamLive = useTeamLive();
   useEngineMics(engine, role === 'dj' ? 'dj' : role === 'production' ? 'production' : 'host');
 
   useEffect(() => onStudioRoleChange(() => {
@@ -351,7 +356,12 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       }
       setLiveSince(liveSinceRef.current);
       if (next.state === 'live') {
-        if (!wasLiveRef.current) peakListenersRef.current = 0;
+        if (!wasLiveRef.current) {
+          peakListenersRef.current = 0;
+          // Mark the channel team live session and host history through the existing API.
+          const teamStationId = selectedChannelRef.current?.id || currentChannel()?.id;
+          if (teamStationId) void markTeamLiveQuiet(teamStationId, true);
+        }
         if (readBroadcast().phase !== 'on-air') {
           const snapshot = captureAirSnapshot({
             playlistTitles: playlistRef.current.map((item) => item.title),
@@ -374,6 +384,8 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
             isLive: false,
             listenUrl: '',
           }).catch(() => undefined);
+          const teamStationId = selectedChannelRef.current?.id || currentChannel()?.id;
+          if (teamStationId) void markTeamLiveQuiet(teamStationId, false);
         }
         peakListenersRef.current = 0;
       }
@@ -989,9 +1001,15 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
 
   const updater = useUpdater();
   const onAir = live || air.phase === 'on-air';
+  const sessionOnAir = onAir || teamLive;
+  const titleChannelName = selectedChannel?.name || stationName || air.stationName || 'FREQ channel';
+  const onAirTitleName = onAirDisplay({ onAirName: teamOnAirName, channelName: titleChannelName, onAir: sessionOnAir });
   useEffect(() => {
     window.freqUpdater?.setOnAir(onAir);
   }, [onAir]);
+  useEffect(() => {
+    document.title = sessionOnAir ? `${onAirTitleName} · On air · FREQ Studio` : `${onAirTitleName} · FREQ Studio`;
+  }, [sessionOnAir, onAirTitleName]);
 
   if (!signedIn) {
     return (

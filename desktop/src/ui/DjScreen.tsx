@@ -20,6 +20,7 @@ import { Meter } from './Meter';
 import { VFader } from './Dock';
 import { ScrollWave, StackWave } from './ProWave';
 import { isLiteMode } from '../perf';
+import { useDeckLock } from '../team/teamStore';
 
 const PAD_MODES = [
   { id: 'cue', label: 'HOT CUE', short: 'HOT' },
@@ -124,6 +125,7 @@ function DeckPanel({
   compact?: boolean;
 }) {
   const state = desk.decks[id];
+  const lock = useDeckLock(id);
   const [playing, setPlaying] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const [cueing, setCueing] = useState(false);
@@ -442,7 +444,7 @@ function DeckPanel({
 
   return (
     <section
-      className={`dj2-deck dj2-deck-${id.toLowerCase()} ${compact ? 'dj2-deck-compact' : ''} ${playing ? 'dj2-deck-live' : ''} ${flash ? 'dj2-deck-flash' : ''} ${state.loading ? 'dj2-deck-loading' : ''}`}
+      className={`dj2-deck dj2-deck-${id.toLowerCase()} ${compact ? 'dj2-deck-compact' : ''} ${playing ? 'dj2-deck-live' : ''} ${flash ? 'dj2-deck-flash' : ''} ${state.loading ? 'dj2-deck-loading' : ''} ${lock.locked ? 'dj2-deck-locked' : ''}`}
       style={{ ['--deck' as string]: DECK_COLOR[id], ['--art' as string]: artColor }}
       onDragOver={(event) => event.preventDefault()}
       onDrop={dropTrack}
@@ -476,6 +478,13 @@ function DeckPanel({
         </div>
         <button type="button" className="dj2-eject" disabled={!loaded} onClick={() => desk.eject(id)} title="Eject track" aria-label={`Eject deck ${id}`}>⏏</button>
       </div>
+
+      {lock.locked && (
+        <div className="dj2-deck-lock" role="status">
+          <b>{lock.title}</b>
+          <span>{lock.line}</span>
+        </div>
+      )}
 
       {compact && (
         <div className="dj2-mini-wave">

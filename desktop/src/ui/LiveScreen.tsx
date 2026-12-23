@@ -17,6 +17,9 @@ import { StationScreen, useBroadcastState } from './StationScreen';
 import { ChannelPicker } from './ChannelPicker';
 import { CohostsPanel } from './CohostsPanel';
 import { useChannels } from '../channels';
+import { selectTeamForChannel, useTeamState } from '../team/teamStore';
+import { onAirLabel } from '../team/teamLogic';
+import { TeamPanel as ChannelTeamPanel } from './ChannelTeamPanel';
 import type { AirChannel } from './ProductionScreen';
 
 const PUBLIC_SITE = 'https://freq.themarkkbrandoncollective.workers.dev';
@@ -94,8 +97,10 @@ function LiveDashboard(props: {
   const [hostName, setHostName] = useState(() => readStationDetails().host.trim());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [cohostsOpen, setCohostsOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const { selected: selectedChannel } = useChannels();
+  const teamState = useTeamState();
   const chatList = useRef<HTMLDivElement>(null);
   const chatBase = props.role === 'producer' ? LOCAL_HOST : readHostBase();
 
@@ -226,6 +231,9 @@ function LiveDashboard(props: {
   };
 
   const onAir = props.live || air.phase === 'on-air';
+  const team = selectTeamForChannel(teamState, selectedChannel?.id ?? null);
+  const sessionOnAir = onAir || Boolean(team?.live);
+  const onAirNameText = onAirLabel({ team, channelName: selectedChannel?.name || stationName, onAir: sessionOnAir });
   const starting = props.status === 'starting';
   const ending = props.stopping || props.status === 'stopping';
   const phaseText = streamLabel(props.live, air.phase, props.status);
@@ -273,11 +281,17 @@ function LiveDashboard(props: {
       <section className="fd-hero">
         <div className="fd-hero-top">
           <span className={`fd-pill ${onAir ? 'on' : props.status === 'error' ? 'err' : ''}`}><i />{phaseText}</span>
-          <button type="button" className="fd-more-btn" onClick={() => setMoreOpen(true)} title="Decks, co-hosts, station picture and broadcast details">
-            More <span aria-hidden="true">⋯</span>
-          </button>
+          <div className="fd-hero-tools">
+            <button type="button" className="fd-more-btn fd-team-btn" onClick={() => setTeamOpen(true)} title="Invite your team, set deck holders and hand over a deck">
+              Channel team
+            </button>
+            <button type="button" className="fd-more-btn" onClick={() => setMoreOpen(true)} title="Decks, co-hosts, station picture and broadcast details">
+              More <span aria-hidden="true">⋯</span>
+            </button>
+          </div>
         </div>
         <h1>Hello, {greetingName}!</h1>
+        <p className="fd-onair-line"><span>{sessionOnAir ? 'On air' : 'Channel'}</span><b>{onAirNameText}</b></p>
         <p className={`fd-state ${onAir ? 'on' : ''}`}>
           {onAir && <i className="fd-live-dot" aria-hidden="true" />}
           <span>{stateLine}</span>
@@ -417,6 +431,14 @@ function LiveDashboard(props: {
                 </button>
               </section>
 
+              <section className="fd-more-card fd-more-team">
+                <h3>Channel team</h3>
+                <p className="fd-help">Invite your team, pick who holds Deck A and Deck B, and hand a deck over during a show.</p>
+                <button type="button" className="fd-soft-btn" onClick={() => { setMoreOpen(false); setTeamOpen(true); }}>
+                  Open channel team
+                </button>
+              </section>
+
               <section className="fd-more-card fd-more-visual">
                 <h3>Picture on your station page</h3>
                 <LiveVisualDock compact />
@@ -447,6 +469,20 @@ function LiveDashboard(props: {
               <button type="button" className="btn btn-sm" onClick={() => setCohostsOpen(false)}>Close</button>
             </div>
             <CohostsPanel />
+          </div>
+        </div>
+      )}
+
+      {teamOpen && (
+        <div className="tm-modal-backdrop" role="dialog" aria-modal="true" aria-label="Channel team">
+          <div className="tm-modal">
+            <div className="tm-modal-head">
+              <span>Channel team</span>
+              <button type="button" className="btn btn-sm" onClick={() => setTeamOpen(false)}>Close</button>
+            </div>
+            <div className="tm-modal-body">
+              <ChannelTeamPanel stationId={selectedChannel?.id ?? null} channelName={selectedChannel?.name} />
+            </div>
           </div>
         </div>
       )}
