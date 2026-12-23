@@ -1,36 +1,44 @@
 /* ============================================================
-   FREQ Studio — design tokens (product UI system)
-   Brand: FREQ blue + FREQ orange on deep navy.
-   Spacing, type, radii, borders, shadows, motion and accents.
+   FREQ Studio 1.4.7 — design tokens
+   Shared theme: black, charcoal and faded muted green.
+   Mirrors shared/freqTheme.ts so the Studio app and the website match.
    ============================================================ */
 :root {
-  /* Brand */
-  --fq-blue: #2f7dff;
-  --fq-blue-bright: #6aaeff;
-  --fq-blue-deep: #0d3c94;
-  --fq-orange: #ff7a1a;
-  --fq-orange-bright: #ffa34d;
-  --fq-orange-deep: #a53d00;
-  --fq-green: #2fe08a;
-  --fq-red: #ff4664;
+  color-scheme: dark;
+
+  /* Brand (legacy names kept so older component CSS resolves to the new brand) */
+  --fq-blue: #8fae7b;
+  --fq-blue-bright: #adc899;
+  --fq-blue-deep: #121612;
+  --fq-orange: #6e8a5e;
+  --fq-orange-bright: #8fae7b;
+  --fq-orange-deep: #121612;
+  --fq-green-token: #8fae7b;
+  --fq-green: #8fae7b;
+  --fq-green-bright: #adc899;
+  --fq-green-dim: #6e8a5e;
+  --fq-green-deep: #121612;
+  --fq-green-ink: #0b100a;
+  --fq-red: #b58f8f;
 
   /* Surfaces */
-  --fq-bg: #050912;
-  --fq-bg-raise: #0a111e;
-  --fq-surface: #0e1829;
-  --fq-surface-2: #13213a;
-  --fq-surface-3: #1b2d4b;
-  --fq-inset: #070d18;
+  --fq-black: #080a08;
+  --fq-bg: #0b0d0b;
+  --fq-bg-raise: #0e110e;
+  --fq-surface: #121612;
+  --fq-surface-2: #171c17;
+  --fq-surface-3: #1d241c;
+  --fq-inset: #080a08;
 
   /* Lines */
-  --fq-line: rgba(140, 175, 235, 0.14);
-  --fq-line-strong: rgba(150, 190, 255, 0.28);
-  --fq-line-accent: rgba(106, 174, 255, 0.55);
+  --fq-line: #252c24;
+  --fq-line-strong: #384235;
+  --fq-line-accent: rgba(143, 174, 123, 0.5);
 
   /* Type */
-  --fq-text: #eef4ff;
-  --fq-text-dim: #97a9c6;
-  --fq-text-faint: #62738f;
+  --fq-text: #e7ece4;
+  --fq-text-dim: #9aa394;
+  --fq-text-faint: #6e776b;
   --fq-font-ui: Inter, 'Segoe UI', system-ui, sans-serif;
   --fq-font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --fq-fs-label: 11px;
@@ -49,23 +57,23 @@
   --fq-s6: 24px;
   --fq-s7: 32px;
 
-  /* Radii */
-  --fq-r-xs: 6px;
-  --fq-r-sm: 8px;
-  --fq-r-md: 12px;
-  --fq-r-lg: 16px;
-  --fq-r-xl: 22px;
+  /* Radii — tight and production-clean */
+  --fq-r-xs: 4px;
+  --fq-r-sm: 6px;
+  --fq-r-md: 8px;
+  --fq-r-lg: 10px;
+  --fq-r-xl: 12px;
   --fq-r-pill: 999px;
 
-  /* Elevation */
-  --fq-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --fq-shadow-2: 0 8px 22px rgba(0, 0, 0, 0.38);
-  --fq-shadow-3: 0 18px 46px rgba(0, 0, 0, 0.5);
-  --fq-glow-blue: 0 0 0 1px rgba(106, 174, 255, 0.35), 0 0 24px rgba(47, 125, 255, 0.28);
-  --fq-glow-orange: 0 0 0 1px rgba(255, 163, 77, 0.38), 0 0 24px rgba(255, 122, 26, 0.28);
+  /* Elevation: flat. No glow, no blur. */
+  --fq-shadow-1: none;
+  --fq-shadow-2: none;
+  --fq-shadow-3: none;
+  --fq-glow-blue: none;
+  --fq-glow-orange: none;
 
   /* Focus ring */
-  --fq-focus: 0 0 0 2px var(--fq-bg), 0 0 0 4px var(--fq-blue-bright);
+  --fq-focus: 0 0 0 2px var(--fq-bg), 0 0 0 3px var(--fq-green);
 
   /* Control heights */
   --fq-h-sm: 28px;
@@ -74,15 +82,15 @@
 
   /* Motion */
   --fq-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --fq-fast: 120ms;
-  --fq-med: 200ms;
-  --fq-slow: 320ms;
+  --fq-fast: 100ms;
+  --fq-med: 160ms;
+  --fq-slow: 240ms;
 
-  /* Deck colours: A blue, B orange, C green, D violet */
-  --fq-deck-a: #2f8cff;
-  --fq-deck-b: #ff7a1a;
-  --fq-deck-c: #2fd98a;
-  --fq-deck-d: #a970ff;
+  /* Decks: four faded-green shades so decks stay distinct but on brand */
+  --fq-deck-a: #8fae7b;
+  --fq-deck-b: #6e8a5e;
+  --fq-deck-c: #adc899;
+  --fq-deck-d: #7f9b87;
 }
 
 /* Legacy token bridge: older component CSS reads these names. */
@@ -98,14 +106,14 @@
   --dim: var(--fq-text-dim);
   --faint: var(--fq-text-faint);
   --go: var(--fq-green);
-  --go-dim: #12633f;
+  --go-dim: #252c24;
   --stop: var(--fq-red);
-  --stop-dim: #7a1d33;
-  --accent: var(--fq-blue-bright);
-  --neon: var(--fq-orange);
-  --hot: var(--fq-orange-bright);
-  --glass: rgba(14, 24, 41, 0.72);
-  --glass-strong: rgba(10, 17, 30, 0.88);
+  --stop-dim: #8a6a6a;
+  --accent: var(--fq-green-bright);
+  --neon: var(--fq-green);
+  --hot: var(--fq-green-bright);
+  --glass: var(--fq-surface);
+  --glass-strong: var(--fq-surface-2);
   --deck-a: var(--fq-deck-a);
   --deck-b: var(--fq-deck-b);
   --deck-c: var(--fq-deck-c);

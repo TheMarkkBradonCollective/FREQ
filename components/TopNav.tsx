@@ -82,7 +82,7 @@ const TopNav: React.FC<TopNavProps> = ({
   );
 
   return (
-    <header className="safe-top sticky top-0 z-40 border-b border-white/10 bg-[#070b13]/85 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
+    <header className="safe-top sticky top-0 z-40 border-b border-white/10 bg-[#2a3725]/85 backdrop-blur-xl shadow-none">
       <div className="flex h-[54px] items-center gap-1 px-3 sm:px-4 md:h-[60px] md:gap-1.5 md:px-4 lg:h-16 lg:gap-2 lg:px-6">
         <button type="button" onClick={() => onTab('HOME')} className="mr-2 flex items-center gap-2 rounded-xl px-1 py-1 hover:bg-tw-hover md:mr-2 md:shrink-0 lg:mr-5 lg:gap-2.5" aria-label="FREQ home">
           <span className="freq-nav-icon lg:h-9 lg:w-9 lg:rounded-xl">

@@ -3,15 +3,15 @@
    ====================================================================== */
 
 .dj-screen.djv {
-  --djv-bg: #070a0f;
-  --djv-panel: #0c1118;
-  --djv-panel2: #111823;
-  --djv-line: #1b2431;
-  --djv-line2: #263345;
-  --djv-text: #e9eef5;
-  --djv-dim: #8593a6;
-  --djv-faint: #5c6b7e;
-  --djv-cyan: #20b8ff;
+  --djv-bg: #121612;
+  --djv-panel: #121612;
+  --djv-panel2: #121612;
+  --djv-line: #121612;
+  --djv-line2: #252c24;
+  --djv-text: #e7ece4;
+  --djv-dim: #9aa394;
+  --djv-faint: #9aa394;
+  --djv-cyan: #adc899;
   gap: 8px;
 }
 .djv * {
@@ -26,7 +26,7 @@
   gap: 12px;
   min-height: 46px;
   padding: 5px 10px;
-  background: linear-gradient(180deg, #111925, #0a0f16);
+  background: linear-gradient(180deg, #121612, #121612);
   border: 1px solid var(--djv-line);
   border-radius: 10px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
@@ -43,8 +43,8 @@
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: linear-gradient(145deg, #2cc4ff, #1463d6);
-  color: #03111f;
+  background: linear-gradient(145deg, #adc899, #8fae7b);
+  color: #121612;
   font-weight: 900;
   font-size: 12px;
   letter-spacing: 0.04em;
@@ -79,7 +79,7 @@
   padding: 0 9px;
   border-radius: 7px;
   border: 1px solid var(--djv-line2);
-  background: #0b1118;
+  background: #121612;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -93,21 +93,21 @@
   background: var(--djv-faint);
 }
 .djv-net-on {
-  color: #7be3ad;
+  color: #adc899;
   border-color: rgba(25, 211, 107, 0.35);
 }
 .djv-net-on i {
-  background: #19d36b;
-  box-shadow: 0 0 6px #19d36b;
+  background: #6e8a5e;
+  box-shadow: 0 0 6px #6e8a5e;
 }
 .djv-net-off {
-  color: #ffcc66;
+  color: #adc899;
   border-color: rgba(255, 176, 32, 0.45);
   background: rgba(255, 176, 32, 0.08);
 }
 .djv-net-off i {
-  background: #ffb020;
-  box-shadow: 0 0 6px #ffb020;
+  background: #adc899;
+  box-shadow: 0 0 6px #adc899;
 }
 .djv-decks-ctl {
   display: inline-flex;
@@ -116,7 +116,7 @@
   padding: 2px;
   border: 1px solid var(--djv-line);
   border-radius: 8px;
-  background: #080c12;
+  background: #121612;
 }
 .djv-deck-count {
   font-size: 9px;
@@ -133,8 +133,8 @@
   padding: 0 9px;
   border: 1px solid var(--djv-line2);
   border-radius: 7px;
-  background: linear-gradient(#121a25, #0c121a);
-  color: #9fb0c4;
+  background: linear-gradient(#121612, #121612);
+  color: #adc899;
   font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.07em;
@@ -142,7 +142,7 @@
   white-space: nowrap;
 }
 .djv-chip:hover:not(:disabled) {
-  border-color: #3d5270;
+  border-color: #6e8a5e;
   color: #fff;
 }
 .djv-chip:disabled {
@@ -150,14 +150,14 @@
   cursor: default;
 }
 .djv-chip.on {
-  background: color-mix(in srgb, var(--djv-cyan) 24%, #0c121a);
+  background: color-mix(in srgb, var(--djv-cyan) 24%, #121612);
   border-color: var(--djv-cyan);
   color: #fff;
 }
 .djv-chip.djv-rec-on {
   background: rgba(255, 59, 71, 0.18);
-  border-color: #ff3b47;
-  color: #ffc7cb;
+  border-color: #b58f8f;
+  color: #d6bcbc;
 }
 
 /* --- controller pill + picker --- */
@@ -174,44 +174,44 @@
   gap: 10px;
   height: 36px;
   padding: 0 11px;
-  border: 1px solid #1e2a38;
+  border: 1px solid #252c24;
   border-radius: 9px;
-  background: linear-gradient(180deg, #0e1621, #0a1017);
+  background: linear-gradient(180deg, #121612, #121612);
   cursor: pointer;
   text-align: left;
 }
 .djv-ctrl-pill:hover {
-  border-color: #30445c;
+  border-color: #252c24;
 }
 .djv-ctrl-dot {
   flex: none;
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #4a5666;
+  background: #9aa394;
 }
 .djv-ctrl-ok {
   border-color: rgba(25, 211, 107, 0.42);
-  background: linear-gradient(90deg, rgba(25, 211, 107, 0.12), #0a1017 60%);
+  background: linear-gradient(90deg, rgba(25, 211, 107, 0.12), #121612 60%);
 }
 .djv-ctrl-ok .djv-ctrl-dot {
-  background: #19d36b;
-  box-shadow: 0 0 10px #19d36b;
+  background: #6e8a5e;
+  box-shadow: 0 0 10px #6e8a5e;
 }
 .djv-ctrl-warn {
   border-color: rgba(255, 176, 32, 0.5);
-  background: linear-gradient(90deg, rgba(255, 176, 32, 0.12), #0a1017 60%);
+  background: linear-gradient(90deg, rgba(255, 176, 32, 0.12), #121612 60%);
 }
 .djv-ctrl-warn .djv-ctrl-dot {
-  background: #ffb020;
-  box-shadow: 0 0 9px #ffb020;
+  background: #adc899;
+  box-shadow: 0 0 9px #adc899;
 }
 .djv-ctrl-wait .djv-ctrl-dot {
-  background: #20b8ff;
+  background: #adc899;
   animation: djv-pulse 1.1s ease-in-out infinite;
 }
 .djv-ctrl-off .djv-ctrl-dot {
-  background: #6b7a8d;
+  background: #9aa394;
 }
 @keyframes djv-pulse {
   50% {
@@ -244,11 +244,11 @@
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #bfe3ff;
+  color: #e7ece4;
   padding: 2px 7px;
   border-radius: 999px;
-  border: 1px solid #294a68;
-  background: #0e2233;
+  border: 1px solid #252c24;
+  background: #121612;
 }
 .djv-ctrl-caret {
   flex: none;
@@ -265,8 +265,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: linear-gradient(180deg, #121b28, #090e15);
-  border: 1px solid #26364b;
+  background: linear-gradient(180deg, #121612, #121612);
+  border: 1px solid #252c24;
   border-radius: 12px;
   box-shadow: 0 26px 70px rgba(0, 0, 0, 0.68);
 }
@@ -295,7 +295,7 @@
   padding: 9px 10px;
   border-radius: 9px;
   border: 1px solid var(--djv-line2);
-  background: #0a1017;
+  background: #121612;
 }
 .djv-ctrl-status b {
   display: block;
@@ -316,26 +316,26 @@
   background: rgba(25, 211, 107, 0.08);
 }
 .djv-ctrl-status-ok .djv-ctrl-dot {
-  background: #19d36b;
-  box-shadow: 0 0 8px #19d36b;
+  background: #6e8a5e;
+  box-shadow: 0 0 8px #6e8a5e;
 }
 .djv-ctrl-status-warn {
   border-color: rgba(255, 176, 32, 0.45);
   background: rgba(255, 176, 32, 0.08);
 }
 .djv-ctrl-status-warn .djv-ctrl-dot {
-  background: #ffb020;
+  background: #adc899;
 }
 .djv-ctrl-status-wait .djv-ctrl-dot {
-  background: #20b8ff;
+  background: #adc899;
 }
 .djv-ctrl-tip {
   margin: 0;
   padding: 8px 10px;
   border-radius: 8px;
-  background: #0b131d;
-  border: 1px dashed #24364a;
-  color: #a9bccf;
+  background: #121612;
+  border: 1px dashed #252c24;
+  color: #e7ece4;
   font-size: 10.5px;
   line-height: 1.5;
 }
@@ -363,17 +363,17 @@
   padding: 8px 9px;
   border: 1px solid var(--djv-line);
   border-radius: 9px;
-  background: #0b1119;
+  background: #121612;
   cursor: pointer;
   text-align: left;
 }
 .djv-ctrl-row:hover {
-  border-color: #33496a;
-  background: #0e1622;
+  border-color: #6e8a5e;
+  background: #121612;
 }
 .djv-ctrl-row-on {
   border-color: rgba(25, 211, 107, 0.55);
-  background: linear-gradient(90deg, rgba(25, 211, 107, 0.12), #0b1119 70%);
+  background: linear-gradient(90deg, rgba(25, 211, 107, 0.12), #121612 70%);
 }
 .djv-ctrl-row-icon {
   flex: none;
@@ -382,12 +382,12 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: linear-gradient(145deg, #1d2b3d, #101824);
-  border: 1px solid #2a3b50;
+  background: linear-gradient(145deg, #252c24, #121612);
+  border: 1px solid #252c24;
   font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.04em;
-  color: #bfe3ff;
+  color: #e7ece4;
 }
 .djv-ctrl-row-main {
   flex: 1;
@@ -416,17 +416,17 @@
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--djv-line2);
-  color: #bfe3ff;
-  background: #0e2233;
+  color: #e7ece4;
+  background: #121612;
 }
 .djv-ctrl-badge.on {
   border-color: rgba(25, 211, 107, 0.55);
-  color: #8ff0bd;
+  color: #e7ece4;
   background: rgba(25, 211, 107, 0.12);
 }
 .djv-ctrl-badge.warn {
   border-color: rgba(255, 176, 32, 0.5);
-  color: #ffd489;
+  color: #e7ece4;
   background: rgba(255, 176, 32, 0.1);
 }
 .djv-ctrl-foot {
@@ -437,7 +437,7 @@
 .djv-ctrl-detail {
   padding: 9px 10px;
   border-radius: 8px;
-  background: #080d13;
+  background: #121612;
   border: 1px solid var(--djv-line);
   font-size: 10.5px;
   line-height: 1.5;
@@ -478,7 +478,7 @@
   flex-direction: column;
   gap: 5px;
   padding: 7px;
-  background: linear-gradient(180deg, #101722, #090d13);
+  background: linear-gradient(180deg, #121612, #121612);
   border: 1px solid var(--djv-line);
   border-top: 2px solid var(--deck);
   border-radius: 10px;
@@ -502,7 +502,7 @@
   height: 28px;
   border-radius: 7px;
   background: var(--deck);
-  color: #041018;
+  color: #121612;
   font-size: 14px;
   font-weight: 900;
 }
@@ -531,14 +531,14 @@
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--djv-line2);
-  background: #0a1017;
+  background: #121612;
   font-size: 8.5px;
   font-weight: 800;
   letter-spacing: 0.12em;
   color: var(--djv-dim);
 }
 .djv-deck-state.on {
-  color: #041018;
+  color: #121612;
   background: var(--deck);
   border-color: var(--deck);
 }
@@ -548,12 +548,12 @@
   height: 28px;
   border: 1px solid var(--djv-line2);
   border-radius: 7px;
-  background: #0c121a;
+  background: #121612;
   cursor: pointer;
-  color: #a9b8ca;
+  color: #e7ece4;
 }
 .djv-icon-btn:hover:not(:disabled) {
-  border-color: #3d5270;
+  border-color: #6e8a5e;
   color: #fff;
 }
 .djv-icon-btn:disabled {
@@ -567,8 +567,8 @@
   min-width: 0;
 }
 .djv-wave-box .wave {
-  background: #05080c;
-  border: 1px solid #17212d;
+  background: #121612;
+  border: 1px solid #121612;
   border-radius: 6px;
 }
 .djv-wave-box .wave-scroll {
@@ -582,8 +582,8 @@
   display: grid;
   grid-template-columns: 1.25fr 0.8fr 0.85fr 1fr 1fr;
   gap: 1px;
-  background: #131c28;
-  border: 1px solid #18222f;
+  background: #121612;
+  border: 1px solid #121612;
   border-radius: 7px;
   overflow: hidden;
 }
@@ -593,7 +593,7 @@
   align-items: center;
   gap: 1px;
   padding: 3px 4px 4px;
-  background: #0a1017;
+  background: #121612;
   min-width: 0;
 }
 .djv-readout span {
@@ -615,7 +615,7 @@
   color: var(--deck);
 }
 .djv-readout-key b {
-  color: #d9e6f7;
+  color: #e7ece4;
 }
 .djv-deck-main {
   display: grid;
@@ -638,8 +638,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 50%, #131c28 0%, #090d13 72%);
-  border: 2px solid color-mix(in srgb, var(--deck) 45%, #1b2635);
+  background: radial-gradient(circle at 50% 50%, #121612 0%, #121612 72%);
+  border: 2px solid color-mix(in srgb, var(--deck) 45%, #121612);
   box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.85), 0 8px 20px rgba(0, 0, 0, 0.5);
   cursor: grab;
   touch-action: none;
@@ -658,8 +658,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: repeating-radial-gradient(circle at 50% 50%, #1a2432 0 2px, #0e141d 2px 4px);
-  border: 1px solid #2a394d;
+  background: repeating-radial-gradient(circle at 50% 50%, #121612 0 2px, #121612 2px 4px);
+  border: 1px solid #252c24;
   will-change: transform;
 }
 .djv-disc-groove {
@@ -681,7 +681,7 @@
 .djv-disc-label span {
   font-size: 15px;
   font-weight: 900;
-  color: #041018;
+  color: #121612;
 }
 .djv-disc-marker {
   position: absolute;
@@ -702,7 +702,7 @@
   padding: 1px 7px;
   border-radius: 999px;
   background: rgba(3, 7, 11, 0.78);
-  border: 1px solid #253447;
+  border: 1px solid #252c24;
   font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -711,7 +711,7 @@
 }
 .djv-platter-live .djv-platter-cap {
   color: var(--deck);
-  border-color: color-mix(in srgb, var(--deck) 50%, #253447);
+  border-color: color-mix(in srgb, var(--deck) 50%, #252c24);
 }
 .djv-platter-actions {
   display: flex;
@@ -722,9 +722,9 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--deck) 55%, #1b2635);
-  background: linear-gradient(#18222f, #0d131c);
-  color: #dbe7f5;
+  border: 1px solid color-mix(in srgb, var(--deck) 55%, #121612);
+  background: linear-gradient(#121612, #121612);
+  color: #e7ece4;
   font-size: 13px;
   cursor: pointer;
 }
@@ -734,7 +734,7 @@
 .djv-play-on {
   background: var(--deck);
   border-color: var(--deck);
-  color: #041018;
+  color: #121612;
   box-shadow: 0 0 16px color-mix(in srgb, var(--deck) 45%, transparent);
 }
 .djv-play:disabled,
@@ -746,9 +746,9 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 7px;
-  border: 1px solid #2c3c52;
-  background: linear-gradient(#172130, #0d131c);
-  color: #cfe0f4;
+  border: 1px solid #252c24;
+  background: linear-gradient(#121612, #121612);
+  color: #e7ece4;
   font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.1em;
@@ -760,7 +760,7 @@
 }
 .djv-cue:active:not(:disabled) {
   background: var(--deck);
-  color: #041018;
+  color: #121612;
 }
 .djv-deck-right {
   display: flex;
@@ -776,10 +776,10 @@
 .djv-btn {
   height: 22px;
   min-width: 0;
-  border: 1px solid #263447;
+  border: 1px solid #252c24;
   border-radius: 6px;
-  background: linear-gradient(#16202d, #0d131c);
-  color: #a9bacd;
+  background: linear-gradient(#121612, #121612);
+  color: #e7ece4;
   font-size: 8.5px;
   font-weight: 800;
   letter-spacing: 0.07em;
@@ -789,13 +789,13 @@
   text-overflow: ellipsis;
 }
 .djv-btn:hover {
-  border-color: #3d5270;
+  border-color: #6e8a5e;
   color: #fff;
 }
 .djv-btn.on {
   background: var(--deck);
   border-color: var(--deck);
-  color: #041018;
+  color: #121612;
 }
 .djv-pad-modes {
   display: grid;
@@ -805,9 +805,9 @@
 .djv-pad-mode {
   height: 20px;
   min-width: 0;
-  border: 1px solid #223044;
+  border: 1px solid #252c24;
   border-radius: 5px;
-  background: #0c121a;
+  background: #121612;
   color: var(--djv-dim);
   font-size: 8px;
   font-weight: 800;
@@ -819,10 +819,10 @@
 }
 .djv-pad-mode:hover {
   color: #fff;
-  border-color: #3a4f6b;
+  border-color: #6e8a5e;
 }
 .djv-pad-mode.on {
-  background: color-mix(in srgb, var(--deck) 22%, #0c121a);
+  background: color-mix(in srgb, var(--deck) 22%, #121612);
   border-color: var(--deck);
   color: #fff;
 }
@@ -834,10 +834,10 @@
 .djv-pad {
   height: 23px;
   min-width: 0;
-  border: 1px solid #263447;
+  border: 1px solid #252c24;
   border-radius: 6px;
-  background: linear-gradient(#131c28, #0b1018);
-  color: #9fb0c4;
+  background: linear-gradient(#121612, #121612);
+  color: #adc899;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -853,7 +853,7 @@
 .djv-pad.on {
   background: var(--pad, var(--deck));
   border-color: var(--pad, var(--deck));
-  color: #0b0f15;
+  color: #121612;
   box-shadow: 0 0 12px color-mix(in srgb, var(--pad, var(--deck)) 40%, transparent);
 }
 .djv-loops {
@@ -865,9 +865,9 @@
   height: 20px;
   min-width: 0;
   padding: 0 2px;
-  border: 1px solid #223044;
+  border: 1px solid #252c24;
   border-radius: 5px;
-  background: #0c121a;
+  background: #121612;
   color: var(--djv-dim);
   font-size: 8px;
   font-weight: 800;
@@ -879,12 +879,12 @@
 }
 .djv-loop-btn:hover {
   color: #fff;
-  border-color: #3a4f6b;
+  border-color: #6e8a5e;
 }
 .djv-loop-btn.on {
   background: rgba(255, 176, 32, 0.16);
-  border-color: #ffb020;
-  color: #ffe0a3;
+  border-color: #adc899;
+  color: #e7ece4;
 }
 .djv-deck-foot {
   display: flex;
@@ -926,8 +926,8 @@
   gap: 3px;
   padding: 4px 0;
   border-radius: 7px;
-  background: #080c12;
-  border: 1px solid #141d28;
+  background: #121612;
+  border: 1px solid #121612;
 }
 .djv-pitch > span {
   font-size: 7px;
@@ -989,7 +989,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  background: linear-gradient(180deg, #121a25, #090d13);
+  background: linear-gradient(180deg, #121612, #121612);
   border: 1px solid var(--djv-line);
   border-radius: 10px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
@@ -1015,7 +1015,7 @@
   align-items: stretch;
 }
 .djv-strip {
-  --deck: #8b9bb0;
+  --deck: #adc899;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -1023,8 +1023,8 @@
   align-items: center;
   gap: 5px;
   padding: 6px 4px;
-  background: linear-gradient(180deg, #0d141d, #070a0f);
-  border: 1px solid #18222f;
+  background: linear-gradient(180deg, #121612, #121612);
+  border: 1px solid #121612;
   border-radius: 8px;
 }
 .djv-strip-top {
@@ -1048,9 +1048,9 @@
 .djv-mini-btn {
   height: 20px;
   padding: 0 5px;
-  border: 1px solid #263447;
+  border: 1px solid #252c24;
   border-radius: 5px;
-  background: #0e151f;
+  background: #121612;
   color: var(--djv-dim);
   font-size: 8px;
   font-weight: 800;
@@ -1060,12 +1060,12 @@
 }
 .djv-mini-btn:hover {
   color: #fff;
-  border-color: #3d5270;
+  border-color: #6e8a5e;
 }
 .djv-mini-btn.on {
   background: var(--deck, var(--djv-cyan));
   border-color: var(--deck, var(--djv-cyan));
-  color: #041018;
+  color: #121612;
 }
 .djv-knobs {
   width: 100%;
@@ -1088,8 +1088,8 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #3a4758, #151c26 70%);
-  border: 1px solid #334153;
+  background: radial-gradient(circle at 35% 30%, #252c24, #121612 70%);
+  border: 1px solid #252c24;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .djv-knob-dial i {
@@ -1117,7 +1117,7 @@
 .djv-knob input::-webkit-slider-runnable-track {
   height: 2px;
   border-radius: 2px;
-  background: #222d3c;
+  background: #252c24;
 }
 .djv-knob input::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -1125,7 +1125,7 @@
   height: 8px;
   margin-top: -3px;
   border-radius: 50%;
-  background: #cbd5e1;
+  background: #e7ece4;
   border: 0;
 }
 .djv-knob-label {
@@ -1164,10 +1164,10 @@
   padding: 3px 0;
 }
 .djv-strip-mic {
-  --deck: #ff5c7a;
+  --deck: #d6bcbc;
 }
 .djv-strip-master {
-  --deck: #dbe7f5;
+  --deck: #e7ece4;
 }
 .djv-strip-mic .djv-mini-btn,
 .djv-strip-master .djv-mini-btn,
@@ -1179,8 +1179,8 @@
   align-items: center;
   gap: 8px;
   padding: 5px 10px;
-  background: #080c12;
-  border: 1px solid #18222f;
+  background: #121612;
+  border: 1px solid #121612;
   border-radius: 8px;
 }
 .djv-xfader .hfader {
@@ -1203,8 +1203,8 @@
   gap: 6px;
   flex-wrap: wrap;
   padding: 5px 7px;
-  background: #080c12;
-  border: 1px solid #18222f;
+  background: #121612;
+  border: 1px solid #121612;
   border-radius: 8px;
 }
 .djv-fx-label {
@@ -1217,8 +1217,8 @@
   height: 24px;
   width: auto;
   padding: 0 22px 0 6px;
-  border-color: #223044;
-  background-color: #0d141d;
+  border-color: #252c24;
+  background-color: #121612;
   font-size: 10px;
   background-position: calc(100% - 12px) 10px, calc(100% - 8px) 10px;
 }
@@ -1243,9 +1243,9 @@
   min-width: 40px;
 }
 .djv-mixer-more {
-  border: 1px solid #18222f;
+  border: 1px solid #121612;
   border-radius: 8px;
-  background: #080c12;
+  background: #121612;
   padding: 4px 8px;
 }
 .djv-mixer-more summary {
@@ -1298,7 +1298,7 @@
   border: 1px solid var(--djv-line);
   border-radius: 10px;
   overflow: hidden;
-  background: #0a0e14;
+  background: #121612;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
 }
 .djv-browser .lib-wrap,
@@ -1309,7 +1309,7 @@
   width: 176px;
   padding: 10px 8px;
   gap: 3px;
-  background: linear-gradient(180deg, #0e141d, #080c12);
+  background: linear-gradient(180deg, #121612, #121612);
   border-right: 1px solid var(--djv-line);
 }
 .djv-browser .crate {
@@ -1317,10 +1317,10 @@
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: #93a2b6;
+  color: #adc899;
 }
 .djv-browser .crate:hover {
-  background: #131c28;
+  background: #121612;
   color: #fff;
 }
 .djv-browser .crate-on,
@@ -1330,38 +1330,38 @@
   box-shadow: inset 2px 0 0 var(--djv-cyan);
 }
 .djv-browser .library {
-  background: #0a0e14;
+  background: #121612;
 }
 .djv-browser .lib-toolbar {
   padding: 8px 10px;
-  background: #0e141d;
+  background: #121612;
   border-bottom: 1px solid var(--djv-line);
   gap: 6px;
 }
 .djv-browser .lib-search {
   max-width: 320px;
   height: 28px;
-  background: #070b10;
-  border-color: #1b2634;
+  background: #121612;
+  border-color: #121612;
 }
 .djv-browser .lib-toolbar .btn {
   height: 26px;
 }
 .djv-browser .lib-head {
   height: 28px;
-  background: #0c121a;
+  background: #121612;
   border-bottom: 1px solid var(--djv-line);
-  color: #6f8096;
+  color: #9aa394;
 }
 .djv-browser .lib-row {
   height: 32px;
-  border-bottom: 1px solid #101823;
+  border-bottom: 1px solid #121612;
 }
 .djv-browser .lib-row:nth-child(even) {
-  background: #090d13;
+  background: #121612;
 }
 .djv-browser .lib-row:hover {
-  background: #132030;
+  background: #121612;
 }
 .djv-browser .lib-empty {
   color: var(--djv-dim);
@@ -1385,8 +1385,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  background: linear-gradient(180deg, #121a26, #080d13);
-  border: 1px solid #26364b;
+  background: linear-gradient(180deg, #121612, #121612);
+  border: 1px solid #252c24;
   border-radius: 14px;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
 }
@@ -1415,9 +1415,9 @@
   margin: 0;
   padding: 8px 10px;
   border-radius: 8px;
-  background: #0b131d;
-  border: 1px dashed #24364a;
-  color: #a9bccf;
+  background: #121612;
+  border: 1px dashed #252c24;
+  color: #e7ece4;
   font-size: 11px;
   line-height: 1.5;
 }
@@ -1435,9 +1435,9 @@
   gap: 8px;
   height: 30px;
   padding: 0 9px;
-  border: 1px solid #1f2c3d;
+  border: 1px solid #252c24;
   border-radius: 7px;
-  background: #0c131c;
+  background: #121612;
   cursor: pointer;
   font-size: 10.5px;
   text-align: left;
@@ -1455,7 +1455,7 @@
   font-size: 9.5px;
 }
 .djv-midi-bind:hover {
-  border-color: #3a4f6b;
+  border-color: #6e8a5e;
 }
 .djv-midi-bind.on {
   border-color: var(--djv-cyan);
@@ -1465,7 +1465,7 @@
 
 .lib-row-sel,
 .lib-row-sel:nth-child(even) {
-  background: #13283c !important;
+  background: #121612 !important;
   box-shadow: inset 2px 0 0 var(--djv-cyan);
 }
 .lib-row-sel .c-title {
@@ -1487,13 +1487,13 @@
   align-items: center;
   gap: 10px;
   padding: 9px 11px;
-  border: 1px solid #24364a;
+  border: 1px solid #252c24;
   border-radius: 9px;
-  background: linear-gradient(180deg, #0e1a26, #091018);
+  background: linear-gradient(180deg, #121612, #121612);
 }
 .djv-midi-test.on {
-  border-color: #1fa45a;
-  background: linear-gradient(180deg, #0c2618, #08160f);
+  border-color: #6e8a5e;
+  background: linear-gradient(180deg, #121612, #121612);
   box-shadow: 0 0 20px rgba(25, 211, 107, 0.16);
 }
 .djv-midi-lamp {
@@ -1501,13 +1501,13 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #2a3440;
-  box-shadow: inset 0 0 0 2px #111820, 0 0 8px rgba(0, 0, 0, 0.6);
+  background: #252c24;
+  box-shadow: inset 0 0 0 2px #121612, 0 0 8px rgba(0, 0, 0, 0.6);
   transition: background 0.08s, box-shadow 0.08s;
 }
 .djv-midi-test.on .djv-midi-lamp {
-  background: #19d36b;
-  box-shadow: inset 0 0 0 2px #0a4222, 0 0 16px #19d36b;
+  background: #6e8a5e;
+  box-shadow: inset 0 0 0 2px #121612, 0 0 16px #6e8a5e;
 }
 .djv-midi-test-text {
   flex: 1;
@@ -1516,7 +1516,7 @@
 .djv-midi-test-text b {
   display: block;
   font-size: 11.5px;
-  color: #e9f3ff;
+  color: #e7ece4;
 }
 .djv-midi-test-text span {
   display: block;
@@ -1536,9 +1536,9 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid #1d2b3c;
+  border: 1px solid #252c24;
   border-radius: 9px;
-  background: #070b10;
+  background: #121612;
   overflow: hidden;
 }
 .djv-midi-mon-head {
@@ -1546,14 +1546,14 @@
   justify-content: space-between;
   gap: 10px;
   padding: 5px 9px;
-  background: #0c1219;
-  border-bottom: 1px solid #182331;
+  background: #121612;
+  border-bottom: 1px solid #121612;
   font-size: 9px;
   letter-spacing: 0.12em;
   color: var(--djv-dim);
 }
 .djv-midi-mon-head b {
-  color: #9fc0e2;
+  color: #e7ece4;
   font-weight: 800;
 }
 .djv-midi-mon-head span {
@@ -1582,9 +1582,9 @@
   gap: 8px;
   min-height: 23px;
   padding: 0 3px;
-  border-bottom: 1px solid #101822;
+  border-bottom: 1px solid #121612;
   font-size: 10px;
-  color: #9aacbf;
+  color: #adc899;
 }
 .djv-midi-msg:last-child {
   border-bottom: 0;
@@ -1592,13 +1592,13 @@
 .djv-midi-msg code {
   font-family: var(--mono);
   font-size: 9.5px;
-  color: #d9e6f5;
+  color: #e7ece4;
   white-space: nowrap;
 }
 .djv-midi-time {
   font-family: var(--mono);
   font-size: 9px;
-  color: #5f7389;
+  color: #8fae7b;
 }
 .djv-midi-desc {
   white-space: nowrap;
@@ -1609,10 +1609,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #6f8298;
+  color: #8fae7b;
 }
 .djv-midi-map.on {
-  color: #6fe0a0;
+  color: #adc899;
 }
 .djv-midi-msg.mapped {
   background: rgba(25, 211, 107, 0.035);

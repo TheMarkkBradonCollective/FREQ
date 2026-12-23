@@ -4,6 +4,7 @@ import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
 import FreqHero from './FreqHero';
+import FeedPanels from './FeedPanels';
 import DesktopHome from './DesktopHome';
 import TabletHome from './TabletHome';
 import { useLayout } from '../lib/useLayout';
@@ -46,6 +47,8 @@ interface HomeFeedProps {
   onSignUp: () => void;
   onOpenProfile?: () => void;
   onHostWifi?: () => void;
+  onOpenCharts?: () => void;
+  onOpenHistory?: () => void;
 }
 
 const Section: React.FC<{ title: string; children: React.ReactNode; action?: React.ReactNode }> = ({ title, children, action }) => (
@@ -116,6 +119,8 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   onSignUp,
   onOpenProfile,
   onHostWifi,
+  onOpenCharts,
+  onOpenHistory,
 }) => {
   const layout = useLayout();
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
@@ -135,19 +140,22 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   if (layout === 'desktop' || layout === 'tablet') {
     const Shared = layout === 'desktop' ? DesktopHome : TabletHome;
     return (
-      <Shared
-        stations={stations}
-        tab={tab}
-        query={query}
-        category={category}
-        signedIn={signedIn}
-        onCategory={onCategory}
-        onTuneIn={onTuneIn}
-        onBrowse={onBrowse}
-        onSignIn={onSignIn}
-        onSignUp={onSignUp}
-        onHostWifi={onHostWifi}
-      />
+      <>
+        {tab === 'HOME' && <FeedPanels stations={stations} onTuneIn={onTuneIn} onHistory={onOpenHistory} />}
+        <Shared
+          stations={stations}
+          tab={tab}
+          query={query}
+          category={category}
+          signedIn={signedIn}
+          onCategory={onCategory}
+          onTuneIn={onTuneIn}
+          onBrowse={onBrowse}
+          onSignIn={onSignIn}
+          onSignUp={onSignUp}
+          onHostWifi={onHostWifi}
+        />
+      </>
     );
   }
 
@@ -241,7 +249,9 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   }
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
+    <div className="h-full min-h-0 overflow-y-auto pb-4 sm:pb-6">
+      <FeedPanels stations={stations} onTuneIn={onTuneIn} onHistory={onOpenHistory} />
+      <div className="p-4 sm:p-6">
       <FreqHero
         stations={stations}
         signedIn={signedIn}
@@ -318,6 +328,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           <Grid stations={offline.filter((s) => !bundledShell || !isLocalNetworkStation(s))} onTuneIn={onTuneIn} />
         </Section>
       )}
+      </div>
     </div>
   );
 };

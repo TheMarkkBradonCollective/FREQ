@@ -79,4 +79,8 @@ export enum AppView {
   BILLING = 'BILLING',
   HOST_APPS = 'HOST_APPS',
   STAFF = 'STAFF',
+  CHARTS = 'CHARTS',
+  HISTORY = 'HISTORY',
+  FOLLOWING = 'FOLLOWING',
+  DJ = 'DJ',
 }

@@ -1,7 +1,7 @@
 {
   "name": "freq-stream",
   "productName": "FREQ Studio",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "description": "FREQ Studio — one Windows app for producer, host, DJ, sound, broadcast, digital, and crew desks",
   "main": "dist-electron/main.js",
   "author": "FREQ",
@@ -61,6 +61,10 @@
       {
         "from": "../dist",
         "to": "web"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
       }
     ],
     "publish": [
@@ -71,7 +75,8 @@
       }
     ],
     "win": {
-      "signAndEditExecutable": false,
+      "signAndEditExecutable": true,
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -92,7 +97,12 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "FREQ Studio"
+      "shortcutName": "FREQ Studio",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp"
     },
     "portable": {
       "artifactName": "FREQ-Studio-${version}-Portable.exe"

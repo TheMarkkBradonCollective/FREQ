@@ -9,7 +9,7 @@ const StreamSettingsPanel: React.FC = () => {
   const [saved, setSaved] = useState(false);
   if (!user) {
     return (
-      <p className="text-gray-500 text-sm">Sign in to configure stream settings for the desktop broadcaster.</p>
+      <p className="text-tw-text text-sm">Sign in to configure stream settings for the desktop broadcaster.</p>
     );
   }
 
@@ -33,35 +33,35 @@ const StreamSettingsPanel: React.FC = () => {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-fade-in">
-      <div className="p-4 bg-freq-electric/10 border border-freq-electric/20 rounded-xl text-sm text-gray-300">
+      <div className="p-4 bg-freq-electric/10 border border-freq-electric/20 rounded-xl text-sm text-white">
         <Radio className="w-4 h-4 inline mr-2 text-freq-electric" />
         These settings apply to your station on FREQ. Audio is sent only from{' '}
         {PLATFORM.broadcastClients[0].name} — not from this website.
       </div>
 
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-4">
+      <div className="bg-tw-card border border-tw-border rounded-xl p-6 space-y-4">
         <div>
-          <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Station title</label>
+          <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Station title</label>
           <input
             value={stationTitle}
             onChange={(e) => setStationTitle(e.target.value)}
-            className="w-full bg-black border border-zinc-700 rounded p-3 text-white focus:border-freq-neon outline-none"
+            className="w-full bg-black border border-tw-border rounded p-3 text-white focus:border-freq-neon outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Mount path</label>
+          <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Mount path</label>
           <input
             value={mount}
             onChange={(e) => setMount(e.target.value)}
-            className="w-full bg-black border border-zinc-700 rounded p-3 text-white font-mono focus:border-freq-neon outline-none"
+            className="w-full bg-black border border-tw-border rounded p-3 text-white font-mono focus:border-freq-neon outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Target bitrate (kbps)</label>
+          <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Target bitrate (kbps)</label>
           <select
             value={bitrate}
             onChange={(e) => setBitrate(e.target.value)}
-            className="w-full bg-black border border-zinc-700 rounded p-3 text-white focus:border-freq-neon outline-none"
+            className="w-full bg-black border border-tw-border rounded p-3 text-white focus:border-freq-neon outline-none"
           >
             {['128', '160', '192', '256', '320'].map((b) => (
               <option key={b} value={b}>
@@ -70,10 +70,10 @@ const StreamSettingsPanel: React.FC = () => {
             ))}
           </select>
         </div>
-        <div className="pt-2 border-t border-zinc-800">
-          <p className="text-xs text-gray-500 uppercase mb-2">Ingest credentials (read-only)</p>
-          <p className="font-mono text-xs text-gray-400 break-all">Key: {user.stream.streamKey}</p>
-          <p className="font-mono text-xs text-gray-400">
+        <div className="pt-2 border-t border-tw-border">
+          <p className="text-xs text-tw-text uppercase mb-2">Ingest credentials (read-only)</p>
+          <p className="font-mono text-xs text-tw-text break-all">Key: {user.stream.streamKey}</p>
+          <p className="font-mono text-xs text-tw-text">
             Server: {user.stream.icecastHost}:{user.stream.icecastPort}
           </p>
         </div>

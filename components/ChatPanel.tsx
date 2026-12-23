@@ -3,7 +3,7 @@ import { Crown, Gem, Music, Send, ShieldCheck, Star, X } from 'lucide-react';
 import type { ChatMessage } from '../types';
 import type { UserAccount } from '../types/user';
 
-const REACTIONS = ['🔥', '❤️', '💯', '👏'];
+const REACTIONS = ['+1', '♥', '★', '♪'];
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -19,10 +19,10 @@ interface ChatPanelProps {
 
 const Badge: React.FC<{ kind: 'host' | 'mod' | 'sub' | 'vip' }> = ({ kind }) => {
   const common = 'mr-1 inline h-3.5 w-3.5 -translate-y-px align-middle';
-  if (kind === 'host') return <Crown className={`${common} text-[#ff4ecd]`} fill="currentColor" aria-label="Host" />;
-  if (kind === 'mod') return <ShieldCheck className={`${common} text-[#19d36b]`} aria-label="Moderator" />;
+  if (kind === 'host') return <Crown className={`${common} text-[#adc899]`} fill="currentColor" aria-label="Host" />;
+  if (kind === 'mod') return <ShieldCheck className={`${common} text-[#6e8a5e]`} aria-label="Moderator" />;
   if (kind === 'sub') return <Star className={`${common} text-tw-purple-l`} fill="currentColor" aria-label="Subscriber" />;
-  return <Gem className={`${common} text-[#ff4ecd]`} aria-label="VIP" />;
+  return <Gem className={`${common} text-[#adc899]`} aria-label="VIP" />;
 };
 
 const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSignIn, pinned, className = '', compact = false, guestChat = false }) => {
@@ -65,7 +65,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
             <div key={message.id} className="px-3 py-[3px] text-[13px] leading-5 hover:bg-white/5">
               {message.isHost && <Badge kind="host" />}
               {message.badges?.map((kind) => <Badge key={kind} kind={kind} />)}
-              <span className="font-bold" style={{ color: message.color ?? '#adadb8' }}>{message.user}</span>
+              <span className="font-bold" style={{ color: message.color ?? '#9aa394' }}>{message.user}</span>
               <span className="text-tw-muted">: </span>
               <span className="break-words text-tw-text">{message.text}</span>
             </div>

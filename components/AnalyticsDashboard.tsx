@@ -24,8 +24,8 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
          {/* Area Gradient */}
          <defs>
            <linearGradient id="retentionGradient" x1="0" x2="0" y1="0" y2="1">
-             <stop offset="0%" stopColor="#00ff41" stopOpacity="0.2" />
-             <stop offset="100%" stopColor="#00ff41" stopOpacity="0" />
+             <stop offset="0%" stopColor="#8fae7b" stopOpacity="0.2" />
+             <stop offset="100%" stopColor="#8fae7b" stopOpacity="0" />
            </linearGradient>
          </defs>
          
@@ -33,12 +33,12 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
          <path 
            d="M0,50 L100,50" 
            fill="none" 
-           stroke="#00ff41" 
+           stroke="#8fae7b" 
            strokeWidth="1.5"
          />
        </svg>
        {/* Labels */}
-       <div className="flex justify-between text-[10px] text-gray-500 font-mono mt-2">
+       <div className="flex justify-between text-[10px] text-tw-text font-mono mt-2">
          <span>0m</span>
          <span>15m</span>
          <span>30m</span>
@@ -53,13 +53,13 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
     <div className="flex items-end justify-between h-40 gap-2 pt-4">
        {[0, 0, 0, 0, 0, 0, 0, 0].map((h, i) => (
          <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
-            <div className="w-full bg-zinc-800 rounded-t relative h-full flex items-end overflow-hidden group-hover:bg-zinc-700 transition-colors">
+            <div className="w-full bg-tw-hover rounded-t relative h-full flex items-end overflow-hidden group-hover:bg-tw-hover transition-colors">
                <div 
                  className="w-full bg-freq-electric transition-all duration-1000" 
                  style={{ height: `${h}%` }} 
                ></div>
             </div>
-            <span className="text-[10px] text-gray-500 font-mono">{(16 + i) % 24}:00</span>
+            <span className="text-[10px] text-tw-text font-mono">{(16 + i) % 24}:00</span>
          </div>
        ))}
     </div>
@@ -69,35 +69,35 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
     <div className="flex flex-col h-[calc(100vh-64px)] bg-black animate-fade-in font-sans text-white">
       
       {/* Header */}
-      <div className="flex items-center justify-between p-6 border-b border-zinc-900 bg-zinc-950">
+      <div className="flex items-center justify-between p-6 border-b border-tw-border bg-tw-bg">
          <div className="flex items-center gap-4">
             <button 
               onClick={onBack}
-              className="p-2 rounded-full hover:bg-zinc-800 transition-colors text-gray-400 hover:text-white"
+              className="p-2 rounded-full hover:bg-tw-hover transition-colors text-tw-text hover:text-white"
             >
               <ArrowLeft className="w-6 h-6" />
             </button>
             <div>
                <h1 className="text-2xl font-black tracking-tighter text-white flex items-center gap-2">
-                 ANALYTICS <span className="text-xs font-mono bg-zinc-800 text-gray-400 px-2 py-0.5 rounded border border-zinc-700">DATA</span>
+                 ANALYTICS <span className="text-xs font-mono bg-tw-hover text-tw-text px-2 py-0.5 rounded border border-tw-border">DATA</span>
                </h1>
-               <p className="text-xs font-mono text-gray-500 mt-1">Deep dive into your station's performance.</p>
+               <p className="text-xs font-mono text-tw-text mt-1">Deep dive into your station's performance.</p>
             </div>
          </div>
          
          <div className="flex items-center gap-3">
-             <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-1 flex">
+             <div className="bg-tw-card border border-tw-border rounded-lg p-1 flex">
                 {(['7D', '30D', '90D'] as const).map((r) => (
                    <button 
                      key={r}
                      onClick={() => setTimeRange(r)}
-                     className={`px-3 py-1 text-xs font-bold rounded ${timeRange === r ? 'bg-freq-neon text-black shadow-lg' : 'text-gray-500 hover:text-white'}`}
+                     className={`px-3 py-1 text-xs font-bold rounded ${timeRange === r ? 'bg-freq-neon text-black shadow-lg' : 'text-tw-text hover:text-white'}`}
                    >
                       {r}
                    </button>
                 ))}
              </div>
-             <button className="p-2 bg-zinc-900 border border-zinc-800 rounded-lg text-gray-400 hover:text-white">
+             <button className="p-2 bg-tw-card border border-tw-border rounded-lg text-tw-text hover:text-white">
                 <Download className="w-5 h-5" />
              </button>
          </div>
@@ -108,46 +108,46 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
             
             {/* Top Level Stats */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-               <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-xl">
+               <div className="bg-tw-card border border-tw-border p-6 rounded-xl">
                   <div className="flex items-center justify-between mb-4">
-                     <span className="text-xs font-bold text-gray-500 uppercase">Total Listeners</span>
+                     <span className="text-xs font-bold text-tw-text uppercase">Total Listeners</span>
                      <Users className="w-4 h-4 text-freq-neon" />
                   </div>
                   <div className="text-3xl font-black text-white">0</div>
-                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-2 font-mono">
+                  <div className="flex items-center gap-1 text-xs text-tw-text mt-2 font-mono">
                      No listeners yet
                   </div>
                </div>
                
-               <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-xl">
+               <div className="bg-tw-card border border-tw-border p-6 rounded-xl">
                   <div className="flex items-center justify-between mb-4">
-                     <span className="text-xs font-bold text-gray-500 uppercase">Avg. Listen Time</span>
+                     <span className="text-xs font-bold text-tw-text uppercase">Avg. Listen Time</span>
                      <Clock className="w-4 h-4 text-freq-electric" />
                   </div>
                   <div className="text-3xl font-black text-white">0m</div>
-                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-2 font-mono">
+                  <div className="flex items-center gap-1 text-xs text-tw-text mt-2 font-mono">
                      No airtime yet
                   </div>
                </div>
 
-               <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-xl">
+               <div className="bg-tw-card border border-tw-border p-6 rounded-xl">
                   <div className="flex items-center justify-between mb-4">
-                     <span className="text-xs font-bold text-gray-500 uppercase">Chat Messages</span>
-                     <MessageSquare className="w-4 h-4 text-purple-400" />
+                     <span className="text-xs font-bold text-tw-text uppercase">Chat Messages</span>
+                     <MessageSquare className="w-4 h-4 text-freq-neon" />
                   </div>
                   <div className="text-3xl font-black text-white">0</div>
-                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-2 font-mono">
+                  <div className="flex items-center gap-1 text-xs text-tw-text mt-2 font-mono">
                      No messages yet
                   </div>
                </div>
 
-               <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-xl">
+               <div className="bg-tw-card border border-tw-border p-6 rounded-xl">
                   <div className="flex items-center justify-between mb-4">
-                     <span className="text-xs font-bold text-gray-500 uppercase">Net Revenue</span>
-                     <DollarSign className="w-4 h-4 text-green-400" />
+                     <span className="text-xs font-bold text-tw-text uppercase">Net Revenue</span>
+                     <DollarSign className="w-4 h-4 text-freq-neon" />
                   </div>
                   <div className="text-3xl font-black text-white">$0</div>
-                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-2 font-mono">
+                  <div className="flex items-center gap-1 text-xs text-tw-text mt-2 font-mono">
                      No revenue yet
                   </div>
                </div>
@@ -156,42 +156,42 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                
                {/* Listener Retention */}
-               <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+               <div className="bg-tw-card border border-tw-border rounded-xl p-6">
                   <div className="flex items-center justify-between mb-6">
                      <div>
                         <h3 className="text-lg font-bold text-white">Listener Retention</h3>
-                        <p className="text-xs text-gray-500">Average drop-off rate during broadcasts.</p>
+                        <p className="text-xs text-tw-text">Average drop-off rate during broadcasts.</p>
                      </div>
                      <Activity className="w-5 h-5 text-freq-neon" />
                   </div>
                   <RetentionChart />
-                  <div className="mt-4 p-4 bg-black rounded-lg border border-zinc-800">
+                  <div className="mt-4 p-4 bg-black rounded-lg border border-tw-border">
                      <h4 className="text-xs font-bold text-white mb-1 flex items-center gap-2">
                         <TrendingUp className="w-3 h-3 text-freq-neon" /> Insight
                      </h4>
-                     <p className="text-xs text-gray-400">
+                     <p className="text-xs text-tw-text">
                         Retention shows here after a show has listeners.
                      </p>
                   </div>
                </div>
 
                {/* Peak Times */}
-               <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+               <div className="bg-tw-card border border-tw-border rounded-xl p-6">
                   <div className="flex items-center justify-between mb-6">
                      <div>
                         <h3 className="text-lg font-bold text-white">Peak Times (UTC)</h3>
-                        <p className="text-xs text-gray-500">When your audience is most active.</p>
+                        <p className="text-xs text-tw-text">When your audience is most active.</p>
                      </div>
                      <Clock className="w-5 h-5 text-freq-electric" />
                   </div>
                   <PeakTimesChart />
                   <div className="mt-4 grid grid-cols-2 gap-4">
-                     <div className="p-3 bg-black rounded border border-zinc-800">
-                        <span className="text-[10px] text-gray-500 font-mono uppercase block mb-1">Best Day</span>
+                     <div className="p-3 bg-black rounded border border-tw-border">
+                        <span className="text-[10px] text-tw-text font-mono uppercase block mb-1">Best Day</span>
                         <span className="text-sm font-bold text-white">—</span>
                      </div>
-                     <div className="p-3 bg-black rounded border border-zinc-800">
-                        <span className="text-[10px] text-gray-500 font-mono uppercase block mb-1">Best Time</span>
+                     <div className="p-3 bg-black rounded border border-tw-border">
+                        <span className="text-[10px] text-tw-text font-mono uppercase block mb-1">Best Time</span>
                         <span className="text-sm font-bold text-white">—</span>
                      </div>
                   </div>
@@ -202,27 +202,27 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                
                {/* Chat Engagement */}
-               <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+               <div className="lg:col-span-2 bg-tw-card border border-tw-border rounded-xl p-6">
                   <h3 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
-                     <MessageSquare className="w-5 h-5 text-purple-400" /> Chat Engagement
+                     <MessageSquare className="w-5 h-5 text-freq-neon" /> Chat Engagement
                   </h3>
                   
-                  <p className="text-sm text-gray-500">No chat yet.</p>
+                  <p className="text-sm text-tw-text">No chat yet.</p>
                </div>
 
                {/* Revenue Breakdown */}
-               <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+               <div className="bg-tw-card border border-tw-border rounded-xl p-6">
                    <h3 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
-                     <PieChart className="w-5 h-5 text-green-400" /> Revenue Split
+                     <PieChart className="w-5 h-5 text-freq-neon" /> Revenue Split
                   </h3>
 
                   <div className="flex items-center justify-center py-6 relative">
-                     <div className="w-40 h-40 rounded-full border-8 border-zinc-800 relative flex items-center justify-center">
+                     <div className="w-40 h-40 rounded-full border-8 border-tw-border relative flex items-center justify-center">
                         <div className="absolute inset-0 rounded-full border-8 border-freq-neon border-t-transparent border-l-transparent rotate-45"></div>
                         <div className="absolute inset-0 rounded-full border-8 border-freq-electric border-b-transparent border-r-transparent border-l-transparent -rotate-12"></div>
                         <div className="text-center">
                            <div className="text-2xl font-black text-white">$0</div>
-                           <div className="text-[10px] text-gray-500 uppercase">Total</div>
+                           <div className="text-[10px] text-tw-text uppercase">Total</div>
                         </div>
                      </div>
                   </div>
@@ -231,21 +231,21 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ onBack }) => {
                      <div className="flex justify-between items-center text-sm">
                         <div className="flex items-center gap-2">
                            <div className="w-3 h-3 rounded-full bg-freq-neon"></div>
-                           <span className="text-gray-400">Subscriptions</span>
+                           <span className="text-tw-text">Subscriptions</span>
                         </div>
                         <span className="font-bold text-white">0%</span>
                      </div>
                      <div className="flex justify-between items-center text-sm">
                         <div className="flex items-center gap-2">
                            <div className="w-3 h-3 rounded-full bg-freq-electric"></div>
-                           <span className="text-gray-400">Tips & Donations</span>
+                           <span className="text-tw-text">Tips & Donations</span>
                         </div>
                         <span className="font-bold text-white">0%</span>
                      </div>
                      <div className="flex justify-between items-center text-sm">
                         <div className="flex items-center gap-2">
-                           <div className="w-3 h-3 rounded-full bg-purple-500"></div>
-                           <span className="text-gray-400">Sponsorships</span>
+                           <div className="w-3 h-3 rounded-full bg-tw-purple"></div>
+                           <span className="text-tw-text">Sponsorships</span>
                         </div>
                         <span className="font-bold text-white">0%</span>
                      </div>

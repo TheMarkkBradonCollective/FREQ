@@ -9,8 +9,8 @@ interface MeterProps {
 }
 
 const SEGMENTS = 24;
-const LIT_COLORS = ['#14d461', '#14d461', '#14d461', '#b6e026', '#f2d21b', '#ff8c1a', '#ff2f3d'];
-const OFF_COLOR = '#0b1220';
+const LIT_COLORS = ['#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#8fae7b', '#b58f8f'];
+const OFF_COLOR = '#121612';
 
 function segmentColor(index: number, total: number): string {
   const at = index / Math.max(1, total - 1);
@@ -68,7 +68,7 @@ export function Meter({ read, horizontal = false, className = '' }: MeterProps) 
       const span = (horizontal ? w : h) / SEGMENTS;
       for (let i = 0; i < SEGMENTS; i += 1) {
         const on = i < lit || (peakAt > 0 && i === Math.min(SEGMENTS - 1, peakAt - 1) && held > 0.01 && i >= lit);
-        painter.fillStyle = on ? (i === peakAt - 1 && i >= lit ? '#ffffff' : segmentColor(i, SEGMENTS)) : OFF_COLOR;
+        painter.fillStyle = on ? (i === peakAt - 1 && i >= lit ? '#e7ece4' : segmentColor(i, SEGMENTS)) : OFF_COLOR;
         const start = i * span;
         const len = Math.max(1, span - gap);
         if (horizontal) painter.fillRect(start, 0, len, h);

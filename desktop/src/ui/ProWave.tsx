@@ -60,10 +60,10 @@ type PaintState = {
   showGrid: boolean;
 };
 
-const LOW_COLOR = '#2f7dff';
-const MID_COLOR = '#ff7a1a';
-const HIGH_COLOR = '#fff1e2';
-const WAVE_BG = '#060b14';
+const LOW_COLOR = '#adc899';
+const MID_COLOR = '#8fae7b';
+const HIGH_COLOR = '#dbe6d3';
+const WAVE_BG = '#121612';
 const BASE_PIXELS_PER_SECOND = 110;
 
 function makeCanvas(w: number, h: number) {
@@ -429,7 +429,7 @@ export function ScrollWave({
       ctx.fillRect(14, 11, 3, 22);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = '#f4f8ff';
+      ctx.fillStyle = '#dbe6d3';
       ctx.font = '700 13px Inter, sans-serif';
       const title = s.title.length > 54 ? `${s.title.slice(0, 52)}…` : s.title;
       ctx.fillText(title, 24, 21);
@@ -528,11 +528,11 @@ export function ScrollWave({
       ctx.shadowColor = 'rgba(255,255,255,0.8)';
       ctx.shadowBlur = 10;
     }
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#e7ece4';
     ctx.fillRect(px - 1, waveTop, 2, waveBottom - waveTop);
     ctx.restore();
     // Playhead cap.
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#e7ece4';
     ctx.beginPath();
     ctx.moveTo(px - 5, waveTop);
     ctx.lineTo(px + 5, waveTop);
@@ -743,7 +743,7 @@ export function StackWave({
       ctx.shadowColor = 'rgba(255,255,255,0.8)';
       ctx.shadowBlur = 8;
     }
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#e7ece4';
     ctx.fillRect(Math.max(0, Math.min(w - 2, px - 1)), 0, 2, h);
     ctx.restore();
 

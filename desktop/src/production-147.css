@@ -1,0 +1,242 @@
+/* =====================================================================
+   FREQ Studio 1.4.7 — production finish: black, charcoal, faded green.
+   Loaded last. Flat surfaces, no glass blur, no glow, tight radii.
+   Motion stays short so Lite mode and fast analysis keep their speed.
+   ===================================================================== */
+
+html, body, #root {
+  background: #0b0d0b !important;
+  color: #e7ece4;
+}
+
+body {
+  background-image: none !important;
+}
+
+:root {
+  --fq-black: #080a08;
+  --fq-bg: #0b0d0b;
+  --fq-bg-raise: #0e110e;
+  --fq-surface: #121612;
+  --fq-surface-2: #171c17;
+  --fq-surface-3: #1d241c;
+  --fq-inset: #080a08;
+  --fq-line: #252c24;
+  --fq-line-strong: #384235;
+  --fq-line-accent: rgba(143, 174, 123, 0.5);
+  --fq-text: #e7ece4;
+  --fq-text-dim: #9aa394;
+  --fq-text-faint: #6e776b;
+  --fq-blue: #8fae7b;
+  --fq-blue-bright: #adc899;
+  --fq-blue-deep: #121612;
+  --fq-orange: #6e8a5e;
+  --fq-orange-bright: #8fae7b;
+  --fq-orange-deep: #121612;
+  --fq-green: #8fae7b;
+  --fq-green-bright: #adc899;
+  --fq-green-dim: #6e8a5e;
+  --fq-green-deep: #121612;
+  --fq-green-ink: #0b100a;
+  --bg0: #0b0d0b;
+  --bg1: #0e110e;
+  --bg2: #121612;
+  --bg3: #171c17;
+  --bg4: #1d241c;
+  --line: #252c24;
+  --line2: #384235;
+  --text: #e7ece4;
+  --dim: #9aa394;
+  --faint: #6e776b;
+  --go: #8fae7b;
+  --go-dim: #6e8a5e;
+  --stop: #b58f8f;
+  --stop-dim: #8a6a6a;
+  --accent: #adc899;
+  --neon: #8fae7b;
+  --hot: #adc899;
+  --glass: #121612;
+  --glass-strong: #171c17;
+  --deck-a: #8fae7b;
+  --deck-b: #6e8a5e;
+  --deck-c: #adc899;
+  --deck-d: #7f9b87;
+  --fq-focus: 0 0 0 2px #0b0d0b, 0 0 0 3px #8fae7b;
+}
+
+:root {
+  --fq-black: #080a08;
+  --fq-bg: #0b0d0b;
+  --fq-bg-raise: #0e110e;
+  --fq-surface: #121612;
+  --fq-surface-2: #171c17;
+  --fq-surface-3: #1d241c;
+  --fq-inset: #080a08;
+  --fq-line: #252c24;
+  --fq-line-strong: #384235;
+  --fq-line-accent: rgba(143, 174, 123, 0.5);
+  --fq-text: #e7ece4;
+  --fq-text-dim: #9aa394;
+  --fq-text-faint: #6e776b;
+  --fq-blue: #8fae7b;
+  --fq-blue-bright: #adc899;
+  --fq-blue-deep: #121612;
+  --fq-orange: #6e8a5e;
+  --fq-orange-bright: #8fae7b;
+  --fq-orange-deep: #121612;
+  --fq-green: #8fae7b;
+  --fq-green-bright: #adc899;
+  --fq-green-dim: #6e8a5e;
+  --fq-green-deep: #121612;
+  --fq-green-ink: #0b100a;
+  --bg0: #0b0d0b;
+  --bg1: #0e110e;
+  --bg2: #121612;
+  --bg3: #171c17;
+  --bg4: #1d241c;
+  --line: #252c24;
+  --line2: #384235;
+  --text: #e7ece4;
+  --dim: #9aa394;
+  --faint: #6e776b;
+  --go: #8fae7b;
+  --go-dim: #6e8a5e;
+  --stop: #b58f8f;
+  --stop-dim: #8a6a6a;
+  --accent: #adc899;
+  --neon: #8fae7b;
+  --hot: #adc899;
+  --glass: #121612;
+  --glass-strong: #171c17;
+  --deck-a: #8fae7b;
+  --deck-b: #6e8a5e;
+  --deck-c: #adc899;
+  --deck-d: #7f9b87;
+  --fq-focus: 0 0 0 2px #0b0d0b, 0 0 0 3px #8fae7b;
+}
+
+.shell,
+.app-shell,
+.studio-shell,
+.dj-shell,
+.live-shell {
+  background: #0b0d0b !important;
+  background-image: none !important;
+}
+
+.app-aurora,
+.aurora,
+.glow-orb,
+.shell-glow {
+  display: none !important;
+}
+
+/* Kill every blur / glass effect and heavy shadow across the Studio UI. */
+* {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.landing-aurora { display: none !important; }
+.brand-mark {
+  display: inline-grid; place-items: center; width: 34px; height: 34px;
+  background: #121612 !important; border: 1px solid #252c24; border-radius: 8px; color: #adc899 !important;
+  box-shadow: none !important;
+}
+
+/* Flat panels and cards */
+.card,
+.panel,
+.surface,
+.glass,
+.glass-strong,
+[class*='glass'],
+[class*='card']:not(.card-art):not([class*='deck-card']):not([class*='pad-card']) {
+  box-shadow: none !important;
+}
+
+button,
+.btn,
+.fq-btn,
+[role='button'] {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+/* Inputs and focus use the shared faded green, never blue. */
+:focus-visible {
+  outline: 2px solid #8fae7b !important;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #8fae7b;
+  color: #0b100a;
+}
+
+input[type='range'],
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: #8fae7b;
+}
+
+/* Scrollbars: charcoal with a muted green-grey thumb. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0d0b;
+}
+::-webkit-scrollbar-thumb {
+  background: #2b3329;
+  border: 2px solid #0b0d0b;
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3d4938;
+}
+
+/* Status dots and live markers: faded green, no glow rings. */
+.live-dot,
+.on-air-dot,
+.status-dot.live {
+  background: #8fae7b !important;
+  box-shadow: none !important;
+}
+
+/* Tighten production radii on generic cards and modals. */
+.modal,
+.dialog,
+.popover,
+.menu,
+.dropdown {
+  background: #121612 !important;
+  border: 1px solid #252c24 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Landing / welcome art in the Studio shell. */
+.landing-hero,
+.welcome-hero {
+  background: #121612 !important;
+  border: 1px solid #252c24 !important;
+  border-radius: 10px !important;
+}
+
+/* Lite mode: the 1.4.6 speed layer stays in charge of effects. */
+html[data-perf='lite'] *,
+body.lite-mode * {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

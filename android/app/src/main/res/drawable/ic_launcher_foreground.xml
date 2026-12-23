@@ -3,10 +3,22 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- FREQ 1.4.7 mark: faded-green ring with four signal bars on black. -->
     <path
-        android:fillColor="#00FF41"
-        android:pathData="M54,30c-13.2,0 -24,10.8 -24,24s10.8,24 24,24 24,-10.8 24,-24 -10.8,-24 -24,-24zM54,70c-8.8,0 -16,-7.2 -16,-16s7.2,-16 16,-16 16,7.2 16,16 -7.2,16 -16,16z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#adc899"
+        android:strokeWidth="3.2"
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M44,48 L44,60 L68,54 Z" />
+        android:fillColor="#adc899"
+        android:pathData="M37.5,50.5 h5 a2,2 0 0 1 2,2 v7 a2,2 0 0 1 -2,2 h-5 a2,2 0 0 1 -2,-2 v-7 a2,2 0 0 1 2,-2 z" />
+    <path
+        android:fillColor="#adc899"
+        android:pathData="M46,44 h5 a2,2 0 0 1 2,2 v13.5 a2,2 0 0 1 -2,2 h-5 a2,2 0 0 1 -2,-2 v-13.5 a2,2 0 0 1 2,-2 z" />
+    <path
+        android:fillColor="#adc899"
+        android:pathData="M54.5,37.5 h5 a2,2 0 0 1 2,2 v20 a2,2 0 0 1 -2,2 h-5 a2,2 0 0 1 -2,-2 v-20 a2,2 0 0 1 2,-2 z" />
+    <path
+        android:fillColor="#adc899"
+        android:pathData="M63,46 h5 a2,2 0 0 1 2,2 v11.5 a2,2 0 0 1 -2,2 h-5 a2,2 0 0 1 -2,-2 v-11.5 a2,2 0 0 1 2,-2 z" />
 </vector>

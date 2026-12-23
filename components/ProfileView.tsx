@@ -4,6 +4,8 @@ import { AppView } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { isBundledListener } from '../lib/clientMode';
 import { staffBadgeClass, useStaff } from '../lib/useStaff';
+import ProfileStats from './ProfileStats';
+import FreqMark from './FreqMark';
 import { STAFF_ROLE_LABEL } from '../types/staff';
 const bundledListener = isBundledListener();
 
@@ -29,10 +31,10 @@ const Row: React.FC<{ icon: React.ElementType; label: string; hint?: string; ton
     className="flex w-full items-center gap-3 rounded-lg bg-tw-card px-4 py-3.5 text-left transition-colors hover:bg-tw-hover"
   >
     <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${tone === 'danger' ? 'bg-tw-live/15' : 'bg-tw-border'}`}>
-      <Icon className={`h-[18px] w-[18px] ${tone === 'danger' ? 'text-[#ff6b6b]' : tone === 'accent' ? 'text-tw-purple-l' : 'text-tw-muted'}`} />
+      <Icon className={`h-[18px] w-[18px] ${tone === 'danger' ? 'text-[#d6bcbc]' : tone === 'accent' ? 'text-tw-purple-l' : 'text-tw-muted'}`} />
     </span>
     <span className="min-w-0 flex-1">
-      <span className={`block text-sm font-semibold ${tone === 'danger' ? 'text-[#ff6b6b]' : 'text-tw-text'}`}>{label}</span>
+      <span className={`block text-sm font-semibold ${tone === 'danger' ? 'text-[#d6bcbc]' : 'text-tw-text'}`}>{label}</span>
       {hint && <span className="block truncate text-xs text-tw-muted">{hint}</span>}
     </span>
     {tone !== 'danger' && <ChevronRight className="h-4 w-4 text-tw-muted" />}
@@ -45,10 +47,10 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
   const nativeSettings = typeof window !== 'undefined' ? window.FreqNative : undefined;
 
   return (
-    <div className="mx-auto w-full max-w-2xl animate-fade-in space-y-4 p-4 sm:p-6">
-      <div className="flex items-center gap-4 rounded-lg bg-tw-card p-5">
-        <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-tw-purple text-2xl font-black text-white">
-          {user ? user.displayName.slice(0, 1).toUpperCase() : <User className="h-7 w-7" />}
+    <div className="mx-auto w-full max-w-[1080px] animate-fade-in space-y-4 p-4 sm:p-6 lg:px-8">
+      <div className="flex items-center gap-4 rounded-lg border border-tw-border bg-tw-card p-5">
+        <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-freq-neon text-2xl font-black text-black">
+          {user ? user.displayName.slice(0, 1).toUpperCase() : <FreqMark size={42} />}
         </span>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-bold text-tw-text">{user ? user.displayName : 'Guest listener'}</h1>
@@ -67,14 +69,16 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
         </div>
       </div>
 
+      <ProfileStats />
+
       {!user && (
-        <div className="rounded-lg bg-tw-card p-5 text-center">
+        <div className="rounded-lg border border-tw-border bg-tw-card p-5 text-center">
           <p className="mb-4 text-sm leading-relaxed text-tw-muted">
             {bundledListener
               ? 'Sign in to follow channels, chat, vote in polls, and request songs on the public site.'
               : 'Optional: sign in to follow channels, chat online, and manage billing or internet stream settings.'}
           </p>
-          <button type="button" onClick={onSignIn} className="h-10 w-full rounded-md bg-tw-purple text-sm font-semibold text-white hover:bg-tw-purple-hover">
+          <button type="button" onClick={onSignIn} className="h-10 w-full rounded-md bg-freq-neon text-sm font-bold text-black hover:bg-freq-neon-hot">
             Log in or sign up
           </button>
         </div>

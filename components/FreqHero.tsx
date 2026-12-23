@@ -15,12 +15,12 @@ interface FreqHeroProps {
 }
 
 const WALL_COLORS = [
-  'linear-gradient(135deg,#b8ff3c,#2df59b)',
-  'linear-gradient(135deg,#4fe3ff,#3f7bff)',
-  'linear-gradient(135deg,#ff4ecd,#ff8a3d)',
-  'linear-gradient(135deg,#ffd24f,#ff8a3d)',
-  'linear-gradient(135deg,#c07bff,#4fe3ff)',
-  'linear-gradient(135deg,#3df5a0,#4fe3ff)',
+  'linear-gradient(135deg,#8fae7b,#adc899)',
+  'linear-gradient(135deg,#6e8a5e,#adc899)',
+  'linear-gradient(135deg,#adc899,#adc899)',
+  'linear-gradient(135deg,#adc899,#adc899)',
+  'linear-gradient(135deg,#dbe6d3,#6e8a5e)',
+  'linear-gradient(135deg,#adc899,#6e8a5e)',
 ];
 
 const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTuneIn, onSignIn, onSignUp, onHostWifi }) => {
@@ -52,7 +52,7 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
           <button
             type="button"
             onClick={() => (featured ? onTuneIn(featured) : onBrowse())}
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-tw-purple px-6 text-sm font-black text-black shadow-[0_10px_30px_rgba(184,255,60,0.3)] transition hover:-translate-y-0.5 hover:bg-tw-purple-hover"
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-tw-purple px-6 text-sm font-black text-black shadow-none transition hover:-translate-y-0.5 hover:bg-tw-purple-hover"
           >
             <Play className="h-4 w-4 fill-current" /> Listen live
           </button>

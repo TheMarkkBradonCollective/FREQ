@@ -171,7 +171,7 @@ const StaffConsoleView: React.FC<StaffConsoleViewProps> = ({ onBack }) => {
                         type="button"
                         disabled={busy}
                         onClick={() => void onRevoke(entry)}
-                        className="text-xs font-semibold text-[#ff8f8f] hover:underline disabled:opacity-50"
+                        className="text-xs font-semibold text-[#d6bcbc] hover:underline disabled:opacity-50"
                       >
                         Remove
                       </button>

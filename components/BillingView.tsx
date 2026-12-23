@@ -43,22 +43,22 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
 
   return (
     <div className="p-6 max-w-3xl mx-auto pb-24 animate-fade-in">
-      <button onClick={onBack} className="flex items-center gap-2 text-gray-500 hover:text-white mb-6">
+      <button onClick={onBack} className="flex items-center gap-2 text-tw-text hover:text-white mb-6">
         <ArrowLeft className="w-5 h-5" /> Back
       </button>
       <h1 className="text-3xl font-black tracking-tighter mb-2">Billing & plans</h1>
-      <p className="text-gray-500 text-sm mb-8">
+      <p className="text-tw-text text-sm mb-8">
         Manage subscription and payouts. Monetization tools connect to your creator dashboard.
       </p>
 
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 mb-8 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-tw-card border border-tw-border rounded-xl p-6 mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-mono text-gray-500 uppercase">Current plan</p>
+          <p className="text-xs font-mono text-tw-text uppercase">Current plan</p>
           <p className="text-xl font-bold text-white">{user.billing.planLabel}</p>
-          <p className="text-sm text-gray-500 capitalize">Status: {user.billing.status.replace('_', ' ')}</p>
+          <p className="text-sm text-tw-text capitalize">Status: {user.billing.status.replace('_', ' ')}</p>
         </div>
         {user.billing.paymentMethodLast4 && (
-          <div className="flex items-center gap-2 text-gray-400">
+          <div className="flex items-center gap-2 text-tw-text">
             <CreditCard className="w-5 h-5" />
             <span className="font-mono text-sm">•••• {user.billing.paymentMethodLast4}</span>
           </div>
@@ -70,12 +70,12 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
           <div
             key={plan.id}
             className={`border rounded-xl p-5 ${
-              user.billing.planId === plan.id ? 'border-freq-neon bg-freq-neon/5' : 'border-zinc-800 bg-zinc-900'
+              user.billing.planId === plan.id ? 'border-freq-neon bg-freq-neon/5' : 'border-tw-border bg-tw-card'
             }`}
           >
             <h3 className="font-black text-lg">{plan.name}</h3>
             <p className="text-2xl font-black text-white my-2">{plan.price}</p>
-            <ul className="text-xs text-gray-500 space-y-1 mb-4">
+            <ul className="text-xs text-tw-text space-y-1 mb-4">
               {plan.perks.map((p) => (
                 <li key={p}>• {p}</li>
               ))}
@@ -83,7 +83,7 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
             <button
               onClick={() => selectPlan(plan.id)}
               disabled={user.billing.planId === plan.id}
-              className="w-full py-2 text-sm font-bold rounded-lg border border-zinc-700 hover:border-freq-neon disabled:opacity-50"
+              className="w-full py-2 text-sm font-bold rounded-lg border border-tw-border hover:border-freq-neon disabled:opacity-50"
             >
               {user.billing.planId === plan.id ? 'Current' : 'Select'}
             </button>
@@ -93,16 +93,16 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
 
       <button
         onClick={() => onNavigate(AppView.MONETIZATION)}
-        className="w-full p-4 bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-between hover:border-freq-electric"
+        className="w-full p-4 bg-tw-card border border-tw-border rounded-xl flex items-center justify-between hover:border-freq-electric"
       >
         <div className="flex items-center gap-3">
           <DollarSign className="w-5 h-5 text-freq-neon" />
           <span className="font-bold">Open monetization hub</span>
         </div>
-        <ExternalLink className="w-4 h-4 text-gray-500" />
+        <ExternalLink className="w-4 h-4 text-tw-text" />
       </button>
 
-      <p className="text-[11px] text-gray-600 mt-6">
+      <p className="text-[11px] text-tw-muted mt-6">
         Plan changes are saved to your billing row. Card charging still needs a payment provider.
       </p>
     </div>

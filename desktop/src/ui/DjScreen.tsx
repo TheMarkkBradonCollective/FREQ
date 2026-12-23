@@ -752,7 +752,7 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
       <div className="dj2-channels">
         {desk.activeDecks.filter((id) => id === 'A' || id === 'B').map((id) => channel(id, id === 'A' ? 0 : 1))}
 
-        <div className="dj2-ch dj2-ch-mic" style={{ ['--deck' as string]: '#ff5c7a' }}>
+        <div className="dj2-ch dj2-ch-mic" style={{ ['--deck' as string]: '#d6bcbc' }}>
           <div className="dj2-ch-head">MIC</div>
           <div className="dj2-ch-below">
             <Meter read={() => engine.level('MIC')} />
@@ -788,7 +788,7 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
           </button>
         </div>
 
-        <div className="dj2-ch dj2-ch-master" style={{ ['--deck' as string]: '#e6edf7' }}>
+        <div className="dj2-ch dj2-ch-master" style={{ ['--deck' as string]: '#dbe6d3' }}>
           <div className="dj2-ch-head">MASTER</div>
           <div className="dj2-master-lr"><span>L</span><span>R</span></div>
           <div className="dj2-ch-below">

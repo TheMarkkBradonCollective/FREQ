@@ -92,35 +92,35 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
       <div className="flex items-center gap-4 mb-8">
         <button 
           onClick={onBack}
-          className="p-2 rounded-full hover:bg-zinc-800 transition-colors text-gray-400 hover:text-white"
+          className="p-2 rounded-full hover:bg-tw-hover transition-colors text-tw-text hover:text-white"
         >
           <ArrowLeft className="w-6 h-6" />
         </button>
         <div>
            <h1 className="text-3xl font-black text-white tracking-tighter">SHOW SCHEDULER</h1>
-           <p className="text-gray-400 font-mono text-sm">Plan your frequency. Automate your sound.</p>
+           <p className="text-tw-text font-mono text-sm">Plan your frequency. Automate your sound.</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         {/* LEFT: Calendar View (7 cols) */}
-        <div className="lg:col-span-7 bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 h-fit">
+        <div className="lg:col-span-7 bg-tw-card border border-tw-border rounded-xl p-6 h-fit">
            <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                  <CalendarIcon className="w-5 h-5 text-freq-neon" />
-                 {monthName} <span className="text-gray-500">{year}</span>
+                 {monthName} <span className="text-tw-text">{year}</span>
               </h2>
               <div className="flex gap-2">
-                <button onClick={handlePrevMonth} className="p-2 hover:bg-zinc-800 rounded text-gray-400 hover:text-white"><ChevronLeft className="w-5 h-5" /></button>
-                <button onClick={handleNextMonth} className="p-2 hover:bg-zinc-800 rounded text-gray-400 hover:text-white"><ChevronRight className="w-5 h-5" /></button>
+                <button onClick={handlePrevMonth} className="p-2 hover:bg-tw-hover rounded text-tw-text hover:text-white"><ChevronLeft className="w-5 h-5" /></button>
+                <button onClick={handleNextMonth} className="p-2 hover:bg-tw-hover rounded text-tw-text hover:text-white"><ChevronRight className="w-5 h-5" /></button>
               </div>
            </div>
 
            {/* Calendar Grid */}
            <div className="grid grid-cols-7 gap-2 mb-2 text-center">
               {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-                <div key={day} className="text-xs font-mono font-bold text-gray-500 uppercase py-2">{day}</div>
+                <div key={day} className="text-xs font-mono font-bold text-tw-text uppercase py-2">{day}</div>
               ))}
            </div>
            <div className="grid grid-cols-7 gap-2">
@@ -138,8 +138,8 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
                     onClick={() => handleDateClick(day)}
                     className={`aspect-square rounded-lg relative flex flex-col items-center justify-center transition-all border ${
                       isSelected 
-                        ? 'bg-freq-neon text-black border-freq-neon shadow-[0_0_15px_rgba(0,255,65,0.3)]' 
-                        : 'bg-zinc-900 border-zinc-800 hover:border-zinc-600 text-gray-300'
+                        ? 'bg-freq-neon text-black border-freq-neon shadow-none' 
+                        : 'bg-tw-card border-tw-border hover:border-tw-border text-white'
                     }`}
                   >
                     <span className={`text-sm font-bold ${isSelected ? 'text-black' : ''}`}>{day}</span>
@@ -159,13 +159,13 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
            
            {/* Agenda / List */}
            {!showForm ? (
-             <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex-1 min-h-[400px] flex flex-col">
+             <div className="bg-tw-card border border-tw-border rounded-xl p-6 flex-1 min-h-[400px] flex flex-col">
                 <div className="flex justify-between items-center mb-6">
                    <div>
                      <h3 className="text-lg font-bold text-white">
                         {selectedDate.toLocaleDateString('default', { weekday: 'long', month: 'long', day: 'numeric' })}
                      </h3>
-                     <p className="text-xs text-gray-500 font-mono mt-1">{selectedDayShows.length} Scheduled Shows</p>
+                     <p className="text-xs text-tw-text font-mono mt-1">{selectedDayShows.length} Scheduled Shows</p>
                    </div>
                    <button 
                      onClick={() => setShowForm(true)}
@@ -177,26 +177,26 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
 
                 <div className="flex-1 space-y-3 overflow-y-auto pr-2 custom-scrollbar">
                    {selectedDayShows.length === 0 ? (
-                     <div className="h-full flex flex-col items-center justify-center text-gray-500 border-2 border-dashed border-zinc-800 rounded-lg bg-black/20">
+                     <div className="h-full flex flex-col items-center justify-center text-tw-text border-2 border-dashed border-tw-border rounded-lg bg-black/20">
                         <CalendarIcon className="w-8 h-8 mb-2 opacity-50" />
                         <p className="text-sm">No shows scheduled.</p>
                      </div>
                    ) : (
                      selectedDayShows.map(show => (
-                       <div key={show.id} className="p-4 bg-black border border-zinc-800 rounded-lg group hover:border-zinc-600 transition-colors">
+                       <div key={show.id} className="p-4 bg-black border border-tw-border rounded-lg group hover:border-tw-border transition-colors">
                           <div className="flex justify-between items-start mb-2">
                              <h4 className="font-bold text-white">{show.title}</h4>
-                             <button className="text-gray-600 hover:text-red-500 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                             <button className="text-tw-muted hover:text-[#d6bcbc] transition-colors"><Trash2 className="w-4 h-4" /></button>
                           </div>
-                          <div className="flex items-center gap-4 text-xs font-mono text-gray-400">
+                          <div className="flex items-center gap-4 text-xs font-mono text-tw-text">
                              <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {show.time} ({show.duration})</span>
                              {show.isRecurring && (
                                <span className="flex items-center gap-1 text-freq-electric"><Repeat className="w-3 h-3" /> {show.recurrenceType}</span>
                              )}
                           </div>
                           {show.autoPlay && (
-                             <div className="mt-3 text-xs bg-zinc-900 p-2 rounded border border-zinc-800 flex items-center gap-2 text-gray-300">
-                                <Music className="w-3 h-3 text-purple-400" />
+                             <div className="mt-3 text-xs bg-tw-card p-2 rounded border border-tw-border flex items-center gap-2 text-white">
+                                <Music className="w-3 h-3 text-freq-neon" />
                                 Auto-Play: <span className="text-white">{show.playlistName}</span>
                              </div>
                           )}
@@ -207,41 +207,41 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
              </div>
            ) : (
              /* Create Show Form */
-             <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex-1 animate-fade-in">
-                <div className="flex justify-between items-center mb-6 border-b border-zinc-800 pb-4">
+             <div className="bg-tw-card border border-tw-border rounded-xl p-6 flex-1 animate-fade-in">
+                <div className="flex justify-between items-center mb-6 border-b border-tw-border pb-4">
                    <h3 className="text-lg font-bold text-white">Schedule New Show</h3>
-                   <button onClick={() => setShowForm(false)} className="text-xs font-mono font-bold text-gray-500 hover:text-white">CANCEL</button>
+                   <button onClick={() => setShowForm(false)} className="text-xs font-mono font-bold text-tw-text hover:text-white">CANCEL</button>
                 </div>
 
                 <div className="space-y-5">
                    <div>
-                      <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Show Title</label>
+                      <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Show Title</label>
                       <input 
                         type="text" 
                         value={formData.title}
                         onChange={e => setFormData({...formData, title: e.target.value})}
                         placeholder="Show title"
-                        className="w-full bg-black border border-zinc-700 rounded p-3 text-white focus:border-freq-neon focus:outline-none"
+                        className="w-full bg-black border border-tw-border rounded p-3 text-white focus:border-freq-neon focus:outline-none"
                         autoFocus
                       />
                    </div>
 
                    <div className="grid grid-cols-2 gap-4">
                       <div>
-                         <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Start Time</label>
+                         <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Start Time</label>
                          <input 
                            type="time" 
                            value={formData.time}
                            onChange={e => setFormData({...formData, time: e.target.value})}
-                           className="w-full bg-black border border-zinc-700 rounded p-3 text-white focus:border-freq-neon focus:outline-none"
+                           className="w-full bg-black border border-tw-border rounded p-3 text-white focus:border-freq-neon focus:outline-none"
                          />
                       </div>
                       <div>
-                         <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Duration (mins)</label>
+                         <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Duration (mins)</label>
                          <select 
                            value={formData.duration}
                            onChange={e => setFormData({...formData, duration: e.target.value})}
-                           className="w-full bg-black border border-zinc-700 rounded p-3 text-white focus:border-freq-neon focus:outline-none"
+                           className="w-full bg-black border border-tw-border rounded p-3 text-white focus:border-freq-neon focus:outline-none"
                          >
                            <option value="30">30 mins</option>
                            <option value="60">1 hour</option>
@@ -252,27 +252,27 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
                    </div>
 
                    {/* Recurrence Toggle */}
-                   <div className="bg-black/40 p-3 rounded-lg border border-zinc-800 flex items-center justify-between">
+                   <div className="bg-black/40 p-3 rounded-lg border border-tw-border flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                         <div className="p-2 bg-zinc-800 rounded text-freq-electric"><Repeat className="w-4 h-4" /></div>
+                         <div className="p-2 bg-tw-hover rounded text-freq-electric"><Repeat className="w-4 h-4" /></div>
                          <div>
                             <div className="text-sm font-bold text-white">Repeat Show</div>
-                            <div className="text-xs text-gray-500">Schedule this regularly</div>
+                            <div className="text-xs text-tw-text">Schedule this regularly</div>
                          </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                          <input type="checkbox" className="sr-only peer" checked={formData.isRecurring} onChange={e => setFormData({...formData, isRecurring: e.target.checked})} />
-                         <div className="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-freq-electric"></div>
+                         <div className="w-9 h-5 bg-tw-hover peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-tw-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-freq-electric"></div>
                       </label>
                    </div>
                    
                    {formData.isRecurring && (
                       <div className="pl-4 border-l-2 border-freq-electric animate-fade-in">
-                         <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Recurrence Pattern</label>
+                         <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Recurrence Pattern</label>
                          <select 
                            value={formData.recurrenceType}
                            onChange={e => setFormData({...formData, recurrenceType: e.target.value})}
-                           className="w-full bg-black border border-zinc-700 rounded p-2 text-white text-sm focus:border-freq-electric focus:outline-none"
+                           className="w-full bg-black border border-tw-border rounded p-2 text-white text-sm focus:border-freq-electric focus:outline-none"
                          >
                            <option value="WEEKLY">Weekly on {selectedDate.toLocaleDateString('default', { weekday: 'long' })}</option>
                            <option value="DAILY">Daily</option>
@@ -281,27 +281,27 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
                    )}
 
                    {/* Auto-Play Toggle */}
-                   <div className="bg-black/40 p-3 rounded-lg border border-zinc-800 flex items-center justify-between">
+                   <div className="bg-black/40 p-3 rounded-lg border border-tw-border flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                         <div className="p-2 bg-zinc-800 rounded text-purple-400"><Music className="w-4 h-4" /></div>
+                         <div className="p-2 bg-tw-hover rounded text-freq-neon"><Music className="w-4 h-4" /></div>
                          <div>
                             <div className="text-sm font-bold text-white">Auto-Play Playlist</div>
-                            <div className="text-xs text-gray-500">Go on air automatically</div>
+                            <div className="text-xs text-tw-text">Go on air automatically</div>
                          </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                          <input type="checkbox" className="sr-only peer" checked={formData.autoPlay} onChange={e => setFormData({...formData, autoPlay: e.target.checked})} />
-                         <div className="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-500"></div>
+                         <div className="w-9 h-5 bg-tw-hover peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-tw-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-tw-purple"></div>
                       </label>
                    </div>
 
                    {formData.autoPlay && (
-                      <div className="pl-4 border-l-2 border-purple-500 animate-fade-in">
-                         <label className="block text-xs font-bold text-gray-500 mb-1 uppercase">Select Playlist</label>
+                      <div className="pl-4 border-l-2 border-freq-neon animate-fade-in">
+                         <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Select Playlist</label>
                          <select 
                            value={formData.playlistName}
                            onChange={e => setFormData({...formData, playlistName: e.target.value})}
-                           className="w-full bg-black border border-zinc-700 rounded p-2 text-white text-sm focus:border-purple-500 focus:outline-none"
+                           className="w-full bg-black border border-tw-border rounded p-2 text-white text-sm focus:border-freq-neon focus:outline-none"
                          >
                            <option value="">-- Choose Playlist --</option>
                            <option value="Chill Vibes Vol. 2">Chill Vibes Vol. 2</option>
@@ -312,17 +312,17 @@ const ShowScheduler: React.FC<ShowSchedulerProps> = ({ onBack }) => {
                    )}
 
                    {/* Push Notification Toggle */}
-                    <div className="bg-black/40 p-3 rounded-lg border border-zinc-800 flex items-center justify-between">
+                    <div className="bg-black/40 p-3 rounded-lg border border-tw-border flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                         <div className="p-2 bg-zinc-800 rounded text-freq-neon"><Smartphone className="w-4 h-4" /></div>
+                         <div className="p-2 bg-tw-hover rounded text-freq-neon"><Smartphone className="w-4 h-4" /></div>
                          <div>
                             <div className="text-sm font-bold text-white">Notify Followers</div>
-                            <div className="text-xs text-gray-500">Send an alert when the station goes on air</div>
+                            <div className="text-xs text-tw-text">Send an alert when the station goes on air</div>
                          </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                          <input type="checkbox" className="sr-only peer" checked={formData.notifyFollowers} onChange={e => setFormData({...formData, notifyFollowers: e.target.checked})} />
-                         <div className="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-freq-neon"></div>
+                         <div className="w-9 h-5 bg-tw-hover peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-tw-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-freq-neon"></div>
                       </label>
                    </div>
 

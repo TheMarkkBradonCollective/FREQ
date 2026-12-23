@@ -135,7 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             padding: '12px 16px',
             borderRadius: '14px',
             border: '1px solid rgba(255,255,255,0.18)',
-            background: '#18181b',
+            background: '#121612',
             color: '#fff',
             fontSize: '14px',
             fontWeight: 600,

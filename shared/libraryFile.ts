@@ -145,7 +145,7 @@ function cleanCue(value: unknown): PortableCue {
   if (!isRecord(value)) return null;
   const time = cleanNumber(value.time);
   if (time === null || time < 0) return null;
-  return { time, color: cleanText(value.color, 32) || '#ff3b47' };
+  return { time, color: cleanText(value.color, 32) || '#b58f8f' };
 }
 
 function cleanTrack(value: unknown): PortableTrack | null {

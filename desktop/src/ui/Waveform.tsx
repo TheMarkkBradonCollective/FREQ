@@ -159,13 +159,13 @@ function drawColumn(
     return;
   }
   const layers: [number, string][] = [
-    [bands.low[index] || 0, '#3d7dff'],
-    [bands.mid[index] || 0, '#ff9a2f'],
-    [bands.high[index] || 0, '#f5f7fb'],
+    [bands.low[index] || 0, '#adc899'],
+    [bands.mid[index] || 0, '#adc899'],
+    [bands.high[index] || 0, '#dbe6d3'],
   ];
   layers.forEach(([amp, layer]) => {
     const bar = Math.max(1, amp * (h - 6));
-    ctx.globalAlpha = alpha * (layer === '#f5f7fb' ? 0.9 : 0.85);
+    ctx.globalAlpha = alpha * (layer === '#dbe6d3' ? 0.9 : 0.85);
     ctx.fillStyle = layer;
     ctx.fillRect(x, mid - bar / 2, width, bar);
   });
@@ -206,9 +206,9 @@ function drawOverview(
       ctx.fillRect(x, mid - bar / 2, step - 1, bar);
     } else {
       ([
-        [low, '#3d7dff'],
-        [midAmp, '#ff9a2f'],
-        [high, '#f5f7fb'],
+        [low, '#adc899'],
+        [midAmp, '#adc899'],
+        [high, '#dbe6d3'],
       ] as [number, string][]).forEach(([value, layer]) => {
         const bar = Math.max(1, value * (h - 4));
         ctx.globalAlpha = past * 0.9;

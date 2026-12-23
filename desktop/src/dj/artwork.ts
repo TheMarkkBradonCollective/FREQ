@@ -24,16 +24,16 @@ export type TrackArtwork = {
 };
 
 const PALETTE_PAIRS: [string, string][] = [
-  ['#2f7dff', '#0c2a66'],
-  ['#ff7a1a', '#6e2a00'],
-  ['#1fb6ff', '#0a3a5c'],
-  ['#ff4d6d', '#5c0f25'],
-  ['#8b5cf6', '#2a155e'],
-  ['#12b886', '#064534'],
-  ['#f59f00', '#5c3a00'],
-  ['#3b82f6', '#1e1b4b'],
-  ['#e64980', '#4a0d2c'],
-  ['#0ea5e9', '#0c1f4a'],
+  ['#adc899', '#252c24'],
+  ['#8fae7b', '#252c24'],
+  ['#adc899', '#252c24'],
+  ['#d6bcbc', '#252c24'],
+  ['#adc899', '#252c24'],
+  ['#6e8a5e', '#121612'],
+  ['#8fae7b', '#252c24'],
+  ['#adc899', '#252c24'],
+  ['#adc899', '#252c24'],
+  ['#8fae7b', '#252c24'],
 ];
 
 function hashString(text: string): number {
