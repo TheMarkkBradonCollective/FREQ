@@ -17,7 +17,7 @@ const ListenerLocalConnect: React.FC<ListenerLocalConnectProps> = ({ onOpenProfi
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#6e8a5e]/35 bg-[#6e8a5e]/10 px-4 py-3 text-sm text-tw-text">
         <ChannelKindBadge kind="local" />
         <span>
-          <strong className="font-semibold">Station link.</strong> Connect to FREQ Producer Studio to open the pre-stream page or listen to the station on air. Scroll down for{' '}
+          <strong className="font-semibold">Listen on your WiFi.</strong> Open FREQ Producer Studio to open the pre-stream page or listen to the station on air. Scroll down for{' '}
           <strong className="font-semibold">{CATALOG.onlineStationsOnAir.toLowerCase()}</strong> from the public site.
         </span>
       </div>
@@ -31,8 +31,7 @@ const ListenerLocalConnect: React.FC<ListenerLocalConnectProps> = ({ onOpenProfi
             <h2 className="text-base font-bold text-tw-text">Connect to FREQ Host Studio (EXE → APK)</h2>
             <p className="mt-1 text-sm leading-relaxed text-tw-muted">
               On the host PC, open <strong className="text-tw-text">FREQ Host Studio</strong> and press{' '}
-              <strong className="text-tw-text">{BROADCAST.goOnAir}</strong>. Copy the Wi‑Fi link from the top bar (for example{' '}
-              <span className="font-mono text-freq-neon">http://192.168.1.10:8787</span>).
+              <strong className="text-tw-text">{BROADCAST.goOnAir}</strong>. Copy the Wi‑Fi link from the top bar.
             </p>
             <p className="mt-2 text-sm leading-relaxed text-tw-muted">
               <strong className="text-tw-text">Recommended:</strong> paste that link in{' '}

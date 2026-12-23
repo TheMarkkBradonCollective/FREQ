@@ -2,6 +2,7 @@ import type { Station } from '../types';
 import { normalizeLiveBreakdown } from '../shared/liveBreakdown';
 import { stationAvatar } from '../lib/stationArt';
 import { api, getSessionToken, isBackendConfigured } from './apiClient';
+import { publicStreamUrl } from '../shared/publicLinks';
 
 interface StationRow {
   id: string;
@@ -50,7 +51,7 @@ function mapStation(row: StationRow): Station {
     avatarUrl: row.artwork_url || stationAvatar(row.name),
     description: row.description,
     currentTrack: row.current_track ?? undefined,
-    listenUrl: row.listen_url ?? undefined,
+    listenUrl: publicStreamUrl(row.listen_url, typeof window !== 'undefined' ? window.location.origin : null, row.relay_key || row.host_name) || undefined,
     showTitle: row.show_title ?? undefined,
     showDescription: row.show_description ?? undefined,
     artworkUrl: row.artwork_url ?? undefined,
@@ -61,7 +62,7 @@ function mapStation(row: StationRow): Station {
     channelSlot: row.channel_slot ? Number(row.channel_slot) : undefined,
     liveBreakdown: row.live_breakdown ? normalizeLiveBreakdown(row.live_breakdown) : undefined,
     phase: row.is_live ? 'on-air' : undefined,
-    premiumStream: Boolean(row.listen_url),
+    premiumStream: Boolean(publicStreamUrl(row.listen_url, typeof window !== 'undefined' ? window.location.origin : null, row.relay_key || row.host_name)),
     driverName: row.driver_name ?? null,
     driverRole: row.driver_role ?? null,
     driverAt: row.driver_at ?? null,
@@ -83,7 +84,13 @@ export function readCachedStations(): Station[] {
     if (!raw) return [];
     const rows = JSON.parse(raw) as unknown;
     if (!Array.isArray(rows)) return [];
-    return rows.filter((row): row is Station => Boolean(row && typeof row === 'object' && typeof (row as Station).id === 'string' && typeof (row as Station).name === 'string'));
+    const origin = typeof window !== 'undefined' ? window.location.origin : null;
+    return rows
+      .filter((row): row is Station => Boolean(row && typeof row === 'object' && typeof (row as Station).id === 'string' && typeof (row as Station).name === 'string'))
+      .map((row) => ({
+        ...row,
+        listenUrl: publicStreamUrl(row.listenUrl, origin, row.relayKey || row.host) || undefined,
+      }));
   } catch {
     return [];
   }

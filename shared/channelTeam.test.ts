@@ -223,6 +223,8 @@ class FakeDb {
 
       if (/^select id, owner_id, name, host_name/.test(text)) return Promise.resolve([this.station]);
       if (/^select id, (email, )?display_name, handle(, email)? from profiles where id = \?$/.test(text)) return Promise.resolve([profile(String(values[0]))]);
+      if (/^select id, display_name, handle from profiles where id = \?$/.test(text)) return Promise.resolve([profile(String(values[0]))]);
+      if (/^select station_id, state, revision, driver, studio_online_at, studio_window_closed, updated_at from station_cohost_state/.test(text)) return Promise.resolve([]);
       if (/^select id, display_name, handle, email from profiles where lower\(handle\) = \? or lower\(email\) = \?/.test(text)) {
         const q = String(values[0]).toLowerCase();
         const found = this.profiles.find((p) => String(p.handle).toLowerCase() === q || String(p.email).toLowerCase() === q);
@@ -614,6 +616,34 @@ test('API: deck locking blocks non-holders; handover posts in chat and history n
   assert.equal(stop.status, 200);
   assert.equal(db.sessions[0].live, false);
   assert.equal(db.history.every((h) => h.ended_at != null), true);
+});
+
+test('API: a stored private or bare IP stream URL never appears in the station payload or history', async () => {
+  const db = new FakeDb();
+  db.viewerUid = ownerId;
+  const privateUrls = [
+    'http://192.168.1.10:8787/live.mp3',
+    'http://10.0.0.8:8787/live.mp3',
+    'http://172.16.4.9:8787/live.mp3',
+    'http://localhost:8787/live.mp3',
+    'http://8.8.8.8:8787/live.mp3',
+  ];
+  for (const bad of privateUrls) {
+    db.station.listen_url = bad;
+    const state = await call(db, 'GET', `/channel-team/state?stationId=${stationId}`);
+    assert.equal(state.status, 200);
+    assert.equal(state.data.station.listenUrl, 'https://freq.test/api/relay/stream?station=thefrequency');
+    const body = JSON.stringify(state.data);
+    assert.equal(body.includes('192.168.1.10'), false, bad);
+    assert.equal(body.includes('10.0.0.8'), false, bad);
+    assert.equal(body.includes('172.16.4.9'), false, bad);
+    assert.equal(body.includes('localhost'), false, bad);
+    assert.equal(body.includes('8.8.8.8'), false, bad);
+  }
+  const history = await call(db, 'GET', `/channel-team/history?stationId=${stationId}`);
+  assert.equal(history.status, 200);
+  assert.equal(JSON.stringify(history.data).includes('192.168.1.10'), false);
+  assert.equal(JSON.stringify(history.data).includes('8.8.8.8'), false);
 });
 
 test('listener history uses the on-air DJ name, and shows channel plus time when no one holds a deck', () => {

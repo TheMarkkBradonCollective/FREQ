@@ -22,8 +22,7 @@ import { LOCAL_NETWORK_STATION_ID } from '../lib/localStation';
 import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
 import { useListenerPresence, withListenerParam } from '../services/presence';
-import { getStoredHost, hostAvailable, isLocalStudioSession, saveHost, servedByStudioWifi } from '../lib/hostBase';
-import { isBundledListener } from '../lib/clientMode';
+import { getStoredHost, hostAvailable, isLocalStudioSession, servedByStudioWifi } from '../lib/hostBase';
 import {
   currentNativePlayback,
   listenToNativePlayback,
@@ -61,8 +60,6 @@ import {
   type ListenState,
 } from '../shared/listenState';
 
-const bundled = isBundledListener();
-
 interface StationListenerViewProps {
   station: Station;
   onNeedSignIn: () => void;
@@ -99,14 +96,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   // for a call). System pauses keep this true; user pauses and stops clear it.
   const webWantPlayRef = useRef(false);
   const webInterruptedRef = useRef(false);
-  const [host, setHost] = useState(getStoredHost);
+  const [host] = useState(getStoredHost);
   const localStudio = isLocalStudioSession() || Boolean(host);
   const cloudChat = !host && !servedByStudioWifi() && !localStudio && UUID_RE.test(station.id);
   const isOwner = Boolean(user && station.ownerId && user.id === station.ownerId);
   const localBeta = isLocalBetaTestMode() || Boolean(host);
   const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
-  const [hostDraft, setHostDraft] = useState('');
-  const [editingHost, setEditingHost] = useState(false);
   const streamContext = {
     origin: typeof window !== 'undefined' ? window.location.origin : '',
     localSession: localStudio,
@@ -839,40 +834,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               </span>
             </div>
           </div>
-          {bundled && !servedByStudioWifi() && (
-            <div className="flex flex-wrap items-center gap-2 bg-tw-card px-3 py-2 text-xs text-tw-muted">
-              {host && !editingHost ? (
-                <>
-                  <i className="h-2 w-2 rounded-full bg-[#6e8a5e]" />
-                  <span>Connected to station <b className="text-tw-text">{host.replace(/^https?:\/\//, '')}</b></span>
-                  <button type="button" onClick={() => { setEditingHost(true); setHostDraft(host.replace(/^https?:\/\//, '')); }} className="font-semibold text-tw-purple-l hover:underline">
-                    Change
-                  </button>
-                </>
-              ) : (
-                <form
-                  className="flex w-full items-center gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    setHost(saveHost(hostDraft));
-                    setEditingHost(false);
-                    setListen((s) => (s.phase === 'error' ? LISTEN_IDLE : s));
-                  }}
-                >
-                  <span className="shrink-0">Station link</span>
-                  <input
-                    value={hostDraft}
-                    onChange={(event) => setHostDraft(event.target.value)}
-                    placeholder="192.168.1.10:8787"
-                    inputMode="url"
-                    autoCapitalize="none"
-                    className="h-8 min-w-0 flex-1 rounded border border-tw-border bg-tw-bg px-2 text-tw-text placeholder:text-tw-muted focus:border-tw-purple focus:outline-none"
-                  />
-                  <button type="submit" className="h-8 shrink-0 rounded bg-tw-purple px-3 font-semibold text-white hover:bg-tw-purple-hover">Connect</button>
-                </form>
-              )}
-            </div>
-          )}
           {(listen.phase !== 'idle' || (nativePlayer && nativeState.buffering) || (streamUrl && !isPlaying)) && (
             <p
               role={listen.phase === 'error' ? 'alert' : 'status'}

@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Wifi } from 'lucide-react';
 import type { WifiShareStatus } from '../lib/desktopHost';
 import { isDesktopHost } from '../lib/desktopHost';
+import { publicStationShareUrl } from '../shared/publicLinks';
 
 const WifiShareBar: React.FC = () => {
   const [status, setStatus] = useState<WifiShareStatus | null>(null);
-  const [copied, setCopied] = useState('');
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!isDesktopHost() || !window.freqStream?.startWifiShare) return;
@@ -16,7 +17,7 @@ const WifiShareBar: React.FC = () => {
         if (active) setStatus(next);
       })
       .catch(() => {
-        if (active) setStatus({ running: false, port: 0, urls: [], error: 'Could not open a WiFi port.' });
+        if (active) setStatus({ running: false, port: 0, urls: [], error: 'Could not open the station link.' });
       });
     return () => {
       active = false;
@@ -24,8 +25,10 @@ const WifiShareBar: React.FC = () => {
   }, []);
 
   if (!isDesktopHost()) return null;
-
   if (!status) return null;
+
+  const stationId = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('station') || '' : '';
+  const link = publicStationShareUrl(stationId, typeof window !== 'undefined' ? window.location.origin : null);
 
   return (
     <div className="border-b border-freq-neon/25 bg-gradient-to-r from-freq-neon/10 via-freq-electric/10 to-freq-hot/10 px-4 py-3 text-sm backdrop-blur">
@@ -36,22 +39,17 @@ const WifiShareBar: React.FC = () => {
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-freq-electric">Share this station</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {status.urls.length === 0 && (
-            <span className="text-xs text-tw-muted">No WiFi address yet. Connect to WiFi and reopen FREQ.</span>
-          )}
-          {status.urls.map((url) => (
-            <button
-              key={url}
-              type="button"
-              className="font-mono text-xs px-3 py-1 rounded-full border border-freq-neon/40 bg-black/40 text-freq-neon hover:bg-freq-neon/10"
-              onClick={() => {
-                void navigator.clipboard?.writeText(url);
-                setCopied(url);
-              }}
-            >
-              {copied === url ? 'Copied' : url}
-            </button>
-          ))}
+          <button
+            type="button"
+            className="font-mono text-xs px-3 py-1 rounded-full border border-freq-neon/40 bg-black/40 text-freq-neon hover:bg-freq-neon/10"
+            onClick={() => {
+              void navigator.clipboard?.writeText(link);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1600);
+            }}
+          >
+            {copied ? 'Link copied' : link}
+          </button>
         </div>
       </div>
       {status.error && <p className="text-xs text-freq-alert mt-2">{status.error}</p>}

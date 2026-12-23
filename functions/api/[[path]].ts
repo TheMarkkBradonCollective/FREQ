@@ -15,6 +15,7 @@ import {
 } from '../../shared/liveBreakdown';
 import { ensureCohostSchema, handleCohostRequest, publicDriverFields } from './cohost';
 import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStation } from './team';
+import { isPublicHost, publicStationShareUrl, publicStreamUrl, safeStoredStreamUrl } from '../../shared/publicLinks';
 
 interface Env { DATABASE_URL: string; JWT_SECRET: string; CORS_ORIGIN?: string }
 type Ctx = { request: Request; env: Env };
@@ -129,7 +130,7 @@ async function sessionUser(sql: Sql, req: Request, env: Env): Promise<string> {
 }
 
 // ------------------------------------------------------------------ data helpers
-async function readAccount(sql: Sql, id: string) {
+async function readAccount(sql: Sql, id: string, base: string) {
   const rows = (await sql`
     select p.*, s.mount, s.bitrate_kbps, s.public_listen_url, s.stream_key, s.icecast_host, s.icecast_port,
            b.plan_id, b.plan_label, b.status, b.renews_at, b.payment_method_last4,
@@ -146,8 +147,11 @@ async function readAccount(sql: Sql, id: string) {
     hasStation: r.has_station, stationName: r.station_name ?? undefined,
     activeChannelId: r.active_channel_id ?? null,
     stream: {
-      mount: r.mount, bitrateKbps: r.bitrate_kbps, publicListenUrl: r.public_listen_url,
-      streamKey: r.stream_key, icecastHost: r.icecast_host, icecastPort: r.icecast_port,
+      mount: r.mount, bitrateKbps: r.bitrate_kbps,
+      publicListenUrl: safeStoredStreamUrl(r.public_listen_url, base) || publicStationShareUrl(null, base),
+      streamKey: r.stream_key,
+      icecastHost: isPublicHost(String(r.icecast_host || '')) ? r.icecast_host : '',
+      icecastPort: r.icecast_port,
     },
     billing: {
       planId: r.plan_id, planLabel: r.plan_label, status: r.status,
@@ -482,7 +486,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       if (String(e).includes('duplicate')) throw new HttpError(409, 'An account with that email already exists.');
       throw e;
     }
-    return json({ token: await createSession(sql, env, id, email), user: await readAccount(sql, id) });
+    return json({ token: await createSession(sql, env, id, email), user: await readAccount(sql, id, url.origin) });
   }
 
   if (path === '/auth/signin' && m === 'POST') {
@@ -492,7 +496,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     if (!rows[0] || !(await verifyPassword(b.password ?? '', rows[0].password_hash))) {
       throw new HttpError(401, 'Wrong email or password.');
     }
-    return json({ token: await createSession(sql, env, rows[0].id, email), user: await readAccount(sql, rows[0].id) });
+    return json({ token: await createSession(sql, env, rows[0].id, email), user: await readAccount(sql, rows[0].id, url.origin) });
   }
 
   if (path === '/stations' && m === 'GET') {
@@ -527,6 +531,10 @@ async function handle(req: Request, env: Env): Promise<Response> {
         ...(await teamPublicFieldsForStation(sql, String(row.id), String(row.name || ''))),
       })));
     }
+    stations = stations.map((row) => ({
+      ...row,
+      listen_url: publicStreamUrl(row.listen_url, url.origin, String(row.relay_key || row.host_name || '')) || null,
+    }));
     return json({ stations });
   }
 
@@ -641,7 +649,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   // Everything below needs a session (only the newest active session row is valid).
   const uid = await sessionUser(sql, req, env);
 
-  if (path === '/account' && m === 'GET') return json({ user: await readAccount(sql, uid) });
+  if (path === '/account' && m === 'GET') return json({ user: await readAccount(sql, uid, url.origin) });
 
   if (path === '/account' && m === 'PATCH') {
     const b = await readBody<{ profile?: Row; stream?: Row; billing?: Row }>(req);
@@ -693,7 +701,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
         payment_method_last4 = case when ${'paymentMethodLast4' in bl} then ${bl.paymentMethodLast4 ?? null} else payment_method_last4 end
         where user_id = ${uid}`;
     }
-    return json({ user: await readAccount(sql, uid) });
+    return json({ user: await readAccount(sql, uid, url.origin) });
   }
 
   // Create, rename, select and remove channels (up to three per account).

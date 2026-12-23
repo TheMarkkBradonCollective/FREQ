@@ -34,6 +34,7 @@ import {
   type TeamRole,
 } from '../../shared/channelTeam.ts';
 import type { CohostStateSnapshot } from '../../shared/cohost.ts';
+import { publicStreamUrl } from '../../shared/publicLinks.ts';
 
 type Row = Record<string, any>;
 type Sql = any;
@@ -975,7 +976,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
         relayKey: String(station.relay_key || station.host_name || '').trim().toLowerCase(),
         isLive: Boolean(station.is_live),
         listeners: Number(station.listeners || 0),
-        listenUrl: station.listen_url ? String(station.listen_url) : null,
+        listenUrl: publicStreamUrl(station.listen_url, url.origin, String(station.relay_key || station.host_name || '')) || null,
         artworkUrl: station.artwork_url ? String(station.artwork_url) : null,
         currentTrack: station.current_track ? String(station.current_track) : null,
       },

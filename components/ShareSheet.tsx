@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Link2, Share2, Smartphone, X } from 'lucide-react';
+import { publicStationShareUrl } from '../shared/publicLinks';
 
 interface ShareSheetProps {
   stationId?: string;
@@ -13,11 +14,8 @@ interface ShareSheetProps {
 
 /** Builds a shareable station link that always works from the public site. */
 export function stationShareUrl(stationId?: string): string {
-  if (typeof window === 'undefined') return 'https://freq.themarkkbrandoncollective.workers.dev';
-  const base = window.location.origin + window.location.pathname;
-  const url = new URL(base);
-  if (stationId) url.searchParams.set('station', stationId);
-  return url.toString();
+  const origin = typeof window !== 'undefined' ? window.location.origin : null;
+  return publicStationShareUrl(stationId, origin);
 }
 
 function legacyCopy(text: string): boolean {

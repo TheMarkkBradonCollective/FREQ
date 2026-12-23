@@ -73,9 +73,11 @@ const StreamSettingsPanel: React.FC = () => {
         <div className="pt-2 border-t border-tw-border">
           <p className="text-xs text-tw-text uppercase mb-2">Ingest credentials (read-only)</p>
           <p className="font-mono text-xs text-tw-text break-all">Key: {user.stream.streamKey}</p>
-          <p className="font-mono text-xs text-tw-text">
-            Server: {user.stream.icecastHost}:{user.stream.icecastPort}
-          </p>
+          {user.stream.icecastHost && (
+            <p className="font-mono text-xs text-tw-text">
+              Server: {user.stream.icecastHost}:{user.stream.icecastPort}
+            </p>
+          )}
         </div>
         <button
           onClick={save}

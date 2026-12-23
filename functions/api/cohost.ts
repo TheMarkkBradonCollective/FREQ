@@ -42,6 +42,7 @@ import {
   type SongRequestStatus,
 } from '../../shared/songRequests.ts';
 import { teamDeckLockError, teamLiveNotice, teamPermissionFor, teamPublicFieldsForStation } from './team.ts';
+import { publicStreamUrl } from '../../shared/publicLinks.ts';
 
 type Row = Record<string, any>;
 type Sql = any;
@@ -396,15 +397,16 @@ async function readStation(sql: Sql, stationId: string): Promise<Row | null> {
   return rows[0] ?? null;
 }
 
-function publicStation(row: Row) {
+function publicStation(row: Row, base: string) {
+  const relayKey = String(row.relay_key || row.host_name || '').trim().toLowerCase();
   return {
     id: String(row.id),
     name: String(row.name || 'FREQ station'),
     host: String(row.host_name || ''),
-    relayKey: String(row.relay_key || row.host_name || '').trim().toLowerCase(),
+    relayKey,
     isLive: Boolean(row.is_live),
     listeners: Number(row.listeners || 0),
-    listenUrl: row.listen_url ? String(row.listen_url) : null,
+    listenUrl: publicStreamUrl(row.listen_url, base, relayKey) || null,
     artworkUrl: row.artwork_url ? String(row.artwork_url) : null,
     currentTrack: row.current_track ? String(row.current_track) : null,
   };
@@ -556,7 +558,7 @@ async function cohostAuth(deps: CohostApiDeps, req: Request): Promise<CohostAuth
     relay_key: row.relay_key,
     is_live: row.is_live,
     listeners: row.listeners,
-    listen_url: row.listen_url,
+    listen_url: publicStreamUrl(row.listen_url, deps.url.origin, String(row.relay_key || row.host_name || '')),
     artwork_url: row.artwork_url,
     current_track: row.current_track,
   };
@@ -573,7 +575,7 @@ async function cohostAuth(deps: CohostApiDeps, req: Request): Promise<CohostAuth
   };
 }
 
-async function ownerOverview(sql: Sql, station: Row, profile: Row) {
+async function ownerOverview(sql: Sql, station: Row, profile: Row, base: string) {
   const stationId = String(station.id);
   const [cohostRows, inviteRows, actionRows, stateRow, commandRow, activeCount] = await Promise.all([
     sql`select m.*, p.display_name as profile_name, p.handle as profile_handle
@@ -614,7 +616,7 @@ async function ownerOverview(sql: Sql, station: Row, profile: Row) {
       host: String(station.host_name || ''),
       relayKey: String(station.relay_key || station.host_name || '').trim().toLowerCase(),
       isLive: Boolean(station.is_live),
-      listenUrl: station.listen_url ? String(station.listen_url) : null,
+      listenUrl: publicStreamUrl(station.listen_url, base, String(station.relay_key || station.host_name || '')) || null,
     },
     ownerName,
     cohosts: cohostRows.map(mapCohostMember),
@@ -759,7 +761,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
         roleLabel: roleLabel(role),
         expiresAt: iso(member.expires_at),
       },
-      station: publicStation(station),
+      station: publicStation(station, url.origin),
       consoleUrl: `${url.origin}/?station=${String(station.id)}&console=1`,
     });
   }
@@ -785,7 +787,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     const liveDriver = driverFor(ownerName, snapshot, commandRow);
     return json({
       ok: true,
-      station: publicStation(auth.station),
+      station: publicStation(auth.station, deps.url.origin),
       member: {
         id: auth.memberId,
         userId: auth.uid,
@@ -1097,7 +1099,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
   if (path === '/station-cohosts' && m === 'GET') {
     const stationId = (url.searchParams.get('stationId') || '').trim();
     const { station, profile } = await requireOwner(deps, stationId);
-    const overview = await ownerOverview(sql, station, profile);
+    const overview = await ownerOverview(sql, station, profile, url.origin);
     return json({ ok: true, ...overview });
   }
 

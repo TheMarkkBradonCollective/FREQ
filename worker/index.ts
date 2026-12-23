@@ -8,6 +8,7 @@
  * Secrets (Worker settings): DATABASE_URL, JWT_SECRET. Optional var: CORS_ORIGIN.
  */
 import { onRequest } from '../functions/api/[[path]]';
+import { publicStreamUrl } from '../shared/publicLinks';
 
 type WorkerEnv = {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -657,12 +658,8 @@ async function handleStations(request: Request, env: WorkerEnv, url: URL): Promi
     const justPublished = updatedAt > 0 && Date.now() - updatedAt < 10_000;
     if (!relayLive && !justPublished) continue;
     const listeners = relay && typeof relay.listeners === 'number' ? relay.listeners : Number(row.listeners) || 0;
-    const storedListenUrl = typeof row.listen_url === 'string' ? row.listen_url.trim() : '';
-    const listenUrl = storedListenUrl && !storedListenUrl.includes('/api/relay/stream')
-      ? storedListenUrl
-      : relayKey
-        ? `${url.origin}/api/relay/stream?station=${encodeURIComponent(relayKey)}`
-        : null;
+    const storedListenUrl = typeof row.listen_url === 'string' ? row.listen_url : '';
+    const listenUrl = publicStreamUrl(storedListenUrl, url.origin, relayKey) || null;
     const relayTrack = typeof relay?.currentTrack === 'string' ? relay.currentTrack.trim() : '';
     const activity = typeof relay?.activity === 'string' ? relay.activity.trim() : '';
     const visualVersion = typeof relay?.visualVersion === 'number' ? relay.visualVersion : 0;
