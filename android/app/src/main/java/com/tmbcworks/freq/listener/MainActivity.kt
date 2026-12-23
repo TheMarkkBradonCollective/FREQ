@@ -58,33 +58,27 @@ class MainActivity : AppCompatActivity() {
     private var pendingPlay: String? = null
     private var lastError: String? = null
     private var notificationAsked = false
+    private var lastBaseTarget: String? = null
     private var lastListenerTarget: String? = null
     @Volatile private var servedBundledDocument = false
     @Volatile private var failurePageVisible = false
 
-    // Listener presence: the native player keeps the count right in background.
-    private val presenceIo = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "freq-presence").apply { isDaemon = true }
-    }
-    private val presenceHandler = Handler(Looper.getMainLooper())
-    private var presenceHost: String? = null
-    private var bridgeHost: String = ""
-    private var presenceActive = false
-    private val presenceTick = object : Runnable {
-        override fun run() {
-            if (!presenceActive) return
-            sendPresence(presenceHost, leave = false)
-            presenceHandler.postDelayed(this, PRESENCE_PING_MS)
-        }
-    }
-
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            // A retrying stream is reported as BUFFERING by PlaybackService; keep
+            // the web UI calm and clear any old fatal error once audio returns.
+            if (player.isPlaying || player.playbackState == Player.STATE_BUFFERING) lastError = null
             pushPlaybackState()
-            syncPresence()
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // PlaybackService auto-reconnects dropped live streams and keeps the
+            // foreground card alive as BUFFERING. Do not show a fatal error for that.
+            if (controller?.playbackState == Player.STATE_BUFFERING) {
+                lastError = null
+                pushPlaybackState()
+                return
+            }
             lastError = when (error.errorCode) {
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
@@ -206,7 +200,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
-            loadListenerHome()
+            loadListenerHome(stationIdFromIntent(intent))
         }
 
         connectPlayer()
@@ -227,6 +221,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     // --------------------------------------------------------------- playback
+
+    /** Notification / lock-screen card tap: open that station in the UI. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val stationId = stationIdFromIntent(intent) ?: return
+        openStationInWeb(stationId)
+    }
+
+    private fun stationIdFromIntent(intent: Intent?): String? =
+        intent?.getStringExtra(ListenerDeepLink.EXTRA_STATION_ID)?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun connectPlayer() {
         if (controller != null || controllerFuture != null) return
@@ -263,18 +268,16 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             return
         }
-        val url = payload.optString("url").trim()
-        if (url.isEmpty()) {
+        val card = try {
+            PlaybackCard.fromPayload(payload)
+        } catch (_: Exception) {
+            return
+        }
+        if (card.streamUrl.isEmpty()) {
             lastError = "This station isn’t streaming right now."
             pushPlaybackState()
             return
         }
-        val id = payload.optString("id")
-        val title = payload.optString("name").ifBlank { "FREQ" }
-        val artist = payload.optString("host")
-        val artwork = payload.optString("artwork").takeIf { it.startsWith("http") }
-        val stationHost = payload.optString("stationHost").trim().lowercase()
-        bridgeHost = stationHost
 
         val active = controller
         if (active == null) {
@@ -283,25 +286,29 @@ class MainActivity : AppCompatActivity() {
             return
         }
         lastError = null
-        val metadata = MediaMetadata.Builder()
-            .setTitle(title)
-            .setArtist(artist)
-            .setIsBrowsable(false)
-            .setIsPlayable(true)
-            .setExtras(Bundle().apply { putString("freq_host", stationHost) })
-        artwork?.let { metadata.setArtworkUri(Uri.parse(it)) }
-
-        val item = MediaItem.Builder()
-            .setMediaId("freq-station:$id")
-            .setUri(url)
-            .setMediaMetadata(metadata.build())
-            .build()
-
+        val item = card.toMediaItem(this)
         active.setMediaItem(item)
         active.prepare()
         active.play()
         askNotificationPermission()
         pushPlaybackState()
+    }
+
+    /** Update track title / station name on the live card without restarting audio. */
+    private fun updateNowPlaying(payloadJson: String) {
+        val active = controller ?: return
+        val card = try {
+            PlaybackCard.fromPayload(JSONObject(payloadJson))
+        } catch (_: Exception) {
+            return
+        }
+        val current = active.currentMediaItem ?: return
+        val currentId = PlaybackCard.stationIdFromMediaId(current.mediaId)
+        if (card.stationId.isNotEmpty() && currentId != null && card.stationId != currentId) return
+        val uri = current.localConfiguration?.uri?.toString()?.takeIf { it.isNotBlank() } ?: card.streamUrl
+        if (uri.isBlank()) return
+        val index = active.currentMediaItemIndex.coerceAtLeast(0)
+        active.replaceMediaItem(index, card.toMediaItem(this, overrideUri = uri))
     }
 
     private fun askNotificationPermission() {
@@ -319,69 +326,12 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    /** Start or stop the listener presence ping when playback starts, pauses or stops. */
-    private fun syncPresence() {
-        val playing = controller?.isPlaying == true
-        val host = controller?.currentMediaItem?.mediaMetadata?.extras?.getString("freq_host")
-            ?.trim()?.lowercase().orEmpty().ifEmpty { bridgeHost }
-        if (playing && host.isNotEmpty()) {
-            if (presenceActive && presenceHost == host) return
-            if (presenceActive) sendPresence(presenceHost, leave = true)
-            presenceHost = host
-            presenceActive = true
-            presenceHandler.removeCallbacks(presenceTick)
-            presenceTick.run()
-        } else if (presenceActive) {
-            presenceActive = false
-            presenceHandler.removeCallbacks(presenceTick)
-            sendPresence(presenceHost, leave = true)
-        }
-    }
-
-    private fun listenerId(): String {
-        val prefs = getSharedPreferences("freq_presence", MODE_PRIVATE)
-        var id = prefs.getString("listener_id", null)
-        if (id.isNullOrBlank()) {
-            id = "android_" + UUID.randomUUID().toString()
-            prefs.edit().putString("listener_id", id).apply()
-        }
-        return id
-    }
-
-    /** Public presence ping, same endpoint the website player uses. */
-    private fun sendPresence(host: String?, leave: Boolean) {
-        val station = host?.trim()?.lowercase().orEmpty()
-        val base = BuildConfig.FREQ_API_BASE.trimEnd('/')
-        if (station.isEmpty() || base.isEmpty()) return
-        val id = listenerId()
-        presenceIo.execute {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL("$base/api/relay/presence?station=" + Uri.encode(station)).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("User-Agent", "FREQListener-Android")
-                }
-                val body = JSONObject().put("id", id).put("leave", leave).toString()
-                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                connection.responseCode
-            } catch (_: Exception) {
-                // Presence is best effort; playback must never be affected.
-            } finally {
-                connection?.disconnect()
-            }
-        }
-    }
-
     private fun playbackStateJson(): String {
         val active = controller
         val state = active?.playbackState ?: Player.STATE_IDLE
         val playing = active?.isPlaying == true
         val buffering = state == Player.STATE_BUFFERING
-        val stationId = active?.currentMediaItem?.mediaId?.removePrefix("freq-station:")?.takeIf { it.isNotEmpty() }
+        val stationId = PlaybackCard.stationIdFromMediaId(active?.currentMediaItem?.mediaId)
         val json = JSONObject()
             .put("available", active != null)
             .put("playing", playing)
@@ -429,6 +379,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_LISTENER_URL).apply()
                 if (::webView.isInitialized) webView.clearHistory()
+                lastBaseTarget = null
                 lastListenerTarget = null
                 loadListenerHome()
             }
@@ -449,6 +400,11 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun playStation(payloadJson: String) {
             runOnUiThread { bridge("playStation", Unit) { startStation(payloadJson) } }
+        }
+
+        @JavascriptInterface
+        fun updateNowPlaying(payloadJson: String) {
+            runOnUiThread { bridge("updateNowPlaying", Unit) { updateNowPlaying(payloadJson) } }
         }
 
         @JavascriptInterface
@@ -519,7 +475,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun loadListenerHome() {
+    fun loadListenerHome(stationId: String? = null) {
         failurePageVisible = false
         servedBundledDocument = false
         val custom = customListenerUrl()
@@ -527,7 +483,23 @@ class MainActivity : AppCompatActivity() {
             showLoadFailurePage(webView, usingCustom = false, missingBundle = true)
             return
         }
-        val target = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
+        val base = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
+        lastBaseTarget = base
+        val target = ListenerDeepLink.urlWithStation(base, stationId)
+        lastListenerTarget = target
+        webView.loadUrl(target)
+    }
+
+    /** Open one station straight from a notification tap. */
+    private fun openStationInWeb(stationId: String) {
+        if (!::webView.isInitialized) return
+        val custom = customListenerUrl()
+        if (custom.isNullOrEmpty() && !bundledListenerUiPresent()) return
+        val base = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
+        failurePageVisible = false
+        servedBundledDocument = false
+        lastBaseTarget = base
+        val target = ListenerDeepLink.urlWithStation(base, stationId)
         lastListenerTarget = target
         webView.loadUrl(target)
     }
@@ -536,8 +508,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (!::webView.isInitialized) return
         val custom = customListenerUrl()
-        val target = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
-        if (target != lastListenerTarget) {
+        val base = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
+        if (base != lastBaseTarget) {
             webView.clearHistory()
             loadListenerHome()
         }
@@ -611,10 +583,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        presenceActive = false
-        presenceHandler.removeCallbacks(presenceTick)
-        sendPresence(presenceHost, leave = true)
-        presenceIo.shutdown()
         controllerFuture?.let { future ->
             if (future.isDone && !future.isCancelled) {
                 try {

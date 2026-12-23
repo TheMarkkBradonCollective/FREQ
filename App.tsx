@@ -48,6 +48,14 @@ import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
 import { buildListenerHomeCatalog, isLocalNetworkStation } from './lib/listenerCatalog';
 import { servedByStudioWifi } from './lib/hostBase';
 import { useOnline } from './lib/useOnline';
+import CohostConsole from './components/CohostConsole';
+import {
+  claimCohostInvite,
+  peekInvite,
+  readCohostSession,
+  type CohostSession,
+  type InviteInfo,
+} from './services/cohostService';
 
 const bundledListener = isBundledListener();
 const desktopHostShell = isDesktopHost();
@@ -71,7 +79,7 @@ const SplashScreen: React.FC = () => {
 };
 
 const App: React.FC = () => {
-  const { user, requireAuth, refreshUser } = useAuth();
+  const { user, requireAuth, refreshUser, signOut, isLoading: authLoading } = useAuth();
   const [showSplash, setShowSplash] = useState(true);
   const [showLanding, setShowLanding] = useState(() => {
     if (bundledListener || desktopHostShell) return false;
@@ -94,6 +102,23 @@ const App: React.FC = () => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [liveStations, setLiveStations] = useState<Station[]>([]);
   const [selectedChannelName, setSelectedChannelName] = useState(() => readSelectedChannelName());
+
+  // FREQ 1.4.10: co-host invite links (?station=<id>&cohost=<token>) and the browser console.
+  const initialParamsRef = useRef(new URLSearchParams(window.location.search));
+  const forceListenRef = useRef(initialParamsRef.current.get('listen') === '1');
+  const [cohostInviteToken, setCohostInviteToken] = useState(() => (initialParamsRef.current.get('cohost') || '').trim());
+  const [cohostStationId, setCohostStationId] = useState(() => (initialParamsRef.current.get('station') || '').trim());
+  const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
+  const [inviteError, setInviteError] = useState('');
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [cohostSession, setCohostSession] = useState<CohostSession | null>(() => {
+    const sid = (initialParamsRef.current.get('station') || '').trim();
+    if (!sid || initialParamsRef.current.get('listen') === '1') return null;
+    return readCohostSession(sid);
+  });
+  const [consoleClosed, setConsoleClosed] = useState(false);
+  const inviteClaimAttempt = useRef('');
+  const inviteAuthOpened = useRef('');
 
   const online = useOnline();
   const layout = useLayout();
@@ -192,6 +217,71 @@ const App: React.FC = () => {
   const closeAuth = useCallback(() => {
     setCurrentView(authReturnView.current === AppView.AUTH ? AppView.HOME : authReturnView.current);
   }, []);
+
+  // Invite info for the signed-out gate (station name and role, never any secret).
+  useEffect(() => {
+    if (!cohostInviteToken) { setInviteInfo(null); return; }
+    let dead = false;
+    void peekInvite(cohostInviteToken)
+      .then((info) => { if (!dead) setInviteInfo(info); })
+      .catch(() => undefined);
+    return () => { dead = true; };
+  }, [cohostInviteToken]);
+
+  // Signed out: open sign-in once so the invite can be claimed with a real FREQ account.
+  useEffect(() => {
+    if (authLoading || user || !cohostInviteToken || currentView === AppView.AUTH) return;
+    if (inviteAuthOpened.current === cohostInviteToken) return;
+    inviteAuthOpened.current = cohostInviteToken;
+    openAuth('signin');
+  }, [authLoading, user, cohostInviteToken, currentView, openAuth]);
+
+  // Signed in with an invite link: claim it with the user's own FREQ session, then open the console.
+  useEffect(() => {
+    if (authLoading || !user || !cohostInviteToken) return;
+    const attempt = `${cohostInviteToken}:${user.id}`;
+    if (inviteClaimAttempt.current === attempt) return;
+    inviteClaimAttempt.current = attempt;
+    let dead = false;
+    setInviteBusy(true);
+    setInviteError('');
+    void claimCohostInvite(cohostInviteToken)
+      .then((session) => {
+        if (dead) return;
+        setCohostSession(session);
+        setCohostStationId(session.stationId);
+        setConsoleClosed(false);
+        setCohostInviteToken('');
+        setCurrentView(AppView.LISTEN);
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('cohost');
+          url.searchParams.delete('console');
+          url.searchParams.delete('listen');
+          url.searchParams.set('station', session.stationId);
+          window.history.replaceState({}, '', url.toString());
+        } catch { /* history unavailable */ }
+      })
+      .catch((err) => {
+        if (dead) return;
+        inviteClaimAttempt.current = '';
+        setInviteError(err instanceof Error ? err.message : 'Could not accept this invite.');
+      })
+      .finally(() => { if (!dead) setInviteBusy(false); });
+    return () => { dead = true; };
+  }, [authLoading, user, cohostInviteToken]);
+
+  // Returning to a station that already has a saved co-host session opens the console.
+  useEffect(() => {
+    if (forceListenRef.current || consoleClosed || cohostInviteToken) return;
+    const sid = cohostStationId;
+    if (!sid || !user) return;
+    const saved = readCohostSession(sid);
+    if (saved) {
+      setCohostSession(saved);
+      if (currentView === AppView.HOME) setCurrentView(AppView.LISTEN);
+    }
+  }, [user, cohostStationId, currentView, consoleClosed, cohostInviteToken]);
 
   const guardCreatorView = useCallback(
     (view: AppView): boolean => {
@@ -324,7 +414,21 @@ const App: React.FC = () => {
     return <SplashScreen />;
   }
 
-  if (showLanding && !user && currentView !== AppView.AUTH) {
+  const showCohostConsole = Boolean(cohostSession) && Boolean(user) && !forceListenRef.current && !consoleClosed && currentView === AppView.LISTEN
+    && (!cohostStationId || cohostSession?.stationId === cohostStationId);
+  if (showCohostConsole && cohostSession) {
+    return (
+      <CohostConsole
+        session={cohostSession}
+        onExit={() => {
+          setConsoleClosed(true);
+          setCurrentView(AppView.HOME);
+        }}
+      />
+    );
+  }
+
+  if (showLanding && !user && currentView !== AppView.AUTH && !cohostInviteToken) {
     return (
       <SiteLanding
         stations={listenerStations}
@@ -340,6 +444,55 @@ const App: React.FC = () => {
       className="h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col selection:bg-freq-neon selection:text-black"
     >
       <div className="freq-aurora" aria-hidden="true" />
+      {cohostInviteToken && !user && !authLoading && currentView !== AppView.AUTH && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-tw-border bg-tw-card p-5 text-tw-text shadow-2xl">
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-freq-neon">FREQ co-host invite</div>
+            <h2 className="mt-2 text-xl font-black text-white">
+              {inviteInfo ? `Join ${inviteInfo.stationName}` : 'You are invited to a station'}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-tw-muted">
+              {inviteInfo
+                ? `Sign in or create your own FREQ account to accept this ${inviteInfo.roleLabel} invite. You never need the owner's password.`
+                : 'Sign in or create your own FREQ account to accept this invite. You never need the owner\'s password.'}
+            </p>
+            {inviteInfo && inviteInfo.status !== 'active' && (
+              <p className="mt-3 rounded-xl border border-[#c48080]/45 bg-[#c48080]/10 px-3 py-2 text-xs font-semibold text-[#e2b7b7]">
+                This invite is {inviteInfo.status}. Ask the station owner for a new link.
+              </p>
+            )}
+            {inviteError && (
+              <p role="alert" className="mt-3 rounded-xl border border-[#c48080]/45 bg-[#c48080]/10 px-3 py-2 text-xs font-semibold text-[#e2b7b7]">{inviteError}</p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" onClick={() => { inviteAuthOpened.current = ''; openAuth('signin'); }} className="h-10 flex-1 rounded-xl bg-freq-neon px-4 text-sm font-black text-black">Sign in to accept</button>
+              <button type="button" onClick={() => { inviteAuthOpened.current = ''; openAuth('signup'); }} className="h-10 flex-1 rounded-xl border border-tw-border px-4 text-sm font-bold text-tw-text">Create account</button>
+            </div>
+            <button type="button" onClick={() => { setCohostInviteToken(''); setInviteError(''); inviteClaimAttempt.current = ''; inviteAuthOpened.current = ''; const url = new URL(window.location.href); url.searchParams.delete('cohost'); window.history.replaceState({}, '', url.toString()); }} className="mt-3 text-xs text-tw-muted underline">Not now</button>
+          </div>
+        </div>
+      )}
+      {cohostInviteToken && user && inviteBusy && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
+          <div className="rounded-2xl border border-tw-border bg-tw-card px-6 py-5 text-center text-tw-text shadow-2xl">
+            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-freq-neon/30 border-t-freq-neon" />
+            <p className="mt-3 text-sm font-bold">Joining {inviteInfo?.stationName || 'station'} as {inviteInfo?.roleLabel || 'co-host'}…</p>
+          </div>
+        </div>
+      )}
+      {cohostInviteToken && user && !inviteBusy && inviteError && currentView !== AppView.AUTH && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-tw-border bg-tw-card p-5 text-tw-text shadow-2xl">
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-freq-neon">FREQ co-host invite</div>
+            <h2 className="mt-2 text-xl font-black text-white">Could not accept this invite</h2>
+            <p role="alert" className="mt-3 rounded-xl border border-[#c48080]/45 bg-[#c48080]/10 px-3 py-2 text-sm font-semibold text-[#e2b7b7]">{inviteError}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" onClick={() => { void signOut(); inviteClaimAttempt.current = ''; inviteAuthOpened.current = ''; setConsoleClosed(false); openAuth('signin'); }} className="h-10 flex-1 rounded-xl bg-freq-neon px-4 text-sm font-black text-black">Use another account</button>
+              <button type="button" onClick={() => { setCohostInviteToken(''); setInviteError(''); inviteClaimAttempt.current = ''; const url = new URL(window.location.href); url.searchParams.delete('cohost'); window.history.replaceState({}, '', url.toString()); }} className="h-10 flex-1 rounded-xl border border-tw-border px-4 text-sm font-bold text-tw-text">Dismiss</button>
+            </div>
+          </div>
+        </div>
+      )}
       {!online && (
         <div className="freq-offline relative z-20 px-4 py-2 text-center text-xs font-bold">
           You are offline — showing saved stations. Listening and your page come back when the network does.

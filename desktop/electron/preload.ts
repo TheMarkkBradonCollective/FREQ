@@ -25,6 +25,19 @@ contextBridge.exposeInMainWorld('freqStream', {
   liveState: () => ipcRenderer.invoke('freq:live-state'),
   liveAction: (action: Record<string, unknown>) => ipcRenderer.invoke('freq:live-action', action),
   openView: (view?: string) => ipcRenderer.invoke('freq:open-view', view),
+  setRemoteKeepAlive: (active: boolean) => ipcRenderer.send('freq:remote-keepalive', Boolean(active)),
+  showMainWindow: () => ipcRenderer.invoke('freq:show-main-window'),
+  remoteStatus: () => ipcRenderer.invoke('freq:remote-status'),
+  onWindowHidden: (cb: () => void) => {
+    const handler = () => cb();
+    ipcRenderer.on('freq:window-hidden', handler);
+    return () => ipcRenderer.removeListener('freq:window-hidden', handler);
+  },
+  onWindowShown: (cb: () => void) => {
+    const handler = () => cb();
+    ipcRenderer.on('freq:window-shown', handler);
+    return () => ipcRenderer.removeListener('freq:window-shown', handler);
+  },
   freqLibrary: {
     pickFolder: () => ipcRenderer.invoke('freq:lib-pick-folder'),
     openFolder: (folder: string) => ipcRenderer.invoke('freq:lib-open-folder', folder),

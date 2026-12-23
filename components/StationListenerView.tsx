@@ -9,6 +9,9 @@ import LiveReactions from './LiveReactions';
 import StationStatsPanel from './StationStatsPanel';
 import StudioBreakdownPanel from './StudioBreakdownPanel';
 import { followStation, fetchStationStats, rateStation, type StationStats } from '../services/socialService';
+import { fetchStationChat, postStationChat } from '../services/cohostService';
+import StationOwnerCohosts from './StationOwnerCohosts';
+import { describeDriver, type StationChatMessage } from '../shared/cohost';
 import { useAuth } from '../context/AuthContext';
 import { gateInteraction } from '../lib/interactionGate';
 import { readFollows, toggleFollow, writeFollows } from '../lib/follows';
@@ -25,7 +28,18 @@ import {
   onNativePlayback,
   pauseInNative,
   playInNative,
+  updateNowPlayingInNative,
 } from '../lib/nativePlayback';
+import {
+  clearLockScreenMediaSession,
+  configureAudioSessionForPlayback,
+  audioSessionState,
+  hideLockScreenMediaSession,
+  registerLockScreenActions,
+  setLockScreenMetadata,
+  setLockScreenPlaybackState,
+  watchAudioInterruptions,
+} from '../lib/mediaSession';
 import {
   freshLocalBetaPoll,
   isLocalBetaTestMode,
@@ -52,9 +66,23 @@ interface StationListenerViewProps {
   onOpenDj?: (station: Station) => void;
 }
 
-type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'ABOUT';
+type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'ABOUT' | 'COHOSTS';
 
 const USER_COLORS = ['#adc899', '#8fae7b', '#adc899', '#9aa394', '#9aa394', '#9aa394'];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function cloudChatToMessage(line: StationChatMessage): ChatMessage {
+  const isStaff = line.kind !== 'listener';
+  return {
+    id: line.id,
+    user: line.authorName,
+    text: line.body,
+    timestamp: new Date(line.createdAt),
+    isHost: line.kind === 'host' || line.kind === 'cohost',
+    color: isStaff ? '#adc899' : '#9aa394',
+    badges: line.kind === 'producer' ? ['mod'] : undefined,
+  };
+}
 
 const INITIAL_POLL = {
   question: '',
@@ -64,8 +92,14 @@ const INITIAL_POLL = {
 const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn, onOpenDj }) => {
   const { user } = useAuth();
   const audioRef = useRef<HTMLAudioElement>(null);
+  // True while the listener wants web audio (including while iOS interrupts it
+  // for a call). System pauses keep this true; user pauses and stops clear it.
+  const webWantPlayRef = useRef(false);
+  const webInterruptedRef = useRef(false);
   const [host, setHost] = useState(getStoredHost);
   const localStudio = isLocalStudioSession() || Boolean(host);
+  const cloudChat = !host && !servedByStudioWifi() && !localStudio && UUID_RE.test(station.id);
+  const isOwner = Boolean(user && station.ownerId && user.id === station.ownerId);
   const localBeta = isLocalBetaTestMode() || Boolean(host);
   const interact = () => gateInteraction(user, onNeedSignIn, { localStudio });
   const [hostDraft, setHostDraft] = useState('');
@@ -185,6 +219,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   useEffect(() => {
     if (listen.phase !== 'connecting' && listen.phase !== 'buffering') return;
     const timer = window.setTimeout(() => {
+      webWantPlayRef.current = false;
+      webInterruptedRef.current = false;
       if (audioRef.current) audioRef.current.pause();
       setListen({
         phase: 'error',
@@ -197,6 +233,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   // The show ended: stop audio and clear the player state.
   useEffect(() => {
     if (listenerOnAir) return;
+    webWantPlayRef.current = false;
+    webInterruptedRef.current = false;
     if (audioRef.current) audioRef.current.pause();
     setListen((s) => (s.phase === 'idle' ? s : LISTEN_IDLE));
   }, [listenerOnAir]);
@@ -242,6 +280,78 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     };
   }, [isPlaying, muted, preStream, volume]);
 
+  // Start or resume the browser audio element. The same element is used for
+  // lock-screen actions, so playback survives screen lock and backgrounding.
+  const playWebAudio = (resumeFromInterruption = false) => {
+    const audio = audioRef.current;
+    if (!audio || !streamUrl || !listenerOnAir || preStream || closed) return;
+    configureAudioSessionForPlayback();
+    webWantPlayRef.current = true;
+    if (!resumeFromInterruption) webInterruptedRef.current = false;
+    setListen((s) => {
+      if (s.phase === 'live') return s;
+      if (resumeFromInterruption) return s.phase === 'interrupted' ? { phase: 'connecting' } : s;
+      return { phase: 'connecting' };
+    });
+    if (audio.error) audio.load();
+    void audio
+      .play()
+      .then(() => {
+        webWantPlayRef.current = true;
+        webInterruptedRef.current = false;
+        setListen((s) => nextListenState(s, { type: 'playing' }));
+      })
+      .catch((error: { name?: string; message?: string }) => {
+        if (error?.name === 'AbortError' && webWantPlayRef.current) {
+          // iOS rejects play() while a call is still active. Stay ready to resume.
+          webInterruptedRef.current = true;
+          setListen({ phase: 'interrupted' });
+          return;
+        }
+        webWantPlayRef.current = false;
+        webInterruptedRef.current = false;
+        setListen({ phase: 'error', error: describePlayError(error) });
+      });
+  };
+
+  const pauseWebAudio = () => {
+    webWantPlayRef.current = false;
+    webInterruptedRef.current = false;
+    setListen(LISTEN_IDLE);
+    audioRef.current?.pause();
+    if (!nativePlayer) setLockScreenPlaybackState('paused');
+  };
+
+  const stopWebAudio = () => {
+    pauseWebAudio();
+    if (!nativePlayer) hideLockScreenMediaSession();
+  };
+
+  // A system pause (call, another app, headphones pulled) arrives as a pause
+  // event while the listener still wants sound. Check the iOS audio session to
+  // tell an interruption apart from a route change, then act accordingly.
+  const handleWebAudioPause = () => {
+    if (webWantPlayRef.current) {
+      window.setTimeout(() => {
+        const currentAudio = audioRef.current;
+        if (!currentAudio || !currentAudio.paused || !webWantPlayRef.current) return;
+        if (audioSessionState() === 'interrupted') {
+          webInterruptedRef.current = true;
+          setListen((s) => (s.phase === 'error' ? s : { phase: 'interrupted' }));
+          setLockScreenPlaybackState('paused');
+        } else {
+          // Headphones pulled or the browser stopped audio without an interruption.
+          webWantPlayRef.current = false;
+          webInterruptedRef.current = false;
+          setListen((s) => (s.phase === 'error' ? s : LISTEN_IDLE));
+          setLockScreenPlaybackState('paused');
+        }
+      }, 150);
+      return;
+    }
+    setListen((s) => (s.phase === 'error' || s.phase === 'interrupted' ? s : nextListenState(s, { type: 'pause' })));
+  };
+
   const togglePlayback = () => {
     if (closed) {
       setListen({ phase: 'error', error: CATALOG.closedForDay });
@@ -269,19 +379,111 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       return;
     }
     if (isPlaying) {
-      audio.pause();
-      setListen(LISTEN_IDLE);
+      pauseWebAudio();
       return;
     }
-    setListen({ phase: 'connecting' });
-    if (audio.error) audio.load();
-    void audio
-      .play()
-      .then(() => setListen((s) => nextListenState(s, { type: 'playing' })))
-      .catch((error: { name?: string; message?: string }) => {
-        setListen({ phase: 'error', error: describePlayError(error) });
-      });
+    playWebAudio(false);
   };
+
+  // Android APK: keep the native card title/artist in step with the track
+  // shown on the page, without restarting the stream.
+  useEffect(() => {
+    if (!nativePlayer) return;
+    if (nativeState.stationId === station.id) updateNowPlayingInNative(station);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativePlayer, nativeState.stationId, station.id, station.name, station.currentTrack, station.showTitle, station.host]);
+
+  // Mobile site and installed web app: Media Session metadata plus play/pause/stop
+  // from the lock screen, notification and headset buttons.
+  useEffect(() => {
+    if (nativePlayer || !listenerOnAir || preStream || closed || !streamUrl) return;
+    configureAudioSessionForPlayback();
+    return registerLockScreenActions({
+      play: () => {
+        const audio = audioRef.current;
+        if (audio && !audio.paused && !audio.ended) {
+          setLockScreenPlaybackState('playing');
+          return;
+        }
+        playWebAudio(webInterruptedRef.current);
+      },
+      pause: () => pauseWebAudio(),
+      stop: () => stopWebAudio(),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativePlayer, listenerOnAir, preStream, closed, streamUrl, station.id]);
+
+  // Safari: pause for a call or another app, then resume when audio is free.
+  useEffect(() => {
+    if (nativePlayer || !listenerOnAir || preStream || closed || !streamUrl) return;
+    configureAudioSessionForPlayback();
+    return watchAudioInterruptions(
+      () => {
+        if (!webWantPlayRef.current) return;
+        webInterruptedRef.current = true;
+        setListen((s) => (s.phase === 'idle' || s.phase === 'error' ? s : { phase: 'interrupted' }));
+        setLockScreenPlaybackState('paused');
+      },
+      () => {
+        if (!webWantPlayRef.current || !webInterruptedRef.current) return;
+        const audio = audioRef.current;
+        if (audio && !audio.paused && !audio.ended) {
+          webInterruptedRef.current = false;
+          setListen((s) => nextListenState(s, { type: 'playing' }));
+          return;
+        }
+        playWebAudio(true);
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativePlayer, listenerOnAir, preStream, closed, streamUrl, station.id]);
+
+  // iOS can miss the resume event when a call ends while the app is in the
+  // background; retry when the page is visible/focused and audio is free again.
+  useEffect(() => {
+    if (nativePlayer || !listenerOnAir || preStream || !streamUrl) return;
+    const retryResume = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!webWantPlayRef.current || !webInterruptedRef.current) return;
+      if (audioSessionState() === 'interrupted') return;
+      const audio = audioRef.current;
+      if (!audio || !audio.paused) return;
+      playWebAudio(true);
+    };
+    window.addEventListener('focus', retryResume);
+    window.addEventListener('pageshow', retryResume);
+    window.addEventListener('online', retryResume);
+    document.addEventListener('visibilitychange', retryResume);
+    return () => {
+      window.removeEventListener('focus', retryResume);
+      window.removeEventListener('pageshow', retryResume);
+      window.removeEventListener('online', retryResume);
+      document.removeEventListener('visibilitychange', retryResume);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativePlayer, listenerOnAir, preStream, streamUrl, station.id]);
+
+  // Update the card when the show starts, the track changes or playback resumes.
+  useEffect(() => {
+    if (nativePlayer || !listenerOnAir || preStream) return;
+    if (listen.phase !== 'live' && listen.phase !== 'buffering') return;
+    setLockScreenMetadata({
+      stationName: station.name,
+      trackTitle: station.currentTrack,
+      showTitle: station.showTitle,
+    });
+    setLockScreenPlaybackState('playing');
+  }, [nativePlayer, listenerOnAir, preStream, station.id, station.name, station.currentTrack, station.showTitle, listen.phase]);
+
+  // Leaving the station or going off air removes the browser media card.
+  useEffect(() => {
+    if (nativePlayer || !listenerOnAir || preStream) return;
+    return () => {
+      clearLockScreenMediaSession();
+      webWantPlayRef.current = false;
+      webInterruptedRef.current = false;
+    };
+  }, [nativePlayer, listenerOnAir, preStream, station.id]);
 
   const flashBetaToast = (text: string) => {
     setBetaToast(text);
@@ -291,6 +493,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const send = (text: string, isRequest: boolean) => {
     if (!user) return;
     const label = user.displayName || user.email || 'Listener';
+    // Public station page: chat goes through the FREQ station chat API so co-hosts
+    // and the owner can read and moderate it from anywhere.
+    if (cloudChat) {
+      void postStationChat(station.id, text)
+        .then((line) => {
+          setMessages((current) => (current.some((item) => item.id === line.id) ? current : [...current, cloudChatToMessage(line)]));
+        })
+        .catch((err) => flashBetaToast(err instanceof Error ? err.message : 'Could not send that message.'));
+      return;
+    }
     const color = USER_COLORS[label.length % USER_COLORS.length];
     const message: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -313,6 +525,23 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   useEffect(() => {
     const root = host || (servedByStudioWifi() ? window.location.origin : '');
+    if (cloudChat) {
+      let dead = false;
+      const tickCloud = () => {
+        void fetchStationChat(station.id)
+          .then((lines) => {
+            if (dead) return;
+            setMessages(lines.filter((line) => !line.deleted).map(cloudChatToMessage));
+          })
+          .catch(() => undefined);
+      };
+      tickCloud();
+      const cloudTimer = window.setInterval(tickCloud, 2000);
+      return () => {
+        dead = true;
+        window.clearInterval(cloudTimer);
+      };
+    }
     if (!root) return;
     const tick = () => {
       void fetch(`${root}/api/chat`)
@@ -333,7 +562,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     tick();
     const timer = window.setInterval(tick, 2000);
     return () => window.clearInterval(timer);
-  }, [host]);
+  }, [host, cloudChat, station.id]);
 
   const vote = (index: number) => {
     if (!interact() || voted !== null) return;
@@ -439,6 +668,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   };
 
   const showTab = (id: Tab) => {
+    if (id === 'COHOSTS') return isOwner;
     const shown = station.shown;
     if (!shown) return true;
     if (id === 'CHAT') return shown.chat;
@@ -452,6 +682,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     { id: 'LIVE', label: SHOW_TERMS.show, dot: studioShow },
     { id: 'ABOUT', label: 'About' },
     { id: 'SCHEDULE', label: 'Schedule' },
+    ...(isOwner ? [{ id: 'COHOSTS' as Tab, label: 'Co-hosts' }] : []),
   ];
   // Chat lives in the right rail on tablets and desktops; phones use the Chat tab.
   const tabs = allTabs.filter((item) => showTab(item.id));
@@ -468,14 +699,28 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 ref={audioRef}
                 src={streamUrl}
                 preload="none"
-                onPlaying={() => setListen((s) => nextListenState(s, { type: 'playing' }))}
+                playsInline
+                onPlaying={() => {
+                  webWantPlayRef.current = true;
+                  webInterruptedRef.current = false;
+                  setListen((s) => nextListenState(s, { type: 'playing' }));
+                  setLockScreenPlaybackState('playing');
+                }}
                 onWaiting={() => setListen((s) => nextListenState(s, { type: 'waiting' }))}
                 onStalled={() => setListen((s) => nextListenState(s, { type: 'waiting' }))}
-                onEnded={() => setListen((s) => nextListenState(s, { type: 'ended' }))}
-                onPause={() => setListen((s) => (s.phase === 'error' ? s : nextListenState(s, { type: 'pause' })))}
+                onEnded={() => {
+                  webWantPlayRef.current = false;
+                  webInterruptedRef.current = false;
+                  setListen((s) => nextListenState(s, { type: 'ended' }));
+                  setLockScreenPlaybackState('paused');
+                }}
+                onPause={handleWebAudioPause}
                 onError={() => {
+                  webWantPlayRef.current = false;
+                  webInterruptedRef.current = false;
                   const mediaError = audioRef.current?.error;
                   setListen((s) => nextListenState(s, { type: 'error', code: mediaError?.code ?? null, message: mediaError?.message }));
+                  setLockScreenPlaybackState('paused');
                 }}
               />
             )}
@@ -514,7 +759,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40" />
 
-            <div className="absolute left-3 top-3 flex items-center gap-2">
+            <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2">
               <span
                 className={`rounded-full px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide ${listenerOnAir ? 'freq-live-badge' : preStream ? 'bg-freq-electric text-black' : 'bg-black/70 text-tw-muted'}`}
               >
@@ -524,6 +769,15 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 <i className="freq-live-dot" />
                 {compact(station.listeners)} listening
               </span>
+              {listenerOnAir && (
+                <span className="rounded-full border border-freq-neon/40 bg-black/75 px-2.5 py-1 text-xs font-bold text-[#dbe6d3] backdrop-blur" title="Who is currently driving the station">
+                  Driving: {describeDriver({
+                    role: station.driverRole === 'cohost' || station.driverRole === 'producer' ? station.driverRole : 'owner',
+                    name: station.driverName || station.host || '',
+                    at: station.driverAt || 0,
+                  })}
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -621,6 +875,11 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                         ? 'The stream link is not ready yet. Try again in a moment.'
                         : CATALOG.noAudioProducerMustGoOnAir}
             </p>
+          )}
+          {listenerOnAir && station.studioWindowClosed && station.studioOnline && (
+            <div className="border-t border-freq-neon/25 bg-freq-neon/10 px-3 py-1.5 text-xs font-semibold text-freq-neon">
+              Owner Studio window is closed — the show is still on air in the background while a co-host runs it.
+            </div>
           )}
         </div>
 
@@ -767,6 +1026,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           {activeTab === 'ABOUT' && (
             <div className="mx-auto max-w-6xl px-4 pb-8 md:px-6">
               <StationStatsPanel stationId={station.id} title={`${station.name} listening stats`} />
+            </div>
+          )}
+
+          {activeTab === 'COHOSTS' && isOwner && (
+            <div className="mx-auto max-w-6xl px-4 pb-8 pt-4 md:px-6">
+              <StationOwnerCohosts stationId={station.id} />
             </div>
           )}
 

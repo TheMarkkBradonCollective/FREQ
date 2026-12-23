@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, screen, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerSaveBlocker, screen, session, Tray } from 'electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -153,6 +153,62 @@ function syncPowerSave(state: string) {
 onStreamStatus((status) => syncPowerSave(status.state));
 
 let popoutWindow: BrowserWindow | null = null;
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let isQuitting = false;
+let remoteKeepAlive = false;
+
+function syncTray() {
+  if (!tray) return;
+  tray.setToolTip(remoteKeepAlive
+    ? 'FREQ Studio — still on air in the background for co-hosts'
+    : 'FREQ Studio');
+}
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  mainWindow.show();
+  mainWindow.focus();
+  if (!mainWindow.isDestroyed()) mainWindow.webContents.send('freq:window-shown');
+}
+
+/** Keep a tray icon so the owner can reopen or quit after the window is hidden for co-hosts. */
+function ensureTray() {
+  if (tray) return;
+  try {
+    const file = studioWindowIcon();
+    if (!file) return;
+    const image = nativeImage.createFromPath(file);
+    if (image.isEmpty()) return;
+    tray = new Tray(image.resize({ width: 16, height: 16 }));
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open FREQ Studio', click: () => showMainWindow() },
+      { type: 'separator' },
+      { label: 'Quit FREQ Studio (stops the show)', click: () => { isQuitting = true; app.quit(); } },
+    ]));
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+    syncTray();
+  } catch (err) {
+    console.error('[freq] Tray unavailable:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+function announceBackgroundStudio() {
+  const title = 'FREQ Studio is still on air';
+  const body = 'The Studio window is closed. The stream and co-host controls keep running in the background. Use the tray icon to open Studio or quit.';
+  console.log('[freq] Studio window hidden while co-hosts are active; running in background.');
+  try {
+    if (process.platform === 'win32' && tray?.displayBalloon) {
+      tray.displayBalloon({ title, content: body });
+      return;
+    }
+    if (Notification.isSupported()) new Notification({ title, body }).show();
+  } catch { /* notifications can be disabled by the OS */ }
+}
 
 /** FREQ 1.4.7 black/faded-green icon for the window and taskbar (matches the exe icon). */
 function studioWindowIcon(): string | undefined {
@@ -206,6 +262,10 @@ function openPopoutWindow(screenId?: string) {
 }
 
 function createWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    showMainWindow();
+    return;
+  }
   const area = screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
     x: area.x,
@@ -227,7 +287,21 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
+  mainWindow = win;
   win.webContents.setBackgroundThrottling(false);
+  // If co-hosts are on, closing the Studio window hides it to the tray instead of
+  // stopping the stream. Quit from the tray menu (or close with no co-hosts) still quits.
+  win.on('close', (event) => {
+    if (isQuitting || !remoteKeepAlive) return;
+    event.preventDefault();
+    ensureTray();
+    win.hide();
+    if (!win.isDestroyed()) win.webContents.send('freq:window-hidden');
+    announceBackgroundStudio();
+  });
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
   // F11 toggles full screen if the producer wants a windowed view.
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') {
@@ -248,6 +322,10 @@ function createWindow() {
     win.show();
   });
 }
+
+app.on('before-quit', () => {
+  isQuitting = true;
+});
 
 app.whenReady().then(() => {
   // Web MIDI is denied unless this check returns true, so a DDJ never appears.
@@ -349,6 +427,22 @@ ipcMain.on('freq:pcm', (_evt, chunk: ArrayBuffer) => {
 ipcMain.handle('freq:open-view', (_evt, screen?: string) => {
   openPopoutWindow(typeof screen === 'string' ? screen : undefined);
 });
+
+// FREQ 1.4.10: the renderer tells main when co-hosts are active so closing the window
+// keeps the stream alive in the background.
+ipcMain.on('freq:remote-keepalive', (_evt, active: boolean) => {
+  remoteKeepAlive = Boolean(active);
+  if (remoteKeepAlive) ensureTray();
+  syncTray();
+});
+ipcMain.handle('freq:show-main-window', () => {
+  showMainWindow();
+  return true;
+});
+ipcMain.handle('freq:remote-status', () => ({
+  keepAlive: remoteKeepAlive,
+  windowHidden: Boolean(mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()),
+}));
 
 ipcMain.handle('freq:wifi-share-status', () => wifiShareStatus());
 ipcMain.handle('freq:start-wifi-share', () => startWifiShare());

@@ -23,6 +23,11 @@ interface StationRow {
   relay_key?: string | null;
   channel_slot?: number | null;
   live_breakdown?: unknown;
+  driver_name?: string | null;
+  driver_role?: string | null;
+  driver_at?: number | null;
+  studio_online?: boolean;
+  studio_window_closed?: boolean;
 }
 
 const CACHE_KEY = 'freq.cachedStations';
@@ -30,6 +35,7 @@ const CACHE_KEY = 'freq.cachedStations';
 function mapStation(row: StationRow): Station {
   return {
     id: row.id,
+    ownerId: row.owner_id,
     name: row.name,
     host: row.host_name,
     listeners: row.listeners,
@@ -50,6 +56,11 @@ function mapStation(row: StationRow): Station {
     liveBreakdown: row.live_breakdown ? normalizeLiveBreakdown(row.live_breakdown) : undefined,
     phase: row.is_live ? 'on-air' : undefined,
     premiumStream: Boolean(row.listen_url),
+    driverName: row.driver_name ?? null,
+    driverRole: row.driver_role ?? null,
+    driverAt: row.driver_at ?? null,
+    studioOnline: Boolean(row.studio_online),
+    studioWindowClosed: Boolean(row.studio_window_closed),
   };
 }
 
