@@ -40,6 +40,11 @@ import {
 } from '../dj/musicFolder';
 import type { CrossCurve, DeckId, FxType, StudioEngine, XfAssign } from '../studioEngine';
 import type { WavePyramid } from '../../../shared/waveformPyramid';
+import { quickWaveformFromBytes } from '../../../shared/quickWaveform';
+import type { TrackAnalysis } from '../../../shared/audioAnalyzer';
+import { requestTrackAnalysis } from '../dj/trackAnalysis';
+import { setAnalysisPaused } from '../dj/analysisClient';
+import { isLiteMode } from '../perf';
 import { artworkFromBytes, generatedArtwork, readFileArtwork, type ArtworkPalette, type TrackArtwork } from '../dj/artwork';
 
 export type { DeckId };
@@ -93,6 +98,10 @@ export type Track = {
   artInitials?: string;
   /** Multi-resolution waveform pyramid from the analysis worker. */
   pyramid?: WavePyramid | null;
+  /** Instant rough waveform shown while full analysis runs. */
+  quickWave?: Float32Array | null;
+  /** File modified time for the disk analysis cache key. */
+  mtimeMs?: number;
 };
 export type LoopSpan = { inn: number; out: number; beats: number | null };
 export type HistoryEntry = { id: string; trackId: string; title: string; deck: DeckId; at: number };
@@ -103,6 +112,7 @@ type DeckState = {
   url: string | null;
   trackId: string | null;
   peaks: Float32Array | null;
+  quickWave: Float32Array | null;
   low: Float32Array | null;
   mid: Float32Array | null;
   high: Float32Array | null;
@@ -123,6 +133,7 @@ const EMPTY_DECK: DeckState = {
   url: null,
   trackId: null,
   peaks: null,
+  quickWave: null,
   low: null,
   mid: null,
   high: null,
@@ -171,25 +182,6 @@ function mod(value: number, size: number) {
 }
 
 const AUDIO = /\.(mp3|wav|aac|m4a|flac|ogg|aiff?)$/i;
-
-// Limit concurrent track analysis so adding a big folder does not decode many
-// full tracks at the same time and stall the renderer.
-const analysisQueue: (() => Promise<void>)[] = [];
-let analysisActive = 0;
-function pumpAnalysis() {
-  if (analysisActive >= 2) return;
-  const task = analysisQueue.shift();
-  if (!task) return;
-  analysisActive += 1;
-  void task().catch(() => undefined).finally(() => {
-    analysisActive -= 1;
-    pumpAnalysis();
-  });
-}
-function enqueueAnalysis(task: () => Promise<void>) {
-  analysisQueue.push(task);
-  pumpAnalysis();
-}
 
 export function useDesk(engine: StudioEngine, decksLive = true) {
   const [library, setLibrary] = useState<Track[]>([]);
@@ -253,6 +245,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const folderWriting = useRef(false);
   const analysisQueue = useRef<string[]>([]);
   const analysisRunning = useRef(0);
+  const analysisJobs = useRef<Set<string>>(new Set());
+  const quickWaves = useRef<Map<string, Float32Array>>(new Map());
 
   const decksRef = useRef(decks);
   decksRef.current = decks;
@@ -332,6 +326,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       id: stored.path,
       relPath: stored.path,
       size: stored.size,
+      mtimeMs: 0,
+      quickWave: null,
       name: stored.name,
       url,
       artist: stored.artist,
@@ -382,7 +378,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     folderWriteTimer.current = window.setTimeout(() => {
       folderWriteTimer.current = 0;
       void flushPortable();
-    }, 700);
+    }, 2500);
   };
 
   const flushPortable = async () => {
@@ -417,6 +413,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       const result = await bridge.readFile(current.folder, track.relPath);
       if (!result || !('data' in result) || !result.data) return '';
       const bytes = result.data as unknown as Uint8Array;
+      // Instant rough waveform from the raw bytes, before any decoding.
+      try { quickWaves.current.set(track.id, quickWaveformFromBytes(bytes)); } catch { /* full analysis will draw it */ }
       const blob = new Blob([bytes as unknown as BlobPart], { type: plainMimeFor(track.name) });
       const url = URL.createObjectURL(blob);
       folderUrls.current.set(track.id, url);
@@ -445,13 +443,100 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     }
   };
 
+  const analysisMeta = (result: TrackAnalysis) => ({
+    analyzing: false,
+    bpm: result.bpm || null,
+    key: result.key || null,
+    keyName: result.keyName || null,
+    duration: result.duration,
+    downbeat: result.downbeat,
+    low: result.low,
+    mid: result.mid,
+    high: result.high,
+    peaks: result.peaks,
+    error: undefined,
+  });
+
+  /**
+   * Analyze one track off the UI thread: disk cache first, then low-rate decode
+   * + worker pool. The loaded deck gets high priority, background queue normal.
+   * Library tracks keep only the compact wave (no pyramid) to save RAM; the
+   * loaded deck gets the full pyramid and both decks update from the same result.
+   */
+  const analyzeTrack = async (track: Track, priority: 'high' | 'normal'): Promise<TrackAnalysis | null> => {
+    const id = track.id;
+    if (analysisJobs.current.has(id)) return null;
+    if (!track.relPath && track.peaks && track.duration && !track.analyzing) return null;
+    if (priority === 'normal' && track.peaks && track.duration) return null;
+    analysisJobs.current.add(id);
+    try {
+      const sourceUrl = track.url || (track.relPath ? await ensureFolderUrl(track) : '');
+      if (!sourceUrl) throw new Error('missing');
+      const folder = folderStateRef.current.folder;
+      const result = await requestTrackAnalysis({
+        folder: track.relPath ? folder : undefined,
+        relPath: track.relPath,
+        size: track.size,
+        mtimeMs: track.mtimeMs || 0,
+        url: sourceUrl,
+        id: track.relPath ? undefined : `${id}|${track.size || 0}|${track.mtimeMs || 0}`,
+      }, priority);
+      const patch = analysisMeta(result);
+      setLibrary((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+      setDecks((state) => {
+        let changed = false;
+        const next = { ...state };
+        DECKS.forEach((deckId) => {
+          if (next[deckId].trackId === id) {
+            changed = true;
+            next[deckId] = {
+              ...next[deckId],
+              loading: false,
+              bpm: result.bpm,
+              downbeat: result.downbeat,
+              key: result.key,
+              keyName: result.keyName,
+              peaks: result.peaks,
+              pyramid: result.pyramid,
+              low: result.low,
+              mid: result.mid,
+              high: result.high,
+            };
+          }
+        });
+        return changed ? next : state;
+      });
+      return result;
+    } catch {
+      const message = track.relPath
+        ? 'Could not read this song from the music folder. Check that the file is still there and that its format is supported.'
+        : 'Could not read this audio file. Check that the file is complete and in a supported format.';
+      setLibrary((items) => items.map((item) => (item.id === id ? { ...item, analyzing: false, error: track.peaks ? item.error : message } : item)));
+      setDecks((state) => {
+        let changed = false;
+        const next = { ...state };
+        DECKS.forEach((deckId) => {
+          if (next[deckId].trackId === id) {
+            changed = true;
+            next[deckId] = { ...next[deckId], loading: false };
+          }
+        });
+        return changed ? next : state;
+      });
+      return null;
+    } finally {
+      analysisJobs.current.delete(id);
+    }
+  };
+
   const pumpAnalysis = () => {
     // Background folder analysis waits while a show is live so the encoder keeps the CPU.
     if (engine.isStreaming()) return;
     const current = folderStateRef.current;
     const bridge = folderBridge();
     if (!current.portable || !current.folder || !bridge) return;
-    while (analysisRunning.current < 2 && analysisQueue.current.length) {
+    const limit = isLiteMode() ? 1 : 2;
+    while (analysisRunning.current < limit && analysisQueue.current.length) {
       const id = analysisQueue.current[0];
       if (!id) break;
       const track = libraryRef.current.find((item) => item.id === id);
@@ -460,46 +545,18 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       analysisQueue.current.shift();
       if (!track.relPath || track.peaks) continue;
       analysisRunning.current += 1;
-      void (async () => {
-        try {
-          const url = await ensureFolderUrl(track);
-          if (!url) throw new Error('missing');
-          const result = await engine.analyze(url);
-          const patch = {
-            analyzing: false,
-            bpm: result.bpm || null,
-            key: result.key || null,
-            keyName: result.keyName || null,
-            duration: result.duration,
-            downbeat: result.downbeat,
-            low: result.low,
-            mid: result.mid,
-            high: result.high,
-            peaks: result.peaks,
-            pyramid: result.pyramid,
-            error: undefined,
-          };
-          setLibrary((items) => items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-          setDecks((state) => {
-            const next = { ...state };
-            DECKS.forEach((deckId) => {
-              if (next[deckId].trackId === id) next[deckId] = { ...next[deckId], loading: false, bpm: result.bpm, downbeat: result.downbeat, key: result.key, keyName: result.keyName, peaks: result.peaks, pyramid: result.pyramid, low: result.low, mid: result.mid, high: result.high };
-            });
-            return next;
-          });
-        } catch {
-          setLibrary((items) => items.map((item) => (item.id === id ? { ...item, analyzing: false, error: 'Could not read this song from the music folder. Check that the file is still there and that its format is supported.' } : item)));
-        } finally {
-          analysisRunning.current -= 1;
-          pumpAnalysis();
-        }
-      })();
+      void analyzeTrack(track, 'normal').finally(() => {
+        analysisRunning.current -= 1;
+        pumpAnalysisRef.current();
+      });
     }
   };
 
   const pumpAnalysisRef = useRef(pumpAnalysis);
   pumpAnalysisRef.current = pumpAnalysis;
   useEffect(() => engine.onStreamingChange((streaming) => {
+    // Pause background analysis while a show is live so the encoder gets every core.
+    setAnalysisPaused(streaming);
     if (!streaming) window.setTimeout(() => pumpAnalysisRef.current(), 0);
   }), [engine]);
   // Start or continue queued analysis after the library commits to the DOM.
@@ -525,7 +582,11 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     for (const stored of activeLibrary.tracks) {
       const file = fileMap.get(stored.path);
       if (!file) continue;
-      tracks.push(trackFromPortable(stored, folderUrls.current.get(stored.path) || ''));
+      const track = trackFromPortable(stored, folderUrls.current.get(stored.path) || '');
+      // Disk cache keys on size + modified time, so carry the fresh scan values.
+      track.size = file.size ?? stored.size;
+      track.mtimeMs = file.mtimeMs ?? 0;
+      tracks.push(track);
     }
     folderIgnored.current = activeLibrary.ignored.slice();
     if (savePath) writeSavedMusicFolder(folderPath);
@@ -729,32 +790,42 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   useEffect(() => {
     let dead = false;
     const isDead = () => dead;
-    const bridge = folderBridge();
-    const saved = readSavedMusicFolder();
-    if (bridge && saved) {
-      void (async () => {
-        try {
-          const result = await bridge.reconnect(saved);
-          if (dead) return;
-          if (result.folder && result.library) {
-            if (result.folder !== saved) writeSavedMusicFolder(result.folder);
-            applyFolderData(result.folder, result.library, result.files, result.notice || '');
-          } else {
-            // Keep the saved path so the next launch searches the drives again.
-            updateFolder({ ...EMPTY_FOLDER_STATE, notice: result.notice || 'Your saved music folder is not connected. Plug the drive in, then choose the folder again.' });
+    // Let the first screen paint before scanning the folder or reading saved tracks.
+    const start = () => {
+      if (dead) return;
+      const bridge = folderBridge();
+      const saved = readSavedMusicFolder();
+      if (bridge && saved) {
+        void (async () => {
+          try {
+            const result = await bridge.reconnect(saved);
+            if (dead) return;
+            if (result.folder && result.library) {
+              if (result.folder !== saved) writeSavedMusicFolder(result.folder);
+              applyFolderData(result.folder, result.library, result.files, result.notice || '');
+            } else {
+              // Keep the saved path so the next launch searches the drives again.
+              updateFolder({ ...EMPTY_FOLDER_STATE, notice: result.notice || 'Your saved music folder is not connected. Plug the drive in, then choose the folder again.' });
+              void loadLegacy(isDead);
+            }
+          } catch {
+            if (dead) return;
+            updateFolder({ ...EMPTY_FOLDER_STATE, notice: 'FREQ could not check your music folder. Choose it again in Library.' });
             void loadLegacy(isDead);
           }
-        } catch {
-          if (dead) return;
-          updateFolder({ ...EMPTY_FOLDER_STATE, notice: 'FREQ could not check your music folder. Choose it again in Library.' });
-          void loadLegacy(isDead);
-        }
-      })();
-    } else {
-      void loadLegacy(isDead);
-    }
+        })();
+      } else {
+        void loadLegacy(isDead);
+      }
+    };
+    let idleId = 0;
+    let timer = 0;
+    if (typeof window.requestIdleCallback === 'function') idleId = window.requestIdleCallback(start, { timeout: 600 });
+    else timer = window.setTimeout(start, 40);
     return () => {
       dead = true;
+      if (idleId) window.cancelIdleCallback(idleId);
+      if (timer) window.clearTimeout(timer);
     };
   }, []);
 
@@ -902,7 +973,10 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
           mid: null,
           high: null,
           peaks: null,
+          quickWave: null,
           pyramid: null,
+          size: file.size,
+          mtimeMs: file.lastModified,
           artPalette: fallback.palette,
           artInitials: fallback.initials,
           hotCues: blankCues(),
@@ -932,47 +1006,37 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     unique.forEach((track) => {
       const pair = pairs.find((item) => item.track.id === track.id);
       const saved = stored.get(track.id) ?? Promise.resolve();
-      if (pair) void readFileArtwork(pair.file, pair.file.name).then((art) => patchArt(track.id, art)).catch(() => undefined);
-      enqueueAnalysis(() => engine.analyze(track.url).then(async (result) => {
-        const patch = {
-          analyzing: false,
-          bpm: result.bpm || null,
-          key: result.key || null,
-          keyName: result.keyName || null,
-          duration: result.duration,
-          downbeat: result.downbeat,
-          low: result.low,
-          mid: result.mid,
-          high: result.high,
-          peaks: result.peaks,
-          pyramid: result.pyramid,
-        };
+      if (pair) {
+        void readFileArtwork(pair.file, pair.file.name).then((art) => patchArt(track.id, art)).catch(() => undefined);
+        // Rough waveform from the file header/bytes so the deck draws at once if loaded.
+        void pair.file.slice(0, 3_000_000).arrayBuffer().then((buffer) => {
+          const wave = quickWaveformFromBytes(new Uint8Array(buffer));
+          quickWaves.current.set(track.id, wave);
+          setDecks((current) => {
+            let changed = false;
+            const next = { ...current };
+            DECKS.forEach((id) => {
+              if (next[id].trackId === track.id && !next[id].peaks && !next[id].quickWave) {
+                changed = true;
+                next[id] = { ...next[id], quickWave: wave };
+              }
+            });
+            return changed ? next : current;
+          });
+        }).catch(() => undefined);
+      }
+      void analyzeTrack(track, 'normal').then(async (result) => {
+        if (!result) return;
         await saved;
-        void saveOfflineMeta(toOfflineMeta({ ...track, ...patch }));
-        setLibrary((current) => current.map((item) => (item.id === track.id ? { ...item, ...patch } : item)));
-        setDecks((current) => {
-          const next = { ...current };
-          DECKS.forEach((id) => {
-            if (next[id].url === track.url) next[id] = { ...next[id], loading: false, bpm: result.bpm, downbeat: result.downbeat, key: result.key, keyName: result.keyName, peaks: result.peaks, pyramid: result.pyramid, low: result.low, mid: result.mid, high: result.high };
-          });
-          return next;
-        });
-      }).catch(() => {
-        setLibrary((current) => current.map((item) => (item.id === track.id ? { ...item, analyzing: false, error: 'Could not read this audio file. Check that the file is complete and in a supported format.' } : item)));
-        setDecks((current) => {
-          const next = { ...current };
-          DECKS.forEach((id) => {
-            if (next[id].url === track.url) next[id] = { ...next[id], loading: false };
-          });
-          return next;
-        });
-      }));
+        void saveOfflineMeta(toOfflineMeta({ ...track, ...analysisMeta(result), pyramid: null }));
+      });
     });
     return unique;
   };
 
   const applyLoad = (deck: DeckId, track: Track, url: string) => {
     engine.load(deck, url);
+    const quickWave = track.quickWave ?? quickWaves.current.get(track.id) ?? null;
     if ((deck === 'C' || deck === 'D')) setFader((current) => (current[deck] === 0 ? { ...current, [deck]: 0.85 } : current));
     const cues = track.hotCues.map((cue) => (cue ? { ...cue } : null));
     setHotCues((current) => ({ ...current, [deck]: cues }));
@@ -987,6 +1051,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         url,
         trackId: track.id,
         peaks: track.peaks,
+        quickWave,
         low: track.low,
         mid: track.mid,
         high: track.high,
@@ -994,7 +1059,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         coverUrl: track.coverUrl || '',
         artPalette: track.artPalette ?? null,
         artInitials: track.artInitials || '',
-        loading: Boolean(track.analyzing && !track.peaks),
+        loading: false,
         bpm: track.bpm ?? 0,
         downbeat: track.downbeat,
         key: track.key ?? '',
@@ -1002,6 +1067,19 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         error: '',
       },
     }));
+    // Full analysis runs in the background (disk cache first) and never blocks the UI.
+    void analyzeTrack({ ...track, url, quickWave }, 'high');
+    if (!quickWave) {
+      void fetch(url).then((response) => response.arrayBuffer()).then((buffer) => {
+        const wave = quickWaveformFromBytes(new Uint8Array(buffer));
+        quickWaves.current.set(track.id, wave);
+        setDecks((current) => {
+          const currentDeck = current[deck];
+          if (currentDeck.trackId !== track.id || currentDeck.peaks || currentDeck.quickWave) return current;
+          return { ...current, [deck]: { ...currentDeck, quickWave: wave } };
+        });
+      }).catch(() => undefined);
+    }
   };
 
   const loadDeck = (deck: DeckId, track: Track) => {

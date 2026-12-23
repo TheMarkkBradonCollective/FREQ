@@ -1,0 +1,81 @@
+/* 1.4.6 speed + lightness pass. Loaded last so these rules win. */
+
+/* Glass blur is the most expensive GPU effect in the app: remove it everywhere. */
+*,
+*::before,
+*::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Lighter paint: no big glowing shadows on panels, docks, chips and buttons. */
+.dock,
+.dock-body,
+.panel,
+.card,
+.modal,
+.popover,
+.prod-side > .dock,
+.prod-main > .dock,
+.dj2-deck,
+.dj2-head,
+.dj2-browser,
+.dj2-zoom,
+.dj2-pad,
+.btn,
+.btn-on,
+.tab-on,
+.chip {
+  box-shadow: none !important;
+}
+
+/* Decorative slow animations (drifting orbs, pulsing glows) cost constant GPU/CPU. */
+.freq-orb,
+[class*="orb"],
+[class*="glow"]::before,
+[class*="glow"]::after {
+  animation: none !important;
+}
+
+html {
+  scroll-behavior: auto;
+}
+
+/* ---------- Lite / battery saver mode (html.freq-lite) ---------- */
+html.freq-lite *,
+html.freq-lite *::before,
+html.freq-lite *::after {
+  animation: none !important;
+  transition: none !important;
+  text-shadow: none !important;
+}
+
+html.freq-lite body {
+  background-attachment: scroll !important;
+}
+
+/* Flat panels and no gradient-heavy decoration in lite mode. */
+html.freq-lite .dock,
+html.freq-lite .panel,
+html.freq-lite .dj2-deck,
+html.freq-lite .dj2-zoom,
+html.freq-lite .dj2-browser {
+  background-image: none !important;
+}
+
+html.freq-lite .dj2-deck-live .dj2-deck-glow,
+html.freq-lite .dj2-lane-glow {
+  display: none !important;
+}
+
+/* row hover motion off; keep hover color only. */
+html.freq-lite .row-item {
+  transition: none !important;
+}
+
+/* Keep the DJ decks and library readable on small screens with less paint. */
+html.freq-lite .dj2-deck,
+html.freq-lite .dj2-browser,
+html.freq-lite .dock {
+  contain: paint;
+}

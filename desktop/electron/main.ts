@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, screen, session } from 'electron';
+import os from 'os';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { resolveBinaryPath } from './binaries';
@@ -29,6 +30,7 @@ import {
   writeLibrarySafe,
 } from './portableStore';
 import { startUpdater, stopUpdater } from './updater/updater';
+import { readAnalysisCacheAsync, writeAnalysisCacheAsync } from './analysisCache';
 
 // Studio is a live desk. Keep the renderer at full speed while another app has
 // focus or the window is minimized, so Web MIDI controls, deck timers and lights
@@ -203,6 +205,7 @@ function createWindow() {
     minWidth: 800,
     minHeight: 520,
     fullscreen: true,
+    show: false,
     title: 'FREQ Studio',
     backgroundColor: '#050505',
     webPreferences: {
@@ -231,6 +234,7 @@ function createWindow() {
   }
   win.once('ready-to-show', () => {
     if (!win.isFullScreen()) win.setFullScreen(true);
+    win.show();
   });
 }
 
@@ -285,6 +289,18 @@ ipcMain.handle('freq:lib-read-file', (_evt, folder: string, relPath: string) => 
   const result = readAudioFile(String(folder || ''), String(relPath || ''));
   if ('error' in result) return result;
   return { data: new Uint8Array(result.data) };
+});
+
+ipcMain.handle('freq:analysis-get', (_evt, folder: string, relPath: string, size: number, mtimeMs: number) => (
+  readAnalysisCacheAsync({ folder: String(folder || ''), relPath: String(relPath || ''), size: Number(size) || 0, mtimeMs: Number(mtimeMs) || 0 })
+));
+ipcMain.handle('freq:analysis-put', (_evt, folder: string, relPath: string, size: number, mtimeMs: number, data: unknown) => (
+  writeAnalysisCacheAsync({ folder: String(folder || ''), relPath: String(relPath || ''), size: Number(size) || 0, mtimeMs: Number(mtimeMs) || 0 }, data)
+));
+ipcMain.on('freq:sys-info', (event) => {
+  const cores = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
+  const totalMemMB = Math.round(os.totalmem() / (1024 * 1024));
+  event.returnValue = { cores, totalMemMB, lowEnd: cores <= 2 || totalMemMB <= 4300, platform: process.platform };
 });
 
 ipcMain.handle('freq:get-stream-status', () => getStreamStatus());

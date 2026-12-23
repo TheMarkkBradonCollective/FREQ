@@ -1,7 +1,7 @@
 {
   "name": "freq-stream",
   "productName": "FREQ Studio",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "description": "FREQ Studio — one Windows app for producer, host, DJ, sound, broadcast, digital, and crew desks",
   "main": "dist-electron/main.js",
   "author": "FREQ",
@@ -35,6 +35,7 @@
     "appId": "com.tmbcworks.freq.studio",
     "productName": "FREQ Studio",
     "compression": "maximum",
+    "afterPack": "scripts/afterPack.cjs",
     "electronLanguages": [
       "en-US"
     ],
@@ -51,6 +52,7 @@
     "asarUnpack": [
       "node_modules/ffmpeg-static/ffmpeg.exe"
     ],
+    "npmRebuild": false,
     "extraResources": [
       {
         "from": "controllers",

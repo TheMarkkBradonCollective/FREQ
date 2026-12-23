@@ -9,6 +9,13 @@ import './screens.css';
 import './dj-pro.css';
 import './merge-144.css';
 import './controller-145.css';
+import './speed-146.css';
+import { initPerfMode, isLiteMode, PERF_EVENT } from './perf';
+import { setAnalysisLiteMode } from './dj/trackAnalysis';
+
+initPerfMode();
+setAnalysisLiteMode(isLiteMode());
+window.addEventListener(PERF_EVENT, () => setAnalysisLiteMode(isLiteMode()));
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -48,6 +48,11 @@ declare global {
   const __APP_VERSION__: string;
   interface Window {
     freqStream: {
+      getSystemInfo?: () => { cores: number; totalMemMB: number; lowEnd: boolean; platform: string };
+      freqAnalysis?: {
+        get: (folder: string, relPath: string, size: number, mtimeMs: number) => Promise<unknown | null>;
+        put: (folder: string, relPath: string, size: number, mtimeMs: number, data: unknown) => Promise<{ ok: boolean; error?: string }>;
+      };
       getDevices: (force?: boolean) => Promise<DeviceSnapshot>;
       getStreamStatus: () => Promise<StreamStatus>;
       startStream: (config: StreamConfig) => Promise<StreamStatus>;

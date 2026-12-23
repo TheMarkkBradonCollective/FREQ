@@ -51,8 +51,8 @@ android {
         applicationId = "com.tmbcworks.freq.listener"
         minSdk = 29
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.4.5"
+        versionCode = 23
+        versionName = "1.4.6"
 
         buildConfigField("String", "FREQ_API_BASE", "\"${freqApiBase.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }

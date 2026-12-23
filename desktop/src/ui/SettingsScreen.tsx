@@ -9,6 +9,7 @@ import { useOnline } from '../offline';
 import { savedTimeLabel, type FolderState } from '../dj/musicFolder';
 import { Dock, Switch } from './Dock';
 import { ShareLinks } from './ShareLinks';
+import { isLiteMode, PERF_EVENT, readPerfSetting, setPerfSetting, systemInfo, type PerfSetting } from '../perf';
 
 type Props = {
   role: AppRole;
@@ -30,6 +31,19 @@ export function SettingsScreen(props: Props) {
   const [account, setAccount] = useState(readStudioAccount);
   const updater = useUpdater();
   const busy = updater.state.phase === 'checking' || updater.state.phase === 'downloading';
+  const [perf, setPerf] = useState<PerfSetting>(readPerfSetting);
+  const [liteNow, setLiteNow] = useState(isLiteMode);
+  const sys = systemInfo();
+  useEffect(() => {
+    const sync = () => { setPerf(readPerfSetting()); setLiteNow(isLiteMode()); };
+    window.addEventListener(PERF_EVENT, sync);
+    return () => window.removeEventListener(PERF_EVENT, sync);
+  }, []);
+  const pickPerf = (mode: PerfSetting) => {
+    setPerfSetting(mode);
+    setPerf(mode);
+    setLiteNow(isLiteMode());
+  };
 
   useEffect(() => {
     const refresh = () => setAccount(readStudioAccount());
@@ -71,6 +85,26 @@ export function SettingsScreen(props: Props) {
               ))}
             </div>
             {props.note && <p className="dim">{props.note}</p>}
+          </div>
+        </Dock>
+        <Dock title="Speed and battery">
+          <div className="stack">
+            <p className="hint">
+              {liteNow ? 'Lite mode is on: 30 fps waveforms, 1x canvas, no blur or glow, one analysis worker.' : 'Full mode is on: 60 fps waveforms and all visual effects.'}
+              {sys ? ` This computer: ${sys.cores} core${sys.cores === 1 ? '' : 's'}${sys.totalMemMB ? `, ${(sys.totalMemMB / 1024).toFixed(1)} GB RAM` : ''}.` : ''}
+            </p>
+            <div className="row">
+              {([
+                ['auto', 'Auto'],
+                ['lite', 'Lite / Battery saver'],
+                ['full', 'Full'],
+              ] as [PerfSetting, string][]).map(([mode, label]) => (
+                <button key={mode} type="button" className={`btn ${perf === mode ? 'btn-on' : ''}`} onClick={() => pickPerf(mode)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="hint">Auto turns Lite on for 2-core PCs and laptops with 4 GB RAM or less. Lite keeps every feature and only lowers visual effects and background analysis to one worker.</p>
           </div>
         </Dock>
         <Dock title="Music folder">

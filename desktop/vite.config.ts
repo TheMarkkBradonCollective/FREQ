@@ -4,6 +4,19 @@ import react from '@vitejs/plugin-react';
 import electron from 'vite-plugin-electron/simple';
 import pkg from './package.json';
 
+/** Electron's Chromium always supports woff2; drop duplicate legacy .woff files. */
+function dropLegacyWoff() {
+  return {
+    name: 'freq-drop-legacy-woff',
+    apply: 'build' as const,
+    generateBundle(_options: unknown, bundle: Record<string, unknown>) {
+      for (const name of Object.keys(bundle)) {
+        if (/\.woff$/i.test(name)) delete bundle[name];
+      }
+    },
+  };
+}
+
 export default defineConfig({
   envDir: path.resolve(__dirname, '..'),
   envPrefix: ['VITE_'],
@@ -11,6 +24,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   plugins: [
+    dropLegacyWoff(),
     react(),
     electron({
       main: {

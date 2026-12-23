@@ -1,5 +1,5 @@
 import type { TrackAnalysis } from './dj/analyze';
-import { analyzeInWorker, setAnalysisPaused } from './dj/analysisClient';
+import { analyzeUrlInWorkers, setAnalysisPaused } from './dj/analysisClient';
 import type { MicTeam } from './mics';
 import { setTransportPlaying } from './ui/transportBus';
 
@@ -144,7 +144,6 @@ export class StudioEngine {
   private readonly meterBuffers = {} as Record<MeterId, Float32Array<ArrayBuffer>>;
   private readonly stereoMeters: { left: AnalyserNode; right: AnalyserNode; leftBuf: Float32Array<ArrayBuffer>; rightBuf: Float32Array<ArrayBuffer> } = { left: null as unknown as AnalyserNode, right: null as unknown as AnalyserNode, leftBuf: new Float32Array(512) as Float32Array<ArrayBuffer>, rightBuf: new Float32Array(512) as Float32Array<ArrayBuffer> };
   private readonly peakCache = new Map<string, Float32Array>();
-  private readonly analysisCache = new Map<string, TrackAnalysis>();
 
   readonly ctx = new AudioContext();
   readonly decks: Record<DeckId, HTMLAudioElement> = {
@@ -186,8 +185,41 @@ export class StudioEngine {
   private recChunks: Blob[] = [];
   private readonly playheads = { caller: 0, dj: 0 };
   /** Send the master mix to a linked host instead of a capture card. */
-  linkTap = false;
+  private linkTapValue = false;
+  private linkProcessor: ScriptProcessorNode | null = null;
   onLinkPcm: ((mono: Int16Array, sampleRate: number) => void) | null = null;
+
+  get linkTap() {
+    return this.linkTapValue;
+  }
+
+  /** Build the PCM tap only while a team desk is actually linked (saves playback CPU). */
+  set linkTap(on: boolean) {
+    if (this.linkTapValue === on) return;
+    this.linkTapValue = on;
+    if (on) {
+      if (this.linkProcessor) return;
+      const tapProcessor = this.ctx.createScriptProcessor(4096, 2, 2);
+      tapProcessor.onaudioprocess = (event) => {
+        if (!this.linkTapValue || !this.onLinkPcm) return;
+        const left = event.inputBuffer.getChannelData(0);
+        const right = event.inputBuffer.numberOfChannels > 1 ? event.inputBuffer.getChannelData(1) : left;
+        const mono = new Int16Array(left.length);
+        for (let i = 0; i < left.length; i += 1) {
+          const sample = Math.max(-1, Math.min(1, (left[i] + right[i]) / 2));
+          mono[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+        }
+        this.onLinkPcm(mono, this.ctx.sampleRate);
+      };
+      this.master.connect(tapProcessor);
+      tapProcessor.connect(this.ctx.destination);
+      this.linkProcessor = tapProcessor;
+    } else if (this.linkProcessor) {
+      this.linkProcessor.onaudioprocess = null;
+      try { this.linkProcessor.disconnect(); } catch { /* already gone */ }
+      this.linkProcessor = null;
+    }
+  }
   private streaming = false;
   private captureNode: AudioWorkletNode | null = null;
   private captureFallback: ScriptProcessorNode | null = null;
@@ -357,22 +389,6 @@ export class StudioEngine {
     this.stereoMeters.leftBuf = new Float32Array(left.fftSize);
     this.stereoMeters.rightBuf = new Float32Array(right.fftSize);
 
-    // Mono tap for linked team desks (host link). Does nothing unless a desk is linked.
-    const tapProcessor = this.ctx.createScriptProcessor(4096, 2, 2);
-    tapProcessor.onaudioprocess = (event) => {
-      if (!this.linkTap || !this.onLinkPcm) return;
-      const left = event.inputBuffer.getChannelData(0);
-      const right = event.inputBuffer.numberOfChannels > 1 ? event.inputBuffer.getChannelData(1) : left;
-      const mono = new Int16Array(left.length);
-      for (let i = 0; i < left.length; i += 1) {
-        const sample = Math.max(-1, Math.min(1, (left[i] + right[i]) / 2));
-        mono[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
-      }
-      this.onLinkPcm(mono, this.ctx.sampleRate);
-    };
-    this.master.connect(tapProcessor);
-    tapProcessor.connect(this.ctx.destination);
-
     this.applyMix();
     this.applyFilter('A', 0);
     this.applyFilter('B', 0);
@@ -537,14 +553,27 @@ export class StudioEngine {
     };
   }
 
+  private started = false;
+
+  /** Loop watchdog runs only while a loop is set; idle decks use no timer at all. */
+  private syncLoopTimer() {
+    const need = this.started && DECKS.some((id) => Boolean(this.loops[id]));
+    if (need && !this.timer) {
+      this.timer = window.setInterval(() => this.serviceDecks(), 50);
+    } else if (!need && this.timer) {
+      window.clearInterval(this.timer);
+      this.timer = 0;
+    }
+  }
+
   start() {
-    if (this.timer) return;
-    this.timer = window.setInterval(() => this.serviceDecks(), 20);
+    this.started = true;
+    this.syncLoopTimer();
   }
 
   stop() {
-    window.clearInterval(this.timer);
-    this.timer = 0;
+    this.started = false;
+    this.syncLoopTimer();
   }
 
   private serviceDecks() {
@@ -781,10 +810,12 @@ export class StudioEngine {
   setLoop(deck: DeckId, inn: number, out: number) {
     if (!(out > inn + 0.01)) return;
     this.loops[deck] = { inn, out };
+    this.syncLoopTimer();
   }
 
   clearLoop(deck: DeckId) {
     this.loops[deck] = null;
+    this.syncLoopTimer();
   }
 
   getLoop(deck: DeckId) {
@@ -1271,11 +1302,8 @@ export class StudioEngine {
   }
 
   async analyze(url: string): Promise<TrackAnalysis> {
-    const cached = this.analysisCache.get(url);
-    if (cached) return cached;
-    const decoded = await this.ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
-    const result = await analyzeInWorker(decoded);
-    this.analysisCache.set(url, result);
+    // Low-rate decode + worker pool (never decodes at full rate on the audio thread).
+    const result = await analyzeUrlInWorkers(url, 'high');
     this.peakCache.set(url, result.peaks);
     return result;
   }
