@@ -1,6 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import FreqMark from './FreqMark';
-import { DeskAudioEngine } from '../lib/deskAudio';
+import { DeskAudioEngine, type DeskFxType } from '../lib/deskAudio';
+import { useDeskMidi, type UseDeskMidi } from '../lib/useDeskMidi';
+import { FeedbackEngine, feedbackModelFor, messageBytes, type DeckFeedbackState, type FeedbackState } from '../desktop/src/dj/midiOut';
+import { DESK_LEARN_TARGETS, jogBendFactor, jogKind, jogSeekOffset, profileHasLights } from '../shared/deskMidi';
 import { parseAudioTags } from '../shared/audioTags';
 import { quickWaveformFromBytes } from '../shared/quickWaveform';
 import {
@@ -20,11 +23,29 @@ import {
   xToFraction,
   type DeskDeckId,
   type Loop,
+  type XfAssign,
 } from '../shared/deskState';
 
 const GREEN = '#8fae7b';
 const GREEN_BRIGHT = '#adc899';
 const GREEN_DIM = '#6e8a5e';
+
+const PAD_MODE_ORDER = ['cue', 'loop', 'jump', 'fx', 'sampler', 'roller', 'key'];
+const PAD_MODE_SHORT: Record<string, string> = {
+  cue: 'CUE', loop: 'LOOP', jump: 'JUMP', fx: 'FX', sampler: 'SMP', roller: 'ROL', key: 'KEY',
+};
+const PAD_LOOP_SECONDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
+const PAD_JUMPS_BEATS = [-16, -8, -4, -1, 1, 4, 8, 16];
+const PAD_FX_TYPES: DeskFxType[] = ['echo', 'delay', 'reverb', 'flanger'];
+const FX_BEAT_OPTIONS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
+const BEAT_SECONDS = 0.5; // 120 BPM until BPM analysis lands
+
+/** C/D hardware controls fall back to the two browser decks. */
+function mapDeckLetter(letter: string): DeskDeckId | null {
+  if (letter === 'A' || letter === 'C') return 'A';
+  if (letter === 'B' || letter === 'D') return 'B';
+  return null;
+}
 
 type LocalTrack = {
   id: string;
@@ -48,7 +69,17 @@ type DeckUi = {
   tempo: number;
   loopLength: number;
   loop: Loop | null;
+  lastLoop: Loop | null;
+  loopInMark: number | null;
   hotCues: (number | null)[];
+  padMode: string;
+  pfl: boolean;
+  sync: boolean;
+  master: boolean;
+  keyLock: boolean;
+  slip: boolean;
+  fxOn: boolean;
+  cuePoint: number;
   playing: boolean;
 };
 
@@ -72,7 +103,17 @@ const EMPTY_DECK = (): DeckUi => ({
   tempo: 0,
   loopLength: 4,
   loop: null,
+  lastLoop: null,
+  loopInMark: null,
   hotCues: emptyHotCues(),
+  padMode: 'cue',
+  pfl: false,
+  sync: false,
+  master: false,
+  keyLock: true,
+  slip: false,
+  fxOn: false,
+  cuePoint: 0,
   playing: false,
 });
 
@@ -85,12 +126,11 @@ type WaveProps = {
   duration: number;
   loop: Loop | null;
   hotCues: (number | null)[];
-  color: string;
   getPosition: () => number;
   onSeek: (fraction: number) => void;
 };
 
-const WaveCanvas: React.FC<WaveProps> = ({ peaks, duration, loop, hotCues, color, getPosition, onSeek }) => {
+const WaveCanvas: React.FC<WaveProps> = ({ peaks, duration, loop, hotCues, getPosition, onSeek }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const live = useRef({ peaks, duration, loop, hotCues, getPosition });
   live.current = { peaks, duration, loop, hotCues, getPosition };
@@ -226,6 +266,11 @@ type DeckPanelProps = {
   onLoopLength: (length: number) => void;
   onHotCue: (index: number) => void;
   onHotCueClear: (index: number) => void;
+  onPadMode: (mode: string) => void;
+  onPadDown: (index: number) => void;
+  onPadUp: (index: number) => void;
+  onToggleSync: () => void;
+  onTogglePfl: () => void;
   onSeek: (fraction: number) => void;
   onSelectQueue: (trackId: string) => void;
   onRemoveQueue: (trackId: string) => void;
@@ -251,6 +296,7 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
             DECK {id}
           </span>
           <span className="font-mono text-[11px] text-tw-muted">{state.playing ? 'PLAYING' : 'STOPPED'}</span>
+          {state.master && <span className="font-mono text-[10px] text-freq-neon">MASTER</span>}
         </div>
         <label className="freq-btn cursor-pointer text-xs">
           Load audio
@@ -275,11 +321,7 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
             {formatTime(pos)} / {formatTime(state.duration)}
           </span>
           <span className="text-freq-neon">{bpmLabel(state.bpm)}</span>
-          {state.bpm != null && (
-            <span>
-              rate {(tempoToRate(state.tempo) * 100).toFixed(1)}%
-            </span>
-          )}
+          <span>rate {(tempoToRate(state.tempo) * 100).toFixed(1)}%</span>
         </div>
       </div>
 
@@ -288,7 +330,6 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
         duration={state.duration}
         loop={state.loop}
         hotCues={state.hotCues}
-        color={GREEN}
         getPosition={props.getPosition}
         onSeek={props.onSeek}
       />
@@ -304,6 +345,22 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
         </button>
         <button type="button" onClick={props.onCue} disabled={!state.loadedId} className="freq-btn text-xs disabled:opacity-40">
           Cue
+        </button>
+        <button
+          type="button"
+          onClick={props.onToggleSync}
+          disabled={!state.loadedId}
+          className={`freq-btn text-xs disabled:opacity-40 ${state.sync ? 'freq-btn-primary' : ''}`}
+        >
+          Sync
+        </button>
+        <button
+          type="button"
+          onClick={props.onTogglePfl}
+          disabled={!state.loadedId}
+          className={`freq-btn text-xs disabled:opacity-40 ${state.pfl ? 'freq-btn-primary' : ''}`}
+        >
+          PFL
         </button>
         <button type="button" onClick={() => props.onStep(-1)} disabled={!queue.length} className="freq-btn text-xs disabled:opacity-40">
           Prev
@@ -371,7 +428,7 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
       <div>
         <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-tw-muted">Hot cues (shift-click clears)</p>
         <div className="grid grid-cols-4 gap-2">
-          {state.hotCues.map((cue, index) => (
+          {state.hotCues.slice(0, 4).map((cue, index) => (
             <button
               key={index}
               type="button"
@@ -384,6 +441,42 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
                 cue != null ? 'border-freq-neon text-freq-neon' : ''
               }`}
               title={cue != null ? `Hot cue ${index + 1} at ${formatTime(cue)}` : `Set hot cue ${index + 1}`}
+            >
+              {index + 1}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-1 flex flex-wrap items-center gap-1">
+          <p className="mr-1 text-[10px] font-bold uppercase tracking-wider text-tw-muted">Pads · {state.padMode}</p>
+          {PAD_MODE_ORDER.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => props.onPadMode(mode)}
+              className={`rounded border px-1.5 py-0.5 font-mono text-[9px] ${
+                state.padMode === mode ? 'border-freq-neon text-freq-neon' : 'border-tw-border text-tw-muted hover:text-tw-text'
+              }`}
+            >
+              {PAD_MODE_SHORT[mode]}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          {Array.from({ length: 8 }, (_, index) => (
+            <button
+              key={index}
+              type="button"
+              disabled={!state.loadedId}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                props.onPadDown(index);
+              }}
+              onPointerUp={() => props.onPadUp(index)}
+              onPointerLeave={() => props.onPadUp(index)}
+              className="freq-btn justify-center px-2 py-1.5 font-mono text-xs disabled:opacity-40"
             >
               {index + 1}
             </button>
@@ -503,6 +596,136 @@ const MixerStrip: React.FC<StripProps> = ({ deck, mix, onChange }) => {
   );
 };
 
+/* ---------------- MIDI Learn panel ---------------- */
+
+type LearnPanelProps = {
+  midi: UseDeskMidi;
+  shift: boolean;
+  onShift: (value: boolean) => void;
+  onClose: () => void;
+};
+
+const MidiLearnPanel: React.FC<LearnPanelProps> = ({ midi, shift, onShift, onClose }) => {
+  const [note, setNote] = useState('');
+  const groups = useMemo(() => {
+    const map = new Map<string, typeof DESK_LEARN_TARGETS>();
+    for (const target of DESK_LEARN_TARGETS) {
+      const list = map.get(target.group) ?? [];
+      list.push(target);
+      map.set(target.group, list);
+    }
+    return Array.from(map.entries());
+  }, []);
+
+  const download = () => {
+    const json = midi.exportMap();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `freq-desk-${midi.profile.id}-mapping.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setNote('Mapping profile exported.');
+  };
+
+  return (
+    <section className="freq-panel mx-4 mt-4 flex flex-col gap-3 p-4" aria-label="MIDI Learn">
+      <header className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-bold text-white">MIDI Learn</h2>
+          <p className="text-[11px] text-tw-muted">
+            {midi.armed
+              ? `Now press or move the control for ${DESK_LEARN_TARGETS.find((item) => item.action === midi.armed)?.label ?? midi.armed}${midi.armedShift ? ' on the Shift layer' : ''}. Press Esc or click the control again to cancel.`
+              : 'Click a control below, then press the button or move the fader on the controller. Right-click a control to clear its custom binding.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onShift(!shift)}
+          className={`freq-btn text-xs ${shift ? 'freq-btn-primary' : ''}`}
+        >
+          {shift ? 'Shift layer ON' : 'Shift layer off'}
+        </button>
+        <button type="button" onClick={download} className="freq-btn text-xs">
+          Export profile
+        </button>
+        <label className="freq-btn cursor-pointer text-xs">
+          Import profile
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              void file.text().then((text) => {
+                const result = midi.importMap(text);
+                if (result.ok) {
+                  setNote(`Imported ${result.profile.name}.${result.warnings.length ? ` ${result.warnings.join(' ')}` : ''}`);
+                } else {
+                  setNote(result.error);
+                }
+              });
+            }}
+          />
+        </label>
+        <button type="button" onClick={() => { midi.clearAllBindings(); setNote('Custom map cleared. Built-in defaults stay on.'); }} className="freq-btn text-xs">
+          Clear custom map
+        </button>
+        <button type="button" onClick={onClose} className="freq-btn text-xs">
+          Close
+        </button>
+      </header>
+      {note && <p className="text-[11px] text-freq-neon">{note}</p>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-tw-muted">
+        <span>
+          Profile: <b className="text-tw-text">{midi.profile.name}</b>
+        </span>
+        <span>
+          Learned controls: <b className="text-tw-text">{midi.mapping.bindings.length}</b>
+        </span>
+        <span>Press Esc to cancel learn.</span>
+      </div>
+      <div className="grid max-h-[50vh] grid-cols-1 gap-3 overflow-y-auto pr-1 md:grid-cols-2">
+        {groups.map(([group, targets]) => (
+          <div key={group} className="rounded-lg border border-tw-border bg-black/40 p-2">
+            <p className="mb-1 font-mono text-[10px] font-bold tracking-widest text-freq-neon">{group.toUpperCase()}</p>
+            <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+              {targets.map((target) => {
+                const isArmed = midi.armed === target.action && midi.armedShift === shift;
+                const custom = midi.mapping.bindings.some(
+                  (item) => item.action === target.action && Boolean(item.shift) === shift,
+                );
+                return (
+                  <button
+                    key={target.action}
+                    type="button"
+                    onClick={() => midi.setArmed(isArmed ? null : target.action, shift)}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      midi.clearBinding(target.action, shift);
+                    }}
+                    className={`rounded border px-2 py-1 text-left text-[11px] ${
+                      isArmed ? 'border-freq-neon bg-freq-neon/15 text-freq-neon' : 'border-tw-border text-tw-text hover:bg-tw-hover'
+                    }`}
+                  >
+                    <b className="block truncate">{target.label}</b>
+                    <span className={`block truncate font-mono text-[10px] ${custom ? 'text-freq-neon' : 'text-tw-muted'}`}>
+                      {midi.bindingText(target.action, shift) || (shift ? 'Learn Shift + control' : 'Learn')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+};
+
 /* ---------------- Desk page ---------------- */
 
 const DeskPage: React.FC = () => {
@@ -518,6 +741,9 @@ const DeskPage: React.FC = () => {
   const [library, setLibrary] = useState<LocalTrack[]>([]);
   const libraryRef = useRef(library);
   libraryRef.current = library;
+  const [browseId, setBrowseId] = useState<string | null>(null);
+  const browseIdRef = useRef<string | null>(browseId);
+  browseIdRef.current = browseId;
 
   const [mix, setMix] = useState({
     cross: 0.5,
@@ -525,6 +751,30 @@ const DeskPage: React.FC = () => {
     A: EMPTY_CHANNEL(),
     B: EMPTY_CHANNEL(),
   });
+  const mixRef = useRef(mix);
+  mixRef.current = mix;
+
+  const [fx, setFx] = useState<{ type: DeskFxType; wet: number; beats: number }>({ type: 'echo', wet: 0.7, beats: 1 });
+  const fxRef = useRef(fx);
+  fxRef.current = fx;
+
+  const [masterDeck, setMasterDeck] = useState<DeskDeckId>('A');
+  const masterDeckRef = useRef(masterDeck);
+  masterDeckRef.current = masterDeck;
+
+  const [quantize, setQuantize] = useState(true);
+  const quantizeRef = useRef(quantize);
+  quantizeRef.current = quantize;
+
+  const [phones, setPhones] = useState({ cueMix: 0, cueLevel: 0.85, mic: 0 });
+  const phonesRef = useRef(phones);
+  phonesRef.current = phones;
+
+  const [showLearn, setShowLearn] = useState(false);
+  const [learnShift, setLearnShift] = useState(false);
+  const jogTimers = useRef<Record<DeskDeckId, number>>({ A: 0, B: 0 });
+  const padRollRef = useRef<Record<DeskDeckId, { prevLoop: Loop | null; start: number; at: number } | null>>({ A: null, B: null });
+  const mirrorRef = useRef<FeedbackEngine | null>(null);
 
   const loadRef = useRef<(deck: DeskDeckId, trackId: string) => void>(() => undefined);
 
@@ -538,6 +788,8 @@ const DeskPage: React.FC = () => {
       const engine = engineRef.current;
       if (!track || !engine) return;
       engine.setTempo(deck, 0);
+      engine.setFxOn(deck, false);
+      engine.setKeyLock(deck, true);
       engine.load(deck, track.url);
       patchDeck(deck, {
         loadedId: track.id,
@@ -549,7 +801,16 @@ const DeskPage: React.FC = () => {
         peaks: track.peaks,
         tempo: 0,
         loop: null,
+        lastLoop: null,
+        loopInMark: null,
         hotCues: emptyHotCues(),
+        padMode: 'cue',
+        pfl: false,
+        sync: false,
+        keyLock: true,
+        slip: false,
+        fxOn: false,
+        cuePoint: 0,
         playing: false,
       });
     },
@@ -622,6 +883,10 @@ const DeskPage: React.FC = () => {
         addedIds.push(id);
       }
       if (!addedIds.length) return;
+      if (!browseIdRef.current) {
+        browseIdRef.current = addedIds[0];
+        setBrowseId(addedIds[0]);
+      }
       let nextQueue: QueueEntry[] = queuesRef.current[deck];
       for (const id of addedIds) nextQueue = addToPlaylist(nextQueue, { id });
       queuesRef.current = { ...queuesRef.current, [deck]: nextQueue };
@@ -640,13 +905,26 @@ const DeskPage: React.FC = () => {
   const cue = useCallback((deck: DeskDeckId) => {
     const engine = engineRef.current;
     if (!engine || !decksRef.current[deck].loadedId) return;
-    engine.cue(deck);
+    engine.pause(deck);
+    engine.seek(deck, decksRef.current[deck].cuePoint || 0);
   }, []);
 
   const changeTempo = useCallback(
     (deck: DeskDeckId, percent: number) => {
       engineRef.current?.setTempo(deck, percent);
       patchDeck(deck, { tempo: percent });
+    },
+    [patchDeck],
+  );
+
+  const setDeckLoop = useCallback(
+    (deck: DeskDeckId, loop: Loop | null, keepLast = true) => {
+      const engine = engineRef.current;
+      if (engine) {
+        if (loop) engine.setLoop(deck, loop);
+        else engine.clearLoop(deck);
+      }
+      patchDeck(deck, loop ? { loop, lastLoop: loop } : { loop, ...(keepLast ? {} : { lastLoop: null }) });
     },
     [patchDeck],
   );
@@ -658,17 +936,15 @@ const DeskPage: React.FC = () => {
       const current = decksRef.current[deck];
       if (!current.loadedId) return;
       if (current.loop) {
-        engine.clearLoop(deck);
-        patchDeck(deck, { loop: null });
+        setDeckLoop(deck, null);
         return;
       }
       const duration = engine.duration(deck) || current.duration;
       const loop = loopFromPosition(duration, engine.currentTime(deck), current.loopLength);
       if (!loop) return;
-      engine.setLoop(deck, loop);
-      patchDeck(deck, { loop });
+      setDeckLoop(deck, loop);
     },
-    [patchDeck],
+    [setDeckLoop],
   );
 
   const changeLoopLength = useCallback(
@@ -680,10 +956,9 @@ const DeskPage: React.FC = () => {
       const duration = engine.duration(deck) || current.duration;
       const loop = loopFromPosition(duration, engine.currentTime(deck), length);
       if (!loop) return;
-      engine.setLoop(deck, loop);
-      patchDeck(deck, { loop });
+      setDeckLoop(deck, loop);
     },
-    [patchDeck],
+    [patchDeck, setDeckLoop],
   );
 
   const pressHotCue = useCallback(
@@ -691,7 +966,10 @@ const DeskPage: React.FC = () => {
       const engine = engineRef.current;
       if (!engine || !decksRef.current[deck].loadedId) return;
       const result = triggerHotCue(decksRef.current[deck].hotCues, index, engine.currentTime(deck));
-      if (result.seekTo != null) engine.seek(deck, result.seekTo);
+      if (result.seekTo != null) {
+        engine.seek(deck, result.seekTo);
+        void engine.play(deck);
+      }
       patchDeck(deck, { hotCues: result.cues });
     },
     [patchDeck],
@@ -759,6 +1037,518 @@ const DeskPage: React.FC = () => {
     engineRef.current?.setMaster(value);
   }, []);
 
+  const changePadMode = useCallback(
+    (deck: DeskDeckId, mode: string) => {
+      const normalized = mode === 'sample' ? 'sampler' : mode;
+      if (!PAD_MODE_ORDER.includes(normalized)) return;
+      patchDeck(deck, { padMode: normalized });
+    },
+    [patchDeck],
+  );
+
+  const setFxType = useCallback((type: DeskFxType) => {
+    engineRef.current?.setFxType(type);
+    setFx((prev) => ({ ...prev, type }));
+  }, []);
+
+  const changeFxWet = useCallback((wet: number) => {
+    engineRef.current?.setFxWet(wet);
+    setFx((prev) => ({ ...prev, wet }));
+  }, []);
+
+  const changeFxBeats = useCallback((beats: number) => {
+    engineRef.current?.setFxBeats(beats);
+    setFx((prev) => ({ ...prev, beats }));
+  }, []);
+
+  const toggleFxDeck = useCallback(
+    (deck: DeskDeckId) => {
+      const next = !decksRef.current[deck].fxOn;
+      engineRef.current?.setFxOn(deck, next);
+      patchDeck(deck, { fxOn: next });
+    },
+    [patchDeck],
+  );
+
+  const toggleSync = useCallback(
+    (deck: DeskDeckId) => {
+      const current = decksRef.current[deck];
+      const otherId: DeskDeckId = deck === 'A' ? 'B' : 'A';
+      const other = decksRef.current[otherId];
+      const next = !current.sync;
+      let percent = current.tempo;
+      if (next) {
+        if (current.bpm && other.bpm) {
+          percent = clamp((other.bpm / current.bpm - 1) * 100, -16, 16);
+        } else {
+          percent = other.tempo;
+        }
+        engineRef.current?.setTempo(deck, percent);
+      }
+      patchDeck(deck, { sync: next, tempo: percent });
+    },
+    [patchDeck],
+  );
+
+  const makeMaster = useCallback(
+    (deck: DeskDeckId) => {
+      setMasterDeck(deck);
+      masterDeckRef.current = deck;
+      setDecks((prev) => ({
+        A: { ...prev.A, master: deck === 'A', sync: deck === 'A' ? prev.A.sync : false },
+        B: { ...prev.B, master: deck === 'B', sync: deck === 'B' ? prev.B.sync : false },
+      }));
+    },
+    [],
+  );
+
+  const togglePfl = useCallback(
+    (deck: DeskDeckId) => {
+      patchDeck(deck, { pfl: !decksRef.current[deck].pfl });
+    },
+    [patchDeck],
+  );
+
+  /* ---------------- Pad modes (screen + controller pads) ---------------- */
+
+  const padDown = useCallback(
+    (deck: DeskDeckId, rawIndex: number) => {
+      const index = Math.max(0, Math.min(7, Math.trunc(rawIndex)));
+      const engine = engineRef.current;
+      const current = decksRef.current[deck];
+      if (!engine || !current.loadedId) return;
+      const pad = current.padMode || 'cue';
+      if (pad === 'cue' || pad === 'key') {
+        pressHotCue(deck, index);
+        return;
+      }
+      if (pad === 'loop') {
+        const length = PAD_LOOP_SECONDS[index];
+        if (current.loop && Math.abs(current.loop.out - current.loop.inn - length) < 0.05) {
+          setDeckLoop(deck, null);
+          return;
+        }
+        const loop = loopFromPosition(engine.duration(deck), engine.currentTime(deck), length);
+        if (loop) setDeckLoop(deck, loop);
+        return;
+      }
+      if (pad === 'jump') {
+        const seconds = PAD_JUMPS_BEATS[index] * BEAT_SECONDS;
+        const duration = engine.duration(deck);
+        const target = Math.max(0, Math.min(Math.max(0, duration - 0.05), engine.currentTime(deck) + seconds));
+        engine.seek(deck, target);
+        return;
+      }
+      if (pad === 'fx') {
+        const type = PAD_FX_TYPES[index % PAD_FX_TYPES.length];
+        engine.setFxType(type);
+        engine.setFxOn(deck, true);
+        setFx((prev) => ({ ...prev, type }));
+        patchDeck(deck, { fxOn: true });
+        return;
+      }
+      if (pad === 'sampler' || pad === 'roller') {
+        const length = PAD_LOOP_SECONDS[index];
+        const start = engine.currentTime(deck);
+        const loop = loopFromPosition(engine.duration(deck), start, length);
+        if (!loop) return;
+        padRollRef.current[deck] = { prevLoop: current.loop, start, at: performance.now() };
+        engine.setLoop(deck, loop);
+        patchDeck(deck, { loop });
+      }
+    },
+    [patchDeck, pressHotCue, setDeckLoop],
+  );
+
+  const padUp = useCallback(
+    (deck: DeskDeckId, rawIndex: number) => {
+      const index = Math.max(0, Math.min(7, Math.trunc(rawIndex)));
+      const engine = engineRef.current;
+      const current = decksRef.current[deck];
+      if (!engine) return;
+      const pad = current.padMode || 'cue';
+      if (pad === 'fx') {
+        engine.setFxOn(deck, false);
+        patchDeck(deck, { fxOn: false });
+        return;
+      }
+      if (pad === 'sampler' || pad === 'roller') {
+        const roll = padRollRef.current[deck];
+        if (!roll) return;
+        padRollRef.current[deck] = null;
+        if (roll.prevLoop) engine.setLoop(deck, roll.prevLoop);
+        else engine.clearLoop(deck);
+        if (pad === 'roller') {
+          const elapsed = Math.max(0, (performance.now() - roll.at) / 1000);
+          const duration = engine.duration(deck);
+          const target = duration > 0 ? Math.min(duration - 0.05, roll.start + elapsed) : roll.start + elapsed;
+          engine.seek(deck, Math.max(0, target));
+        }
+        patchDeck(deck, { loop: roll.prevLoop });
+      }
+      void index;
+    },
+    [patchDeck],
+  );
+
+  /* ---------------- Web MIDI actions ---------------- */
+
+  const handleMidiAction = (
+    action: string,
+    value: number,
+    edge: 'cc' | 'note-on' | 'note-off',
+    raw: number,
+    relative: boolean,
+  ) => {
+    const engine = engineRef.current;
+    const [kind, a, b] = action.split(':');
+    const deck = mapDeckLetter(a);
+    if (kind === 'shift') return;
+    if (!engine) return;
+
+    if (kind === 'cross' && edge === 'cc') {
+      changeCross(clamp(value, 0, 1));
+      return;
+    }
+    if (kind === 'mastergain' && edge === 'cc') {
+      changeMaster(clamp(value * 1.5, 0, 1.5));
+      return;
+    }
+    if (kind === 'fxwet' && edge === 'cc') {
+      changeFxWet(clamp(value, 0, 1));
+      return;
+    }
+    if (kind === 'fxbeats' && edge === 'cc') {
+      const index = Math.round(clamp(value, 0, 1) * (FX_BEAT_OPTIONS.length - 1));
+      changeFxBeats(FX_BEAT_OPTIONS[index]);
+      return;
+    }
+    if (kind === 'fxselect' && edge === 'note-on') {
+      const index = clamp(Number(a) - 1, 0, PAD_FX_TYPES.length - 1);
+      setFxType(PAD_FX_TYPES[index]);
+      return;
+    }
+    if ((kind === 'fxnext' || kind === 'fxprev') && edge === 'note-on') {
+      const dir = kind === 'fxnext' ? 1 : -1;
+      const current = fxRef.current.type;
+      setFxType(PAD_FX_TYPES[(PAD_FX_TYPES.indexOf(current) + dir + PAD_FX_TYPES.length) % PAD_FX_TYPES.length]);
+      return;
+    }
+    if ((kind === 'fxbeatnext' || kind === 'fxbeatprev') && edge === 'note-on') {
+      const dir = kind === 'fxbeatnext' ? 1 : -1;
+      const current = fxRef.current.beats;
+      const idx = FX_BEAT_OPTIONS.indexOf(current);
+      const next = FX_BEAT_OPTIONS[(Math.max(0, idx) + dir + FX_BEAT_OPTIONS.length) % FX_BEAT_OPTIONS.length];
+      changeFxBeats(next);
+      return;
+    }
+    if (kind === 'beatfx' && edge === 'note-on') {
+      const target = masterDeckRef.current;
+      const next = !decksRef.current[target].fxOn;
+      engine.setFxOn(target, next);
+      patchDeck(target, { fxOn: next });
+      return;
+    }
+    if (kind === 'browse' && edge === 'cc') {
+      const list = libraryRef.current;
+      if (!list.length) return;
+      const delta = relative ? raw - 64 : value - 0.5;
+      if (!delta) return;
+      const currentIndex = list.findIndex((item) => item.id === browseIdRef.current);
+      const step = delta > 0 ? 1 : -1;
+      const startIndex = currentIndex < 0 ? (step > 0 ? -1 : 0) : currentIndex;
+      const next = list[(startIndex + step + list.length) % list.length];
+      browseIdRef.current = next.id;
+      setBrowseId(next.id);
+      return;
+    }
+    if (kind === 'quantize' && edge === 'note-on') {
+      setQuantize((on) => !on);
+      return;
+    }
+    if (kind === 'mic' && edge === 'cc') {
+      const next = { ...phonesRef.current, mic: value };
+      phonesRef.current = next;
+      setPhones(next);
+      return;
+    }
+    if (kind === 'cuemix' && edge === 'cc') {
+      const next = { ...phonesRef.current, cueMix: value };
+      phonesRef.current = next;
+      setPhones(next);
+      return;
+    }
+    if (kind === 'cuelevel' && edge === 'cc') {
+      const next = { ...phonesRef.current, cueLevel: value };
+      phonesRef.current = next;
+      setPhones(next);
+      return;
+    }
+    if (!deck) return;
+    const current = decksRef.current[deck];
+
+    if (kind === 'jog' && edge === 'cc') {
+      if (!current.loadedId) return;
+      const jog = jogKind(action);
+      const delta = raw - 64;
+      if (!delta) return;
+      if (jog === 'side') {
+        engine.nudge(deck, jogBendFactor(delta));
+        if (jogTimers.current[deck]) window.clearTimeout(jogTimers.current[deck]);
+        jogTimers.current[deck] = window.setTimeout(() => {
+          engine.releaseBend(deck);
+          jogTimers.current[deck] = 0;
+        }, 120);
+      } else {
+        const duration = engine.duration(deck);
+        const target = engine.currentTime(deck) + jogSeekOffset(delta);
+        engine.seek(deck, Math.max(0, duration > 0 ? Math.min(duration - 0.05, target) : target));
+      }
+      return;
+    }
+    if (kind === 'bend') {
+      if (edge === 'note-on') engine.nudge(deck, b === 'down' ? 0.96 : 1.04);
+      if (edge === 'note-off') engine.releaseBend(deck);
+      return;
+    }
+    if (edge === 'cc') {
+      if (kind === 'fader') changeChannel(deck, { fader: clamp(value, 0, 1) });
+      else if (kind === 'trim') changeChannel(deck, { trim: clamp(value * 150, 0, 150) });
+      else if (kind === 'filter') changeChannel(deck, { filter: clamp(value * 2 - 1, -1, 1) });
+      else if (kind === 'eqhi') changeChannel(deck, { high: clamp(value, 0, 1) });
+      else if (kind === 'eqmid') changeChannel(deck, { mid: clamp(value, 0, 1) });
+      else if (kind === 'eqlow') changeChannel(deck, { low: clamp(value, 0, 1) });
+      else if (kind === 'pitch') {
+        const percent = clamp((value * 2 - 1) * 16, -16, 16);
+        engine.setTempo(deck, percent);
+        patchDeck(deck, { tempo: percent });
+      }
+      return;
+    }
+
+    // Note buttons: run on note-on, release actions on note-off.
+    if (kind === 'hot') {
+      const pad = Number(b);
+      if (edge === 'note-on') padDown(deck, pad);
+      else if (edge === 'note-off') padUp(deck, pad);
+      return;
+    }
+    if (edge === 'note-off') return;
+
+    switch (kind) {
+      case 'play':
+        if (current.loadedId) void engine.toggle(deck);
+        break;
+      case 'cue':
+        if (current.loadedId) {
+          engine.pause(deck);
+          engine.seek(deck, current.cuePoint || 0);
+        }
+        break;
+      case 'cueset':
+        if (current.loadedId) patchDeck(deck, { cuePoint: engine.currentTime(deck) });
+        break;
+      case 'sync':
+        toggleSync(deck);
+        break;
+      case 'master':
+      case 'mastersync':
+        makeMaster(deck);
+        break;
+      case 'pfl':
+        togglePfl(deck);
+        break;
+      case 'slip':
+        patchDeck(deck, { slip: !current.slip });
+        break;
+      case 'key': {
+        const next = !current.keyLock;
+        engine.setKeyLock(deck, next);
+        patchDeck(deck, { keyLock: next });
+        break;
+      }
+      case 'fx':
+        toggleFxDeck(deck);
+        break;
+      case 'fxoff':
+        engine.setFxOn(deck, false);
+        patchDeck(deck, { fxOn: false });
+        break;
+      case 'padmode':
+        changePadMode(deck, b);
+        break;
+      case 'padmodecycle': {
+        const idx = PAD_MODE_ORDER.indexOf(current.padMode);
+        changePadMode(deck, PAD_MODE_ORDER[(Math.max(0, idx) + 1) % PAD_MODE_ORDER.length]);
+        break;
+      }
+      case 'clearhot':
+        clearCue(deck, Number(b));
+        break;
+      case 'loopin':
+        if (current.loadedId) patchDeck(deck, { loopInMark: engine.currentTime(deck) });
+        break;
+      case 'loopout': {
+        if (!current.loadedId || current.loopInMark == null) break;
+        const inn = current.loopInMark;
+        const duration = engine.duration(deck);
+        const out = duration > 0 ? Math.min(duration, engine.currentTime(deck)) : engine.currentTime(deck);
+        if (out > inn + 0.05) setDeckLoop(deck, { inn, out });
+        break;
+      }
+      case 'reloop': {
+        if (!current.loadedId) break;
+        if (current.loop) {
+          setDeckLoop(deck, null);
+        } else if (current.lastLoop) {
+          setDeckLoop(deck, current.lastLoop);
+          engine.seek(deck, current.lastLoop.inn);
+          void engine.play(deck);
+        } else {
+          const loop = loopFromPosition(engine.duration(deck), engine.currentTime(deck), current.loopLength);
+          if (loop) setDeckLoop(deck, loop);
+        }
+        break;
+      }
+      case 'beatloop': {
+        if (!current.loadedId) break;
+        const length = 4 * BEAT_SECONDS;
+        if (current.loop && Math.abs(current.loop.out - current.loop.inn - length) < 0.05) {
+          setDeckLoop(deck, null);
+        } else {
+          const loop = loopFromPosition(engine.duration(deck), engine.currentTime(deck), length);
+          if (loop) setDeckLoop(deck, loop);
+        }
+        break;
+      }
+      case 'loophalf':
+      case 'loopdouble': {
+        if (!current.loop) break;
+        const factor = kind === 'loophalf' ? 0.5 : 2;
+        const inn = current.loop.inn;
+        const length = (current.loop.out - inn) * factor;
+        const duration = engine.duration(deck);
+        const out = duration > 0 ? Math.min(duration, inn + length) : inn + length;
+        if (out > inn + 0.05) setDeckLoop(deck, { inn, out });
+        break;
+      }
+      case 'assign':
+        if (b === 'A' || b === 'THRU' || b === 'B') engine.setAssign(deck, b as XfAssign);
+        break;
+      case 'load': {
+        const target = browseIdRef.current ?? libraryRef.current[0]?.id ?? null;
+        if (!target) break;
+        const nextQueue = addToPlaylist(queuesRef.current[deck], { id: target });
+        if (nextQueue !== queuesRef.current[deck]) {
+          queuesRef.current = { ...queuesRef.current, [deck]: nextQueue };
+          setQueues(queuesRef.current);
+        }
+        loadTrack(deck, target);
+        break;
+      }
+      default:
+        break;
+    }
+  };
+
+  const midi = useDeskMidi(handleMidiAction);
+
+  /* ---------------- Controller light feedback ---------------- */
+
+  useEffect(() => {
+    mirrorRef.current = new FeedbackEngine(feedbackModelFor(midi.activePort), 8, 64);
+    mirrorRef.current.setCustom(midi.mapping.lights);
+    mirrorRef.current.reset();
+    return () => {
+      mirrorRef.current?.reset();
+      mirrorRef.current = null;
+    };
+  }, [midi.activePort, midi.mappingVersion, midi.mapping.lights]);
+
+  const buildFeedbackState = (): FeedbackState => {
+    const engine = engineRef.current;
+    const decksOut: Partial<Record<'A' | 'B', DeckFeedbackState>> = {};
+    if (!engine) return { decks: decksOut, beatFxOn: false, masterMeter: 0 };
+    (['A', 'B'] as DeskDeckId[]).forEach((letter) => {
+      const d = decksRef.current[letter];
+      const loaded = Boolean(d.loadedId);
+      const time = engine.currentTime(letter);
+      const duration = engine.duration(letter) || d.duration;
+      const playing = loaded && engine.isPlaying(letter);
+      const channel = mixRef.current[letter];
+      const loopBeats = d.loop ? (d.loop.out - d.loop.inn) / BEAT_SECONDS : null;
+      decksOut[letter] = {
+        loaded,
+        playing,
+        cuePreview: false,
+        atCue: loaded && !playing && Math.abs(time - (d.cuePoint || 0)) < 0.25,
+        sync: d.sync,
+        master: letter === masterDeckRef.current,
+        pfl: d.pfl,
+        slip: d.slip,
+        keyLock: d.keyLock,
+        fxOn: d.fxOn,
+        quantize: quantizeRef.current,
+        loopActive: Boolean(d.loop),
+        loopIn: false,
+        loopOut: false,
+        reloopReady: Boolean(d.lastLoop),
+        pitchRange: 16,
+        hot: Array.from({ length: 8 }, (_, index) => {
+          const cue = d.hotCues[index];
+          return { stored: cue != null, playing: cue != null && playing && Math.abs(time - cue) < 0.25 };
+        }),
+        bpm: d.bpm ? d.bpm * engine.currentRate(letter) : 0,
+        duration,
+        time,
+        pitchPct: d.tempo,
+        cueTime: d.cuePoint || 0,
+        keyIndex: null,
+        channelLive: loaded && channel.fader > 0.001,
+        meter: engine.level(letter),
+        padMode: d.padMode === 'sampler' ? 'sample' : d.padMode,
+        queued: false,
+        fxType: fxRef.current.type,
+        fxBeats: fxRef.current.beats,
+        loopBeats,
+        semitones: 0,
+      };
+    });
+    return {
+      decks: decksOut,
+      beatFxOn: decksRef.current.A.fxOn || decksRef.current.B.fxOn,
+      masterMeter: engine.masterLevelNow(),
+    };
+  };
+
+  useEffect(() => {
+    if (!midi.outputs.length) return;
+    if (!profileHasLights(midi.profile)) return;
+    const timer = window.setInterval(() => {
+      const engine = engineRef.current;
+      const mirror = mirrorRef.current;
+      if (!engine || !mirror) return;
+      const now = performance.now();
+      const blinkOn = Math.floor(now / 500) % 2 === 0;
+      const result = mirror.update(buildFeedbackState(), blinkOn, now);
+      for (const message of result.messages) {
+        midi.sendMidi(messageBytes(message), midi.activePort);
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [midi.outputs.length, midi.activePort, midi.profile, midi.sendMidi]);
+
+  /* ---------------- Escape cancels learn ---------------- */
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && midi.armed) midi.setArmed(null, false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [midi.armed, midi.setArmed]);
+
   const queueView = (deck: DeskDeckId) =>
     queues[deck].map((entry) => {
       const track = library.find((item) => item.id === entry.id);
@@ -769,7 +1559,9 @@ const DeskPage: React.FC = () => {
     id: deck,
     state: decks[deck],
     queue: queueView(deck),
-    onFiles: (files) => void addFiles(deck, files),
+    onFiles: (files) => {
+      void addFiles(deck, files);
+    },
     onPlay: () => togglePlay(deck),
     onCue: () => cue(deck),
     onTempo: (percent) => changeTempo(deck, percent),
@@ -777,12 +1569,25 @@ const DeskPage: React.FC = () => {
     onLoopLength: (length) => changeLoopLength(deck, length),
     onHotCue: (index) => pressHotCue(deck, index),
     onHotCueClear: (index) => clearCue(deck, index),
+    onPadMode: (mode) => changePadMode(deck, mode),
+    onPadDown: (index) => padDown(deck, index),
+    onPadUp: (index) => padUp(deck, index),
+    onToggleSync: () => toggleSync(deck),
+    onTogglePfl: () => togglePfl(deck),
     onSeek: (fraction) => seek(deck, fraction),
     onSelectQueue: (trackId) => selectQueue(deck, trackId),
     onRemoveQueue: (trackId) => removeQueue(deck, trackId),
     onStep: (dir) => stepQueue(deck, dir),
     getPosition: () => engineRef.current?.currentTime(deck) ?? 0,
   });
+
+  const statusLine = () => {
+    if (midi.status === 'unsupported' || midi.status === 'denied') return midi.error;
+    if (midi.status === 'connecting') return 'Waiting for Chrome MIDI permission...';
+    if (midi.status === 'idle') return 'Connect a USB MIDI controller. Chrome asks for MIDI permission once and remembers it.';
+    if (!midi.inputs.length) return 'No controller found. Plug in a USB MIDI controller; it reconnects on its own.';
+    return `Connected: ${midi.activePort} · profile ${midi.profile.name}`;
+  };
 
   return (
     <div className="min-h-screen w-full bg-freq-black text-tw-text">
@@ -796,6 +1601,66 @@ const DeskPage: React.FC = () => {
           Back to FREQ
         </a>
       </header>
+
+      <section className="flex flex-wrap items-center gap-2 border-b border-tw-border px-4 py-2" aria-label="Controller">
+        <button
+          type="button"
+          onClick={() => void midi.connect()}
+          className={`freq-btn text-xs ${midi.status === 'ready' ? '' : 'freq-btn-primary'}`}
+          disabled={midi.status === 'connecting'}
+        >
+          {midi.status === 'ready' ? 'Reconnect controller' : 'Connect controller'}
+        </button>
+        <span
+          className={`inline-block h-2.5 w-2.5 rounded-full ${midi.pulse ? 'bg-freq-neon' : 'bg-tw-border'}`}
+          style={midi.pulse ? { boxShadow: `0 0 6px ${GREEN_BRIGHT}` } : undefined}
+          title="MIDI activity"
+          aria-label="MIDI activity"
+        />
+        <span className="font-mono text-[10px] uppercase tracking-wider text-tw-muted">MIDI</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-tw-text">{statusLine()}</span>
+        {midi.hasMapping && (
+          <span className="freq-chip freq-chip-on font-mono text-[10px] font-bold" title="This controller has learned controls saved in this browser">
+            MAPPING · {midi.mapping.bindings.length} learned
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => setShowLearn((open) => !open)}
+          className={`freq-btn text-xs ${showLearn ? 'freq-btn-primary' : ''}`}
+        >
+          MIDI Learn
+        </button>
+        {midi.lastAction && (
+          <span className="hidden max-w-[260px] truncate font-mono text-[10px] text-freq-neon sm:inline" title={midi.lastAction}>
+            {midi.lastAction}
+          </span>
+        )}
+      </section>
+      {(midi.lightNote || (showLearn && midi.armed)) && (
+        <p className="border-b border-tw-border px-4 py-1 text-[11px] text-tw-muted">
+          {midi.lightNote}
+          {showLearn && midi.armed && midi.lightNote ? ' ' : ''}
+          {showLearn && midi.armed && (
+            <span className="text-freq-neon">
+              Learning {DESK_LEARN_TARGETS.find((item) => item.action === midi.armed)?.label ?? midi.armed}
+              {midi.armedShift ? ' on the Shift layer' : ''}. Press Esc to cancel.
+            </span>
+          )}
+        </p>
+      )}
+
+      {showLearn && (
+        <MidiLearnPanel
+          midi={midi}
+          shift={learnShift}
+          onShift={setLearnShift}
+          onClose={() => {
+            midi.setArmed(null, false);
+            setShowLearn(false);
+          }}
+        />
+      )}
 
       <main className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_320px_minmax(0,1fr)]">
         <DeckPanel {...deckProps('A')} />
@@ -840,9 +1705,75 @@ const DeskPage: React.FC = () => {
             />
           </div>
 
+          <div className="rounded-lg border border-tw-border bg-black/40 p-3">
+            <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-tw-muted">
+              <span>Beat FX</span>
+              <span className="font-mono text-freq-neon">{fx.type}</span>
+            </div>
+            <div className="mb-2 grid grid-cols-2 gap-1">
+              {PAD_FX_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setFxType(type)}
+                  className={`rounded border px-1.5 py-1 font-mono text-[10px] ${
+                    fx.type === type ? 'border-freq-neon text-freq-neon' : 'border-tw-border text-tw-muted hover:text-tw-text'
+                  }`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+            <div className="mb-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => toggleFxDeck('A')}
+                className={`freq-btn flex-1 justify-center text-[11px] ${decks.A.fxOn ? 'freq-btn-primary' : ''}`}
+              >
+                CH A FX
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleFxDeck('B')}
+                className={`freq-btn flex-1 justify-center text-[11px] ${decks.B.fxOn ? 'freq-btn-primary' : ''}`}
+              >
+                CH B FX
+              </button>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-tw-muted">FX level {Math.round(fx.wet * 100)}%</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={fx.wet}
+                onChange={(event) => changeFxWet(Number(event.target.value))}
+                className="desk-range w-full"
+                style={{ accentColor: GREEN }}
+              />
+            </label>
+            <label className="mt-1 flex flex-col gap-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-tw-muted">FX beats {fx.beats}</span>
+              <select
+                value={fx.beats}
+                onChange={(event) => changeFxBeats(Number(event.target.value))}
+                className="rounded border border-tw-border bg-tw-card px-2 py-1 text-xs text-tw-text"
+              >
+                {FX_BEAT_OPTIONS.map((beats) => (
+                  <option key={beats} value={beats}>
+                    {beats}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <p className="font-mono text-[10px] text-tw-muted">
+            Phones mix {Math.round(phones.cueMix * 100)}% · level {Math.round(phones.cueLevel * 100)}% · mic {Math.round(phones.mic * 100)}%
+          </p>
           <p className="text-[11px] leading-relaxed text-tw-muted">
-            Web MIDI and controller support come in a later slice. This desk plays with the mouse and keyboard
-            only.
+            Web MIDI uses the controller profile for the connected device. Other controllers can be bound in MIDI Learn.
           </p>
         </section>
 

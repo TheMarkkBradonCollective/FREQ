@@ -1,4 +1,4 @@
-import type { CrossCurve, DeskDeckId, EqBand, Loop } from '../shared/deskState';
+import type { CrossCurve, DeskDeckId, EqBand, Loop, XfAssign } from '../shared/deskState';
 import {
   deckOutputGain,
   eqKnobToDb,
@@ -7,6 +7,8 @@ import {
   trimToGain,
   wrapLoopTime,
 } from '../shared/deskState';
+
+export type DeskFxType = 'echo' | 'delay' | 'reverb' | 'flanger';
 
 type DeckNodes = {
   audio: HTMLAudioElement;
@@ -17,6 +19,11 @@ type DeckNodes = {
   high: BiquadFilterNode;
   filter: BiquadFilterNode;
   fader: GainNode;
+  fxSend: GainNode;
+  delay: DelayNode;
+  feedback: GainNode;
+  analyser: AnalyserNode;
+  meterBuf: Float32Array;
 };
 
 export type DeskAudioOptions = {
@@ -32,12 +39,21 @@ export type DeskAudioOptions = {
 export class DeskAudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private masterAnalyser: AnalyserNode | null = null;
+  private masterBuf = new Float32Array(256);
   private decks: Record<DeskDeckId, DeckNodes>;
   private cross = 0.5;
   private curve: CrossCurve = 'smooth';
   private masterLevel = 0.85;
   private fader: Record<DeskDeckId, number> = { A: 1, B: 1 };
   private trim: Record<DeskDeckId, number> = { A: 1, B: 1 };
+  private tempoPercent: Record<DeskDeckId, number> = { A: 0, B: 0 };
+  private bend: Record<DeskDeckId, number> = { A: 1, B: 1 };
+  private fxOn: Record<DeskDeckId, boolean> = { A: false, B: false };
+  private assign: Record<DeskDeckId, XfAssign> = { A: 'A', B: 'B' };
+  private fxType: DeskFxType = 'echo';
+  private fxWet = 0.7;
+  private fxBeats = 1;
   private eq: Record<DeskDeckId, Record<EqBand, number>> = {
     A: { low: 0.5, mid: 0.5, high: 0.5 },
     B: { low: 0.5, mid: 0.5, high: 0.5 },
@@ -77,6 +93,11 @@ export class DeskAudioEngine {
       high: null as unknown as BiquadFilterNode,
       filter: null as unknown as BiquadFilterNode,
       fader: null as unknown as GainNode,
+      fxSend: null as unknown as GainNode,
+      delay: null as unknown as DelayNode,
+      feedback: null as unknown as GainNode,
+      analyser: null as unknown as AnalyserNode,
+      meterBuf: new Float32Array(256),
     };
   }
 
@@ -88,6 +109,10 @@ export class DeskAudioEngine {
     this.master = ctx.createGain();
     this.master.gain.value = this.masterLevel;
     this.master.connect(ctx.destination);
+    this.masterAnalyser = ctx.createAnalyser();
+    this.masterAnalyser.fftSize = 256;
+    this.master.connect(this.masterAnalyser);
+    this.masterBuf = new Float32Array(this.masterAnalyser.fftSize);
 
     (['A', 'B'] as DeskDeckId[]).forEach((id) => {
       const deck = this.decks[id];
@@ -107,6 +132,13 @@ export class DeskAudioEngine {
       filter.frequency.value = 20000;
       filter.Q.value = 0.7;
       const fader = ctx.createGain();
+      const fxSend = ctx.createGain();
+      fxSend.gain.value = 0;
+      const delay = ctx.createDelay(2);
+      const feedback = ctx.createGain();
+      feedback.gain.value = 0.4;
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
       const source = ctx.createMediaElementSource(deck.audio);
       source.connect(trim);
       trim.connect(low);
@@ -114,7 +146,13 @@ export class DeskAudioEngine {
       mid.connect(high);
       high.connect(filter);
       filter.connect(fader);
+      filter.connect(fxSend);
+      fxSend.connect(delay);
+      delay.connect(feedback);
+      feedback.connect(delay);
+      delay.connect(fader);
       fader.connect(this.master!);
+      fader.connect(analyser);
       deck.source = source;
       deck.trim = trim;
       deck.low = low;
@@ -122,8 +160,14 @@ export class DeskAudioEngine {
       deck.high = high;
       deck.filter = filter;
       deck.fader = fader;
+      deck.fxSend = fxSend;
+      deck.delay = delay;
+      deck.feedback = feedback;
+      deck.analyser = analyser;
+      deck.meterBuf = new Float32Array(analyser.fftSize);
       this.applyDeck(id);
     });
+    this.applyFx();
     return ctx;
   }
 
@@ -137,8 +181,7 @@ export class DeskAudioEngine {
     const params = filterParams(this.filterValue[id]);
     deck.filter.type = params.type;
     deck.filter.frequency.value = params.frequency;
-    const assign = id === 'A' ? 'A' : 'B';
-    deck.fader.gain.value = deckOutputGain(assign, this.fader[id], this.cross, this.curve);
+    deck.fader.gain.value = deckOutputGain(this.assign[id], this.fader[id], this.cross, this.curve);
   }
 
   private applyMix() {
@@ -178,6 +221,16 @@ export class DeskAudioEngine {
     this.applyMix();
   }
 
+  setAssign(deck: DeskDeckId, assign: XfAssign) {
+    this.assign[deck] = assign;
+    this.applyDeck(deck);
+  }
+
+  setKeyLock(deck: DeskDeckId, on: boolean) {
+    const audio = this.decks[deck].audio as HTMLAudioElement & { preservesPitch?: boolean };
+    audio.preservesPitch = on;
+  }
+
   setMaster(level: number) {
     this.masterLevel = Math.max(0, Math.min(1.5, level));
     if (this.master) this.master.gain.value = this.masterLevel;
@@ -186,10 +239,11 @@ export class DeskAudioEngine {
   load(deck: DeskDeckId, url: string) {
     this.ensure();
     this.clearLoop(deck);
+    this.bend[deck] = 1;
     const audio = this.decks[deck].audio;
     audio.pause();
     audio.src = url;
-    audio.load();
+    audio.load?.();
   }
 
   async play(deck: DeskDeckId) {
@@ -240,10 +294,89 @@ export class DeskAudioEngine {
     this.seek(deck, Math.max(0, Math.min(1, fraction)) * dur);
   }
 
-  setTempo(deck: DeskDeckId, percent: number) {
+  private applyRate(deck: DeskDeckId) {
     const audio = this.decks[deck].audio as HTMLAudioElement & { preservesPitch?: boolean };
     audio.preservesPitch = true;
-    audio.playbackRate = tempoToRate(percent);
+    audio.playbackRate = tempoToRate(this.tempoPercent[deck]) * this.bend[deck];
+  }
+
+  setTempo(deck: DeskDeckId, percent: number) {
+    this.tempoPercent[deck] = percent;
+    this.applyRate(deck);
+  }
+
+  /** Momentary pitch bend from the jog side wheel or bend buttons. */
+  nudge(deck: DeskDeckId, factor: number) {
+    this.bend[deck] = factor;
+    this.applyRate(deck);
+  }
+
+  releaseBend(deck: DeskDeckId) {
+    this.bend[deck] = 1;
+    this.applyRate(deck);
+  }
+
+  currentRate(deck: DeskDeckId): number {
+    return tempoToRate(this.tempoPercent[deck]) * this.bend[deck];
+  }
+
+  setFxOn(deck: DeskDeckId, on: boolean) {
+    this.fxOn[deck] = on;
+    this.applyFx();
+  }
+
+  setFxType(type: DeskFxType) {
+    this.fxType = type;
+    this.applyFx();
+  }
+
+  setFxWet(value: number) {
+    this.fxWet = Math.max(0, Math.min(1, value));
+    this.applyFx();
+  }
+
+  setFxBeats(beats: number) {
+    if (Number.isFinite(beats) && beats > 0) this.fxBeats = beats;
+    this.applyFx();
+  }
+
+  private applyFx() {
+    if (!this.ctx) return;
+    // Beat time assumes 120 BPM until BPM analysis lands.
+    const beatSec = 60 / 120;
+    const settings: Record<DeskFxType, { time: number; feedback: number }> = {
+      echo: { time: beatSec * this.fxBeats * 0.75, feedback: 0.45 },
+      delay: { time: beatSec * this.fxBeats * 0.5, feedback: 0.35 },
+      reverb: { time: 0.11, feedback: 0.62 },
+      flanger: { time: 0.008, feedback: 0.3 },
+    };
+    const fx = settings[this.fxType] ?? settings.echo;
+    const time = Math.max(0.005, Math.min(1.8, fx.time));
+    (['A', 'B'] as DeskDeckId[]).forEach((id) => {
+      const deck = this.decks[id];
+      if (!deck.delay) return;
+      deck.fxSend.gain.value = this.fxOn[id] ? this.fxWet * 0.55 : 0;
+      deck.delay.delayTime.value = time;
+      deck.feedback.gain.value = fx.feedback;
+    });
+  }
+
+  private rms(analyser: AnalyserNode | null, buffer: Float32Array): number {
+    if (!analyser) return 0;
+    analyser.getFloatTimeDomainData(buffer);
+    let sum = 0;
+    for (let i = 0; i < buffer.length; i += 1) sum += buffer[i] * buffer[i];
+    const rmsValue = Math.sqrt(sum / buffer.length);
+    return Math.max(0, Math.min(1, rmsValue * 4));
+  }
+
+  level(deck: DeskDeckId): number {
+    const nodes = this.decks[deck];
+    return this.isPlaying(deck) ? this.rms(nodes.analyser, nodes.meterBuf) : 0;
+  }
+
+  masterLevelNow(): number {
+    return this.rms(this.masterAnalyser, this.masterBuf);
   }
 
   setLoop(deck: DeskDeckId, loop: Loop | null) {
