@@ -89,7 +89,9 @@ Screenshots were captured from the running site build on a 1440×900 desktop vie
 - `node scripts/make-icons.mjs` produced the icon/installer files; the 256 px icon was viewed and is the new mark.
 - `electron-builder --win --x64 --dir` loaded the new icon/NSIS config and copied `resources/icon.ico`; the Linux box has no wine, so the rcedit step (`signAndEditExecutable: true`) could not run here. It runs natively on the Windows runner in the release workflow.
 - Website screens used in the screenshots were visually checked for look: black/charcoal surfaces, faded-green accents, no blue/orange, flat panels, dense sidebar/feed/tables, phone bottom nav, desktop layout without sidebar.
-- Earlier evidence: Electron GUI/audio cannot run on this Linux box (no display/audio libraries); Android Gradle build runs in the release workflow.
+- Release workflow `Release all (full platform)` run 51355813772 on main: resolve, bump, build-windows, build-android and publish all succeeded. The first Android attempt hit a transient Maven Central `429 Too Many Requests`; the rerun built `assembleRelease`, verified the signed APK and published the release. The Windows job ran rcedit with the new `icon.ico` and NSIS art.
+- Production site deploy checked: `https://freq.themarkkbrandoncollective.workers.dev/` serves the new bundle with `#8fae7b` / `#adc899` in CSS and JS and none of the old blue/orange hex values. `GET /api/charts?days=7` and `GET /api/history?limit=5` returned 200 with a real recorded play (`Geez Mix` on `TheFrequency`), so the `station_plays` table was created in production and history/charts are live.
+- Earlier evidence: Electron GUI/audio cannot run on this Linux box (no display/audio libraries); Android Gradle build and Windows installer packaging run in the release workflow.
 
 ## Needs a check on the owner's Windows PC
 
@@ -101,9 +103,20 @@ Screenshots were captured from the running site build on a 1440×900 desktop vie
 
 ## Release assets
 
-Release `v1.4.7` assets and hashes are filled in after the release workflow completes.
+Release `v1.4.7` is published: <https://github.com/TheMarkkBradonCollective/FREQ/releases/tag/v1.4.7> (main commit `af6eed00be`, `chore(release): v1.4.7 full platform artifacts`).
 
-- Setup: `FREQ-Studio-1.4.7-Setup.exe`
-- Portable: `FREQ-Studio-1.4.7-Portable.exe`
-- Android APK: `FREQ-Listener-1.4.7.apk` (name from `scripts/release-apk-filename.sh`)
-- Update feed: `latest.yml`
+| Asset | Size (bytes) | SHA-256 |
+| --- | ---: | --- |
+| [FREQ-Studio-1.4.7-Setup.exe](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.7/FREQ-Studio-1.4.7-Setup.exe) | 80393433 | `4523585eeeb05d4a09a30744c34dd9fb541f7f2ba69273a1e4cb4fb2e888e92e` |
+| [FREQ-Studio-1.4.7-Portable.exe](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.7/FREQ-Studio-1.4.7-Portable.exe) | 80171988 | `99d5d54ba5ce95b4be5e20179e772ba4ab9146a516b16024344f09c3055d6319` |
+| [FREQ-ANDROID-1.4.7.apk](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.7/FREQ-ANDROID-1.4.7.apk) | 14914057 | `36e7458eec143f9c951706cc4242781fa2a3648c9b904c39a1e067e5f010559c` |
+| [latest.yml](https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.7/latest.yml) | 350 | `55ef620afca4cec0904c83dafbf815763396e71d013ac4b0aeeab9a1076ddeba` |
+
+Also attached: `FREQ-Studio-1.4.7-Setup.exe.blockmap` (86193 bytes).
+
+Auto-update feed `latest.yml`: version `1.4.7`, path `FREQ-Studio-1.4.7-Setup.exe`, size `80393433`, release date `2026-12-23T14:28:51.908Z`, sha512 `lTbqHLJj/izE4flUJixxcemOsCfV3H0LKxUePOkPaFnbRJzp2cRLGXRI3S6niaeDyH4G3JtZNzoy8e0gOn297g==` (matches the downloaded Setup exe).
+
+SHA-512 (base64) for the other assets:
+
+- Portable: `clwmzgXIfdQkFeIrzcXk9MhUUZGTp2niCZ+qJY+MlYeBOSVwK8kL4nLwLE8oZsgv7wBvmG+Q2bGZdhQjC9mfCw==`
+- Android APK: `BFQDg015jv6paqi4JwgHj1JTpIqQSVuQfaN2HqbIvApppSKUetLig84qpEOk76Gg+iZon2u4wMPrX8iyfSwVUA==`
