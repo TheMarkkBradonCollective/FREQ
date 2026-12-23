@@ -6,6 +6,15 @@ import { FeedbackEngine, feedbackModelFor, messageBytes, type DeckFeedbackState,
 import { DESK_LEARN_TARGETS, jogBendFactor, jogKind, jogSeekOffset, profileHasLights } from '../shared/deskMidi';
 import { parseAudioTags } from '../shared/audioTags';
 import { quickWaveformFromBytes } from '../shared/quickWaveform';
+import DeskLibraryPanel from './DeskLibraryPanel';
+import { useDeskLibrary } from '../lib/useDeskLibrary';
+import {
+  analysisFromRecord,
+  formatLoudness,
+  syncTempoPercent,
+  type LibraryTrack,
+  type StoredDeskAnalysis,
+} from '../shared/deskLibrary';
 import {
   LOOP_LENGTHS,
   addToPlaylist,
@@ -38,7 +47,10 @@ const PAD_LOOP_SECONDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 const PAD_JUMPS_BEATS = [-16, -8, -4, -1, 1, 4, 8, 16];
 const PAD_FX_TYPES: DeskFxType[] = ['echo', 'delay', 'reverb', 'flanger'];
 const FX_BEAT_OPTIONS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
-const BEAT_SECONDS = 0.5; // 120 BPM until BPM analysis lands
+// Beat length from the track BPM (120 BPM fallback until analysis lands).
+function beatSecondsFor(bpm: number | null | undefined): number {
+  return 60 / (bpm && bpm > 0 ? bpm : 120);
+}
 
 /** C/D hardware controls fall back to the two browser decks. */
 function mapDeckLetter(letter: string): DeskDeckId | null {
@@ -54,6 +66,10 @@ type LocalTrack = {
   bpm: number | null;
   url: string;
   peaks: Float32Array;
+  key?: string;
+  keyName?: string;
+  downbeat?: number;
+  loudnessDb?: number | null;
 };
 
 type QueueEntry = { id: string };
@@ -64,6 +80,10 @@ type DeckUi = {
   title: string;
   artist: string;
   bpm: number | null;
+  key: string;
+  keyName: string;
+  downbeat: number;
+  loudnessDb: number | null;
   duration: number;
   peaks: Float32Array | null;
   tempo: number;
@@ -98,6 +118,10 @@ const EMPTY_DECK = (): DeckUi => ({
   title: '',
   artist: '',
   bpm: null,
+  key: '',
+  keyName: '',
+  downbeat: 0,
+  loudnessDb: null,
   duration: 0,
   peaks: null,
   tempo: 0,
@@ -124,16 +148,18 @@ const EMPTY_CHANNEL = (): ChannelMix => ({ fader: 1, trim: 100, low: 0.5, mid: 0
 type WaveProps = {
   peaks: Float32Array | null;
   duration: number;
+  bpm: number | null;
+  downbeat: number;
   loop: Loop | null;
   hotCues: (number | null)[];
   getPosition: () => number;
   onSeek: (fraction: number) => void;
 };
 
-const WaveCanvas: React.FC<WaveProps> = ({ peaks, duration, loop, hotCues, getPosition, onSeek }) => {
+const WaveCanvas: React.FC<WaveProps> = ({ peaks, duration, bpm, downbeat, loop, hotCues, getPosition, onSeek }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ peaks, duration, loop, hotCues, getPosition });
-  live.current = { peaks, duration, loop, hotCues, getPosition };
+  const live = useRef({ peaks, duration, bpm, downbeat, loop, hotCues, getPosition });
+  live.current = { peaks, duration, bpm, downbeat, loop, hotCues, getPosition };
 
   useEffect(() => {
     let raf = 0;
@@ -181,7 +207,15 @@ function paintWave(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  s: { peaks: Float32Array | null; duration: number; loop: Loop | null; hotCues: (number | null)[]; getPosition: () => number },
+  s: {
+    peaks: Float32Array | null;
+    duration: number;
+    bpm: number | null;
+    downbeat: number;
+    loop: Loop | null;
+    hotCues: (number | null)[];
+    getPosition: () => number;
+  },
 ) {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = '#050705';
@@ -231,6 +265,24 @@ function paintWave(
     ctx.fillRect(x, mid - barH / 2, barW, barH);
   }
   ctx.globalAlpha = 1;
+
+  // Beat grid from the stored analysis (BPM + first beat).
+  if (dur > 0 && s.bpm && s.bpm > 0) {
+    const beat = 60 / s.bpm;
+    if ((beat / dur) * w >= 6) {
+      const first = Math.max(0, s.downbeat || 0);
+      ctx.lineWidth = 1;
+      let n = 0;
+      for (let t = first; t < dur && n < 4000; t += beat, n += 1) {
+        const x = Math.round((t / dur) * w) + 0.5;
+        ctx.strokeStyle = n % 4 === 0 ? 'rgba(173,200,153,0.34)' : 'rgba(143,174,123,0.16)';
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+    }
+  }
 
   if (dur > 0) {
     s.hotCues.forEach((cue, index) => {
@@ -321,6 +373,13 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
             {formatTime(pos)} / {formatTime(state.duration)}
           </span>
           <span className="text-freq-neon">{bpmLabel(state.bpm)}</span>
+          {(state.key || state.keyName) && (
+            <span className="text-freq-neon">
+              {state.key}
+              {state.keyName ? ` ${state.keyName}` : ''}
+            </span>
+          )}
+          {state.loudnessDb != null && <span>{formatLoudness(state.loudnessDb)}</span>}
           <span>rate {(tempoToRate(state.tempo) * 100).toFixed(1)}%</span>
         </div>
       </div>
@@ -328,6 +387,8 @@ const DeckPanel: React.FC<DeckPanelProps> = (props) => {
       <WaveCanvas
         peaks={state.peaks}
         duration={state.duration}
+        bpm={state.bpm}
+        downbeat={state.downbeat}
         loop={state.loop}
         hotCues={state.hotCues}
         getPosition={props.getPosition}
@@ -797,6 +858,10 @@ const DeskPage: React.FC = () => {
         title: track.title,
         artist: track.artist,
         bpm: track.bpm,
+        key: track.key ?? '',
+        keyName: track.keyName ?? '',
+        downbeat: track.downbeat ?? 0,
+        loudnessDb: track.loudnessDb ?? null,
         duration: 0,
         peaks: track.peaks,
         tempo: 0,
@@ -1078,11 +1143,8 @@ const DeskPage: React.FC = () => {
       const next = !current.sync;
       let percent = current.tempo;
       if (next) {
-        if (current.bpm && other.bpm) {
-          percent = clamp((other.bpm / current.bpm - 1) * 100, -16, 16);
-        } else {
-          percent = other.tempo;
-        }
+        const synced = syncTempoPercent(current.bpm, other.bpm);
+        percent = synced ?? other.tempo;
         engineRef.current?.setTempo(deck, percent);
       }
       patchDeck(deck, { sync: next, tempo: percent });
@@ -1133,7 +1195,7 @@ const DeskPage: React.FC = () => {
         return;
       }
       if (pad === 'jump') {
-        const seconds = PAD_JUMPS_BEATS[index] * BEAT_SECONDS;
+        const seconds = PAD_JUMPS_BEATS[index] * beatSecondsFor(current.bpm);
         const duration = engine.duration(deck);
         const target = Math.max(0, Math.min(Math.max(0, duration - 0.05), engine.currentTime(deck) + seconds));
         engine.seek(deck, target);
@@ -1412,7 +1474,7 @@ const DeskPage: React.FC = () => {
       }
       case 'beatloop': {
         if (!current.loadedId) break;
-        const length = 4 * BEAT_SECONDS;
+        const length = 4 * beatSecondsFor(current.bpm);
         if (current.loop && Math.abs(current.loop.out - current.loop.inn - length) < 0.05) {
           setDeckLoop(deck, null);
         } else {
@@ -1476,7 +1538,7 @@ const DeskPage: React.FC = () => {
       const duration = engine.duration(letter) || d.duration;
       const playing = loaded && engine.isPlaying(letter);
       const channel = mixRef.current[letter];
-      const loopBeats = d.loop ? (d.loop.out - d.loop.inn) / BEAT_SECONDS : null;
+      const loopBeats = d.loop ? (d.loop.out - d.loop.inn) / beatSecondsFor(d.bpm) : null;
       decksOut[letter] = {
         loaded,
         playing,
@@ -1548,6 +1610,101 @@ const DeskPage: React.FC = () => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [midi.armed, midi.setArmed]);
+
+  /* ---------------- Local music library ---------------- */
+
+  const onAnalysisReady = useCallback(
+    (track: LibraryTrack, record: StoredDeskAnalysis) => {
+      const analysis = analysisFromRecord(record);
+      const peaks = analysis?.peaks && analysis.peaks.length ? analysis.peaks : null;
+      const patch = {
+        bpm: record.cached.bpm,
+        key: record.cached.key,
+        keyName: record.cached.keyName,
+        downbeat: record.cached.downbeat,
+        duration: record.cached.duration,
+        loudnessDb: record.loudnessDb,
+      };
+      const index = libraryRef.current.findIndex((item) => item.id === track.id);
+      if (index >= 0) {
+        const next = libraryRef.current.map((item, i) =>
+          i === index ? { ...item, ...patch, peaks: peaks ?? item.peaks } : item,
+        );
+        libraryRef.current = next;
+        setLibrary(next);
+      }
+      (['A', 'B'] as DeskDeckId[]).forEach((deck) => {
+        if (decksRef.current[deck].loadedId === track.id) {
+          patchDeck(deck, { ...patch, ...(peaks ? { peaks } : {}) });
+        }
+      });
+    },
+    [patchDeck],
+  );
+
+  const deskLib = useDeskLibrary({ onAnalysisReady });
+
+  const loadFromLibrary = useCallback(
+    async (deck: DeskDeckId, track: LibraryTrack) => {
+      const payload = await deskLib.getTrackForDeck(track);
+      if (!payload) return;
+      const existing = libraryRef.current.findIndex((item) => item.id === payload.id);
+      const local: LocalTrack = {
+        id: payload.id,
+        title: payload.title,
+        artist: payload.artist,
+        bpm: payload.bpm,
+        url: payload.url,
+        peaks: payload.peaks && payload.peaks.length ? payload.peaks : new Float32Array(0),
+        key: payload.key,
+        keyName: payload.keyName,
+        downbeat: payload.downbeat,
+        loudnessDb: payload.loudnessDb,
+      };
+      const nextLibrary =
+        existing >= 0
+          ? libraryRef.current.map((item, i) => (i === existing ? local : item))
+          : [...libraryRef.current, local];
+      libraryRef.current = nextLibrary;
+      setLibrary(nextLibrary);
+      browseIdRef.current = track.id;
+      setBrowseId(track.id);
+      let nextQueue = queuesRef.current[deck];
+      if (!nextQueue.some((entry) => entry.id === track.id)) nextQueue = addToPlaylist(nextQueue, { id: track.id });
+      queuesRef.current = { ...queuesRef.current, [deck]: nextQueue };
+      setQueues(queuesRef.current);
+      loadTrack(deck, track.id);
+    },
+    [deskLib, loadTrack],
+  );
+
+  const removeLibraryTrack = useCallback(
+    async (id: string) => {
+      await deskLib.removeTrack(id);
+      const strip = (list: QueueEntry[]) => list.filter((entry) => entry.id !== id);
+      queuesRef.current = { A: strip(queuesRef.current.A), B: strip(queuesRef.current.B) };
+      setQueues(queuesRef.current);
+      libraryRef.current = libraryRef.current.filter((item) => item.id !== id);
+      setLibrary(libraryRef.current);
+      if (decksRef.current.A.currentId === id) patchDeck('A', { currentId: null });
+      if (decksRef.current.B.currentId === id) patchDeck('B', { currentId: null });
+      if (browseIdRef.current === id) {
+        browseIdRef.current = libraryRef.current[0]?.id ?? null;
+        setBrowseId(browseIdRef.current);
+      }
+    },
+    [deskLib, patchDeck],
+  );
+
+  const clearLibraryAll = useCallback(async () => {
+    await deskLib.clearLibrary();
+    queuesRef.current = { A: [], B: [] };
+    setQueues(queuesRef.current);
+    libraryRef.current = [];
+    setLibrary([]);
+    browseIdRef.current = null;
+    setBrowseId(null);
+  }, [deskLib]);
 
   const queueView = (deck: DeskDeckId) =>
     queues[deck].map((entry) => {
@@ -1661,6 +1818,13 @@ const DeskPage: React.FC = () => {
           }}
         />
       )}
+
+      <DeskLibraryPanel
+        api={deskLib}
+        onLoad={(deck, track) => void loadFromLibrary(deck, track)}
+        onRemove={(id) => void removeLibraryTrack(id)}
+        onClear={() => void clearLibraryAll()}
+      />
 
       <main className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_320px_minmax(0,1fr)]">
         <DeckPanel {...deckProps('A')} />
