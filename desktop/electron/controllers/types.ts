@@ -68,8 +68,10 @@ export interface StreamConfig {
 }
 
 export interface StreamStatus {
-  state: 'idle' | 'starting' | 'live' | 'error' | 'stopping';
+  state: 'idle' | 'starting' | 'live' | 'reconnecting' | 'error' | 'stopping';
   startedAt?: number;
   error?: string;
   ffmpegLine?: string;
+  /** True while the public relay upload is being reconnected after a drop. */
+  relayDown?: boolean;
 }

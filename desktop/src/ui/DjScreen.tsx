@@ -3,6 +3,7 @@ import type { UseMidi } from '../dj/midi';
 import type { MidiFeedback } from '../dj/midiFeedback';
 import { midiOutSnapshot, subscribeMidiOutLog, type MidiOutRow } from '../dj/midiOutLog';
 import { readAppRole } from '../appRole';
+import { savePracticeRecording } from '../practiceRecording';
 import { connectMics, onConnectOpen, takeConnectRequest } from '../gear/access';
 import { useControllerLink } from '../gear/autoConnect';
 import { addShowMic, removeShowMic, setMicLevel, useMics } from '../mics';
@@ -684,6 +685,8 @@ function DeckPanel({
 
 function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk; showMaster?: boolean }) {
   const [recOn, setRecOn] = useState(false);
+  const [recNote, setRecNote] = useState('');
+  const [recBusy, setRecBusy] = useState(false);
   const routing = useAudioRouting();
   const showMics = useMics();
   const djMic = showMics.mics.find((mic) => mic.team === 'dj');
@@ -693,19 +696,29 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
   const micGain = djMic?.gain ?? desk.micGain;
 
   const toggleRec = async () => {
+    if (recBusy) return;
     if (!recOn) {
       engine.startRecording();
       setRecOn(true);
+      setRecNote('Recording practice mix on this computer…');
       return;
     }
-    const blob = await engine.stopRecording();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `FREQ-mix-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
-    link.click();
-    URL.revokeObjectURL(url);
-    setRecOn(false);
+    setRecBusy(true);
+    try {
+      const blob = await engine.stopRecording();
+      setRecOn(false);
+      // Practice recording goes straight to a local file; it works offline and never uploads.
+      const saved = await savePracticeRecording(blob, {
+        online: typeof navigator === 'undefined' ? false : navigator.onLine !== false,
+        bridge: window.freqStream,
+      });
+      setRecNote(saved.line);
+    } catch (err) {
+      setRecOn(false);
+      setRecNote(err instanceof Error ? `Recording was not saved: ${err.message}` : 'Recording was not saved.');
+    } finally {
+      setRecBusy(false);
+    }
   };
 
   const channel = (id: DeckId, index: number) => (
@@ -775,8 +788,9 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
       <div className="dj2-mixer-head">
         <b>MIXER</b>
         <span>2 CH · BEAT FX</span>
-        <button type="button" className={`dj2-chip ${recOn ? 'dj2-rec-on' : ''}`} onClick={() => void toggleRec()}>{recOn ? '■ STOP REC' : '● REC'}</button>
+        <button type="button" className={`dj2-chip ${recOn ? 'dj2-rec-on' : ''}`} disabled={recBusy} title="Record a practice mix to a local file. Works with no internet." onClick={() => void toggleRec()}>{recOn ? '■ STOP REC' : '● REC'}</button>
       </div>
+      {recNote && <p className="dj2-audio-status" role="status">{recNote}</p>}
       <p className={`dj2-audio-status ${routing.messageTone === 'warn' ? 'warn' : ''}`} role="status" title="Controller and audio output status">
         {routing.message || routing.resolution?.status || 'Audio output: automatic'}
       </p>

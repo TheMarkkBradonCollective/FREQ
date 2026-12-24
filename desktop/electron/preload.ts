@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('freqStream', {
   getStreamStatus: () => ipcRenderer.invoke('freq:get-stream-status'),
   startStream: (config: StreamConfig) => ipcRenderer.invoke('freq:start-stream', config),
   stopStream: () => ipcRenderer.invoke('freq:stop-stream'),
+  saveRecording: (data: ArrayBuffer | Uint8Array, suggestedName: string) => ipcRenderer.invoke('freq:save-recording', { data, suggestedName }),
   subscribeStreamStatus: (cb: (status: StreamStatus) => void) => {
     ipcRenderer.send('freq:subscribe-stream-status');
     const handler = (_: unknown, status: StreamStatus) => cb(status);

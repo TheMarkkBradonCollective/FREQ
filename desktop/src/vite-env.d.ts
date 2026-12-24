@@ -68,6 +68,7 @@ declare global {
       getStreamStatus: () => Promise<StreamStatus>;
       startStream: (config: StreamConfig) => Promise<StreamStatus>;
       stopStream: () => Promise<StreamStatus>;
+      saveRecording?: (data: ArrayBuffer | Uint8Array, suggestedName: string) => Promise<{ saved?: boolean; canceled?: boolean; path?: string; error?: string }>;
       subscribeStreamStatus: (cb: (status: StreamStatus) => void) => () => void;
       pushPcm?: (chunk: ArrayBuffer) => void;
       wifiShareStatus?: () => Promise<{ running: boolean; port: number; urls: string[] }>;

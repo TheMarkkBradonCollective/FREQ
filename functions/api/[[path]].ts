@@ -15,6 +15,7 @@ import {
 } from '../../shared/liveBreakdown';
 import { ensureCohostSchema, handleCohostRequest, publicDriverFields, rateLimit } from './cohost';
 import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStation } from './team';
+import { ensureStudioSessionSchema, handleStudioSessionRequest } from './studioSessions';
 import { isPublicHost, publicStationShareUrl, publicStreamUrl, safeStoredStreamUrl } from '../../shared/publicLinks';
 import { validateAccountPatch } from '../../shared/accountValidation';
 import { MIN_PASSWORD_LENGTH } from '../../shared/passwordRules';
@@ -448,6 +449,19 @@ async function handle(req: Request, env: Env): Promise<Response> {
   const schemaReady = await ensureChannelSchema(sql);
   const cohostReady = await ensureCohostSchema(sql);
   const teamReady = await ensureTeamSchema(sql);
+  const studioSessionReady = await ensureStudioSessionSchema(sql);
+
+  // Studio sessions: durable per-account DJ session library (FREQ 1.4.19).
+  if (studioSessionReady) {
+    const sessionRes = await handleStudioSessionRequest({
+      req, env, sql, url, path, method: m,
+      sessionUser: (request, environment) => sessionUser(sql, request, environment),
+      json, readBody, HttpError,
+    });
+    if (sessionRes) return sessionRes;
+  } else if (path === '/studio-sessions') {
+    throw new HttpError(503, 'Session sync is starting. Try again in a moment.', 'studio_sessions_unavailable');
+  }
 
   // Channel team: account invites, roles, deck positions and handover.
   if (teamReady) {
