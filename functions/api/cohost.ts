@@ -351,7 +351,7 @@ function mapCohostMember(row: Row) {
   return {
     id: String(row.id),
     userId: String(row.user_id),
-    displayName: String(row.display_name || row.profile_name || 'Co-host'),
+    displayName: String(row.display_name || row.profile_name || row.handle || 'Someone'),
     handle: String(row.handle || row.profile_handle || ''),
     role: normalizeCohostRole(row.role) ?? 'cohost',
     roleLabel: roleLabel(row.role),
@@ -481,7 +481,7 @@ async function requireRequestManager(deps: CohostApiDeps, stationIdRaw: unknown)
       throw new HttpError(403, 'Only the channel owner or a moderator can manage song requests.', 'owner_only');
     }
   }
-  const profile = (await readProfile(sql, uid)) ?? { id: uid, display_name: 'Owner', handle: '', email: '' };
+  const profile = (await readProfile(sql, uid)) ?? { id: uid, display_name: '', handle: '', email: '' };
   return { uid, profile, station };
 }
 
@@ -499,7 +499,7 @@ async function requireOwner(deps: CohostApiDeps, stationIdRaw: unknown): Promise
   if (String(station.owner_id) !== uid) {
     throw new HttpError(403, 'Only the station owner can manage co-hosts, billing, the handle or channel settings.', 'owner_only');
   }
-  const profile = (await readProfile(sql, uid)) ?? { id: uid, display_name: 'Owner', handle: '', email: '' };
+  const profile = (await readProfile(sql, uid)) ?? { id: uid, display_name: '', handle: '', email: '' };
   return { uid, profile, station };
 }
 
@@ -567,7 +567,7 @@ async function cohostAuth(deps: CohostApiDeps, req: Request): Promise<CohostAuth
     memberId: String(row.id),
     stationId: String(row.station_id),
     role: check.role,
-    displayName: String(row.display_name || row.handle || 'Co-host'),
+    displayName: String(row.display_name || row.handle || 'Someone'),
     handle: String(row.handle || ''),
     email: String(row.email || ''),
     member: row,
@@ -592,7 +592,7 @@ async function ownerOverview(sql: Sql, station: Row, profile: Row, base: string)
     activeCohostCount(sql, stationId),
   ]);
   const snapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
-  const ownerName = String(profile.display_name || profile.handle || 'Owner');
+  const ownerName = String(profile.display_name || profile.handle || 'Someone');
   const driver = stateRow?.driver
     ? parseJsonb<DriverInfo>(stateRow.driver, resolveDriver({ ownerName, ownerActiveAt: snapshot.ownerActiveAt, latestCommand: null }))
     : driverFor(ownerName, snapshot, commandRow);
@@ -730,7 +730,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     const memberRows = (await sql`insert into station_cohosts
       (station_id, user_id, role, invite_id, invited_by, display_name, handle, expires_at, revoked_at, last_seen_at)
       values (${String(station.id)}::uuid, ${uid}::uuid, ${role}, ${String(invite.id)}::uuid, ${String(invite.created_by)}::uuid,
-              ${String(profile.display_name || profile.handle || 'Co-host')}, ${String(profile.handle || '')}, ${expiresAt}::timestamptz, null, now())
+              ${String(profile.display_name || profile.handle || 'Someone')}, ${String(profile.handle || '')}, ${expiresAt}::timestamptz, null, now())
       on conflict (station_id, user_id) do update set
         role = excluded.role, invite_id = excluded.invite_id, invited_by = excluded.invited_by,
         display_name = excluded.display_name, handle = excluded.handle, expires_at = excluded.expires_at,
@@ -744,7 +744,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     await logAction(sql, {
       stationId: String(station.id),
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Co-host'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: role,
       action: 'invite.claim',
       detail: { inviteId: String(invite.id), role, roleLabel: COHOST_ROLE_LABEL[role] },
@@ -755,7 +755,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
       member: {
         id: memberId,
         userId: uid,
-        displayName: String(profile.display_name || profile.handle || 'Co-host'),
+        displayName: String(profile.display_name || profile.handle || 'Someone'),
         handle: String(profile.handle || ''),
         role,
         roleLabel: roleLabel(role),
@@ -778,8 +778,8 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
       listBlocks(sql, auth.stationId),
     ]);
     const snapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
-    const ownerProfile = (await readProfile(sql, String(auth.station.owner_id))) ?? { display_name: 'Owner' };
-    const ownerName = String(ownerProfile.display_name || ownerProfile.handle || 'Owner');
+    const ownerProfile = (await readProfile(sql, String(auth.station.owner_id))) ?? { display_name: '' };
+    const ownerName = String(ownerProfile.display_name || ownerProfile.handle || 'Someone');
     const driver = stateRow?.driver
       ? parseJsonb<DriverInfo>(stateRow.driver, resolveDriver({ ownerName, ownerActiveAt: snapshot.ownerActiveAt, latestCommand: null }))
       : driverFor(ownerName, snapshot, commandRow);
@@ -960,8 +960,8 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     if (!UUID_RE.test(stationId)) throw new HttpError(400, 'A valid stationId is required.');
     const station = await readStation(sql, stationId);
     if (!station) throw new HttpError(404, 'Station not found.');
-    if (!(await rateLimit(sql, `chat:public:${uid}:${stationId}`, 8, 10))) {
-      throw new HttpError(429, 'Slow down: too many chat messages.', 'rate_limited');
+    if (!(await rateLimit(sql, `chat:public:${uid}:${stationId}`, 5, 60))) {
+      throw new HttpError(429, 'You can send 5 messages a minute. Wait a moment, then try again.', 'rate_limited');
     }
     const text = normalizeChatText(body.text, 400);
     if (!text) throw new HttpError(400, 'Write a message first.');
@@ -1081,12 +1081,12 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     if (!station) throw new HttpError(404, 'Station not found.');
     const stateRow = await readStateRow(sql, stationId);
     const commandRow = await latestCommandRow(sql, stationId);
-    const ownerProfile = (await readProfile(sql, String(station.owner_id))) ?? { display_name: 'Owner' };
+    const ownerProfile = (await readProfile(sql, String(station.owner_id))) ?? { display_name: '' };
     const snapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
     const team = await teamPublicFieldsForStation(sql, stationId, String(station.name || ''));
     return json({
       ok: true,
-      driver: driverFor(String(ownerProfile.display_name || 'Owner'), snapshot, commandRow),
+      driver: driverFor(String(ownerProfile.display_name || 'Someone'), snapshot, commandRow),
       studioOnline: studioOnline(stateRow),
       studioWindowClosed: Boolean(stateRow?.studio_window_closed),
       live: snapshot.live,
@@ -1141,7 +1141,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     await logAction(sql, {
       stationId: String(station.id),
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'invite.create',
       detail: { inviteId: invite.id, role: invite.role, target: targetLabel || 'anyone', expiresAt: invite.expiresAt, singleUse: plan.singleUse },
@@ -1165,7 +1165,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     await logAction(sql, {
       stationId: String(station.id),
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'invite.revoke',
       detail: { inviteId, target: String(before[0].target || 'anyone') },
@@ -1187,10 +1187,10 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     await logAction(sql, {
       stationId: String(station.id),
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'member.revoke',
-      detail: { memberId, targetName: String(before[0].display_name || 'Co-host'), targetRole: String(before[0].role || 'cohost') },
+      detail: { memberId, targetName: String(before[0].display_name || 'Someone'), targetRole: String(before[0].role || 'cohost') },
     });
     return json({ ok: true, revoked: true });
   }
@@ -1209,7 +1209,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
       : { stationId: url.searchParams.get('stationId') || undefined };
     const { uid, profile, station } = await requireOwner(deps, body.stationId);
     const stationId = String(station.id);
-    const ownerName = String(profile.display_name || profile.handle || 'Owner');
+    const ownerName = String(profile.display_name || profile.handle || 'Someone');
     if (m === 'POST') {
       const acks = Array.isArray(body.acks) ? body.acks.slice(0, 40) : [];
       for (const ack of acks) {

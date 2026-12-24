@@ -188,11 +188,12 @@ export function validateDeckPositions(input: {
 
 export type DeckHolderView = { userId?: string | null; name?: string | null };
 
-/** Name on air: the DJ holding the decks, or the channel name when no one holds a deck. */
+/** Name on air: the DJ holding the decks, then the driver name, then the channel name. */
 export function onAirName(input: {
   stationName: string;
   deckA?: DeckHolderView | null;
   deckB?: DeckHolderView | null;
+  driverName?: string | null;
 }): string {
   const channel = String(input.stationName || '').trim() || 'FREQ channel';
   const clean = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
@@ -209,7 +210,7 @@ export function onAirName(input: {
   }
   if (a) return a.name || channel;
   if (b) return b.name || channel;
-  return channel;
+  return clean(input.driverName) || channel;
 }
 
 /** A public-safe label for one deck: holder name, or empty when no one holds it. */

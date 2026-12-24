@@ -107,7 +107,7 @@ const ChannelTeamPanel: React.FC<ChannelTeamPanelProps> = ({ stationId, channelN
 
   const isOwner = team.me.isOwner;
   const abilities = team.me.abilities;
-  const nameOf = (userId: string) => team.members.find((m) => m.userId === userId)?.displayName || 'the new DJ';
+  const nameOf = (userId: string) => team.members.find((m) => m.userId === userId)?.displayName || 'that person';
 
   const sendInvite = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -130,7 +130,8 @@ const ChannelTeamPanel: React.FC<ChannelTeamPanelProps> = ({ stationId, channelN
         <div className="min-w-0">
           <h2 className="text-base font-bold text-white">Channel team</h2>
           <p className="text-xs text-tw-muted">
-            {channelName || team.station.name} · You are <span className="font-semibold text-freq-neon">{team.me.roleLabel}</span>
+            {channelName || team.station.name} · You are <span className="font-semibold text-freq-neon">{team.me.displayName || team.me.handle || 'Someone'}</span>
+            <span className="ml-1 rounded border border-tw-border px-1 text-[9px] font-semibold uppercase tracking-wide text-tw-muted">{team.me.roleLabel}</span>
             {team.onAirName ? ` · On air: ${team.onAirName}` : ''}
           </p>
         </div>

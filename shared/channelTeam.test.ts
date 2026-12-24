@@ -120,6 +120,7 @@ test('deck positions validate owner or DJ only and on-air names follow deck hold
   assert.equal(onAirName({ stationName: 'TheFrequency', deckA: { userId: djId, name: 'DJ A' }, deckB: { userId: targetId, name: 'DJ B' } }), 'DJ A & DJ B');
   assert.equal(onAirName({ stationName: 'TheFrequency', deckA: null, deckB: { userId: djId, name: 'DJ A' } }), 'DJ A');
   assert.equal(onAirName({ stationName: 'TheFrequency', deckA: null, deckB: null }), 'TheFrequency');
+  assert.equal(onAirName({ stationName: 'TheFrequency', deckA: null, deckB: null, driverName: 'MarkkIsStickz' }), 'MarkkIsStickz');
   assert.equal(onAirName({ stationName: '', deckA: null, deckB: null }), 'FREQ channel');
   assert.equal(deckHolderLabel({ userId: djId, name: '  DJ   A ' }), 'DJ A');
   assert.equal(deckHolderLabel(null), '');
@@ -225,6 +226,8 @@ class FakeDb {
       if (/^select id, (email, )?display_name, handle(, email)? from profiles where id = \?$/.test(text)) return Promise.resolve([profile(String(values[0]))]);
       if (/^select id, display_name, handle from profiles where id = \?$/.test(text)) return Promise.resolve([profile(String(values[0]))]);
       if (/^select station_id, state, revision, driver, studio_online_at, studio_window_closed, updated_at from station_cohost_state/.test(text)) return Promise.resolve([]);
+      if (/^select driver from station_cohost_state where station_id = \?::uuid limit 1/.test(text)) return Promise.resolve([{ driver: { name: 'MarkkIsStickz' } }]);
+      if (/^select p\.display_name, p\.handle from stations s join profiles p on p\.id = s\.owner_id/.test(text)) return Promise.resolve([{ display_name: 'Owner Markk', handle: 'markk' }]);
       if (/^select id, display_name, handle, email from profiles where lower\(handle\) = \? or lower\(email\) = \?/.test(text)) {
         const q = String(values[0]).toLowerCase();
         const found = this.profiles.find((p) => String(p.handle).toLowerCase() === q || String(p.email).toLowerCase() === q);
@@ -607,9 +610,9 @@ test('API: deck locking blocks non-holders; handover posts in chat and history n
   db.viewerUid = ownerId;
   const cleared = await call(db, 'POST', '/channel-team/decks', { stationId, deckAUserId: null, deckBUserId: null });
   assert.equal(cleared.status, 200);
-  assert.equal(cleared.data.onAirName, 'TheFrequency');
+  assert.equal(cleared.data.onAirName, 'Owner Markk');
   const fallback = await teamPublicFieldsForStation(db.sql, stationId, 'TheFrequency');
-  assert.equal(fallback.on_air_name, 'TheFrequency');
+  assert.equal(fallback.on_air_name, 'MarkkIsStickz');
 
   // Stop the show marks history ended.
   const stop = await call(db, 'POST', '/channel-team/live', { stationId, live: false });

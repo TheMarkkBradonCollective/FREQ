@@ -217,7 +217,7 @@ function mapInvite(row: Row) {
     roleLabel: teamRoleLabel(role),
     commandsAllowed: Boolean(row.commands_allowed),
     status: (row.status === 'accepted' || row.status === 'declined' ? row.status : 'pending') as InviteStatus,
-    invitedBy: String(row.invited_by_name || 'Owner'),
+    invitedBy: String(row.invited_by_name || 'the station owner'),
     stationName: row.station_name ? String(row.station_name) : undefined,
     createdAt: iso(row.created_at),
     respondedAt: iso(row.responded_at),
@@ -228,7 +228,7 @@ function mapMember(row: Row) {
   const role = normalizeTeamRole(row.role) ?? 'producer';
   return {
     userId: String(row.user_id),
-    displayName: String(row.display_name || row.handle || 'FREQ user'),
+    displayName: String(row.display_name || row.handle || 'Someone'),
     handle: String(row.handle || ''),
     role,
     roleLabel: teamRoleLabel(role),
@@ -241,7 +241,7 @@ function mapMember(row: Row) {
 function mapOwnerMember(row: Row) {
   return {
     userId: String(row.id),
-    displayName: String(row.display_name || row.handle || 'Owner'),
+    displayName: String(row.display_name || row.handle || 'Someone'),
     handle: String(row.handle || ''),
     role: 'owner' as TeamRole,
     roleLabel: teamRoleLabel('owner'),
@@ -280,7 +280,7 @@ async function holderProfile(sql: Sql, userId: string | null | undefined): Promi
   const rows = (await sql`select id, display_name, handle from profiles where id = ${id}`) as Row[];
   const row = rows[0];
   if (!row) return null;
-  return { userId: String(row.id), name: String(row.display_name || row.handle || 'DJ') };
+  return { userId: String(row.id), name: String(row.display_name || row.handle || 'Someone') };
 }
 
 async function deckHolderViews(sql: Sql, session: Row | null): Promise<{ A: { userId: string; name: string } | null; B: { userId: string; name: string } | null }> {
@@ -299,12 +299,12 @@ async function readMembers(sql: Sql, station: Row): Promise<Row[]> {
 }
 
 async function readMembership(sql: Sql, station: Row, uid: string): Promise<{ role: TeamRole; commandsAllowed: boolean; displayName: string; handle: string } | null> {
-  const profile = (await readProfileRow(sql, uid)) ?? { display_name: 'Member', handle: '' };
+  const profile = (await readProfileRow(sql, uid)) ?? { display_name: '', handle: '' };
   if (String(station.owner_id) === uid) {
     return {
       role: 'owner',
       commandsAllowed: true,
-      displayName: String(profile.display_name || profile.handle || 'Owner'),
+      displayName: String(profile.display_name || profile.handle || 'Someone'),
       handle: String(profile.handle || ''),
     };
   }
@@ -317,7 +317,7 @@ async function readMembership(sql: Sql, station: Row, uid: string): Promise<{ ro
   return {
     role,
     commandsAllowed: Boolean(row.commands_allowed),
-    displayName: String(profile.display_name || profile.handle || 'DJ'),
+    displayName: String(profile.display_name || profile.handle || 'Someone'),
     handle: String(profile.handle || ''),
   };
 }
@@ -348,7 +348,7 @@ async function requireTeamOwner(deps: TeamApiDeps, stationIdRaw: unknown): Promi
   const station = await readStationRow(sql, stationId);
   if (!station) throw new HttpError(404, 'Channel not found.');
   if (String(station.owner_id) !== uid) throw new HttpError(403, 'Only the channel owner can manage the team and decks.', 'owner_only');
-  const profile = (await readProfileRow(sql, uid)) ?? { id: uid, display_name: 'Owner', handle: '' };
+  const profile = (await readProfileRow(sql, uid)) ?? { id: uid, display_name: '', handle: '' };
   return { uid, profile, station };
 }
 
@@ -431,8 +431,22 @@ export async function teamPublicFieldsForStation(
     const session = await readActiveSession(sql, stationId);
     if (!session) return empty;
     const holders = await deckHolderViews(sql, session);
+    let driverName = '';
+    if (!holders.A && !holders.B) {
+      try {
+        const driverRows = (await sql`select driver from station_cohost_state where station_id = ${stationId}::uuid limit 1`) as Row[];
+        const driver = parseJsonb<{ name?: string } | null>(driverRows[0]?.driver, null);
+        driverName = String(driver?.name || '').trim();
+      } catch { /* driver is optional */ }
+      if (!driverName) {
+        try {
+          const ownerRows = (await sql`select p.display_name, p.handle from stations s join profiles p on p.id = s.owner_id where s.id = ${stationId}::uuid limit 1`) as Row[];
+          driverName = String(ownerRows[0]?.display_name || ownerRows[0]?.handle || '').trim();
+        } catch { /* owner name is optional */ }
+      }
+    }
     return {
-      on_air_name: onAirName({ stationName, deckA: holders.A, deckB: holders.B }),
+      on_air_name: onAirName({ stationName, deckA: holders.A, deckB: holders.B, driverName }),
       deck_a_holder_id: holders.A?.userId ?? null,
       deck_a_holder_name: holders.A?.name ?? null,
       deck_b_holder_id: holders.B?.userId ?? null,
@@ -572,7 +586,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     if (!role) throw new HttpError(400, 'This invite has an invalid role.', 'invalid_role');
     if (String(invite.owner_id) === uid) throw new HttpError(400, 'You already own this channel.');
     const stationId = String(invite.station_id);
-    const profile = (await readProfileRow(sql, uid)) ?? { display_name: 'Member', handle: '' };
+    const profile = (await readProfileRow(sql, uid)) ?? { display_name: '', handle: '' };
     const memberRows = (await sql`insert into channel_team_members (station_id, user_id, role, commands_allowed, invited_by)
       values (${stationId}::uuid, ${uid}::uuid, ${role}, ${Boolean(invite.commands_allowed)}, ${String(invite.invited_by)}::uuid)
       on conflict (station_id, user_id) do update set
@@ -582,7 +596,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     await logTeamAction(sql, {
       stationId,
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Member'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: role,
       action: 'team.invite.accept',
       detail: { inviteId, role },
@@ -591,7 +605,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
       ok: true,
       member: {
         userId: uid,
-        displayName: String(profile.display_name || profile.handle || 'Member'),
+        displayName: String(profile.display_name || profile.handle || 'Someone'),
         handle: String(profile.handle || ''),
         role,
         roleLabel: teamRoleLabel(role),
@@ -668,17 +682,17 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
       const updated = (await sql`update channel_team_invites
         set role = ${role}, commands_allowed = ${commandsAllowed}, invited_by = ${uid}::uuid, created_at = now()
         where id = ${String(pending[0].id)}::uuid returning *`) as Row[];
-      inviteRow = { ...updated[0], target_name: target.display_name, target_handle: target.handle, invited_by_name: profile.display_name || profile.handle || 'Owner' };
+      inviteRow = { ...updated[0], target_name: target.display_name, target_handle: target.handle, invited_by_name: profile.display_name || profile.handle || 'Someone' };
     } else {
       const made = (await sql`insert into channel_team_invites (station_id, user_id, invited_by, role, commands_allowed, status)
         values (${stationId}::uuid, ${String(target.id)}::uuid, ${uid}::uuid, ${role}, ${commandsAllowed}, 'pending')
         returning *`) as Row[];
-      inviteRow = { ...made[0], target_name: target.display_name, target_handle: target.handle, invited_by_name: profile.display_name || profile.handle || 'Owner' };
+      inviteRow = { ...made[0], target_name: target.display_name, target_handle: target.handle, invited_by_name: profile.display_name || profile.handle || 'Someone' };
     }
     await logTeamAction(sql, {
       stationId,
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'team.invite',
       detail: { username, role, commandsAllowed },
@@ -715,7 +729,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
         : Promise.resolve([] as Row[]),
       readActiveSession(sql, sid),
     ]);
-    const ownerProfile = (await readProfileRow(sql, String(station.owner_id))) ?? { id: String(station.owner_id), display_name: 'Owner', handle: '' };
+    const ownerProfile = (await readProfileRow(sql, String(station.owner_id))) ?? { id: String(station.owner_id), display_name: '', handle: '' };
     const holders = await deckHolderViews(sql, activeSession);
     const members = [
       mapOwnerMember({ ...ownerProfile, id: String(station.owner_id) }),
@@ -739,7 +753,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
       deckPositions: { A: holders.A, B: holders.B },
       live: Boolean(activeSession?.live),
       session: activeSession ? { id: String(activeSession.id), live: Boolean(activeSession.live), startedAt: iso(activeSession.started_at) } : null,
-      onAirName: activeSession ? onAirName({ stationName: String(station.name || ''), deckA: holders.A, deckB: holders.B }) : null,
+      onAirName: activeSession ? onAirName({ stationName: String(station.name || ''), deckA: holders.A, deckB: holders.B, driverName: String(ownerProfile.display_name || ownerProfile.handle || '') }) : null,
     });
   }
 
@@ -773,11 +787,11 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
         await updateOpenHistoryForSession(sql, station, updated[0] ?? activeSession);
       }
     }
-    const profileRow = (await readProfileRow(sql, userId)) ?? { display_name: 'Member', handle: '' };
+    const profileRow = (await readProfileRow(sql, userId)) ?? { display_name: '', handle: '' };
     await logTeamAction(sql, {
       stationId,
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'team.member.role',
       detail: { userId, role, commandsAllowed },
@@ -805,7 +819,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     await logTeamAction(sql, {
       stationId,
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'team.member.commands',
       detail: { userId, commandsAllowed },
@@ -840,7 +854,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     await logTeamAction(sql, {
       stationId,
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'team.member.remove',
       detail: { userId },
@@ -873,7 +887,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     await logTeamAction(sql, {
       stationId,
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'team.decks',
       detail: { deckAUserId: check.deckAUserId, deckBUserId: check.deckBUserId },
@@ -881,7 +895,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     return json({
       ok: true,
       deckPositions: { A: holders.A, B: holders.B },
-      onAirName: onAirName({ stationName: String(station.name || ''), deckA: holders.A, deckB: holders.B }),
+      onAirName: onAirName({ stationName: String(station.name || ''), deckA: holders.A, deckB: holders.B, driverName: String(profile.display_name || profile.handle || '') }),
     });
   }
 
@@ -911,13 +925,13 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     const message = next ? describeHandover(deck, next.name, previous?.name) : `Deck ${deck} is now empty.`;
     if (nextSession.live) await updateOpenHistoryForSession(sql, station, nextSession);
     if (previousId !== userId) {
-      await addChatNotice(sql, stationId, uid, String(profile.display_name || profile.handle || 'Owner'), message);
+      await addChatNotice(sql, stationId, uid, String(profile.display_name || profile.handle || 'Someone'), message);
     }
     const holders = await deckHolderViews(sql, nextSession);
     await logTeamAction(sql, {
       stationId,
       actorUserId: uid,
-      actorName: String(profile.display_name || profile.handle || 'Owner'),
+      actorName: String(profile.display_name || profile.handle || 'Someone'),
       actorRole: 'owner',
       action: 'team.deck.handover',
       detail: { deck, fromUserId: previousId, toUserId: userId, message },
@@ -926,7 +940,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
       ok: true,
       message,
       deckPositions: { A: holders.A, B: holders.B },
-      onAirName: onAirName({ stationName: String(station.name || ''), deckA: holders.A, deckB: holders.B }),
+      onAirName: onAirName({ stationName: String(station.name || ''), deckA: holders.A, deckB: holders.B, driverName: String(profile.display_name || profile.handle || '') }),
     });
   }
 
@@ -963,10 +977,10 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     ]);
     const snapshot: CohostStateSnapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
     const holders = await deckHolderViews(sql, activeSession);
-    const ownerProfile = (await readProfileRow(sql, String(station.owner_id))) ?? { display_name: 'Owner', handle: '' };
+    const ownerProfile = (await readProfileRow(sql, String(station.owner_id))) ?? { display_name: '', handle: '' };
     const driver: DriverInfo = activeSession
       ? { role: membership.role === 'owner' ? 'owner' : 'cohost', name: membership.displayName, at: Date.now() }
-      : { role: 'owner', name: String(ownerProfile.display_name || ownerProfile.handle || 'Owner'), at: Date.now() };
+      : { role: 'owner', name: String(ownerProfile.display_name || ownerProfile.handle || 'Someone'), at: Date.now() };
     return json({
       ok: true,
       station: {
@@ -993,7 +1007,7 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
       revision: Number(stateRow?.revision || 0),
       updatedAt: iso(stateRow?.updated_at),
       driver,
-      onAirName: activeSession ? onAirName({ stationName: String(station.name || ''), deckA: holders.A, deckB: holders.B }) : null,
+      onAirName: activeSession ? onAirName({ stationName: String(station.name || ''), deckA: holders.A, deckB: holders.B, driverName: driver.name }) : null,
       deckPositions: { A: holders.A, B: holders.B },
       live: Boolean(activeSession?.live),
       studioOnline: studioOnline(stateRow ?? null),

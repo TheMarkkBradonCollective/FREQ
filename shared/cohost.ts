@@ -638,12 +638,12 @@ export function resolveDriver(input: {
     const role = normalizeCohostRole(command.actorRole) ?? 'cohost';
     return {
       role,
-      name: command.actorName || roleLabel(role),
+      name: command.actorName || 'Someone',
       memberId: command.memberId ?? null,
       at: command.createdAt,
     };
   }
-  return { role: 'owner', name: input.ownerName || 'Owner', memberId: null, at: ownerAt || Date.now() };
+  return { role: 'owner', name: input.ownerName || 'Someone', memberId: null, at: ownerAt || Date.now() };
 }
 
 export function describeDriver(driver: DriverInfo | null | undefined): string {

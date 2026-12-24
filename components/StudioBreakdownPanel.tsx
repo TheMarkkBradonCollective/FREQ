@@ -123,7 +123,7 @@ const StudioBreakdownPanel: React.FC<StudioBreakdownPanelProps> = ({
   const stale = !hasReport || clock - updatedMs > 20_000;
   const live = listenerOnAir || station.isLive || Boolean(stats?.station?.isLive);
 
-  const djName = breakdown?.djName?.trim() || stats?.station?.hostName || stats?.station?.host || station.host || 'Host';
+  const djName = breakdown?.djName?.trim() || stats?.station?.hostName || stats?.station?.host || station.host || station.name || 'On air';
   const controller = breakdown?.controller?.trim() || '';
   const connected = Boolean(breakdown?.controllerConnected);
   const listenNow = breakdown?.listenNow?.trim() || station.currentTrack || stats?.station?.currentTrack || '';
