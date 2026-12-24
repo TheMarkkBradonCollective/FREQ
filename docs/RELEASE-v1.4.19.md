@@ -27,7 +27,7 @@ The pure logic lives in `shared/sessionState.ts` and `shared/offlinePractice.ts`
 
 ## Tests and build
 
-- Shared tests: **182 pass** (`node --test shared/*.test.ts`), including new `shared/sessionState.test.ts` (save/restore every item, named sessions, per-item timestamps, newest-wins conflicts, conflict line) and `shared/offlinePractice.test.ts` (practice labels, no counts/badges, Go Live lock line, ON AIR truth, reconnect offer, dropped-show resume, recording naming).
+- Shared tests: **201 pass** (`node --test shared/*.test.ts`, merged with main), including new `shared/sessionState.test.ts` (save/restore every item, named sessions, per-item timestamps, newest-wins conflicts, conflict line) and `shared/offlinePractice.test.ts` (practice labels, no counts/badges, Go Live lock line, ON AIR truth, reconnect offer, dropped-show resume, recording naming).
 - Desktop tests: **159 pass** (`node --test desktop/tests/*.test.ts`), including new `desktop/tests/sessionPersistence.test.ts` (capture/restore round-trip for every item, prefs write/read, autosave interval + close flush, active-session autosave, account sync merge/conflict + failed upload + offline no-op, offline local recording save), `desktop/tests/studioSessionApi.test.ts` (per-account API storage, validation, schema) and four new `desktop/tests/streamPlan.test.ts` relay reconnect cases.
 - Desktop TypeScript check: **pass** (`npx tsc --noEmit -p desktop/tsconfig.json`).
 - Desktop build: **pass** (`npm --prefix desktop run build`, renderer + Electron main + preload). Root build: **pass** (`npm run build`).
