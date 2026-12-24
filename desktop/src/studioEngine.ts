@@ -53,6 +53,53 @@ class FreqPcmCapture extends AudioWorkletProcessor {
 registerProcessor('freq-pcm-capture', FreqPcmCapture);
 `;
 
+/**
+ * Four-channel PCM tap for the native WASAPI helper. Receives master L/R +
+ * cue L/R from a ChannelMergerNode and posts 512-frame interleaved float
+ * chunks to the main process. Only active while the native helper is running.
+ */
+const NATIVE_PCM_WORKLET = `
+class FreqNativePcm extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.size = 512;
+    this.count = 0;
+    this.buf = new Float32Array(512 * 4);
+    this.port.onmessage = (event) => {
+      if (event.data === 'flush' && this.count > 0) {
+        const out = this.buf.slice(0, this.count * 4);
+        this.port.postMessage(out.buffer, [out.buffer]);
+        this.count = 0;
+        this.buf = new Float32Array(512 * 4);
+      }
+    };
+  }
+  process(inputs) {
+    const input = inputs[0];
+    const frames = input && input[0] ? input[0].length : 128;
+    const l = input[0], r = input[1], cl = input[2], cr = input[3];
+    for (let i = 0; i < frames; i += 1) {
+      const base = this.count * 4;
+      const ml = l ? l[i] : 0;
+      this.buf[base] = ml;
+      this.buf[base + 1] = r ? r[i] : ml;
+      const cue = cl ? cl[i] : 0;
+      this.buf[base + 2] = cue;
+      this.buf[base + 3] = cr ? cr[i] : cue;
+      this.count += 1;
+      if (this.count === this.size) {
+        const out = this.buf;
+        this.port.postMessage(out.buffer, [out.buffer]);
+        this.buf = new Float32Array(512 * 4);
+        this.count = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('freq-native-pcm', FreqNativePcm);
+`;
+
 type SlipAnchor = { time: number; at: number; rate: number };
 
 /**
@@ -181,6 +228,7 @@ export class StudioEngine {
   private readonly masterFader: GainNode;
   private readonly streamBus: GainNode;
   private readonly masterHardware: GainNode;
+  private readonly masterOutGain: GainNode;
   private readonly callerGain: GainNode;
   private readonly deckBus: GainNode;
   private readonly djGain: GainNode;
@@ -192,6 +240,7 @@ export class StudioEngine {
   private readonly hpCue: GainNode;
   private readonly hpMasterSend: GainNode;
   private readonly hpLevel: GainNode;
+  private readonly hpOut: GainNode;
   private readonly cueNormalGain: GainNode;
   private readonly cueSplitGain: GainNode;
   private readonly sampleGain: GainNode;
@@ -269,7 +318,13 @@ export class StudioEngine {
   private readonly slipAnchor: Record<DeckId, SlipAnchor | null> = { A: null, B: null, C: null, D: null };
   private cueMix = 0;
   private splitCue = false;
+  private masterCue = false;
   private masterLevel = 1;
+  private nativeActive = false;
+  private nativeTapNode: AudioWorkletNode | ScriptProcessorNode | null = null;
+  private nativeSilent: GainNode | null = null;
+  private nativeTapReady: Promise<void> | null = null;
+  private nativeChain: { masterSplit: ChannelSplitterNode; cueSplit: ChannelSplitterNode; merger: ChannelMergerNode } | null = null;
   private micRoutes = { master: true, stream: true, cue: false };
   private masterDeviceId = '';
   private masterAudio: HTMLAudioElement | null = null;
@@ -298,6 +353,7 @@ export class StudioEngine {
     this.micRoutes = { master: routing.micToMaster, stream: routing.micToStream, cue: routing.micToCue };
     this.cueMix = routing.cueMix;
     this.splitCue = routing.splitCue;
+    this.masterCue = routing.masterCue;
     this.gains = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
     this.trims = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
     this.dry = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
@@ -340,6 +396,8 @@ export class StudioEngine {
     this.masterFader.gain.value = 1;
     this.streamBus = this.ctx.createGain();
     this.masterHardware = this.ctx.createGain();
+    this.masterOutGain = this.ctx.createGain();
+    this.masterOutGain.gain.value = 1;
     this.cueNormalGain = this.ctx.createGain();
     this.cueNormalGain.gain.value = 1;
     this.cueSplitGain = this.ctx.createGain();
@@ -361,6 +419,10 @@ export class StudioEngine {
     this.hpMasterSend.gain.value = 0;
     this.hpLevel = this.ctx.createGain();
     this.hpLevel.gain.value = 0.85;
+    // Post-level headphone node: test cue tone and the native cue tap connect
+    // here so the tone stays audible even when the Cue level slider is low.
+    this.hpOut = this.ctx.createGain();
+    this.hpOut.gain.value = 1;
 
     const mix = this.ctx.createGain();
     DECKS.forEach((id) => {
@@ -407,7 +469,8 @@ export class StudioEngine {
     this.masterFader.connect(this.streamBus);
     this.micStreamFader.connect(this.streamBus);
     this.master.connect(this.masterHardware);
-    this.masterHardware.connect(this.ctx.destination);
+    this.masterHardware.connect(this.masterOutGain);
+    this.masterOutGain.connect(this.ctx.destination);
     // Backward compatible: setMaster() drives both faders and mic sends.
     this.master.gain.value = 1;
     this.applyMicRouting();
@@ -446,12 +509,14 @@ export class StudioEngine {
     masterMono.connect(splitMerger, 0, 1);
     splitMerger.connect(this.cueSplitGain);
     this.cueSplitGain.connect(this.hpLevel);
+    this.hpLevel.connect(this.hpOut);
     const hpDest = this.ctx.createMediaStreamDestination();
-    this.hpLevel.connect(hpDest);
+    this.hpOut.connect(hpDest);
     this.hpAudio.srcObject = hpDest.stream;
     this.setCueMix(routing.cueMix);
     this.setHeadphoneLevel(routing.cueLevel);
     this.setSplitCue(routing.splitCue);
+    this.setMasterCue(routing.masterCue);
 
     this.recDest = this.ctx.createMediaStreamDestination();
     this.master.connect(this.recDest);
@@ -766,12 +831,16 @@ export class StudioEngine {
   /** Route the master output to a Windows output device ('' = system default). */
   async setMasterDevice(deviceId: string): Promise<'context' | 'element' | 'default'> {
     const id = typeof deviceId === 'string' ? deviceId : '';
+    if (!this.nativeActive) this.masterOutGain.gain.value = 1;
     const ctx = this.ctx as AudioContext & { setSinkId?: (sinkId: string) => Promise<void> };
     if (typeof ctx.setSinkId === 'function') {
       try {
         await ctx.setSinkId(id);
         this.stopMasterElement();
-        this.masterHardware.gain.value = 1;
+        if (!this.nativeActive) {
+          this.masterHardware.gain.value = 1;
+          this.masterOutGain.gain.value = 1;
+        }
         this.masterDeviceId = id;
         return 'context';
       } catch (err) {
@@ -781,7 +850,10 @@ export class StudioEngine {
     }
     if (!id) {
       this.stopMasterElement();
-      this.masterHardware.gain.value = 1;
+      if (!this.nativeActive) {
+        this.masterHardware.gain.value = 1;
+        this.masterOutGain.gain.value = 1;
+      }
       this.masterDeviceId = '';
       return 'default';
     }
@@ -791,7 +863,12 @@ export class StudioEngine {
       throw new Error('This build cannot pick a separate master output device.');
     }
     await element.setSinkId(id);
-    this.masterHardware.gain.value = 0;
+    // Keep masterHardware as the one post-master split point: mute the local
+    // context destination and let the element carry master + master test tone.
+    if (!this.nativeActive) {
+      this.masterHardware.gain.value = 1;
+      this.masterOutGain.gain.value = 0;
+    }
     this.masterDeviceId = id;
     try {
       await audio.play();
@@ -804,7 +881,7 @@ export class StudioEngine {
   private ensureMasterElement(): HTMLAudioElement {
     if (this.masterAudio) return this.masterAudio;
     const dest = this.ctx.createMediaStreamDestination();
-    this.master.connect(dest);
+    this.masterHardware.connect(dest);
     this.masterDest = dest;
     const audio = new Audio();
     audio.srcObject = dest.stream;
@@ -824,7 +901,7 @@ export class StudioEngine {
     }
     if (this.masterDest) {
       try {
-        this.master.disconnect(this.masterDest);
+        this.masterHardware.disconnect(this.masterDest);
       } catch {
         /* not connected */
       }
@@ -879,9 +956,16 @@ export class StudioEngine {
     this.cueMix = Math.max(0, Math.min(1, value));
     const gains = cueMixGains(this.cueMix, this.splitCue);
     this.hpCue.gain.value = gains.cue;
-    this.hpMasterSend.gain.value = gains.master;
+    // Master Cue button adds the full master bus to the headphone cue bus
+    // even when the cue mix knob is at cue only.
+    this.hpMasterSend.gain.value = this.masterCue ? 1 : gains.master;
     this.cueNormalGain.gain.value = this.splitCue ? 0 : 1;
     this.cueSplitGain.gain.value = this.splitCue ? 1 : 0;
+  }
+
+  setMasterCue(on: boolean) {
+    this.masterCue = Boolean(on);
+    this.setCueMix(this.cueMix);
   }
 
   setSplitCue(on: boolean) {
@@ -903,12 +987,145 @@ export class StudioEngine {
     }
     await audio.setSinkId(id);
     this.cueDeviceId = id;
+    if (!this.nativeActive) audio.muted = false;
     this.setCueMix(this.cueMix);
     try {
       await audio.play();
     } catch {
       /* unlocked by the first click via resume() */
     }
+  }
+
+  /**
+   * Native multi-channel output: master (with master test tone) and cue (with
+   * cue test tone) are tapped into a four-channel worklet and sent to the
+   * WASAPI helper. Local stereo output is muted while this is active.
+   */
+  async setNativeOutput(active: boolean): Promise<void> {
+    const on = Boolean(active);
+    if (on === this.nativeActive) return;
+    if (on) {
+      await this.ensureNativeTap();
+      const node = this.nativeTapNode;
+      const silent = this.nativeSilent;
+      if (!node || !silent) throw new Error('The native multi-channel tap could not start.');
+      const masterSplit = this.ctx.createChannelSplitter(2);
+      const cueSplit = this.ctx.createChannelSplitter(2);
+      const merger = this.ctx.createChannelMerger(4);
+      this.masterHardware.connect(masterSplit);
+      masterSplit.connect(merger, 0, 0);
+      masterSplit.connect(merger, 1, 1);
+      this.hpOut.connect(cueSplit);
+      cueSplit.connect(merger, 0, 2);
+      cueSplit.connect(merger, 1, 3);
+      merger.connect(node);
+      node.connect(silent);
+      this.nativeChain = { masterSplit, cueSplit, merger };
+      this.nativeActive = true;
+      this.stopMasterElement();
+      this.masterHardware.gain.value = 1;
+      this.masterOutGain.gain.value = 0;
+      this.hpAudio.muted = true;
+      this.masterDeviceId = 'native';
+      this.cueDeviceId = 'native';
+      try { await this.ctx.resume(); } catch { /* first click unlocks audio */ }
+      return;
+    }
+    this.nativeActive = false;
+    const chain = this.nativeChain;
+    if (chain) {
+      try { this.masterHardware.disconnect(chain.masterSplit); } catch { /* not connected */ }
+      try { this.hpOut.disconnect(chain.cueSplit); } catch { /* not connected */ }
+      try { chain.masterSplit.disconnect(); } catch { /* not connected */ }
+      try { chain.cueSplit.disconnect(); } catch { /* not connected */ }
+      try { chain.merger.disconnect(); } catch { /* not connected */ }
+      this.nativeChain = null;
+    }
+    if (this.nativeTapNode && this.nativeSilent) {
+      try { this.nativeTapNode.disconnect(this.nativeSilent); } catch { /* not connected */ }
+    }
+    this.masterHardware.gain.value = 1;
+    this.masterOutGain.gain.value = 1;
+    this.hpAudio.muted = false;
+    this.masterDeviceId = '';
+    this.cueDeviceId = '';
+    try {
+      await this.hpAudio.play();
+    } catch {
+      /* unlocked by the first click via resume() */
+    }
+  }
+
+  private ensureNativeTap(): Promise<void> {
+    if (this.nativeTapReady) return this.nativeTapReady;
+    this.nativeTapReady = (async () => {
+      const silent = this.ctx.createGain();
+      silent.gain.value = 0;
+      silent.connect(this.ctx.destination);
+      this.nativeSilent = silent;
+      if (this.ctx.audioWorklet) {
+        try {
+          const url = URL.createObjectURL(new Blob([NATIVE_PCM_WORKLET], { type: 'application/javascript' }));
+          try {
+            await this.ctx.audioWorklet.addModule(url);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+          const node = new AudioWorkletNode(this.ctx, 'freq-native-pcm', {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [4],
+            channelCount: 4,
+            channelCountMode: 'explicit',
+            channelInterpretation: 'speakers',
+          });
+          node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+            if (this.nativeActive && window.freqStream?.nativeAudio?.push) window.freqStream.nativeAudio.push(event.data);
+          };
+          this.nativeTapNode = node;
+          return;
+        } catch (err) {
+          console.error('[engine] native AudioWorklet tap unavailable, using fallback:', err);
+        }
+      }
+      const processor = this.ctx.createScriptProcessor(2048, 4, 4);
+      processor.onaudioprocess = (event) => {
+        if (!this.nativeActive || !window.freqStream?.nativeAudio?.push) return;
+        const out = new Float32Array(2048 * 4);
+        for (let c = 0; c < 4; c += 1) {
+          const data = event.inputBuffer.getChannelData(c);
+          for (let i = 0; i < data.length; i += 1) out[i * 4 + c] = data[i];
+        }
+        window.freqStream.nativeAudio.push(out.buffer);
+      };
+      this.nativeTapNode = processor;
+    })();
+    return this.nativeTapReady;
+  }
+
+  /** Short test tone on the master output or the cue/headphone output only. */
+  testTone(kind: 'master' | 'cue'): void {
+    void this.resume();
+    const now = this.ctx.currentTime;
+    const duration = 0.65;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = kind === 'master' ? 440 : 880;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.02);
+    gain.gain.setValueAtTime(0.22, now + duration - 0.1);
+    gain.gain.linearRampToValueAtTime(0, now + duration);
+    osc.connect(gain);
+    // Master tap is after the broadcast/recording split, so the test tone never
+    // enters the stream or a recording. Cue tone goes only into the cue bus.
+    gain.connect(kind === 'master' ? this.masterHardware : this.hpOut);
+    osc.start(now);
+    osc.stop(now + duration + 0.05);
+    osc.onended = () => {
+      try { osc.disconnect(); } catch { /* already gone */ }
+      try { gain.disconnect(); } catch { /* already gone */ }
+    };
   }
 
   setFxType(type: FxType) {
@@ -1149,6 +1366,8 @@ export class StudioEngine {
       cueDeviceId: this.cueDeviceId,
       cueMix: this.cueMix,
       splitCue: this.splitCue,
+      masterCue: this.masterCue,
+      nativeActive: this.nativeActive,
       micRoutes: { ...this.micRoutes },
     };
   }

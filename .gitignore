@@ -27,3 +27,6 @@ android/local.properties
 
 # Local toolchain downloads
 .toolchain/
+
+# native WASAPI helper build output (compiled on Windows only)
+desktop/native/bin/

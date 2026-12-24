@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { resolveBinaryPath } from './binaries';
+import { getNativeAudioStatus, listNativeAudio, onNativeAudioStatus, pushNativeAudioPcm, startNativeAudio, stopNativeAudio } from './nativeAudio';
 import { listAudioInputDevices } from './devices/audioDevices';
 import { listAudioOutputDevices } from './devices/audioOutputs';
 import { listInstalledDjDrivers } from './devices/djDrivers';
@@ -68,6 +69,7 @@ type DeviceSnapshot = {
   drivers: InstalledDriver[];
   detected: DetectedController[];
   suggestedAudioDevice: string | undefined;
+  nativeAudio: { available: boolean; reason?: string; devices: { id: string; name: string; channels: number; exclusiveChannels?: number; rate?: number; isDefault?: boolean }[] };
   profiles: ControllerProfile[];
   platform: NodeJS.Platform;
   ffmpegPath: string;
@@ -94,7 +96,7 @@ async function refreshDevices(force: boolean): Promise<DeviceSnapshot> {
   const needDrivers = force || !driverLayer || now - driverLayer.at > DRIVER_TTL_MS;
   if (!needAudio && !needOutputs && !needMidi && !needDrivers && deviceSnapshot) return deviceSnapshot;
   deviceRefresh = (async () => {
-    const [audio, outputs, midi, drivers] = await Promise.all([
+    const [audio, outputs, midi, drivers, nativeAudio] = await Promise.all([
       needAudio
         ? listAudioInputDevices(ffmpegPath()).then((value) => { audioLayer = { at: Date.now(), value }; return value; }).catch(() => audioLayer?.value ?? [])
         : Promise.resolve(audioLayer?.value ?? []),
@@ -107,6 +109,11 @@ async function refreshDevices(force: boolean): Promise<DeviceSnapshot> {
       needDrivers
         ? listInstalledDjDrivers().then((value) => { driverLayer = { at: Date.now(), value }; return value; }).catch(() => driverLayer?.value ?? [])
         : Promise.resolve(driverLayer?.value ?? []),
+      listNativeAudio(force).catch((err) => ({
+        available: false,
+        reason: `The native WASAPI helper could not be checked: ${err instanceof Error ? err.message : String(err)}`,
+        devices: [],
+      })),
     ]);
     const detected = detectControllers(midi, audio, outputs);
     deviceSnapshot = {
@@ -116,6 +123,7 @@ async function refreshDevices(force: boolean): Promise<DeviceSnapshot> {
       drivers,
       detected,
       suggestedAudioDevice: suggestAudioDevice(detected),
+      nativeAudio,
       profiles: loadProfiles(),
       platform: process.platform,
       ffmpegPath: ffmpegPath(),
@@ -333,6 +341,7 @@ function createWindow() {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  stopNativeAudio(true);
 });
 
 app.whenReady().then(() => {
@@ -340,6 +349,11 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler(() => true);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(['media', 'audioCapture', 'midi', 'midiSysex', 'speaker-selection'].includes(String(permission)));
+  });
+  onNativeAudioStatus((next) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send('freq:native-audio-status', next);
+    }
   });
   createWindow();
   // Auto-update checks after the window is ready and again every 3 hours.
@@ -352,6 +366,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   stopUpdater();
+  stopNativeAudio(true);
   stopStream();
   stopWifiShare();
   syncPowerSave('idle');
@@ -359,6 +374,16 @@ app.on('window-all-closed', () => {
 });
 
 ipcMain.handle('freq:get-devices', (_evt, force?: boolean) => getDeviceSnapshot(Boolean(force)));
+
+ipcMain.handle('freq:native-audio-start', (_evt, request: Parameters<typeof startNativeAudio>[0]) => startNativeAudio(request));
+ipcMain.handle('freq:native-audio-stop', () => {
+  stopNativeAudio();
+  return getNativeAudioStatus();
+});
+ipcMain.handle('freq:native-audio-status', () => getNativeAudioStatus());
+ipcMain.on('freq:native-audio-pcm', (_evt, chunk: ArrayBuffer) => {
+  pushNativeAudioPcm(Buffer.from(chunk));
+});
 
 ipcMain.handle('freq:lib-pick-folder', async () => {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];

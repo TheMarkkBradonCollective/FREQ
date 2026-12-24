@@ -19,3 +19,18 @@
 .djv-learn-layer .djv-chip.on { color: #fff; border-color: var(--fq-orange-bright); background: rgba(255, 122, 26, 0.22); }
 .djv-modal-grid .djv-midi-bind span { line-height: 1.3; }
 .djv-midi-card { max-height: min(92vh, 920px); overflow: auto; }
+
+/* 1.4.18 controller calibration */
+.cprof-calibration { gap: 10px; }
+.cprof-cal-live { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--fq-line); border-radius: var(--fq-r-sm); background: var(--fq-inset); font-size: 12px; }
+.cprof-cal-live b { color: var(--fq-text); font-family: var(--fq-font-mono); font-size: 11.5px; }
+.cprof-cal-live span { color: var(--fq-text-dim); font-size: 11.5px; }
+.cprof-cal-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cprof-cal-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--fq-text-dim); }
+.cprof-cal-grid label span { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.cprof-cal-grid output { color: var(--fq-text); font-family: var(--fq-font-mono); font-weight: 700; }
+.cprof-cal-grid input[type="range"] { width: 100%; accent-color: var(--fq-orange); }
+.cprof-cal-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fq-text-dim); cursor: pointer; }
+@media (max-width: 720px) {
+  .cprof-cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

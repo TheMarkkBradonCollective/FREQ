@@ -9,6 +9,17 @@ contextBridge.exposeInMainWorld('freqStream', {
     put: (folder: string, relPath: string, size: number, mtimeMs: number, data: unknown) => ipcRenderer.invoke('freq:analysis-put', folder, relPath, size, mtimeMs, data),
   },
   getDevices: (force?: boolean) => ipcRenderer.invoke('freq:get-devices', Boolean(force)),
+  nativeAudio: {
+    start: (request: unknown) => ipcRenderer.invoke('freq:native-audio-start', request),
+    stop: () => ipcRenderer.invoke('freq:native-audio-stop'),
+    status: () => ipcRenderer.invoke('freq:native-audio-status'),
+    push: (chunk: ArrayBuffer) => ipcRenderer.send('freq:native-audio-pcm', chunk),
+    subscribe: (cb: (status: unknown) => void) => {
+      const handler = (_: unknown, status: unknown) => cb(status);
+      ipcRenderer.on('freq:native-audio-status', handler);
+      return () => ipcRenderer.removeListener('freq:native-audio-status', handler);
+    },
+  },
   getStreamStatus: () => ipcRenderer.invoke('freq:get-stream-status'),
   startStream: (config: StreamConfig) => ipcRenderer.invoke('freq:start-stream', config),
   stopStream: () => ipcRenderer.invoke('freq:stop-stream'),
