@@ -51,8 +51,8 @@ android {
         applicationId = "com.tmbcworks.freq.listener"
         minSdk = 29
         targetSdk = 35
-        versionCode = 36
-        versionName = "1.4.19"
+        versionCode = 37
+        versionName = "1.4.20"
 
         buildConfigField("String", "FREQ_API_BASE", "\"${freqApiBase.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
@@ -119,3 +119,18 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+
+// Build the listener-only web bundle (no Studio desk, no host wording) before tests and packaging.
+// Android release workflow syncs web assets first, then this task replaces them with the APK build.
+val buildListenerWeb by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Build the listener-only web bundle for the Android APK"
+    workingDir = rootProject.projectDir.parentFile
+    commandLine("node", "android/listener-web/build-listener.mjs")
+    environment("FREQ_LISTENER_OUT", file("src/main/assets/freq-web").absolutePath)
+}
+
+// Make both unit tests and any build (preBuild) use the listener-only bundle.
+tasks.named("preBuild") { dependsOn(buildListenerWeb) }
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach { dependsOn(buildListenerWeb) }
+

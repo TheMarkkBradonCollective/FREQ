@@ -13,8 +13,72 @@ export const OWNER_EMAILS = ['markkisstickz96@gmail.com'] as const;
 
 /** Direct download for the latest release Setup exe. */
 export const HOSTING_WINDOWS_URL =
-  'https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.18/FREQ-Studio-1.4.18-Setup.exe';
+  'https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.20/FREQ-Studio-1.4.20-Setup.exe';
 export const HOSTING_CHROMEBOOK_URL = './desk';
+
+/**
+ * Android listener Hosting section (FREQ 1.4.20). The APK is a listener only:
+ * it asks once, reads the real status, and shows Studio downloads only when approved.
+ * The native Kotlin rules mirror these values and labels.
+ */
+export const HOSTING_APP_LINE = 'Hosting runs in the FREQ Studio app on a laptop.';
+export const HOSTING_CHROMEBOOK_PAGE_URL = 'https://freq.themarkkbrandoncollective.workers.dev/desk';
+export const ANDROID_HOSTING_COPY = {
+  explain: HOSTING_APP_LINE,
+  hostLine: HOSTING_APP_LINE,
+  requestButton: 'Request to host',
+  sendingButton: 'Sending…',
+  sentButton: 'Request sent. We will review it.',
+  windowsButton: 'Download FREQ Studio for Windows',
+  chromebookButton: 'Get FREQ Studio for Chromebook',
+  declinedLine: 'Your hosting request was declined. You can keep listening and using FREQ.',
+  signInLine: 'Sign in to FREQ to request hosting.',
+  networkError: 'Could not reach FREQ. Try again.',
+} as const;
+
+export type HostingDownload = { label: string; url: string };
+export type HostingUiModel = {
+  status: HostingStatus;
+  statusLabel: string;
+  line: string;
+  showRequestButton: boolean;
+  requestEnabled: boolean;
+  requestLabel: string;
+  showDeclinedLine: boolean;
+  downloads: HostingDownload[];
+  /** The listener app never starts or stops a show. */
+  canStartShow: false;
+};
+
+/** What the Android Hosting section shows for one server status. */
+export function androidHostingUi(status: unknown, options: { inFlight?: boolean; signedIn?: boolean } = {}): HostingUiModel {
+  const normalized = hostingStatusFromRequest({ status: status === 'not_requested' ? undefined : status });
+  const inFlight = options.inFlight === true;
+  const signedIn = options.signedIn !== false;
+  const showRequestButton = normalized === 'not_requested' || normalized === 'pending';
+  const downloads: HostingDownload[] = normalized === 'approved'
+    ? [
+        { label: ANDROID_HOSTING_COPY.windowsButton, url: HOSTING_WINDOWS_URL },
+        { label: ANDROID_HOSTING_COPY.chromebookButton, url: HOSTING_CHROMEBOOK_PAGE_URL },
+      ]
+    : [];
+  const requestLabel = normalized === 'pending'
+    ? ANDROID_HOSTING_COPY.sentButton
+    : inFlight
+      ? ANDROID_HOSTING_COPY.sendingButton
+      : ANDROID_HOSTING_COPY.requestButton;
+  return {
+    status: normalized,
+    statusLabel: HOSTING_COPY.statusLabels[normalized],
+    line: ANDROID_HOSTING_COPY.explain,
+    showRequestButton,
+    requestEnabled: normalized === 'not_requested' && signedIn && !inFlight,
+    requestLabel,
+    showDeclinedLine: normalized === 'declined',
+    downloads,
+    canStartShow: false,
+  };
+}
 
 export const HOSTING_COPY = {
   explain: 'Hosting runs in the FREQ Studio apps on a laptop. Ask once and our staff will review it.',

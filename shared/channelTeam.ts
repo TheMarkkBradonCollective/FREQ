@@ -81,7 +81,7 @@ const ACTION_PLAIN: Record<TeamAction, { can: string; cannot: string }> = {
   load_deck: { can: 'Load tracks on their deck', cannot: 'Load tracks on a deck' },
   play_deck: { can: 'Play and pause their deck', cannot: 'Play or pause a deck' },
   desk_commands: { can: 'Use desk commands', cannot: 'Use desk commands' },
-  go_live: { can: 'Go live and stop the show', cannot: 'Go live or stop the show' },
+  go_live: { can: 'Run the show in FREQ Studio and stop the show', cannot: 'Run or stop the show in FREQ Studio' },
   manage_team: { can: 'Add and remove people', cannot: 'Add or remove people' },
   change_roles: { can: 'Change roles', cannot: 'Change roles' },
   remove_members: { can: 'Remove people from the channel', cannot: 'Remove people from the channel' },

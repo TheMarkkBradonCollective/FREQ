@@ -7,9 +7,9 @@ export const BROADCAST = {
   onAir: 'On air',
   /** The public stream has stopped. The station returns to pre-stream. */
   offAir: 'Off air',
-  goingOnAir: 'Going on air…',
-  goOnAir: 'Go on air',
-  goOffAir: 'Go off air',
+  goingOnAir: 'Starting the show…',
+  goOnAir: 'Start in FREQ Studio',
+  goOffAir: 'End in FREQ Studio',
   /** Station exists and is not on air. */
   offAirChannel: 'Off air',
   ready: 'Ready',
@@ -38,7 +38,7 @@ export const CATALOG = {
   recentlyOnAir: 'Recently on air',
   nobodyOnAirIn: (category: string) => `Nobody is on air in ${category}`,
   onAirIn: (category: string) => `On air in ${category}`,
-  followAlertOnAir: 'Log in to follow stations and get an alert the moment they go on air. You can keep listening without an account.',
+  followAlertOnAir: 'Log in to follow stations and get an alert when a show starts. You can keep listening without an account.',
   followingWhenOnAir: 'Follow a station from its page and it will show up here when it is on air.',
   producerGoOnAirWifi:
     'People with this station link can open the pre-stream page. They hear the real stream when the host starts it in FREQ Studio.',
