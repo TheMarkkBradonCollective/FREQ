@@ -53,7 +53,7 @@ object HostingRules {
     const val SIGN_IN_LINE = "Sign in to FREQ to request hosting."
     const val NETWORK_ERROR = "Could not reach FREQ. Try again."
     const val WINDOWS_URL =
-        "https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.20/FREQ-Studio-1.4.20-Setup.exe"
+        "https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.21/FREQ-Studio-1.4.21-Setup.exe"
     const val CHROMEBOOK_URL = "https://freq.themarkkbrandoncollective.workers.dev/desk"
 
     fun statusFromWire(raw: String?): HostingStatus = HostingStatus.fromWire(raw)

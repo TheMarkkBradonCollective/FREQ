@@ -48,22 +48,32 @@ function androidListenerPatch() {
       const name = id.slice('\0freq-stub:'.length);
       return STUBS[name] ?? STUBS.DeskPage;
     },
+    transformIndexHtml(html) {
+      // The APK serves index.html at /freq-web/index.html. Pin relative assets to that folder
+      // so the same file also works if a WebView request ever lands on the host root.
+      if (html.includes('<base ')) return html;
+      if (!html.includes('<head>')) {
+        throw new Error('[android-listener] index.html has no <head> for the bundle base URL');
+      }
+      return html.replace('<head>', '<head>\n    <base href="/freq-web/" />');
+    },
     transform(code, id) {
       const clean = id.split('?')[0];
 
       if (clean.endsWith('/index.tsx')) {
-        let next = code;
-        next = replaceOnce(
-          next,
+        // index.tsx keeps resolveAppRoute(pathname, bundledListener). The listener build sets
+        // VITE_FREQ_CLIENT=listener, so /desk never renders DeskPage and /freq-web/index.html boots Home.
+        let next = replaceOnce(
+          code,
           "import DeskPage from './components/DeskPage';\n",
           '',
           'index.tsx DeskPage import',
         );
         next = replaceOnce(
           next,
-          "const isDeskRoute = cleanPath === '/desk';",
-          'const isDeskRoute = false;',
-          'index.tsx desk route',
+          `    {isDeskRoute ? (\n      <DeskPage />\n    ) : isNotFoundRoute ? (\n      <NotFoundPage />\n    ) : (\n      <AuthProvider>\n        <App />\n      </AuthProvider>\n    )}`,
+          `    {isNotFoundRoute ? (\n      <NotFoundPage />\n    ) : (\n      <AuthProvider>\n        <App />\n      </AuthProvider>\n    )}`,
+          'index.tsx DeskPage render branch',
         );
         return { code: next, map: null };
       }
