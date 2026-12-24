@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppView, Station, AppNotification } from './types';
 import { getStationById, loadLiveStations, readCachedStations } from './services/catalogService';
 import StationListenerView from './components/StationListenerView';
-import { LiveNowRow } from './components/ChannelGoLive';
 import BottomNavigation from './components/BottomNavigation';
 import ProfileView from './components/ProfileView';
 import NotificationsView from './components/NotificationsView';
@@ -618,7 +617,6 @@ const App: React.FC = () => {
             onSignUp={() => openAuth('signup')}
             onOpenProfile={() => setCurrentView(AppView.PROFILE)}
             onOpenCharts={() => handleNavigation(AppView.CHARTS)}
-            liveRow={<LiveNowRow stations={listenerStations} onTuneIn={handleTuneIn} />}
           />
           </div>
         )}

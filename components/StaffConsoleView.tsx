@@ -3,6 +3,9 @@ import { ArrowLeft, Shield, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { staffBadgeClass, useStaff } from '../lib/useStaff';
 import * as staffService from '../services/staffService';
+import * as hostingService from '../services/hostingService';
+import type { HostingQueueEntry } from '../services/hostingService';
+import { hostingStatusLabel } from '../shared/hosting';
 import {
   STAFF_ROLE_LABEL,
   STAFF_ROLE_SUMMARY,
@@ -24,9 +27,14 @@ const StaffConsoleView: React.FC<StaffConsoleViewProps> = ({ onBack }) => {
   const [handleInput, setHandleInput] = useState('');
   const [pickRole, setPickRole] = useState<StaffRole>('support');
   const [busy, setBusy] = useState(false);
+  const [hostingRequests, setHostingRequests] = useState<HostingQueueEntry[]>([]);
+  const [hostingLoading, setHostingLoading] = useState(false);
+  const [hostingError, setHostingError] = useState<string | null>(null);
+  const [hostingBusy, setHostingBusy] = useState<string | null>(null);
 
   const canViewRoster = hasPermission('staff.view_roster');
   const canAssign = assignableRoles.length > 0;
+  const canReviewHosting = hasPermission('hosting.review');
 
   const loadRoster = useCallback(async () => {
     if (!canViewRoster) {
@@ -44,9 +52,43 @@ const StaffConsoleView: React.FC<StaffConsoleViewProps> = ({ onBack }) => {
     }
   }, [canViewRoster]);
 
+  const loadHostingQueue = useCallback(async () => {
+    if (!canReviewHosting) {
+      setHostingRequests([]);
+      return;
+    }
+    setHostingLoading(true);
+    setHostingError(null);
+    try {
+      setHostingRequests(await hostingService.loadHostingRequests());
+    } catch (e) {
+      setHostingError(e instanceof Error ? e.message : 'Could not load hosting requests.');
+    } finally {
+      setHostingLoading(false);
+    }
+  }, [canReviewHosting]);
+
   useEffect(() => {
     void loadRoster();
   }, [loadRoster]);
+
+  useEffect(() => {
+    void loadHostingQueue();
+  }, [loadHostingQueue]);
+
+  const onReviewHosting = async (entry: HostingQueueEntry, decision: 'approved' | 'declined') => {
+    if (!canReviewHosting || hostingBusy) return;
+    setHostingBusy(entry.id);
+    setHostingError(null);
+    try {
+      await hostingService.reviewHostingRequest({ requestId: entry.id, decision });
+      await loadHostingQueue();
+    } catch (e) {
+      setHostingError(e instanceof Error ? e.message : 'Could not save that decision.');
+    } finally {
+      setHostingBusy(null);
+    }
+  };
 
   useEffect(() => {
     if (assignableRoles.length > 0 && !assignableRoles.includes(pickRole)) {
@@ -126,6 +168,65 @@ const StaffConsoleView: React.FC<StaffConsoleViewProps> = ({ onBack }) => {
 
       {error && (
         <div className="rounded-lg border border-freq-alert/40 bg-freq-alert/10 px-4 py-3 text-sm text-freq-alert">{error}</div>
+      )}
+
+      {canReviewHosting && (
+        <section className="rounded-xl border border-freq-neon/25 bg-black/40 p-5" aria-labelledby="hosting-queue-heading">
+          <h2 id="hosting-queue-heading" className="text-sm font-bold uppercase tracking-wide text-freq-neon">
+            Hosting requests
+          </h2>
+          <p className="mt-1 text-xs text-tw-muted">
+            Approve people so they can host from FREQ Studio. Decline closes the request. Hosting is never given by a channel team role.
+          </p>
+          {hostingError && (
+            <p role="alert" className="mt-3 text-xs text-[#d6bcbc]">{hostingError}</p>
+          )}
+          {hostingLoading ? (
+            <p className="mt-4 text-sm text-tw-muted">Loading requests…</p>
+          ) : hostingRequests.length === 0 ? (
+            <p className="mt-4 text-sm text-tw-muted">No hosting requests yet.</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-tw-border">
+              {hostingRequests.map((entry) => (
+                <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-white">{entry.displayName}</p>
+                    <p className="text-xs text-tw-muted">
+                      {entry.handle ? `@${entry.handle} · ` : ''}{entry.email}
+                    </p>
+                    <p className="mt-1 text-[11px] text-tw-muted">
+                      Asked {entry.requestedAt ? new Date(entry.requestedAt).toLocaleDateString() : '—'}
+                    </p>
+                  </div>
+                  {entry.status === 'pending' ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={hostingBusy === entry.id}
+                        onClick={() => void onReviewHosting(entry, 'approved')}
+                        className="rounded-lg bg-freq-neon px-3 py-2 text-xs font-bold text-black hover:brightness-110 disabled:opacity-50"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        disabled={hostingBusy === entry.id}
+                        onClick={() => void onReviewHosting(entry, 'declined')}
+                        className="rounded-lg border border-[#c48080]/55 bg-[#c48080]/10 px-3 py-2 text-xs font-bold text-[#e2b7b7] hover:bg-[#c48080]/20 disabled:opacity-50"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="rounded-full border border-tw-border px-2.5 py-0.5 text-xs font-semibold text-tw-muted">
+                      {hostingStatusLabel(entry.status)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
       <section className="rounded-xl border border-tw-border bg-tw-card p-5">

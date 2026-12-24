@@ -14,6 +14,7 @@ import {
   type StationChannel,
 } from '../../shared/liveBreakdown';
 import { ensureCohostSchema, handleCohostRequest, publicDriverFields, rateLimit } from './cohost';
+import { ensureHostingSchema, handleHostingRequest, requireHostingApproval } from './hosting';
 import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStation } from './team';
 import { ensureStudioSessionSchema, handleStudioSessionRequest } from './studioSessions';
 import { isPublicHost, publicStationShareUrl, publicStreamUrl, safeStoredStreamUrl } from '../../shared/publicLinks';
@@ -449,7 +450,20 @@ async function handle(req: Request, env: Env): Promise<Response> {
   const schemaReady = await ensureChannelSchema(sql);
   const cohostReady = await ensureCohostSchema(sql);
   const teamReady = await ensureTeamSchema(sql);
+  const hostingReady = await ensureHostingSchema(sql);
   const studioSessionReady = await ensureStudioSessionSchema(sql);
+
+  // Hosting approval: request once, read own status, staff queue and review.
+  if (hostingReady) {
+    const hostingRes = await handleHostingRequest({
+      req, env, sql, url, path, method: m,
+      sessionUser: (request, environment) => sessionUser(sql, request, environment),
+      json, readBody, HttpError,
+    });
+    if (hostingRes) return hostingRes;
+  } else if (path === '/hosting' || path.startsWith('/hosting/') || path === '/staff/hosting-requests' || path.startsWith('/staff/hosting-requests/')) {
+    throw new HttpError(503, 'Hosting approvals are starting. Try again in a moment.', 'hosting_unavailable');
+  }
 
   // Studio sessions: durable per-account DJ session library (FREQ 1.4.19).
   if (studioSessionReady) {
@@ -716,6 +730,10 @@ async function handle(req: Request, env: Env): Promise<Response> {
     if (patchError) throw new HttpError(400, patchError);
     const p = b.profile;
     if (p) {
+      if (p.hasStation === true) {
+        if (!hostingReady) throw new HttpError(503, 'Hosting approvals are starting. Try again in a moment.', 'hosting_unavailable');
+        await requireHostingApproval(sql, uid, HttpError);
+      }
       if (p.email !== undefined) {
         const email = String(p.email).trim().toLowerCase();
         const clash = (await sql`select id from users where email = ${email} and id <> ${uid}`) as Row[];
@@ -794,7 +812,16 @@ async function handle(req: Request, env: Env): Promise<Response> {
       return json({ channels: list.channels, activeChannelId: list.activeChannelId, maxChannels: MAX_CHANNELS });
     }
 
+    // Only approved hosts may rename, select or remove a station.
+    if (!(path === '/channels' && m === 'POST')) {
+      if (!hostingReady) throw new HttpError(503, 'Hosting approvals are starting. Try again in a moment.', 'hosting_unavailable');
+      await requireHostingApproval(sql, uid, HttpError);
+    }
+
     if (path === '/channels' && m === 'POST') {
+      // Only approved hosts may create a station.
+      if (!hostingReady) throw new HttpError(503, 'Hosting approvals are starting. Try again in a moment.', 'hosting_unavailable');
+      await requireHostingApproval(sql, uid, HttpError);
       const b = await readBody<{ name?: string; genre?: string; description?: string; host?: string }>(req);
       const list = await listChannels(sql, uid);
       if (list.rows.length >= MAX_CHANNELS) {
@@ -904,6 +931,9 @@ async function handle(req: Request, env: Env): Promise<Response> {
 
   if (path === '/stations' && m === 'POST') {
     if (!schemaReady) throw new HttpError(503, 'Channels are not ready yet. Try again in a moment.');
+    // Only approved hosts may create or keep a station.
+    if (!hostingReady) throw new HttpError(503, 'Hosting approvals are starting. Try again in a moment.', 'hosting_unavailable');
+    await requireHostingApproval(sql, uid, HttpError);
     const b = await readBody<Row>(req);
     const has = (k: string) => k in b;
     const pRows = (await sql`select handle, display_name, station_name, active_channel_id from profiles where id = ${uid}`) as Row[];
@@ -976,6 +1006,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
 
   // Studio heartbeat while on air. Keeps the picked channel live in GET /stations.
   if (path === '/stations/heartbeat' && m === 'POST') {
+    if (!hostingReady) throw new HttpError(503, 'Hosting approvals are starting. Try again in a moment.', 'hosting_unavailable');
+    await requireHostingApproval(sql, uid, HttpError);
     const b = await readBody<{ channelId?: string }>(req).catch(() => ({} as { channelId?: string }));
     const target = schemaReady ? await pickOwnedChannel(sql, uid, b.channelId) : null;
     if (target) {

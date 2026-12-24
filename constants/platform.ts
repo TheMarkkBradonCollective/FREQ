@@ -1,5 +1,3 @@
-import { BROADCAST } from '../shared/broadcastLanguage';
-
 /** Product rules: the public website is listen + account management only. */
 export const PLATFORM = {
   webCanBroadcast: false,
@@ -8,14 +6,14 @@ export const PLATFORM = {
   broadcastClients: [
     {
       id: 'freq-stream-win',
-      name: 'FREQ Host Studio (Windows)',
-      description: `${BROADCAST.goOnAir} on your WiFi instantly — no account. Optional Icecast for internet listeners.`,
+      name: 'FREQ Studio (Windows)',
+      description: 'Host from FREQ Studio on your laptop after staff approval. Optional Icecast for internet listeners.',
       href: 'https://github.com/TheMarkkBradonCollective/FREQ/releases/latest',
     },
     {
       id: 'freq-listener-android',
       name: 'FREQ Listener (Android)',
-      description: 'Listen on phone and in-dash; not a broadcast client.',
+      description: 'Listen on phone and in-dash.',
       href: 'https://github.com/TheMarkkBradonCollective/FREQ/releases/latest',
     },
   ],

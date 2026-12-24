@@ -41,10 +41,10 @@ export const CATALOG = {
   followAlertOnAir: 'Log in to follow stations and get an alert the moment they go on air. You can keep listening without an account.',
   followingWhenOnAir: 'Follow a station from its page and it will show up here when it is on air.',
   producerGoOnAirWifi:
-    'People with this station link can open the pre-stream page. They hear the real stream when the producer goes on air from FREQ Producer Studio.',
-  noAudioUntilOnAir: 'Pre-stream is on. You hear static until the producer goes on air.',
-  noAudioProducerMustGoOnAir: 'No audio yet. The producer has to go on air from FREQ Producer Studio.',
-  preStreamStandby: 'Pre-stream — static until the producer goes on air',
+    'People with this station link can open the pre-stream page. They hear the real stream when the host starts it in FREQ Studio.',
+  noAudioUntilOnAir: 'Pre-stream is on. You hear static until the stream starts in FREQ Studio.',
+  noAudioProducerMustGoOnAir: 'No audio yet. The stream starts in FREQ Studio.',
+  preStreamStandby: 'Pre-stream — static until the stream starts',
   preStreamHint:
     'The team is rehearsing. Registered listeners can comment. There is no alert for pre-stream comments.',
   closedForDay: 'This station is closed for the day.',

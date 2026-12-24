@@ -20,7 +20,6 @@ interface TabletHomeProps {
   onBrowse: () => void;
   onSignIn: () => void;
   onSignUp: () => void;
-  liveRow?: React.ReactNode;
 }
 
 const CATEGORIES = [
@@ -74,7 +73,6 @@ const TabletHome: React.FC<TabletHomeProps> = ({
   onBrowse,
   onSignIn,
   onSignUp,
-  liveRow,
 }) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
@@ -227,11 +225,6 @@ const TabletHome: React.FC<TabletHomeProps> = ({
   return (
     <div className="h-full min-h-0 overflow-y-auto tw-scroll">
       <div className="tablet-home mx-auto w-full max-w-[980px] px-5 py-5">
-        {liveRow && (
-          <div className="mb-4 space-y-3">
-            {liveRow}
-          </div>
-        )}
         <section className="freq-glass tablet-hero relative mb-5 grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] items-center gap-5 overflow-hidden rounded-3xl p-6">
           <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-freq-electric/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-freq-neon/15 blur-3xl" />
@@ -271,11 +264,13 @@ const TabletHome: React.FC<TabletHomeProps> = ({
                 <p className="font-mono text-xl font-black text-white">{compact(listeners)}</p>
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-tw-muted">Listening now</p>
               </div>
-              <div className="freq-eq !h-6" aria-hidden="true">
-                {Array.from({ length: 10 }).map((_, index) => (
-                  <span key={index} style={{ animationDelay: `${(index % 6) * 0.1}s` }} />
-                ))}
-              </div>
+              {live.length > 0 && (
+                <div className="freq-eq !h-6" aria-hidden="true">
+                  {Array.from({ length: 10 }).map((_, index) => (
+                    <span key={index} style={{ animationDelay: `${(index % 6) * 0.1}s` }} />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

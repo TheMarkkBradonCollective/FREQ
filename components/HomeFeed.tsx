@@ -15,6 +15,7 @@ import { isBundledListener } from '../lib/clientMode';
 import { isLocalNetworkStation } from '../lib/listenerCatalog';
 import { dedupeStations } from '../shared/stationList';
 import ListenerSkeleton from './ListenerSkeleton';
+import ChannelShelf from './ChannelShelf';
 
 const bundledShell = isBundledListener();
 
@@ -50,7 +51,6 @@ interface HomeFeedProps {
   onSignUp: () => void;
   onOpenProfile?: () => void;
   onOpenCharts?: () => void;
-  liveRow?: React.ReactNode;
 }
 
 const Section: React.FC<{ title: string; children: React.ReactNode; action?: React.ReactNode }> = ({ title, children, action }) => (
@@ -122,7 +122,6 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   onSignUp,
   onOpenProfile,
   onOpenCharts,
-  liveRow,
 }) => {
   const layout = useLayout();
   const uniqueStations = useMemo(() => dedupeStations<Station>(stations), [stations]);
@@ -147,6 +146,11 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
     const Shared = layout === 'desktop' ? DesktopHome : TabletHome;
     return (
       <>
+        {tab === 'HOME' && (
+          <div className={layout === 'desktop' ? 'mx-auto w-full max-w-[1500px] px-5 pt-5 xl:px-7' : 'mx-auto w-full max-w-[980px] px-5 pt-5'}>
+            <ChannelShelf stations={stations} onTuneIn={onTuneIn} signedIn={signedIn} onSignIn={onSignIn} />
+          </div>
+        )}
         {tab === 'HOME' && <FeedPanels stations={stations} onTuneIn={onTuneIn} />}
         <Shared
           stations={stations}
@@ -159,7 +163,6 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           onBrowse={onBrowse}
           onSignIn={onSignIn}
           onSignUp={onSignUp}
-          liveRow={tab === 'HOME' ? liveRow : undefined}
         />
       </>
     );
@@ -256,11 +259,9 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   return (
     <div className="h-full min-h-0 overflow-y-auto pb-4 sm:pb-6">
-      {liveRow && (
-        <div className="space-y-3 p-4 pb-0 sm:px-6 sm:pb-0">
-          {liveRow}
-        </div>
-      )}
+      <div className="p-4 pb-0 sm:px-6 sm:pb-0">
+        <ChannelShelf stations={stations} onTuneIn={onTuneIn} signedIn={signedIn} onSignIn={onSignIn} />
+      </div>
       <FeedPanels stations={stations} onTuneIn={onTuneIn} />
       <div className="p-4 sm:p-6">
       <FreqHero

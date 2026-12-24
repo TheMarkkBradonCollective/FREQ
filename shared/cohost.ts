@@ -287,7 +287,7 @@ export function describeCommand(kind: string, payload: Record<string, unknown> =
     case 'mix.assign':
       return `Assigned Deck ${deck} to ${String(payload.value ?? '')}`;
     case 'relay.start':
-      return 'Started the live relay (Go Live)';
+      return 'Started the live relay';
     case 'relay.stop':
       return 'Stopped the live relay (Off Air)';
     default:
@@ -307,9 +307,9 @@ export function commandButtonLabel(kind: string, payload: Record<string, unknown
     case 'deck.fx':
       return payload.on ? 'FX on' : 'FX off';
     case 'relay.start':
-      return 'Go Live';
+      return 'Start stream';
     case 'relay.stop':
-      return 'Go Off Air';
+      return 'Stop stream';
     default:
       return describeCommand(kind, payload);
   }

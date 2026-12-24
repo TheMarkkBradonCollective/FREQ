@@ -62,7 +62,7 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
       </button>
       <h1 className="text-3xl font-black tracking-tighter mb-2">Billing & plans</h1>
       <p className="text-tw-text text-sm mb-8">
-        Manage subscription and payouts. Monetization tools connect to your creator dashboard.
+        Manage your subscription and billing details for your FREQ account.
       </p>
 
       <div className="bg-tw-card border border-tw-border rounded-xl p-6 mb-8 flex flex-wrap items-center justify-between gap-4">
