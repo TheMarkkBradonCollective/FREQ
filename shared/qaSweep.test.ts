@@ -18,6 +18,8 @@ test('offline station share links fetch the single station instead of falling ba
   const catalog = read('../services/catalogService.ts');
   assert.match(app, /getStationById/);
   assert.match(app, /deepLinkRequested/);
+  assert.match(app, /deepLinkRequested\.current = true;\s*void getStationById\(wanted\)/);
+  assert.equal(/listenerStations\.length === 0 \|\| deepLinkRequested/.test(app), false);
   assert.match(app, /setActiveStation\(station\)/);
   assert.match(catalog, /export async function getStationById/);
   assert.match(catalog, /\/stations\?station=\$\{encodeURIComponent\(id\)\}/);
