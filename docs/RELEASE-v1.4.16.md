@@ -40,7 +40,7 @@ Platform version **1.4.16** everywhere: root and desktop `package.json` + lock f
 
 ## Checks done in this workspace
 
-- Shared tests: **140 passed, 0 failed** (new tests cover station/channel dedupe, play/chart dedupe, channel history dedupe, API timeout/retry rules, plain error text, reconnecting/offline state mapping, native state mapping, reconnect backoff, public stream links and the in-app asset host guard).
+- Shared tests: **147 passed, 0 failed** (new tests cover station/channel dedupe, play/chart dedupe, channel history dedupe, API timeout/retry rules, plain error text, reconnecting/offline state mapping, native state mapping, reconnect backoff, public stream links and the in-app asset host guard; the latest `main` chat fixes and their tests are merged in).
 - Desktop tests: **112 passed, 0 failed**.
 - Desktop type check (`npx tsc --noEmit -p desktop/tsconfig.json`): passed.
 - Desktop renderer build (`npm --prefix desktop run build`): passed.
