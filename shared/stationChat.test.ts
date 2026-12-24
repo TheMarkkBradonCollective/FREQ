@@ -141,14 +141,11 @@ test('chat panel shows the sign-in prompt before typing and shows errors under t
   assert.match(page, /setChatError\(result\.error\)/);
 });
 
-test('web live page, team room and chat show people names, not role words as fallbacks', () => {
+test('web live page and chat show people names, not role words as fallbacks', () => {
   const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
   const listener = read('components/StationListenerView.tsx');
   assert.doesNotMatch(listener, /describeDriver/);
   assert.match(listener, /Driving: \{driverName\}/);
-  const teamRoom = read('components/TeamRoom.tsx');
-  assert.match(teamRoom, /state\.member\.displayName \|\| state\.member\.handle \|\| 'Someone'/);
-  assert.doesNotMatch(teamRoom, /You are <span[^>]*>\{state\.member\.roleLabel\}/);
   const teamPanel = read('components/ChannelTeamPanel.tsx');
   assert.match(teamPanel, /team\.me\.displayName \|\| team\.me\.handle \|\| 'Someone'/);
   assert.doesNotMatch(teamPanel, /the new DJ/);

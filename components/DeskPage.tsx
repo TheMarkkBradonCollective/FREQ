@@ -8,6 +8,8 @@ import { parseAudioTags } from '../shared/audioTags';
 import { quickWaveformFromBytes } from '../shared/quickWaveform';
 import DeskLibraryPanel from './DeskLibraryPanel';
 import DeskLivePanel from './DeskLivePanel';
+import DeskInstallButton from './DeskInstallButton';
+import { useOnline } from '../lib/useOnline';
 import { useDeskLibrary } from '../lib/useDeskLibrary';
 import { useDeskGoLive } from '../lib/useDeskGoLive';
 import { useDeskCohostBridge, type CohostBridgeInfo } from '../lib/useDeskCohostBridge';
@@ -814,6 +816,7 @@ const MidiLearnPanel: React.FC<LearnPanelProps> = ({ midi, shift, onShift, onClo
 /* ---------------- Desk page ---------------- */
 
 const DeskPage: React.FC = () => {
+  const online = useOnline();
   const engineRef = useRef<DeskAudioEngine | null>(null);
   const [decks, setDecks] = useState<Record<DeskDeckId, DeckUi>>({ A: EMPTY_DECK(), B: EMPTY_DECK() });
   const decksRef = useRef(decks);
@@ -2044,8 +2047,17 @@ const DeskPage: React.FC = () => {
         <FreqMark size={34} />
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-black tracking-tight text-white">FREQ DESK</h1>
-          <p className="text-[11px] text-tw-muted">Local two-deck mix. Files stay on this machine. No upload.</p>
+          <p className="text-[11px] text-tw-muted">FREQ Studio for Chromebook: two-deck DJ and host desk. Files stay on this machine. No upload.</p>
         </div>
+        {!online && (
+          <span
+            role="status"
+            className="rounded border border-freq-neon/40 bg-freq-neon/10 px-2 py-1 text-[11px] font-semibold text-freq-neon"
+          >
+            Offline — local mixing works. Go Live waits for the network.
+          </span>
+        )}
+        <DeskInstallButton />
         <a href="./" className="freq-btn text-xs">
           Back to FREQ
         </a>

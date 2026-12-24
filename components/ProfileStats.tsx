@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Clock, Headphones, Music2, Radio, Users } from 'lucide-react';
+import { BarChart3, Clock, Headphones, Radio, Users } from 'lucide-react';
 import { fetchProfileStats, readChannelHistory, type ProfileData } from '../services/socialService';
 import { formatChannelVisit, type ChannelVisit } from '../shared/channelHistory';
 import { useAuth } from '../context/AuthContext';
@@ -64,7 +64,7 @@ const ProfileStats: React.FC = () => {
           {state === 'loading' ? (
             <div className="grid grid-cols-3 gap-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="freq-skeleton h-16 rounded" />)}</div>
           ) : !hasServerStats ? (
-            <p className="p-4 text-sm text-tw-muted">{state === 'error' ? 'Stats need the FREQ server. Check your connection and reload.' : 'Go on air from FREQ Studio to start your station stats and top tracks.'}</p>
+            <p className="p-4 text-sm text-tw-muted">{state === 'error' ? 'Stats need the FREQ server. Check your connection and reload.' : 'No station stats or recent plays yet.'}</p>
           ) : (
             <>
               <div className="grid grid-cols-3 divide-x divide-tw-border border-b border-tw-border">
@@ -81,40 +81,21 @@ const ProfileStats: React.FC = () => {
                   <b className="mt-1 block truncate text-sm font-bold text-white">{data?.station?.name || 'Off air'}</b>
                 </div>
               </div>
-              <div className="grid gap-0 sm:grid-cols-2 sm:divide-x sm:divide-tw-border">
-                <div className="p-4">
-                  <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-tw-muted">Top tracks</h3>
-                  {(stats?.topTracks || []).length === 0 ? (
-                    <p className="text-sm text-tw-muted">No tracks played yet.</p>
-                  ) : (
-                    <ol className="space-y-1.5">
-                      {(stats?.topTracks || []).slice(0, 5).map((track) => (
-                        <li key={`${track.rank}-${track.fullTitle}`} className="flex items-center gap-2 text-[13px]">
-                          <span className="freq-chart-rank w-5">{track.rank}</span>
-                          <Music2 className="h-3.5 w-3.5 shrink-0 text-freq-neon" />
-                          <span className="min-w-0 flex-1 truncate text-tw-text">{track.fullTitle}</span>
-                          <span className="font-mono text-[11px] text-tw-muted">{track.plays}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
-                <div className="p-4">
-                  <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-tw-muted">Top artists</h3>
-                  {(stats?.topArtists || []).length === 0 ? (
-                    <p className="text-sm text-tw-muted">No artists yet.</p>
-                  ) : (
-                    <ol className="space-y-1.5">
-                      {(stats?.topArtists || []).slice(0, 5).map((artist) => (
-                        <li key={artist.artist} className="flex items-center gap-2 text-[13px]">
-                          <span className="freq-chart-rank w-5">{artist.rank}</span>
-                          <span className="min-w-0 flex-1 truncate text-tw-text">{artist.artist}</span>
-                          <span className="font-mono text-[11px] text-tw-muted">{artist.plays}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
+              <div className="p-4">
+                <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-tw-muted">Top artists</h3>
+                {(stats?.topArtists || []).length === 0 ? (
+                  <p className="text-sm text-tw-muted">No artists yet.</p>
+                ) : (
+                  <ol className="space-y-1.5">
+                    {(stats?.topArtists || []).slice(0, 5).map((artist) => (
+                      <li key={artist.artist} className="flex items-center gap-2 text-[13px]">
+                        <span className="freq-chart-rank w-5">{artist.rank}</span>
+                        <span className="min-w-0 flex-1 truncate text-tw-text">{artist.artist}</span>
+                        <span className="font-mono text-[11px] text-tw-muted">{artist.plays}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </div>
             </>
           )}

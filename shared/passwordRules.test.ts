@@ -8,7 +8,7 @@ test('password rule is 8 characters everywhere in signup and desk auth', () => {
   assert.equal(MIN_PASSWORD_LENGTH, 8);
   assert.match(PASSWORD_MIN_HINT, /at least 8/);
   assert.match(PASSWORD_MIN_PLACEHOLDER, /At least 8/);
-  const files = ['../components/AuthView.tsx', '../components/ChannelGoLive.tsx', '../components/DeskLivePanel.tsx'];
+  const files = ['../components/AuthView.tsx', '../components/DeskLivePanel.tsx'];
   for (const file of files) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.match(source, /MIN_PASSWORD_LENGTH/, `${file} must use the shared password rule`);

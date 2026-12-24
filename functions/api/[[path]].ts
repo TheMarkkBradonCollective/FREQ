@@ -592,7 +592,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json({ plays });
   }
 
-  // Top tracks and top artists over the last 1, 7, 30 or 90 days (default 30).
+  // Most played tracks and top artists over the last 1, 7, 30 or 90 days (default 30).
   if (path === '/charts' && m === 'GET') {
     const station = (url.searchParams.get('station') || '').trim();
     const days = Math.min(365, Math.max(1, Math.floor(Number(url.searchParams.get('days') || '30') || 30)));
@@ -601,7 +601,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json({ days, ...charts });
   }
 
-  // Station or DJ page stats: listeners, plays, top tracks, recent plays,
+  // Station or DJ page stats: listeners, plays, recent plays,
   // live Studio breakdown, show rating and followers.
   if (path === '/station-stats' && m === 'GET') {
     const station = (url.searchParams.get('station') || '').trim();

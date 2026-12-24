@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0d0b" />
+    <title>FREQ Studio — Offline</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #0b0d0b;
+        color: #e7ece4;
+        font-family: Inter, system-ui, -apple-system, Segoe UI, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 440px;
+        text-align: center;
+        background: #111611;
+        border: 1px solid #263024;
+        border-radius: 24px;
+        padding: 32px 26px;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+      }
+      .mark {
+        width: 72px;
+        height: 72px;
+        margin: 0 auto 18px;
+        display: grid;
+        place-items: center;
+        border-radius: 20px;
+        border: 1px solid #2d3a2a;
+        background: #0b0d0b;
+        color: #8fae7b;
+        font-size: 30px;
+        font-weight: 900;
+        letter-spacing: -0.06em;
+      }
+      .eyebrow {
+        margin: 0 0 8px;
+        color: #8fae7b;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+      h1 { margin: 0; font-size: 28px; letter-spacing: -0.03em; color: #fff; }
+      p { margin: 12px 0 0; font-size: 14px; line-height: 1.6; color: #9aa394; }
+      .status {
+        margin-top: 20px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(143, 174, 123, 0.38);
+        background: rgba(143, 174, 123, 0.1);
+        color: #adc899;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .actions { margin-top: 20px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+      a, button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 42px;
+        padding: 0 18px;
+        border-radius: 999px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 800;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      a { background: #8fae7b; color: #0b0d0b; border: 0; }
+      button { background: transparent; color: #e7ece4; border: 1px solid #2d3a2a; }
+      button:hover { border-color: #8fae7b; color: #adc899; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark" aria-hidden="true">F</div>
+      <p class="eyebrow">FREQ Studio for Chromebook</p>
+      <h1>You are offline</h1>
+      <p>
+        The desk still opens and your saved library works for local mixing and set prep.
+        Go Live waits for the network.
+      </p>
+      <div class="status" id="status" role="status">Waiting for the network…</div>
+      <div class="actions">
+        <a href="./desk">Open desk</a>
+        <button type="button" id="retry">Try again now</button>
+      </div>
+    </main>
+    <script>
+      (function () {
+        var status = document.getElementById('status');
+        var retry = document.getElementById('retry');
+        var busy = false;
+        function reconnect() {
+          if (busy) return;
+          busy = true;
+          status.textContent = 'Back online — reconnecting…';
+          window.location.reload();
+        }
+        function probe() {
+          if (navigator.onLine === false) return;
+          var controller = new AbortController();
+          var timer = setTimeout(function () { controller.abort(); }, 2500);
+          fetch('/api/health', { cache: 'no-store', signal: controller.signal })
+            .then(function (res) { if (res.ok) reconnect(); })
+            .catch(function () { /* still offline */ })
+            .finally(function () { clearTimeout(timer); });
+        }
+        window.addEventListener('online', reconnect);
+        retry.addEventListener('click', function () {
+          if (navigator.onLine === false) {
+            status.textContent = 'Still offline — waiting for the network…';
+            return;
+          }
+          probe();
+        });
+        setInterval(probe, 3000);
+        probe();
+      })();
+    </script>
+  </body>
+</html>

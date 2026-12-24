@@ -63,6 +63,7 @@ const SongRequestsPanel: React.FC<Props> = ({ stationId, live, signedIn, onNeedS
       const result = await postSongRequest(stationId, track.id);
       setRequested((current) => ({ ...current, [track.id]: true }));
       setMessage(result.message || `Request sent for ${track.title}.`);
+      window.dispatchEvent(new Event('freq:song-request-changed'));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send that request.');
     } finally {

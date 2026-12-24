@@ -132,7 +132,7 @@ export function dedupePlays<T extends PlayLike>(plays: readonly T[]): T[] {
   return out;
 }
 
-/** Top tracks / stations on air lists: one row per key. */
+/** Chart tracks / stations on air lists: one row per key. */
 export function dedupeBy<T>(items: readonly T[], keyOf: (item: T) => string): T[] {
   const seen = new Set<string>();
   const out: T[] = [];

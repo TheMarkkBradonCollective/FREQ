@@ -1,8 +1,14 @@
 import { api } from './apiClient';
-import type { SongRequest, SongRequestTrack } from '../shared/songRequests';
+import type { SongRequest, SongRequestBoard, SongRequestTrack, SongRequestVote } from '../shared/songRequests';
 
 export type SongRequestList = { enabled: boolean; tracks: SongRequestTrack[] };
 export type HostSongRequestList = { enabled: boolean; requests: SongRequest[] };
+
+function normalizeRequest(request: SongRequest): SongRequest {
+  const score = Number(request?.score);
+  const myVote = request?.myVote === 1 || request?.myVote === -1 ? request.myVote : null;
+  return { ...request, score: Number.isFinite(score) ? score : 0, myVote };
+}
 
 /** Public host music list. The server returns no tracks when requests are off. */
 export async function fetchSongRequests(stationId: string): Promise<SongRequestList> {
@@ -38,8 +44,40 @@ export async function fetchHostSongRequests(stationId: string): Promise<HostSong
   );
   return {
     enabled: data.enabled === true,
-    requests: Array.isArray(data.requests) ? data.requests : [],
+    requests: Array.isArray(data.requests) ? data.requests.map(normalizeRequest) : [],
   };
+}
+
+/** Public ranked board; sends the session token when present so myVote and canManage come back. */
+export async function fetchSongRequestBoard(stationId: string): Promise<SongRequestBoard> {
+  const data = await api<{ enabled?: unknown; requests?: SongRequest[]; canManage?: unknown }>(
+    `/station-song-requests/board?stationId=${encodeURIComponent(stationId)}`,
+  );
+  return {
+    enabled: data.enabled === true,
+    requests: Array.isArray(data.requests) ? data.requests.map(normalizeRequest) : [],
+    canManage: data.canManage === true,
+  };
+}
+
+export async function voteSongRequest(
+  stationId: string,
+  requestId: string,
+  value: SongRequestVote,
+): Promise<{ request: SongRequest }> {
+  const data = await api<{ request: SongRequest }>('/station-song-requests/vote', {
+    method: 'POST',
+    body: { stationId, requestId, value },
+  });
+  return { request: normalizeRequest(data.request) };
+}
+
+export async function removeSongRequestVote(stationId: string, requestId: string): Promise<{ request: SongRequest }> {
+  const data = await api<{ request: SongRequest }>('/station-song-requests/vote/remove', {
+    method: 'POST',
+    body: { stationId, requestId },
+  });
+  return { request: normalizeRequest(data.request) };
 }
 
 export async function resolveSongRequest(

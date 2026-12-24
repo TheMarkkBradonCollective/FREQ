@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowRight, Compass, Heart, Mic, Play, Radio, SearchX } from 'lucide-react';
+import { ArrowRight, Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
 import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
@@ -21,8 +21,6 @@ interface DesktopHomeProps {
   onBrowse: () => void;
   onSignIn: () => void;
   onSignUp: () => void;
-  onHostWifi?: () => void;
-  hostPanel?: React.ReactNode;
   liveRow?: React.ReactNode;
 }
 
@@ -105,8 +103,6 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
   onBrowse,
   onSignIn,
   onSignUp,
-  onHostWifi,
-  hostPanel,
   liveRow,
 }) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
@@ -135,11 +131,6 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
         <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-tw-muted">
           <i className="freq-live-dot" /> {live.length} on air · {compact(listeners)} listening
         </span>
-        {!bundledShell && onHostWifi && (
-          <PrimaryButton onClick={onHostWifi}>
-            <Mic className="h-4 w-4" /> Go on air
-          </PrimaryButton>
-        )}
       </div>
     </div>
   );
@@ -281,10 +272,9 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
   return (
     <div className="h-full min-h-0 overflow-y-auto tw-scroll">
       <div className="desktop-home mx-auto w-full max-w-[1500px] px-5 py-5 xl:px-7">
-        {(liveRow || hostPanel) && (
+        {liveRow && (
           <div className="mb-5 space-y-4">
             {liveRow}
-            {hostPanel}
           </div>
         )}
         <section className="freq-glass desktop-hero relative mb-7 overflow-hidden rounded-3xl p-6 xl:p-7">
@@ -302,7 +292,7 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
                 </span>
               </h1>
               <p className="mt-4 max-w-lg text-sm leading-relaxed text-tw-muted">
-                Live radio made simple. Tune in, react, follow your hosts, or go on air from FREQ Studio on Windows.
+                Live radio made simple. Tune in, react, follow your hosts and request songs.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
                 <button
@@ -312,15 +302,6 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
                 >
                   <Play className="h-4 w-4 fill-current" /> Listen live
                 </button>
-                {onHostWifi && (
-                  <button
-                    type="button"
-                    onClick={onHostWifi}
-                    className="freq-orb inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-black"
-                  >
-                    <Mic className="h-4 w-4" /> Go on air
-                  </button>
-                )}
                 {!signedIn && (
                   <button type="button" onClick={onSignIn} className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-5 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
                     Log in <ArrowRight className="h-4 w-4" />
@@ -376,7 +357,7 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
               </div>
               {live.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-white/10 px-3 py-6 text-center text-xs leading-relaxed text-tw-muted">
-                  No stations on air right now. Be the first — press Go on air.
+                  No stations on air right now. Check back soon.
                 </div>
               ) : (
                 <ul className="grid gap-1.5 lg:grid-cols-2 xl:grid-cols-1">
@@ -445,7 +426,7 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
         )}
 
         {bundledShell && liveLocal.length > 0 && (
-          <Section title="Host on your network" eyebrow="Local">
+          <Section title="Stations on your network" eyebrow="Local">
             <DesktopGrid stations={liveLocal} onTuneIn={onTuneIn} />
           </Section>
         )}
@@ -460,15 +441,13 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
           }
         >
           {(bundledShell ? liveOnline : live).length === 0 ? (
-            <Empty icon={Radio} title="Nobody is on air right now" body="Stations show up here when a host goes live. Check back soon, or go on air from FREQ Studio.">
-              {onHostWifi && <PrimaryButton onClick={onHostWifi}>Go on air</PrimaryButton>}
-            </Empty>
+            <Empty icon={Radio} title="Nobody is on air right now" body="Stations show up here when a host goes live. Check back soon." />
           ) : (
             <DesktopGrid stations={bundledShell ? liveOnline : live} onTuneIn={onTuneIn} />
           )}
         </Section>
 
-        <div className="mb-8 grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="mb-8 grid gap-5">
           <section className="freq-glass rounded-3xl p-5">
             <div className="mb-3 flex items-end justify-between gap-3">
               <div>
@@ -493,34 +472,6 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
                 );
               })}
             </div>
-          </section>
-
-          <section className="freq-glass flex flex-col justify-between gap-4 rounded-3xl p-5">
-            <div>
-              <p className="mb-1 text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">Go live in 3 clicks</p>
-              <h2 className="text-xl font-extrabold tracking-tight text-white">Your station. On air in seconds.</h2>
-              <ol className="mt-4 space-y-2.5">
-                {[
-                  ['1', 'Open FREQ Studio on Windows'],
-                  ['2', 'Sign in once'],
-                  ['3', 'Press Go on air'],
-                ].map(([num, text]) => (
-                  <li key={num} className="flex items-center gap-3 text-sm text-tw-text">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-freq-neon/15 font-mono text-xs font-bold text-freq-neon">{num}</span>
-                    {text}
-                  </li>
-                ))}
-              </ol>
-            </div>
-            {onHostWifi && (
-              <button
-                type="button"
-                onClick={onHostWifi}
-                className="freq-orb inline-flex h-10 w-full items-center justify-center gap-2 rounded-full text-sm font-black"
-              >
-                <Mic className="h-4 w-4" /> Go on air
-              </button>
-            )}
           </section>
         </div>
 

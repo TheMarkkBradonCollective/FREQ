@@ -54,12 +54,6 @@ test('year 2026 QA audit guards stay in the source', () => {
   assert.match(listener, /if \(dead \|\| !body\?\.messages\) return;/);
   assert.match(listener, /dead = true;\s*if \(cloudTimer\) window\.clearInterval\(cloudTimer\);\s*if \(localTimer\) window\.clearInterval\(localTimer\);/);
 
-  const room = read('../components/TeamRoom.tsx');
-  assert.match(room, /const stationRef = useRef\(stationId\);/);
-  assert.match(room, /if \(stationRef\.current !== target\) return;/);
-  assert.match(room, /let dead = false;\s*const tick = async \(\) => \{\s*await refresh\(\);\s*if \(dead\) return;/);
-  assert.match(room, /setPendingChats\(\[\]\);\s*setRequests\(\[\]\);/);
-
   const billing = read('../components/BillingView.tsx');
   assert.match(billing, /const \[busyPlan, setBusyPlan\] = useState\(''\);/);
   assert.match(billing, /const busyRef = useRef\(false\);/);
@@ -75,8 +69,6 @@ test('year 2026 QA audit guards stay in the source', () => {
   const auth = read('../components/AuthView.tsx');
   assert.match(auth, /useEffect\(\(\) => \{\s*setMode\(initialMode\);/);
   assert.match(auth, /mode === 'signup' && password\.length < MIN_PASSWORD_LENGTH/);
-  const goLive = read('../components/ChannelGoLive.tsx');
-  assert.match(goLive, /authMode === 'signup' && authPassword\.length < MIN_PASSWORD_LENGTH/);
   const desk = read('../components/DeskLivePanel.tsx');
   assert.match(desk, /authMode === 'signup' && authPassword\.length < MIN_PASSWORD_LENGTH/);
 });

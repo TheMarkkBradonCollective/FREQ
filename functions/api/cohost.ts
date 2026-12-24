@@ -33,13 +33,18 @@ import {
   type StationChatMessage,
 } from '../../shared/cohost.ts';
 import {
+  applySongRequestVotes,
   buildSongRequestChatLine,
   hostMusicList,
+  isOpenSongRequest,
   isSongRequestsEnabled,
+  normalizeSongRequestVote,
+  rankSongRequests,
   resolveSongRequestStatus,
   validateSongRequest,
   type SongRequest,
   type SongRequestStatus,
+  type SongRequestVoteRecord,
 } from '../../shared/songRequests.ts';
 import { teamDeckLockError, teamLiveNotice, teamPermissionFor, teamPublicFieldsForStation } from './team.ts';
 import { publicStreamUrl } from '../../shared/publicLinks.ts';
@@ -227,6 +232,20 @@ export async function ensureCohostSchema(sql: Sql): Promise<boolean> {
     )`;
     await sql`create index if not exists station_song_requests_station_idx on station_song_requests(station_id, created_at desc)`;
     await sql`create index if not exists station_song_requests_pending_idx on station_song_requests(station_id, status, created_at desc)`;
+    // Votes are additive: if this table cannot be created yet, the rest of the API still starts.
+    try {
+      await sql`create table if not exists station_song_request_votes (
+        request_id uuid not null references station_song_requests(id) on delete cascade,
+        user_id uuid not null references profiles(id) on delete cascade,
+        value smallint not null check (value in (-1, 1)),
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        primary key (request_id, user_id)
+      )`;
+      await sql`create index if not exists station_song_request_votes_user_idx on station_song_request_votes(user_id)`;
+    } catch (e) {
+      console.error('song request votes schema', e instanceof Error ? e.message : 'failed');
+    }
     cohostSchemaReady = true;
     return true;
   } catch (e) {
@@ -385,7 +404,50 @@ function mapSongRequestRow(row: Row): SongRequest {
     status,
     createdAt: iso(row.created_at) || '',
     resolvedAt: iso(row.resolved_at),
+    score: Number(row.score || 0),
+    myVote: normalizeSongRequestVote(row.my_vote),
   };
+}
+
+async function readStationSongRequestVotes(sql: Sql, stationId: string): Promise<SongRequestVoteRecord[]> {
+  try {
+    const rows = (await sql`select v.request_id, v.user_id, v.value
+      from station_song_request_votes v
+      join station_song_requests r on r.id = v.request_id
+      where r.station_id = ${stationId}::uuid`) as Row[];
+    return rows.map((row) => ({
+      requestId: String(row.request_id || ''),
+      userId: String(row.user_id || ''),
+      value: Number(row.value),
+    }));
+  } catch {
+    // The votes table can be missing on an older database. The board still loads with score 0.
+    return [];
+  }
+}
+
+async function readRequestScore(sql: Sql, requestId: string): Promise<number | null> {
+  try {
+    const rows = (await sql`select coalesce(sum(value), 0)::int as score from station_song_request_votes where request_id = ${requestId}::uuid`) as Row[];
+    return Number(rows[0]?.score || 0);
+  } catch {
+    return null;
+  }
+}
+
+async function optionalViewerId(deps: CohostApiDeps): Promise<string> {
+  try {
+    return await deps.sessionUser(deps.req, deps.env);
+  } catch {
+    return '';
+  }
+}
+
+async function canManageSongRequestsFor(sql: Sql, station: Row, viewerId: string): Promise<boolean> {
+  if (!viewerId) return false;
+  if (String(station.owner_id) === viewerId) return true;
+  const permission = await teamPermissionFor(sql, String(station.id), viewerId);
+  return permission?.role === 'moderator';
 }
 
 async function readStation(sql: Sql, stationId: string): Promise<Row | null> {
@@ -1042,16 +1104,72 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     return json({ ok: true, request, message: 'Request sent to the host.' }, 201);
   }
 
+  // ---------------------------------------------------------------- song requests: ranked public board
+  if (path === '/station-song-requests/board' && m === 'GET') {
+    const stationId = (url.searchParams.get('stationId') || '').trim();
+    if (!UUID_RE.test(stationId)) throw new HttpError(400, 'A valid stationId is required.');
+    const station = await readStation(sql, stationId);
+    if (!station) throw new HttpError(404, 'Station not found.');
+    const viewerId = await optionalViewerId(deps);
+    const canManage = await canManageSongRequestsFor(sql, station, viewerId);
+    const enabled = isSongRequestsEnabled(station.song_requests_enabled);
+    if (!enabled) return json({ ok: true, enabled: false, requests: [], canManage });
+    const rows = (await sql`select * from station_song_requests
+      where station_id = ${stationId}::uuid and status = 'pending' order by created_at asc limit 200`) as Row[];
+    const open = rows.map(mapSongRequestRow).filter(isOpenSongRequest);
+    const votes = await readStationSongRequestVotes(sql, stationId);
+    const requests = rankSongRequests(applySongRequestVotes(open, votes, viewerId || null));
+    return json({ ok: true, enabled: true, requests, canManage });
+  }
+
+  // ---------------------------------------------------------------- song requests: one vote per person
+  if ((path === '/station-song-requests/vote' || path === '/station-song-requests/vote/remove') && m === 'POST') {
+    const removing = path.endsWith('/remove');
+    const uid = await sessionUser(req, env);
+    const body = await readBody<{ stationId?: string; requestId?: string; value?: unknown }>(req);
+    const stationId = String(body.stationId || '').trim();
+    if (!UUID_RE.test(stationId)) throw new HttpError(400, 'A valid stationId is required.');
+    const station = await readStation(sql, stationId);
+    if (!station) throw new HttpError(404, 'Station not found.');
+    if (!isSongRequestsEnabled(station.song_requests_enabled)) {
+      throw new HttpError(403, 'Song requests are off for this channel.', 'requests_off');
+    }
+    const requestId = String(body.requestId || '').trim();
+    if (!UUID_RE.test(requestId)) throw new HttpError(400, 'A valid requestId is required.');
+    const vote = removing ? null : normalizeSongRequestVote(body.value);
+    if (!removing && vote === null) throw new HttpError(400, 'Vote must be +1 or -1.', 'bad_vote');
+    const openRows = (await sql`select * from station_song_requests
+      where id = ${requestId}::uuid and station_id = ${stationId}::uuid and status = 'pending' limit 1`) as Row[];
+    const open = openRows[0];
+    if (!open) throw new HttpError(404, 'That song request is not open.', 'request_not_open');
+    try {
+      if (removing) {
+        await sql`delete from station_song_request_votes where request_id = ${requestId}::uuid and user_id = ${uid}::uuid`;
+      } else {
+        await sql`insert into station_song_request_votes (request_id, user_id, value)
+          values (${requestId}::uuid, ${uid}::uuid, ${vote})
+          on conflict (request_id, user_id) do update set value = excluded.value, updated_at = now()`;
+      }
+    } catch (e) {
+      console.error('song request vote write', e instanceof Error ? e.message : 'failed');
+      throw new HttpError(503, 'Voting is not ready yet. Try again in a moment.', 'votes_unavailable');
+    }
+    const score = (await readRequestScore(sql, requestId)) ?? 0;
+    const request: SongRequest = { ...mapSongRequestRow(open), score, myVote: removing ? null : vote };
+    return json({ ok: true, request });
+  }
+
   // ---------------------------------------------------------------- song requests: owner list
   if (path === '/station-song-requests/host' && m === 'GET') {
     const stationId = (url.searchParams.get('stationId') || '').trim();
-    const { station } = await requireRequestManager(deps, stationId);
+    const { uid, station } = await requireRequestManager(deps, stationId);
     const rows = (await sql`select * from station_song_requests
       where station_id = ${String(station.id)}::uuid order by created_at desc limit 60`) as Row[];
+    const votes = await readStationSongRequestVotes(sql, String(station.id));
     return json({
       ok: true,
       enabled: isSongRequestsEnabled(station.song_requests_enabled),
-      requests: rows.map(mapSongRequestRow),
+      requests: applySongRequestVotes(rows.map(mapSongRequestRow), votes, uid),
     });
   }
 
@@ -1069,7 +1187,9 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
       where id = ${requestId}::uuid and station_id = ${stationId}::uuid
       returning *`) as Row[];
     if (!rows[0]) throw new HttpError(404, 'Song request not found.');
-    return json({ ok: true, request: mapSongRequestRow(rows[0]) });
+    const votes = await readStationSongRequestVotes(sql, stationId);
+    const [request] = applySongRequestVotes([mapSongRequestRow(rows[0])], votes, uid);
+    return json({ ok: true, request });
   }
 
   // ---------------------------------------------------------------- public driver/studio status

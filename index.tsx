@@ -6,10 +6,11 @@ import DeskPage from './components/DeskPage';
 import FreqMark from './components/FreqMark';
 import { AuthProvider } from './context/AuthContext';
 import { installFreqTheme } from './shared/freqTheme';
-import { registerFreqServiceWorker } from './lib/pwa';
+import { initInstallPromptCapture, registerFreqServiceWorker } from './lib/pwa';
 import { isBundledListener } from './lib/clientMode';
 
 installFreqTheme();
+initInstallPromptCapture();
 registerFreqServiceWorker();
 // Scoped polish for the Android listener app only; the website keeps its own look.
 if (isBundledListener()) document.documentElement.classList.add('freq-listener');
@@ -20,7 +21,7 @@ if (!rootElement) {
 }
 
 const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/';
-// /desk is a standalone browser DJ desk: no account, no network needed.
+// /desk is the installable FREQ Studio DJ/host desk for Chromebook: no account, no network needed.
 const isDeskRoute = cleanPath === '/desk';
 const isKnownAppRoute = cleanPath === '/' || cleanPath === '/index.html';
 const isNotFoundRoute = !isDeskRoute && !isKnownAppRoute;

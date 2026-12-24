@@ -126,12 +126,12 @@ the same count and live flag, so an ended or crashed show clears at once. Deploy
 `npm run deploy:worker` (needs a Cloudflare API token) or through Cloudflare Workers
 Builds on `main`.
 
-## Browser desk (1.4.11)
+## FREQ Studio for Chromebook (installable app on `/desk`)
 
-`/desk` can run the whole show in Chrome with no desktop app. It uses the same Worker calls Studio uses: `/api/stations` (channel, title, artwork, live flag), `/api/relay/ingest/start|chunk|end` (the same MP3 chunk protocol as Studio), `/api/relay/status`, `/api/stations/heartbeat`, `/api/relay/show`, `/api/channels`, `/api/station-driver` and `/api/cohost/*`. No new Worker secret is needed; the browser uses the host's normal FREQ session token.
+`/desk` is the installable, browser-based FREQ Studio DJ and host app for Chromebook. It opens in its own standalone window from the web manifest and runs the whole show in Chrome with no Windows install. It uses the same Worker calls Studio uses: `/api/stations` (channel, title, artwork, live flag), `/api/relay/ingest/start|chunk|end` (the same MP3 chunk protocol as Studio), `/api/relay/status`, `/api/stations/heartbeat`, `/api/relay/show`, `/api/channels`, `/api/station-driver` and `/api/cohost/*`. No new Worker secret is needed; the browser uses the host's normal FREQ session token.
 
 - Audio capture is Web Audio only (the desk mix), encoded to MP3 in a module Worker with a pure-JS encoder, then posted as ~8 KB chunks. The page needs HTTPS (or localhost) and must stay open while on air; closing it sends `/api/relay/ingest/end` and marks the station off air.
-- The desk also publishes `/api/station-cohosts/runtime` every ~1.2 s while signed in with a selected channel, so the existing browser co-host console works against the browser desk without Studio. One additive command kind, `deck.tempo` (`{ deck, percent }`, −16…+16), is accepted by the shared validator and applied by the browser desk; desktop Studio ignores kinds it does not handle.
+- The desk also publishes `/api/station-cohosts/runtime` every ~1.2 s while signed in with a selected channel, so the existing browser co-host console works against the Chromebook app without Windows Studio. One additive command kind, `deck.tempo` (`{ deck, percent }`, −16…+16), is accepted by the shared validator and applied by the Chromebook app; desktop Studio ignores kinds it does not handle.
 - `docs/BROWSER-DESK.md` covers the Chromebook setup, install, import, controller, Go Live and co-host flow. Deploy is unchanged: Workers Builds on `main` or `CLOUDFLARE_API_TOKEN=... npm run deploy:worker`.
 
 ## Auth tradeoffs (replaces Supabase Auth)

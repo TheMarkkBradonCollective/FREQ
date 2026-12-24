@@ -84,7 +84,7 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
         <p className="mb-6 text-sm leading-relaxed text-tw-muted">
           {mode === 'signin'
             ? 'Log in to follow stations, chat and react. You can always listen without an account.'
-            : 'One account for listening and hosting. Radio only — no video.'}
+            : 'One account for listening, chat and song requests. Radio only — no video.'}
         </p>
 
         <div className="mb-6 flex gap-1 rounded-full border border-white/10 bg-black/40 p-1" role="tablist" aria-label="Account options">

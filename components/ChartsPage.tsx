@@ -40,7 +40,7 @@ const ChartsPage: React.FC<Props> = ({ stations, onTuneIn, onHistory }) => {
         <div>
           <p className="mb-1 text-[10.5px] font-bold uppercase tracking-[0.2em] text-freq-neon">Charts</p>
           <h1 className="text-[30px] font-extrabold leading-none tracking-tight text-white">What FREQ is playing</h1>
-          <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-tw-muted">Top tracks and artists from real station plays. Updates when stations publish songs and listeners tune in.</p>
+          <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-tw-muted">Most played tracks and artists from real station plays. Updates when stations publish songs and listeners tune in.</p>
         </div>
         <div className="flex items-center gap-1 rounded-md border border-tw-border bg-tw-card p-1">
           {RANGES.map((range) => (
@@ -89,7 +89,7 @@ const ChartsPage: React.FC<Props> = ({ stations, onTuneIn, onHistory }) => {
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
               <section className="freq-panel overflow-hidden">
                 <div className="freq-panel-head">
-                  <h2 className="freq-panel-title">Top tracks</h2>
+                  <h2 className="freq-panel-title">Most played tracks</h2>
                   <span className="freq-panel-note">by plays</span>
                 </div>
                 <ol className="divide-y divide-tw-border">

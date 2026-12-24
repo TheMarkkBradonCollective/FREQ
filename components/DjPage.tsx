@@ -18,7 +18,7 @@ const DjPage: React.FC<Props> = ({ station, onBack, onOpenStation }) => {
         <div className="freq-empty">
           <Mic2 className="h-8 w-8 text-freq-neon" />
           <h1 className="mt-3 text-xl font-bold text-white">DJ page</h1>
-          <p className="mt-1 max-w-md text-sm text-tw-muted">Open a live station and press the DJ name to see their page, stats and top tracks.</p>
+          <p className="mt-1 max-w-md text-sm text-tw-muted">Open a live station and press the DJ name to see their page, stats and recent plays.</p>
           <button type="button" onClick={onBack} className="freq-btn mt-4"><ArrowLeft className="h-4 w-4" /> Back</button>
         </div>
       </div>
