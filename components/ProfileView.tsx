@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, CreditCard, Headphones, LogOut, Mic, Radio, Settings, Shield, Smartphone, User } from 'lucide-react';
+import { ChevronRight, CreditCard, LogOut, Settings, Shield, Smartphone } from 'lucide-react';
 import { AppView } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { isBundledListener } from '../lib/clientMode';
@@ -11,12 +11,9 @@ import { STAFF_ROLE_LABEL } from '../types/staff';
 const bundledListener = isBundledListener();
 
 interface ProfileViewProps {
-  mode: 'LISTENER' | 'CREATOR';
-  onSwitchMode: (mode: 'LISTENER' | 'CREATOR') => void;
   hasStation: boolean;
   onNavigate: (view: AppView) => void;
   onSignIn: () => void;
-  onHostWifi?: () => void;
 }
 
 const Row: React.FC<{ icon: React.ElementType; label: string; hint?: string; tone?: 'default' | 'danger' | 'accent'; onClick: () => void }> = ({
@@ -42,7 +39,7 @@ const Row: React.FC<{ icon: React.ElementType; label: string; hint?: string; ton
   </button>
 );
 
-const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStation, onNavigate, onSignIn, onHostWifi }) => {
+const ProfileView: React.FC<ProfileViewProps> = ({ hasStation, onNavigate, onSignIn }) => {
   const { user, signOut } = useAuth();
   const { role: staffRole, isStaff } = useStaff();
   const nativeSettings = typeof window !== 'undefined' ? window.FreqNative : undefined;
@@ -87,45 +84,6 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
         </div>
       )}
 
-      {!bundledListener && onHostWifi && (
-        <button
-          type="button"
-          onClick={onHostWifi}
-          className="flex w-full items-center gap-3 rounded-lg border border-freq-neon/35 bg-freq-neon/10 px-4 py-3.5 text-left transition-colors hover:border-freq-neon"
-        >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-freq-neon/20">
-            <Mic className="h-[18px] w-[18px] text-freq-neon" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold text-white">Go on air</span>
-            <span className="block text-xs text-tw-muted">Start your station from FREQ Studio on Windows</span>
-          </span>
-          <ChevronRight className="h-4 w-4 text-freq-neon" />
-        </button>
-      )}
-
-      {user && !bundledListener && (
-        <div className="rounded-lg bg-tw-card p-4">
-          <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-tw-muted">App experience</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {(['LISTENER', 'CREATOR'] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => { if (mode !== option) onSwitchMode(option); }}
-                aria-pressed={mode === option}
-                className={`flex flex-col items-center gap-2 rounded-lg border-2 p-4 transition-colors ${
-                  mode === option ? 'border-tw-purple bg-tw-purple/10 text-tw-text' : 'border-tw-border text-tw-muted hover:border-tw-muted'
-                }`}
-              >
-                {option === 'LISTENER' ? <Headphones className="h-7 w-7" /> : <Mic className="h-7 w-7" />}
-                <span className="text-sm font-semibold">{option === 'LISTENER' ? 'Listener' : 'Creator'}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="space-y-2">
         {nativeSettings && (
           <Row icon={Smartphone} label="Listener settings" onClick={() => nativeSettings.openSettings()} />
@@ -134,8 +92,6 @@ const ProfileView: React.FC<ProfileViewProps> = ({ mode, onSwitchMode, hasStatio
           <>
             <Row icon={Settings} label="Account settings" onClick={() => onNavigate(AppView.ACCOUNT)} />
             <Row icon={CreditCard} label="Billing & plans" onClick={() => onNavigate(AppView.BILLING)} />
-            {!bundledListener && <Row icon={Radio} label="Station & stream settings" onClick={() => onNavigate(AppView.SETTINGS)} />}
-            {!bundledListener && <Row icon={Mic} label="Download broadcaster app" tone="accent" onClick={() => onNavigate(AppView.HOST_APPS)} />}
             {isStaff && (
               <Row icon={Shield} label="Staff console" hint="Support, moderation, and team tools" tone="accent" onClick={() => onNavigate(AppView.STAFF)} />
             )}

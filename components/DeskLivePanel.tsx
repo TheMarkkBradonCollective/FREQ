@@ -11,6 +11,7 @@ import { MAX_CHANNELS } from '../shared/liveBreakdown.ts';
 import type { UserAccount } from '../types/user.ts';
 import { EmailConfirmationRequired, loadCurrentUser, signIn, signUp } from '../services/authService.ts';
 import { isBackendConfigured } from '../services/apiClient.ts';
+import { useOnline } from '../lib/useOnline.ts';
 import { MIN_PASSWORD_LENGTH, PASSWORD_MIN_ERROR, PASSWORD_MIN_PLACEHOLDER } from '../shared/passwordRules.ts';
 import {
   createChannel,
@@ -35,6 +36,7 @@ function defaultChannelName(user: UserAccount | null): string {
 }
 
 const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) => {
+  const online = useOnline();
   const live = api.state.phase === 'live';
   const connecting = api.state.phase === 'connecting';
   const dotClass = live ? 'bg-freq-neon' : connecting ? 'bg-freq-hot' : 'bg-tw-border';
@@ -556,19 +558,23 @@ const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) 
               <button
                 type="button"
                 onClick={() => void api.goLive()}
-                className="freq-btn freq-btn-primary px-4 py-2 text-xs font-bold"
+                disabled={!online}
+                className="freq-btn freq-btn-primary px-4 py-2 text-xs font-bold disabled:opacity-50"
+                title={!online ? 'Go Live waits for the network' : undefined}
               >
                 Go Live
               </button>
             )}
             <span className="text-[11px] text-tw-muted">
-              {live
-                ? `On air on ${selected?.name ?? ''}`
-                : connecting
-                  ? 'Starting…'
-                  : selected
-                    ? `Ready on ${selected.name}`
-                    : 'Pick a channel first'}
+              {!online
+                ? 'Offline — Go Live waits for the network. Local mixing and set prep still work.'
+                : live
+                  ? `On air on ${selected?.name ?? ''}`
+                  : connecting
+                    ? 'Starting…'
+                    : selected
+                      ? `Ready on ${selected.name}`
+                      : 'Pick a channel first'}
             </span>
             {api.state.error && (
               <span role="alert" className="text-[11px] text-freq-alert">

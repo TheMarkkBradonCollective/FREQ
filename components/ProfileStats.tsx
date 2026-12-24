@@ -64,7 +64,7 @@ const ProfileStats: React.FC = () => {
           {state === 'loading' ? (
             <div className="grid grid-cols-3 gap-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="freq-skeleton h-16 rounded" />)}</div>
           ) : !hasServerStats ? (
-            <p className="p-4 text-sm text-tw-muted">{state === 'error' ? 'Stats need the FREQ server. Check your connection and reload.' : 'Go on air from FREQ Studio to start your station stats and recent plays.'}</p>
+            <p className="p-4 text-sm text-tw-muted">{state === 'error' ? 'Stats need the FREQ server. Check your connection and reload.' : 'No station stats or recent plays yet.'}</p>
           ) : (
             <>
               <div className="grid grid-cols-3 divide-x divide-tw-border border-b border-tw-border">

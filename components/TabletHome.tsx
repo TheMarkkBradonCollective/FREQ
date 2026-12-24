@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowRight, Compass, Heart, Mic, Play, Radio, SearchX } from 'lucide-react';
+import { ArrowRight, Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
 import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
@@ -20,8 +20,6 @@ interface TabletHomeProps {
   onBrowse: () => void;
   onSignIn: () => void;
   onSignUp: () => void;
-  onHostWifi?: () => void;
-  hostPanel?: React.ReactNode;
   liveRow?: React.ReactNode;
 }
 
@@ -76,8 +74,6 @@ const TabletHome: React.FC<TabletHomeProps> = ({
   onBrowse,
   onSignIn,
   onSignUp,
-  onHostWifi,
-  hostPanel,
   liveRow,
 }) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
@@ -134,7 +130,7 @@ const TabletHome: React.FC<TabletHomeProps> = ({
         <div className="tablet-home mx-auto w-full max-w-[980px] px-5 py-5">
           {pageHeader('Your stations', 'Following', 'Stations you follow show up here, live first.')}
           {!signedIn ? (
-            <Empty icon={Heart} title="Follow your favorite stations" body="Log in to follow stations and see them here when they go on air. You can keep listening without an account.">
+            <Empty icon={Heart} title="Follow your favorite stations" body="Log in to follow stations and see them here when they are live. You can keep listening without an account.">
               <PrimaryButton onClick={onSignIn}>Log in</PrimaryButton>
               <SecondaryButton onClick={onSignUp}>Sign up</SecondaryButton>
             </Empty>
@@ -231,10 +227,9 @@ const TabletHome: React.FC<TabletHomeProps> = ({
   return (
     <div className="h-full min-h-0 overflow-y-auto tw-scroll">
       <div className="tablet-home mx-auto w-full max-w-[980px] px-5 py-5">
-        {(liveRow || hostPanel) && (
+        {liveRow && (
           <div className="mb-4 space-y-3">
             {liveRow}
-            {hostPanel}
           </div>
         )}
         <section className="freq-glass tablet-hero relative mb-5 grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] items-center gap-5 overflow-hidden rounded-3xl p-6">
@@ -251,7 +246,7 @@ const TabletHome: React.FC<TabletHomeProps> = ({
               </span>
             </h1>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-tw-muted">
-              Live radio made simple. Tune in, react, follow your hosts, or go on air from FREQ Studio on Windows.
+              Live radio made simple. Tune in, react, follow your hosts and request songs.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
@@ -261,11 +256,6 @@ const TabletHome: React.FC<TabletHomeProps> = ({
               >
                 <Play className="h-4 w-4 fill-current" /> Listen live
               </button>
-              {onHostWifi && (
-                <button type="button" onClick={onHostWifi} className="freq-orb inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-black">
-                  <Mic className="h-4 w-4" /> Go on air
-                </button>
-              )}
               {!signedIn && (
                 <button type="button" onClick={onSignIn} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
                   Log in <ArrowRight className="h-4 w-4" />
@@ -296,7 +286,7 @@ const TabletHome: React.FC<TabletHomeProps> = ({
             </div>
             {live.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/10 px-3 py-5 text-center text-xs leading-relaxed text-tw-muted">
-                No stations on air right now. Be the first to go live.
+                No stations on air right now. Check back soon.
               </div>
             ) : (
               <ul className="space-y-1.5">
@@ -359,9 +349,7 @@ const TabletHome: React.FC<TabletHomeProps> = ({
             <button type="button" onClick={onBrowse} className="text-sm font-bold text-freq-neon hover:underline">Browse all stations</button>
           </div>
           {live.length === 0 ? (
-            <Empty icon={Radio} title="Nobody is on air yet" body="Stations show up here when a host goes on air. You can go on air from FREQ Studio.">
-              {onHostWifi && <PrimaryButton onClick={onHostWifi}><Mic className="h-4 w-4" /> Go on air</PrimaryButton>}
-            </Empty>
+            <Empty icon={Radio} title="Nobody is on air yet" body="Stations show up here when a host goes on air. Check back soon." />
           ) : (
             <TabletGrid stations={live} onTuneIn={onTuneIn} />
           )}
@@ -389,26 +377,6 @@ const TabletHome: React.FC<TabletHomeProps> = ({
               );
             })}
           </div>
-        </section>
-
-        <section className="freq-glass mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-5 rounded-3xl p-5">
-          <div>
-            <p className="mb-1 text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">Go live in 3 clicks</p>
-            <h2 className="text-xl font-extrabold tracking-tight text-white">Your station. On air in seconds.</h2>
-            <ol className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-tw-text">
-              {['Open FREQ Studio on Windows', 'Sign in once', 'Press Go on air'].map((step, index) => (
-                <li key={step} className="flex items-center gap-2">
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-freq-neon/15 font-mono text-[11px] font-bold text-freq-neon">{index + 1}</span>
-                  {step}
-                </li>
-              ))}
-            </ol>
-          </div>
-          {onHostWifi && (
-            <button type="button" onClick={onHostWifi} className="freq-orb inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-black">
-              <Mic className="h-4 w-4" /> Go on air
-            </button>
-          )}
         </section>
 
         {offline.length > 0 && (

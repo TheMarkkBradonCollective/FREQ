@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Mic, Radio, Search, X } from 'lucide-react';
+import { Bell, Radio, Search, X } from 'lucide-react';
 import type { UserAccount } from '../types/user';
 import { isBundledListener } from '../lib/clientMode';
 
@@ -19,7 +19,6 @@ interface TopNavProps {
   onProfile: () => void;
   onSignIn: () => void;
   onSignUp: () => void;
-  onHostWifi?: () => void;
 }
 
 const TopNav: React.FC<TopNavProps> = ({
@@ -34,7 +33,6 @@ const TopNav: React.FC<TopNavProps> = ({
   onProfile,
   onSignIn,
   onSignUp,
-  onHostWifi,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -108,15 +106,6 @@ const TopNav: React.FC<TopNavProps> = ({
         <button type="button" onClick={() => setSearchOpen((open) => !open)} className="rounded-md p-2 text-tw-text hover:bg-tw-hover md:hidden" aria-label="Search">
           {searchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
         </button>
-        {onHostWifi && (
-          <button
-            type="button"
-            onClick={onHostWifi}
-            className="freq-orb mr-1 hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-black lg:inline-flex"
-          >
-            <Mic className="h-3.5 w-3.5" /> Go on air
-          </button>
-        )}
         <button type="button" onClick={onAlerts}             className="relative rounded-md p-2 text-tw-text hover:bg-tw-hover md:shrink-0" aria-label="Notifications">
           <Bell className="h-5 w-5" />
           {unread > 0 && (

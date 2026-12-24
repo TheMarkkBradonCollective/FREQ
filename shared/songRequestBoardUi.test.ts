@@ -24,15 +24,11 @@ test('Top tracks is gone from the web UI, stats panels and charts copy', () => {
   assert.equal(listener.includes('compact title='), false);
 });
 
-test('station show area, team room and host panel all use the same ranked song request board', () => {
+test('station show area, host panel and desk host panel all use the same ranked song request board', () => {
   const listener = read('../components/StationListenerView.tsx');
   assert.match(listener, /import SongRequestBoard from '\.\/SongRequestBoard';/);
   assert.match(listener, /<SongRequestBoard\s+stationId=\{station\.id\}\s+signedIn=\{Boolean\(user\)\}\s+onNeedSignIn=\{onNeedSignIn\}\s+hideWhenOff\s*\/>/);
   assert.match(listener, /<SongRequestsPanel/);
-
-  const room = read('../components/TeamRoom.tsx');
-  assert.match(room, /import SongRequestBoard from '\.\/SongRequestBoard';/);
-  assert.match(room, /<SongRequestBoard stationId=\{stationId\} signedIn/);
 
   const host = read('../components/HostSongRequests.tsx');
   assert.match(host, /import SongRequestBoard from '\.\/SongRequestBoard';/);

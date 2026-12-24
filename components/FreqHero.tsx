@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Mic, Play, Radio } from 'lucide-react';
+import { ArrowRight, Play, Radio } from 'lucide-react';
 import type { Station } from '../types';
 import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
@@ -11,7 +11,6 @@ interface FreqHeroProps {
   onTuneIn: (station: Station) => void;
   onSignIn: () => void;
   onSignUp: () => void;
-  onHostWifi?: () => void;
 }
 
 const WALL_COLORS = [
@@ -23,7 +22,7 @@ const WALL_COLORS = [
   'linear-gradient(135deg,#adc899,#6e8a5e)',
 ];
 
-const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTuneIn, onSignIn, onSignUp, onHostWifi }) => {
+const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTuneIn, onSignIn, onSignUp }) => {
   const live = stations.filter((station) => station.isLive);
   const listeners = live.reduce((sum, station) => sum + station.listeners, 0);
   const featured = live[0];
@@ -44,7 +43,7 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
           </span>
         </h1>
         <p className="mt-4 max-w-lg text-sm leading-relaxed text-tw-muted sm:text-base">
-          FREQ is live radio made simple. Tune in, react, follow your hosts, or go on air from FREQ Studio on Windows.
+          FREQ is live radio made simple. Tune in, react, follow your hosts and request songs.
           Share any station with one link.
         </p>
 
@@ -56,15 +55,6 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
           >
             <Play className="h-4 w-4 fill-current" /> Listen live
           </button>
-          {onHostWifi && (
-            <button
-              type="button"
-              onClick={onHostWifi}
-              className="inline-flex h-11 items-center gap-2 rounded-full freq-orb px-6 text-sm font-black"
-            >
-              <Mic className="h-4 w-4" /> Go on air
-            </button>
-          )}
           {!signedIn && (
             <button type="button" onClick={onSignIn} className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-5 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
               Log in <ArrowRight className="h-4 w-4" />

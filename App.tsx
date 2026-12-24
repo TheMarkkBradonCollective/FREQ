@@ -1,26 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppView, Station, AppNotification } from './types';
 import { getStationById, loadLiveStations, readCachedStations } from './services/catalogService';
-import BroadcasterStudio from './components/BroadcasterStudio';
 import StationListenerView from './components/StationListenerView';
-import DesktopBroadcastControls from './components/DesktopBroadcastControls';
-import CreateStationWizard from './components/CreateStationWizard';
-import CreatorDashboard from './components/CreatorDashboard';
-import HostChannelBar, { LiveNowRow } from './components/ChannelGoLive';
-import type { StationChannel } from './shared/liveBreakdown';
-import { readSelectedChannelName } from './services/channelService';
-import ShowScheduler from './components/ShowScheduler';
-import MusicManager from './components/MusicManager';
-import MonetizationHub from './components/MonetizationHub';
-import AnalyticsDashboard from './components/AnalyticsDashboard';
-import SettingsView from './components/SettingsView';
+import { LiveNowRow } from './components/ChannelGoLive';
 import BottomNavigation from './components/BottomNavigation';
 import ProfileView from './components/ProfileView';
 import NotificationsView from './components/NotificationsView';
 import AuthView from './components/AuthView';
 import AccountSettingsView from './components/AccountSettingsView';
 import BillingView from './components/BillingView';
-import HostAppsGate from './components/HostAppsGate';
 import StaffConsoleView from './components/StaffConsoleView';
 import WifiShareBar from './components/WifiShareBar';
 import HomeFeed, { type HomeTab } from './components/HomeFeed';
@@ -43,18 +31,14 @@ import ListenerSkeleton from './components/ListenerSkeleton';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 import { dedupeStations } from './shared/stationList';
 import { useAuth } from './context/AuthContext';
-import { markStationCreated } from './services/authService';
-import { isDesktopHost } from './lib/desktopHost';
 import { isBundledListener } from './lib/clientMode';
 import { isBackendConfigured } from './services/apiClient';
-import { localHostEntryView } from './lib/hostEntry';
 import { syncNativeListenerUrl } from './lib/nativeHostSync';
 import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
 import { buildListenerHomeCatalog, isLocalNetworkStation } from './lib/listenerCatalog';
 import { servedByStudioWifi } from './lib/hostBase';
 import { useOnline } from './lib/useOnline';
 import CohostConsole from './components/CohostConsole';
-import TeamRoom from './components/TeamRoom';
 import {
   claimCohostInvite,
   peekInvite,
@@ -64,7 +48,6 @@ import {
 } from './services/cohostService';
 
 const bundledListener = isBundledListener();
-const desktopHostShell = isDesktopHost();
 
 const SplashScreen: React.FC = () => {
   const bundled = bundledListener;
@@ -85,26 +68,21 @@ const SplashScreen: React.FC = () => {
 };
 
 const App: React.FC = () => {
-  const { user, requireAuth, refreshUser, signOut, isLoading: authLoading } = useAuth();
+  const { user, requireAuth, isLoading: authLoading } = useAuth();
   const [showSplash, setShowSplash] = useState(true);
   const [showLanding, setShowLanding] = useState(() => {
-    if (bundledListener || desktopHostShell) return false;
+    if (bundledListener) return false;
     const params = new URLSearchParams(window.location.search);
     if (params.has('station') || params.has('app')) return false;
     try { return window.localStorage.getItem('freq.entered') !== '1'; } catch { return true; }
   });
   const [djStation, setDjStation] = useState<Station | null>(null);
-  const [currentView, setCurrentView] = useState<AppView>(() =>
-    desktopHostShell ? localHostEntryView() : AppView.HOME,
-  );
+  const [currentView, setCurrentView] = useState<AppView>(AppView.HOME);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [activeStation, setActiveStation] = useState<Station | null>(null);
   const [activeHomeTab, setActiveHomeTab] = useState<HomeTab>('HOME');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const [navMode, setNavMode] = useState<'LISTENER' | 'CREATOR'>(() =>
-    desktopHostShell ? 'CREATOR' : 'LISTENER',
-  );
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [liveStations, setLiveStations] = useState<Station[]>(() => (bundledListener ? readCachedStations() : []));
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>(() =>
@@ -117,9 +95,8 @@ const App: React.FC = () => {
   const listenBackView = useRef<AppView>(AppView.HOME);
   const currentViewRef = useRef(currentView);
   currentViewRef.current = currentView;
-  const [selectedChannelName, setSelectedChannelName] = useState(() => readSelectedChannelName());
 
-  // FREQ 1.4.10: co-host invite links (?station=<id>&cohost=<token>) and the browser console.
+  // FREQ co-host invite links (?station=<id>&cohost=<token>) open the co-host console that controls the desk.
   const initialParamsRef = useRef(new URLSearchParams(window.location.search));
   const forceListenRef = useRef(initialParamsRef.current.get('listen') === '1');
   const [cohostInviteToken, setCohostInviteToken] = useState(() => (initialParamsRef.current.get('cohost') || '').trim());
@@ -133,22 +110,6 @@ const App: React.FC = () => {
     return readCohostSession(sid);
   });
   const [consoleClosed, setConsoleClosed] = useState(false);
-  // Channel team room opens in the same tab via #team=<stationId>.
-  const readTeamHash = () => {
-    const match = /^#team=([^&]+)/.exec(window.location.hash || '');
-    return match ? decodeURIComponent(match[1]) : '';
-  };
-  const [teamRoomStationId, setTeamRoomStationId] = useState(readTeamHash);
-  useEffect(() => {
-    const onHash = () => setTeamRoomStationId(readTeamHash());
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
-  const closeTeamRoom = () => {
-    window.history.replaceState({}, '', window.location.pathname + window.location.search);
-    setTeamRoomStationId('');
-    setCurrentView(AppView.HOME);
-  };
   const inviteClaimAttempt = useRef('');
   const inviteAuthOpened = useRef('');
 
@@ -270,8 +231,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const listenerApp = /FREQListener/i.test(navigator.userAgent);
-    const fastSplash = listenerApp || desktopHostShell;
-    const timer = setTimeout(() => setShowSplash(false), fastSplash ? 900 : 3000);
+    const timer = setTimeout(() => setShowSplash(false), listenerApp ? 900 : 3000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -355,7 +315,7 @@ const App: React.FC = () => {
     }
   }, [user, cohostStationId, currentView, consoleClosed, cohostInviteToken]);
 
-  const guardCreatorView = useCallback(
+  const guardListenerView = useCallback(
     (view: AppView): boolean => {
       if (bundledListener) {
         const allowed = [
@@ -369,22 +329,10 @@ const App: React.FC = () => {
         ];
         return allowed.includes(view);
       }
-      const creatorViews = [
-        AppView.DASHBOARD,
-        AppView.CREATE_STATION,
-        AppView.SCHEDULE,
-        AppView.MUSIC_MANAGER,
-        AppView.MONETIZATION,
-        AppView.ANALYTICS,
-        AppView.SETTINGS,
-        AppView.HOST_APPS,
-        AppView.BILLING,
-        AppView.ACCOUNT,
-      ];
-      if (!creatorViews.includes(view) && view !== AppView.PROFILE) return true;
-      if (view === AppView.PROFILE || view === AppView.HOST_APPS) return true;
-      if (view === AppView.STUDIO && isDesktopHost()) return true;
-      return requireAuth(() => openAuth('signin'));
+      if (view === AppView.BILLING || view === AppView.ACCOUNT) {
+        return requireAuth(() => openAuth('signin'));
+      }
+      return true;
     },
     [requireAuth, openAuth, bundledListener],
   );
@@ -439,38 +387,6 @@ const App: React.FC = () => {
     setNotifications(notifications.map((n) => ({ ...n, read: true })));
   };
 
-  const openStudioForChannel = useCallback((channel: StationChannel | null) => {
-    if (channel) setSelectedChannelName(channel.name);
-    setNavMode('CREATOR');
-    setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
-  }, []);
-
-  const handleStationCreated = async (data: { name?: string; channel?: StationChannel }) => {
-    if (data.channel) {
-      setSelectedChannelName(data.channel.name);
-      if (user) refreshUser();
-    } else if (user) {
-      await markStationCreated(data.name ?? 'My Station');
-      refreshUser();
-    }
-    setNavMode('CREATOR');
-    setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
-  };
-
-  const hostReturnView = useRef<AppView>(AppView.HOME);
-  const openLocalHost = useCallback(() => {
-    if (currentView !== AppView.HOST_APPS) hostReturnView.current = currentView;
-    // The web Go on air page is a download guide, so keep the listener tabs underneath.
-    if (isDesktopHost()) setNavMode('CREATOR');
-    setCurrentView(localHostEntryView());
-  }, [currentView]);
-
-  // Back from the Go on air page returns to the page the listener came from.
-  const closeHostApps = useCallback(() => {
-    const back = hostReturnView.current;
-    setCurrentView(back !== AppView.HOST_APPS && back !== AppView.STUDIO && back !== AppView.AUTH ? back : hasStation ? AppView.DASHBOARD : AppView.HOME);
-  }, [hasStation]);
-
   const enterApp = useCallback(() => {
     try { window.localStorage.setItem('freq.entered', '1'); } catch { /* private mode */ }
     setShowLanding(false);
@@ -496,11 +412,6 @@ const App: React.FC = () => {
   }, []);
 
   const handleNavigation = (view: AppView) => {
-    if (view === AppView.STUDIO) {
-      setNavMode('CREATOR');
-      setCurrentView(isDesktopHost() ? AppView.STUDIO : AppView.HOST_APPS);
-      return;
-    }
     if ((view === AppView.NOTIFICATIONS || view === AppView.BILLING || view === AppView.STAFF) && !user) {
       openAuth('signin');
       return;
@@ -509,7 +420,7 @@ const App: React.FC = () => {
       setCurrentView(AppView.PROFILE);
       return;
     }
-    if (!guardCreatorView(view)) return;
+    if (!guardListenerView(view)) return;
     if (bundledListener && currentViewRef.current === AppView.LISTEN) {
       try {
         if (window.history.state?.freq) window.history.replaceState(null, '');
@@ -532,10 +443,6 @@ const App: React.FC = () => {
 
   if (showSplash) {
     return <SplashScreen />;
-  }
-
-  if (teamRoomStationId && user) {
-    return <TeamRoom stationId={teamRoomStationId} onExit={closeTeamRoom} />;
   }
 
   const showCohostConsole = Boolean(cohostSession) && Boolean(user) && !forceListenRef.current && !consoleClosed && currentView === AppView.LISTEN
@@ -645,7 +552,6 @@ const App: React.FC = () => {
         onProfile={() => setCurrentView(AppView.PROFILE)}
         onSignIn={() => openAuth('signin')}
         onSignUp={() => openAuth('signup')}
-        onHostWifi={bundledListener ? undefined : openLocalHost}
       />
 
       <div className="relative z-10 flex flex-1 min-h-0">
@@ -711,27 +617,10 @@ const App: React.FC = () => {
             onSignIn={() => openAuth('signin')}
             onSignUp={() => openAuth('signup')}
             onOpenProfile={() => setCurrentView(AppView.PROFILE)}
-            onHostWifi={bundledListener ? undefined : openLocalHost}
             onOpenCharts={() => handleNavigation(AppView.CHARTS)}
             liveRow={<LiveNowRow stations={listenerStations} onTuneIn={handleTuneIn} />}
-            hostPanel={
-              !bundledListener ? (
-                <HostChannelBar
-                  signedIn={Boolean(user)}
-                  onOpenStudio={openStudioForChannel}
-                  onChannelsChanged={() => void refreshUser()}
-                  desktopStudio={isDesktopHost()}
-                />
-              ) : undefined
-            }
           />
           </div>
-        )}
-        {currentView === AppView.STUDIO && isDesktopHost() && (
-          <>
-            <DesktopBroadcastControls />
-            <BroadcasterStudio />
-          </>
         )}
         {currentView === AppView.LISTEN && activeStation && (
           <StationListenerView
@@ -773,49 +662,14 @@ const App: React.FC = () => {
         {currentView === AppView.BILLING && user && (
           <BillingView onBack={() => setCurrentView(AppView.PROFILE)} onNavigate={handleNavigation} />
         )}
-        {currentView === AppView.HOST_APPS && (
-          <HostAppsGate onBack={closeHostApps} channelName={selectedChannelName} />
-        )}
-        {currentView === AppView.CREATE_STATION && (
-          <CreateStationWizard onComplete={handleStationCreated} onCancel={() => setCurrentView(AppView.HOME)} />
-        )}
-        {currentView === AppView.DASHBOARD && user && (
-          <CreatorDashboard
-            onNavigate={handleNavigation}
-            signedIn={Boolean(user)}
-            onOpenStudio={openStudioForChannel}
-            onChannelsChanged={() => void refreshUser()}
-            desktopStudio={isDesktopHost()}
-          />
-        )}
-        {currentView === AppView.SCHEDULE && <ShowScheduler onBack={() => setCurrentView(AppView.DASHBOARD)} />}
-        {currentView === AppView.MUSIC_MANAGER && <MusicManager onBack={() => setCurrentView(AppView.DASHBOARD)} />}
-        {currentView === AppView.MONETIZATION && (
-          <MonetizationHub onBack={() => setCurrentView(AppView.DASHBOARD)} />
-        )}
-        {currentView === AppView.ANALYTICS && (
-          <AnalyticsDashboard onBack={() => setCurrentView(AppView.DASHBOARD)} />
-        )}
-        {currentView === AppView.SETTINGS && <SettingsView onBack={() => setCurrentView(AppView.DASHBOARD)} />}
         {currentView === AppView.STAFF && user?.staff && (
           <StaffConsoleView onBack={() => setCurrentView(AppView.PROFILE)} />
         )}
         {currentView === AppView.PROFILE && (
           <ProfileView
-            mode={navMode}
             hasStation={hasStation}
-            onSwitchMode={(mode) => {
-              if (bundledListener && mode === 'CREATOR') return;
-              setNavMode(mode);
-              if (mode === 'CREATOR' && !user) {
-                openLocalHost();
-                return;
-              }
-              setCurrentView(mode === 'CREATOR' && hasStation ? AppView.DASHBOARD : AppView.HOME);
-            }}
             onNavigate={handleNavigation}
             onSignIn={() => openAuth('signin')}
-            onHostWifi={bundledListener ? undefined : openLocalHost}
           />
         )}
         {currentView === AppView.NOTIFICATIONS && (
@@ -836,11 +690,10 @@ const App: React.FC = () => {
         <BottomNavigation
           currentView={currentView}
           onNavigate={handleNavigation}
-          mode={navMode}
           homeTab={activeHomeTab}
           onHomeTab={goHomeTab}
           unread={unread}
-          alwaysVisible={bundledListener || navMode === 'CREATOR'}
+          alwaysVisible={bundledListener}
         />
       )}
     </div>

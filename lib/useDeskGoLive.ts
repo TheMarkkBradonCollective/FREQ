@@ -123,6 +123,9 @@ export function useDeskGoLive(options: {
   selectedChannelRef.current = selectedChannel;
 
   const goLive = useCallback(async (): Promise<GoLiveResult> => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { ok: false, error: 'You are offline. Go Live waits for the network.' };
+    }
     if (!support.ok) return { ok: false, error: support.message };
     const currentToken = getSessionToken();
     const channel = selectedChannelRef.current;

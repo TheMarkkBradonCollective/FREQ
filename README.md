@@ -1,8 +1,8 @@
 # FREQ — Own the air
 
-Live radio for DJs and listeners: **website** (listen, accounts, billing), **FREQ Studio** (Windows), and **FREQ Listener** (Android).
+Live radio for DJs and listeners: **website** (listen, accounts, billing), **FREQ Studio** (Windows exe), **FREQ Studio for Chromebook** (installable browser-based DJ and host app), and **FREQ Listener** (Android).
 
-**Platform split:** The website is for **public listening**, accounts, billing, monetization, stream settings, and **platform staff** (support → founder — see [docs/STAFF.md](docs/STAFF.md)). **FREQ Studio** is one Windows app. Sign in on Station as Producer, Host, DJ, Sound, Broadcast, Digital, or Moderation. The producer opens the station; everyone else joins with the station ID and connect key. Sound is the mix desk. FREQ is radio only: there is no video desk. **Pop out** follows the open tab. See [desktop/README.md](desktop/README.md).
+**Platform split:** The website is listener-first for public listening, accounts, billing, monetization, station pages, song requests and platform staff (support → founder — see [docs/STAFF.md](docs/STAFF.md)). The **Windows exe is the full FREQ Studio**. The **Chromebook app** is the browser-based DJ and host app installed from `/desk`; see [docs/BROWSER-DESK.md](docs/BROWSER-DESK.md). In Windows Studio, sign in on Station as Producer, Host, DJ, Sound, Broadcast, Digital, or Moderation. The producer opens the station; everyone else joins with the station ID and connect key. Sound is the mix desk. FREQ is radio only: there is no video desk. **Pop out** follows the open tab. See [desktop/README.md](desktop/README.md).
 
 ## Run locally (WiFi)
 
@@ -66,5 +66,6 @@ Details: [android/README.md](android/README.md).
 | Staff roles | [docs/STAFF.md](docs/STAFF.md) |
 | SQL schema | [db/schema.sql](db/schema.sql) |
 | Studio / DJ / Sound | [desktop/README.md](desktop/README.md) |
+| Chromebook DJ and host app | [docs/BROWSER-DESK.md](docs/BROWSER-DESK.md) |
 | Android listener | [android/README.md](android/README.md) |
 | **Ship all artifacts** | [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md) |

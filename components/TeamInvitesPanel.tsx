@@ -117,13 +117,6 @@ const TeamInvitesPanel: React.FC = () => {
                   {team.role === 'producer' ? (team.commandsAllowed ? ' · desk commands allowed' : ' · watch and chat') : ''}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => { window.location.hash = `#team=${team.stationId}`; }}
-                className="h-9 rounded-md border border-freq-neon/60 px-3 text-xs font-bold text-freq-neon hover:bg-freq-neon/10"
-              >
-                Open team room
-              </button>
             </div>
           ))}
         </div>

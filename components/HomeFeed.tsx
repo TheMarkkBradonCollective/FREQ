@@ -49,9 +49,7 @@ interface HomeFeedProps {
   onSignIn: () => void;
   onSignUp: () => void;
   onOpenProfile?: () => void;
-  onHostWifi?: () => void;
   onOpenCharts?: () => void;
-  hostPanel?: React.ReactNode;
   liveRow?: React.ReactNode;
 }
 
@@ -123,9 +121,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   onSignIn,
   onSignUp,
   onOpenProfile,
-  onHostWifi,
   onOpenCharts,
-  hostPanel,
   liveRow,
 }) => {
   const layout = useLayout();
@@ -163,8 +159,6 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           onBrowse={onBrowse}
           onSignIn={onSignIn}
           onSignUp={onSignUp}
-          onHostWifi={onHostWifi}
-          hostPanel={tab === 'HOME' ? hostPanel : undefined}
           liveRow={tab === 'HOME' ? liveRow : undefined}
         />
       </>
@@ -262,10 +256,9 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   return (
     <div className="h-full min-h-0 overflow-y-auto pb-4 sm:pb-6">
-      {(liveRow || hostPanel) && (
+      {liveRow && (
         <div className="space-y-3 p-4 pb-0 sm:px-6 sm:pb-0">
           {liveRow}
-          {hostPanel}
         </div>
       )}
       <FeedPanels stations={stations} onTuneIn={onTuneIn} />
@@ -277,7 +270,6 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
         onTuneIn={onTuneIn}
         onSignIn={onSignIn}
         onSignUp={onSignUp}
-        onHostWifi={onHostWifi}
       />
       {featured && (
         <section className="freq-glass mb-9 grid gap-0 overflow-hidden rounded-3xl lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -315,16 +307,14 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
       )}
 
       {bundledShell && liveLocal.length > 0 && (
-        <Section title="Host on your network">
+        <Section title="Stations on your network">
           <Grid stations={liveLocal} onTuneIn={onTuneIn} />
         </Section>
       )}
 
       <Section title={bundledShell ? CATALOG.onAirOnline : CATALOG.stationsOnAirForYou}>
         {(bundledShell ? liveOnline : live).length === 0 ? (
-          <Empty icon={Radio} title="Nobody is on air right now" body="Stations show up here when a host goes live. Check back soon, or go on air from FREQ Studio.">
-            {onHostWifi && <PrimaryButton onClick={onHostWifi}>Go on air</PrimaryButton>}
-          </Empty>
+          <Empty icon={Radio} title="Nobody is on air right now" body="Stations show up here when a host goes live. Check back soon." />
         ) : (
           <Grid stations={bundledShell ? liveOnline : live} onTuneIn={onTuneIn} />
         )}
