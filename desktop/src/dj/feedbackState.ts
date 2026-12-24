@@ -60,6 +60,7 @@ export function buildFeedbackState(desk: Desk, engine: StudioEngine): FeedbackSt
       queued: Boolean(state.trackId && desk.prepare.includes(state.trackId)),
       fxType: desk.fxType,
       fxBeats: desk.fxBeats,
+      fxWet: desk.fxWet,
       loopBeats: desk.loops[letter]?.beats ?? null,
       semitones: desk.semitones[letter],
     };
@@ -73,6 +74,7 @@ export function buildFeedbackState(desk: Desk, engine: StudioEngine): FeedbackSt
   return {
     decks,
     beatFxOn: beatFxActive && Object.values(desk.fxOn).some(Boolean),
+    beatFxType: desk.fxType,
     masterMeter,
   };
 }

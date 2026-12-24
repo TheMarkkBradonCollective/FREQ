@@ -6,6 +6,13 @@ import { relativeDelta } from '../dj/controllerMap';
 import { compatibleKeys, formatDuration, jumpBeats, quantizeTime, splitName } from '../dj/theory';
 import { readMics, setMicLevel } from '../mics';
 import {
+  getRoutingState,
+  setCueLevel as setRoutingCueLevel,
+  setCueMix as setRoutingCueMix,
+  setSplitCue as setRoutingSplitCue,
+  useAudioRouting,
+} from '../audioRoutingStore';
+import {
   deleteOfflineTrack,
   loadOfflineTracks,
   readOfflineCrateId,
@@ -236,8 +243,15 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const [fxBeats, setFxBeats] = useState(1);
   const [fxWet, setFxWet] = useState(0.45);
   const [padModes, setPadModes] = useState<Record<DeckId, PadMode>>({ A: 'cue', B: 'cue', C: 'cue', D: 'cue' });
-  const [cueMix, setCueMix] = useState(0.5);
-  const [cueLevel, setCueLevel] = useState(0.8);
+  // Cue mix, cue level and split cue live in the shared audio routing store so
+  // on-screen controls, controller knobs and Settings always agree.
+  const routing = useAudioRouting();
+  const cueMix = routing.settings.cueMix;
+  const cueLevel = routing.settings.cueLevel;
+  const splitCue = routing.settings.splitCue;
+  const setCueMix = useCallback((value: number) => setRoutingCueMix(value), []);
+  const setCueLevel = useCallback((value: number) => setRoutingCueLevel(value), []);
+  const setSplitCue = useCallback((on: boolean) => setRoutingSplitCue(on), []);
   const [crates, setCrates] = useState<Crate[]>(readOfflineCrates);
   const [crateId, setCrateId] = useState<string>(readOfflineCrateId);
   const [prepare, setPrepare] = useState<string[]>(readOfflinePrepare);
@@ -1547,6 +1561,19 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
       noteControllerActivity('Headphone level');
       return;
     }
+    if (kind === 'splitcue' && (edge === 'note-on' || (edge === 'cc' && raw >= 64))) {
+      setRoutingSplitCue(!getRoutingState().settings.splitCue);
+      noteControllerActivity('Split cue');
+      return;
+    }
+    if (kind === 'temprange' && edge === 'note-on') {
+      if (!DECKS.includes(a as DeckId)) return;
+      const order = [6, 8, 10, 16, 50] as const;
+      const next = order[(order.indexOf(pitchRangeRef.current as (typeof order)[number]) + 1) % order.length];
+      setPitchRange(next);
+      noteControllerActivity(`Deck ${a} tempo range ±${next}%`);
+      return;
+    }
     if (kind === 'quantize' && edge === 'note-on') {
       setQuantize((on) => !on);
       noteControllerActivity('Quantize button');
@@ -1871,6 +1898,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     setCueMix,
     cueLevel,
     setCueLevel,
+    splitCue,
+    setSplitCue,
     crates,
     setCrates,
     crateId,

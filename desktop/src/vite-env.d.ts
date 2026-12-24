@@ -30,12 +30,14 @@ type MusicFolderRead = { data: Uint8Array } | { error: string };
 
 interface DeviceSnapshot {
   audioDevices: { id: string; name: string }[];
+  audioOutputs?: { id: string; name: string; isDefault?: boolean; source?: string }[];
   midiPorts: { id: number; name: string; input: boolean; output: boolean }[];
   drivers: { label: string; version: string; publisher: string }[];
   detected: {
     profile: { id: string; name: string; manufacturer?: string; audioHints?: string[] };
     matchedMidiPorts: string[];
     matchedAudioDevices: string[];
+    matchedAudioOutputs?: string[];
     confidence: string;
   }[];
   suggestedAudioDevice?: string;

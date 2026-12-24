@@ -202,6 +202,19 @@ export function ControllerProfilePanel({ midi, port }: Props) {
           />
           <button
             type="button"
+            className="btn btn-sm"
+            disabled={!port}
+            onClick={() => {
+              midi.clearAll();
+              midi.clearLightProfile(port);
+              setName('');
+              setStatus('Started a blank mapping for this controller. Learn each control in MIDI Monitor, learn its light here, then Save name and Export mapping.');
+            }}
+          >
+            New mapping
+          </button>
+          <button
+            type="button"
             className="btn btn-ghost btn-sm"
             disabled={!entries.length}
             onClick={() => { midi.clearLightProfile(port); setName(midi.lightProfileName(port)); }}

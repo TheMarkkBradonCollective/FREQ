@@ -25,7 +25,10 @@ export type LampKey =
   | 'beatloop'
   | 'load'
   | 'queued'
-  | 'shift';
+  | 'shift'
+  | 'temprange'
+  | 'browse'
+  | 'fxlevel';
 
 export type PadModeKey = 'cue' | 'loop' | 'jump' | 'fx' | 'sampler' | 'roller' | 'key';
 
@@ -307,6 +310,7 @@ export const CONTROLLER_PROFILES: ControllerProfile[] = [
       'Pads light for stored hot cues and pad modes. Empty pads stay dark until a cue is stored or a pad-mode light is learned.',
       'The MASTER key has no separate lamp message. Master is set with a long press of SYNC.',
       'Channel level meters are 4-LED channel meters (CC 0x02 on channels 1-4). The master meter is learned with Light Learn.',
+      'Tempo range, browse/load and Beat FX level lamp notes are not in the verified built-in map; they are Light Learn targets. Tempo range input and split cue input are MIDI Learn targets.',
     ],
     source: 'AlphaTheta DDJ-RB MIDI message list; Mixxx DDJ-RB mapping (jbramsden/DDJ-RB-MIXXX, Pioneer-DDJ-RB-scripts.js); openDJ DDJ-RB mapping.',
     verified: true,
@@ -322,7 +326,17 @@ export const CONTROLLER_PROFILES: ControllerProfile[] = [
   makeProfile({ id: 'ddj-rev7', name: 'Pioneer DDJ-REV7', vendor: 'AlphaTheta / Pioneer DJ', decks: 2, match: ['ddj-rev7', 'ddj rev7'], family: FAMILY.pioneerSerato, source: PIONEER_SOURCE, jogDisplay: true }),
   makeProfile({ id: 'ddj-flx6', name: 'Pioneer DDJ-FLX6 / FLX6-GT', vendor: 'AlphaTheta / Pioneer DJ', decks: 4, match: ['ddj-flx6', 'ddj flx6', 'ddj_flx6'], family: FAMILY.pioneerSerato, verified: true, source: PIONEER_SOURCE, padNotes: RB_PAD_NOTES }),
   makeProfile({ id: 'ddj-800', name: 'Pioneer DDJ-800', vendor: 'AlphaTheta / Pioneer DJ', decks: 2, match: ['ddj-800', 'ddj 800', 'ddj_800'], family: FAMILY.pioneerDdj2Color, verified: true, source: PIONEER_SOURCE, beatFxNote: { command: 0x94, note: 0x46 } }),
-  makeProfile({ id: 'ddj-1000', name: 'Pioneer DDJ-1000 / 1000SRT', vendor: 'AlphaTheta / Pioneer DJ', decks: 4, match: ['ddj-1000', 'ddj 1000', 'ddj_1000'], family: FAMILY.pioneer4, verified: true, source: PIONEER_SOURCE }),
+  makeProfile({
+    id: 'ddj-1000', name: 'Pioneer DDJ-1000 / 1000SRT', vendor: 'AlphaTheta / Pioneer DJ', decks: 4,
+    match: ['ddj-1000', 'ddj 1000', 'ddj_1000'], family: FAMILY.pioneer4, verified: true, source: PIONEER_SOURCE,
+    limits: [
+      'Built-in beat FX on/off lamps follow the app FX state.',
+      'Channel meters and master meter follow live levels; jog display follows position, BPM, speed, time, cue, key and sync/master icons.',
+      'Tempo range, browse/load and Beat FX level/select lamp notes are Light Learn targets; tempo range and split cue inputs are MIDI Learn targets.',
+      'The controller PHONES jack is USB audio channels 3/4. Select a separate Windows output for cue unless a 4-channel DDJ endpoint is present.',
+      'Pad mode and loaded/queued lamps use the default template; use Light Learn if a model wires them to different notes.',
+    ],
+  }),
   makeProfile({ id: 'ddj-flx10', name: 'Pioneer DDJ-FLX10', vendor: 'AlphaTheta / Pioneer DJ', decks: 4, match: ['ddj-flx10', 'ddj flx10', 'ddj_flx10'], family: FAMILY.pioneer4, source: PIONEER_SOURCE, verified: true }),
   makeProfile({ id: 'ddj-sx', name: 'Pioneer DDJ-SX / SX2 / SX3', vendor: 'AlphaTheta / Pioneer DJ', decks: 4, match: ['ddj-sx', 'ddj sx', 'ddj_sx'], family: FAMILY.pioneerSerato, verified: true, source: PIONEER_SOURCE }),
   makeProfile({ id: 'ddj-sz', name: 'Pioneer DDJ-SZ / SZ2', vendor: 'AlphaTheta / Pioneer DJ', decks: 4, match: ['ddj-sz', 'ddj sz', 'ddj_sz'], family: FAMILY.pioneerSerato, source: PIONEER_SOURCE }),
@@ -506,7 +520,17 @@ export const LIGHT_TARGETS: { key: string; label: string; continuous?: boolean; 
   { key: 'pad:5', label: 'Pad 6' },
   { key: 'pad:6', label: 'Pad 7' },
   { key: 'pad:7', label: 'Pad 8' },
-  { key: 'beatfx', label: 'Beat FX lamp', global: true },
+  { key: 'temprange', label: 'Tempo range lamp' },
+  { key: 'browse', label: 'Browse / load lamp' },
+  { key: 'fxlevel', label: 'Beat FX level lamp (follows FX knob)', continuous: true },
+  { key: 'beatfx', label: 'Beat FX on lamp', global: true },
+  { key: 'beatfx:echo', label: 'Beat FX Echo lamp', global: true },
+  { key: 'beatfx:delay', label: 'Beat FX Delay lamp', global: true },
+  { key: 'beatfx:reverb', label: 'Beat FX Reverb lamp', global: true },
+  { key: 'beatfx:flanger', label: 'Beat FX Flanger lamp', global: true },
+  { key: 'beatfx:phaser', label: 'Beat FX Phaser lamp', global: true },
+  { key: 'beatfx:crush', label: 'Beat FX Crusher lamp', global: true },
+  { key: 'beatfx:filter', label: 'Beat FX Filter lamp', global: true },
   { key: 'mastermeter', label: 'Master level meter', continuous: true, global: true },
 ];
 
