@@ -3,7 +3,15 @@
  * Pure functions so the site, the players, and the tests share one source of truth.
  */
 
-export type ListenPhase = 'idle' | 'connecting' | 'live' | 'buffering' | 'error' | 'interrupted';
+export type ListenPhase =
+  | 'idle'
+  | 'connecting'
+  | 'live'
+  | 'buffering'
+  | 'reconnecting'
+  | 'offline'
+  | 'error'
+  | 'interrupted';
 
 export interface ListenState {
   phase: ListenPhase;
@@ -17,6 +25,10 @@ export type ListenEvent =
   | { type: 'ended' }
   | { type: 'pause' }
   | { type: 'interrupted' }
+  | { type: 'reconnecting' }
+  | { type: 'offline' }
+  | { type: 'online' }
+  | { type: 'retry' }
   | { type: 'error'; code?: number | null; message?: string; detail?: string };
 
 export const LISTEN_IDLE: ListenState = { phase: 'idle' };
@@ -66,6 +78,17 @@ export function nextListenState(state: ListenState, event: ListenEvent): ListenS
     case 'interrupted':
       if (state.phase === 'idle' || state.phase === 'error') return state;
       return { phase: 'interrupted' };
+    case 'reconnecting':
+      if (state.phase === 'idle' || state.phase === 'error') return state;
+      return { phase: 'reconnecting' };
+    case 'offline':
+      if (state.phase === 'idle') return state;
+      return { phase: 'offline' };
+    case 'online':
+      if (state.phase === 'offline' || state.phase === 'reconnecting') return { phase: 'connecting' };
+      return state;
+    case 'retry':
+      return state.phase === 'live' ? state : { phase: 'connecting' };
     case 'error':
       return { phase: 'error', error: describeMediaError(event.code, event.message, event.detail) };
     default:
@@ -82,6 +105,10 @@ export function listenStatusText(state: ListenState): string {
       return 'Live';
     case 'buffering':
       return 'Buffering…';
+    case 'reconnecting':
+      return 'Reconnecting to the station…';
+    case 'offline':
+      return 'You are offline. It will reconnect when the network returns.';
     case 'interrupted':
       return 'Paused by a call or another app. It will resume when audio is free.';
     case 'error':
@@ -89,6 +116,66 @@ export function listenStatusText(state: ListenState): string {
     default:
       return '';
   }
+}
+
+/** The four plain player states plus the resting states. */
+export type ConnectionLabel = 'Connecting' | 'Live' | 'Reconnecting' | 'Offline' | 'Paused' | 'Can’t play' | 'Stopped';
+
+export function connectionLabel(phase: ListenPhase): ConnectionLabel {
+  switch (phase) {
+    case 'connecting':
+    case 'buffering':
+      return 'Connecting';
+    case 'live':
+      return 'Live';
+    case 'reconnecting':
+      return 'Reconnecting';
+    case 'offline':
+      return 'Offline';
+    case 'interrupted':
+      return 'Paused';
+    case 'error':
+      return 'Can’t play';
+    default:
+      return 'Stopped';
+  }
+}
+
+/** True while the listener still wants sound (play, buffer or reconnect). */
+export function wantsAudioPhase(phase: ListenPhase): boolean {
+  return phase === 'connecting' || phase === 'live' || phase === 'buffering' || phase === 'reconnecting' || phase === 'offline';
+}
+
+/** Reconnect backoff shared with the Android ReconnectPolicy: 1, 2, 4, 8, then 15 seconds. */
+export function reconnectDelayMs(attempt: number): number {
+  if (!Number.isFinite(attempt) || attempt <= 1) return 1_000;
+  const delay = 1_000 * 2 ** Math.min(attempt - 1, 8);
+  return Math.min(delay, 15_000);
+}
+
+export interface NativeListenSnapshot {
+  available?: boolean;
+  playing?: boolean;
+  buffering?: boolean;
+  reconnecting?: boolean;
+  offline?: boolean;
+  connection?: string | null;
+  error?: string | null;
+}
+
+/**
+ * Map the native Android media session state to the plain player states.
+ * A station that is not the open one never takes over this screen.
+ */
+export function listenFromNative(state: NativeListenSnapshot, ownsStation = true): ListenState {
+  if (!ownsStation) return LISTEN_IDLE;
+  if (state.playing) return { phase: 'live' };
+  if (state.offline || state.connection === 'offline') return { phase: 'offline' };
+  if (state.reconnecting || state.connection === 'reconnecting') return { phase: 'reconnecting' };
+  if (state.buffering || state.connection === 'connecting') return { phase: 'connecting' };
+  if (state.error) return { phase: 'error', error: state.error };
+  if (state.connection === 'error') return { phase: 'error', error: state.error || 'Playback stopped. Tap play to try again.' };
+  return LISTEN_IDLE;
 }
 
 export function isPrivateHost(hostname: string): boolean {

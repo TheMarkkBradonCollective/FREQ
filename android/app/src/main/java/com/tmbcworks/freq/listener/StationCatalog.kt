@@ -11,8 +11,9 @@ import org.json.JSONObject
  * Station catalog shared by the native player and Android Auto browsing.
  *
  * It reads the same FREQ API the website uses (`GET /api/stations`), so the APK
- * never carries its own catalog or database. The last successful response is
- * cached on device so browsing still works while a phone loses signal.
+ * never carries its own catalog or database. Rows are deduped by station id and
+ * channel handle, and every stream link is rebuilt on our public relay domain —
+ * a stored private or local address never reaches the native player.
  *
  * The optional "Studio on this network" entry comes from the Studio address in
  * FREQ settings and streams `/live.mp3` from the LAN, exactly like the web UI.
@@ -20,17 +21,17 @@ import org.json.JSONObject
 internal class StationCatalog(private val context: Context) {
 
     data class Station(
-        val id: String,
-        val name: String,
-        val host: String,
+        override val id: String,
+        override val name: String,
+        override val host: String,
         /** Relay key for this channel: handle, handle_2 or handle_3. */
-        val relayKey: String = "",
-        val genre: String,
-        val listeners: Int,
-        val isLive: Boolean,
-        val currentTrack: String?,
-        val listenUrl: String?,
-    ) {
+        override val relayKey: String = "",
+        override val genre: String,
+        override val listeners: Int,
+        override val isLive: Boolean,
+        override val currentTrack: String?,
+        override val listenUrl: String?,
+    ) : CatalogStationLike {
         val playable: Boolean get() = !listenUrl.isNullOrBlank() && isLive
     }
 
@@ -48,11 +49,13 @@ internal class StationCatalog(private val context: Context) {
         loaded = stations.isNotEmpty()
     }
 
-    /** Cloud stations followed by the optional local Studio entry. */
-    fun snapshot(): List<Station> = buildList {
-        localStudio()?.let { add(it) }
-        addAll(stations)
-    }
+    /** Cloud stations followed by the optional local Studio entry, one row per station and channel. */
+    fun snapshot(): List<Station> = StationCatalogRules.dedupe(
+        buildList {
+            localStudio()?.let { add(it) }
+            addAll(stations)
+        },
+    )
 
     fun isLoaded(): Boolean = loaded
 
@@ -74,27 +77,45 @@ internal class StationCatalog(private val context: Context) {
         }
         lastRefreshMs = now
         io.execute {
-            val fetched = fetch("$base/api/stations").ifEmpty { readCache() }
+            val fetched = fetch("$base/api/stations", base).ifEmpty { readCache() }
             if (fetched.isNotEmpty()) {
-                stations = fetched
-                writeCache(fetched)
+                stations = StationCatalogRules.dedupe(fetched)
+                writeCache(stations)
             }
             loaded = true
             onDone?.invoke()
         }
     }
 
-    private fun fetch(url: String): List<Station> {
+    /** One quiet retry for a slow mobile network, then fall back to saved rows. */
+    private fun fetch(url: String, base: String): List<Station> {
+        repeat(2) { attempt ->
+            val rows = fetchOnce(url, base)
+            if (rows.isNotEmpty()) return rows
+            if (attempt == 0) {
+                try {
+                    Thread.sleep(450)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return emptyList()
+                }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun fetchOnce(url: String, base: String): List<Station> {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 15_000
-                readTimeout = 20_000
+                connectTimeout = 6_000
+                readTimeout = 8_000
                 setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "FREQListener-Android")
             }
             if (connection.responseCode !in 200..299) return emptyList()
-            parse(connection.inputStream.bufferedReader().use { it.readText() })
+            parse(connection.inputStream.bufferedReader().use { it.readText() }, base)
         } catch (_: Exception) {
             emptyList()
         } finally {
@@ -102,25 +123,34 @@ internal class StationCatalog(private val context: Context) {
         }
     }
 
-    private fun parse(body: String): List<Station> {
+    private fun parse(body: String, base: String): List<Station> {
         return try {
             val rows = JSONObject(body).optJSONArray("stations") ?: return emptyList()
-            (0 until rows.length()).mapNotNull { index ->
+            val parsed = (0 until rows.length()).mapNotNull { index ->
                 val row = rows.optJSONObject(index) ?: return@mapNotNull null
                 val name = row.optString("name").trim()
                 if (name.isEmpty()) return@mapNotNull null
+                val id = row.optString("id").trim()
+                val host = row.optString("host_name").trim()
+                val relayKey = row.optString("relay_key")
+                    .takeIf { it.isNotBlank() && it != "null" }
+                    ?.trim()
+                    ?: host
+                val storedListen = row.optString("listen_url").takeIf { it.isNotBlank() && it != "null" }
                 Station(
-                    id = row.optString("id"),
+                    id = id,
                     name = name,
-                    host = row.optString("host_name"),
-                    relayKey = row.optString("relay_key").takeIf { it.isNotBlank() && it != "null" } ?: row.optString("host_name"),
+                    host = host,
+                    relayKey = relayKey,
                     genre = row.optString("genre"),
                     listeners = row.optInt("listeners"),
                     isLive = row.optBoolean("is_live"),
                     currentTrack = row.optString("current_track").takeIf { it.isNotBlank() && it != "null" },
-                    listenUrl = row.optString("listen_url").takeIf { it.isNotBlank() && it != "null" },
+                    // Public relay link on our own domain from the API. Never a local IP.
+                    listenUrl = StreamUrlPolicy.publicStreamUrl(storedListen, base, relayKey).takeIf { it.isNotEmpty() },
                 )
             }
+            StationCatalogRules.dedupe(parsed)
         } catch (_: Exception) {
             emptyList()
         }
@@ -147,7 +177,7 @@ internal class StationCatalog(private val context: Context) {
 
     private fun readCache(): List<Station> {
         val raw = prefs.getString(KEY_CACHE, null) ?: return emptyList()
-        return parse(raw)
+        return parse(raw, BuildConfig.FREQ_API_BASE.trimEnd('/'))
     }
 
     private fun writeCache(rows: List<Station>) {

@@ -67,15 +67,35 @@ export function normalizeChannelVisit(raw: unknown): ChannelVisit | null {
   );
 }
 
-/** Sanitize a stored list and sort newest first. */
+/**
+ * Sanitize a stored list, list each channel once with its newest visit, and
+ * sort newest first. A channel is the same channel by station id, or by name
+ * when old rows have no id.
+ */
 export function normalizeChannelHistory(raw: unknown, limit = 150): ChannelVisit[] {
   if (!Array.isArray(raw)) return [];
-  const out: ChannelVisit[] = [];
+  const rows: ChannelVisit[] = [];
+  const byKey = new Map<string, number>();
   for (const item of raw) {
     const visit = normalizeChannelVisit(item);
-    if (visit) out.push(visit);
+    if (!visit) continue;
+    const idKey = visit.stationId ? `id:${visit.stationId.toLowerCase()}` : '';
+    const nameKey = `name:${visit.stationName.toLowerCase()}`;
+    const found = (idKey ? byKey.get(idKey) : undefined) ?? byKey.get(nameKey);
+    if (found === undefined) {
+      const index = rows.length;
+      rows.push(visit);
+      if (idKey) byKey.set(idKey, index);
+      byKey.set(nameKey, index);
+      continue;
+    }
+    if (visit.at > rows[found].at) {
+      rows[found] = visit;
+      if (idKey) byKey.set(idKey, found);
+      byKey.set(nameKey, found);
+    }
   }
-  return out.sort((a, b) => b.at - a.at).slice(0, limit);
+  return rows.sort((a, b) => b.at - a.at).slice(0, limit);
 }
 
 /** Add a visit, skipping a repeat of the same channel within the dedupe window. */

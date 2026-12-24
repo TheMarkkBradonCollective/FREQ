@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { History, Play, Radio } from 'lucide-react';
 import { readChannelHistory } from '../services/socialService';
-import { formatChannelVisit, type ChannelVisit } from '../shared/channelHistory';
+import { formatChannelVisit, normalizeChannelHistory, type ChannelVisit } from '../shared/channelHistory';
 import type { Station } from '../types';
 
 interface Props {
@@ -14,7 +14,7 @@ const HistoryPage: React.FC<Props> = ({ stations, onTuneIn }) => {
   const [visits, setVisits] = useState<ChannelVisit[]>(() => readChannelHistory());
 
   useEffect(() => {
-    const refresh = () => setVisits(readChannelHistory());
+    const refresh = () => setVisits(normalizeChannelHistory(readChannelHistory()));
     refresh();
     window.addEventListener('focus', refresh);
     window.addEventListener('storage', refresh);
@@ -60,7 +60,7 @@ const HistoryPage: React.FC<Props> = ({ stations, onTuneIn }) => {
         <section className="freq-panel overflow-hidden">
           <div className="freq-panel-head">
             <h2 className="freq-panel-title">Channels you listened to</h2>
-            <span className="freq-panel-note">{rows.length} {rows.length === 1 ? 'visit' : 'visits'}</span>
+            <span className="freq-panel-note">{rows.length} {rows.length === 1 ? 'channel' : 'channels'}</span>
           </div>
           <ol className="divide-y divide-tw-border">
             {rows.map(({ visit, station, key }) => (

@@ -12,6 +12,7 @@ import {
 import type { Station } from '../types';
 import type { StationChannel } from '../shared/liveBreakdown';
 import { MAX_CHANNELS } from '../shared/liveBreakdown';
+import { dedupeStations } from '../shared/stationList';
 import {
   createChannel,
   deleteChannel,
@@ -699,7 +700,7 @@ interface LiveNowRowProps {
 
 /** One obvious row of every live channel with listener counts. One tap opens and listens. */
 export const LiveNowRow: React.FC<LiveNowRowProps> = ({ stations, onTuneIn }) => {
-  const live = stations.filter((station) => station.isLive).sort((a, b) => b.listeners - a.listeners);
+  const live = dedupeStations<Station>(stations).filter((station) => station.isLive).sort((a, b) => b.listeners - a.listeners);
   return (
     <section className="freq-glass rounded-2xl p-4 sm:p-5" aria-label="Live channels">
       <div className="mb-3 flex items-center justify-between gap-2">

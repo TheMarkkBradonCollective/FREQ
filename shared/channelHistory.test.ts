@@ -65,6 +65,20 @@ test('stored history strips old track fields and keeps newest first', () => {
   }
 });
 
+test('stored history lists each channel once and keeps its newest visit', () => {
+  const rows = normalizeChannelHistory([
+    { stationId: 'a', stationName: 'TheFrequency', hostName: 'DJ A', at: 1000 },
+    { stationId: 'a', stationName: 'TheFrequency', hostName: 'DJ A', at: 9000 },
+    { stationId: 'b', stationName: 'TMBC Works', hostName: 'DJ B', at: 5000 },
+    { stationId: 'b', stationName: 'TMBC Works', hostName: 'DJ B2', at: 4000 },
+  ]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].stationId, 'a');
+  assert.equal(rows[0].at, 9000);
+  assert.equal(rows[1].stationId, 'b');
+  assert.equal(rows[1].at, 5000);
+});
+
 test('one visit per tune in, rapid repeats dedupe, new visit after window', () => {
   const first = makeChannelVisit({ id: 'a', name: 'Channel A', driverName: 'DJ A' }, 10_000)!;
   const again = makeChannelVisit({ id: 'a', name: 'Channel A', driverName: 'DJ A' }, 20_000)!;

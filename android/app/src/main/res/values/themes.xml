@@ -3,6 +3,10 @@
         <item name="android:statusBarColor">#0b0d0b</item>
         <item name="android:navigationBarColor">#0b0d0b</item>
         <item name="android:windowBackground">#0b0d0b</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o">shortEdges</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="q">false</item>
         <item name="android:forceDarkAllowed" tools:targetApi="q">true</item>
     </style>
 </resources>

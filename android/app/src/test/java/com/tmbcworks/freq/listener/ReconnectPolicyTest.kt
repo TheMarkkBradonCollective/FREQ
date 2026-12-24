@@ -71,4 +71,34 @@ class ReconnectPolicyTest {
         assertFalse(ReconnectPolicy.shouldAutoReconnect(wantsPlayback = false, hasStation = true))
         assertFalse(ReconnectPolicy.shouldAutoReconnect(wantsPlayback = true, hasStation = false))
     }
+
+    @Test
+    fun networkReturnRetriesAtOnceOnlyWhenTheListenerStillWantsTheShow() {
+        assertTrue(ReconnectPolicy.shouldReconnectOnNetworkReturn(true, true, true))
+        assertFalse(ReconnectPolicy.shouldReconnectOnNetworkReturn(true, true, false))
+        assertFalse(ReconnectPolicy.shouldReconnectOnNetworkReturn(false, true, true))
+        assertFalse(ReconnectPolicy.shouldReconnectOnNetworkReturn(true, false, true))
+    }
+
+    @Test
+    fun callSuppressionResumesWhenAudioIsFreeAgain() {
+        assertTrue(ReconnectPolicy.shouldResumeAfterSuppression(true, false, Player.PLAYBACK_SUPPRESSION_REASON_NONE))
+        assertFalse(ReconnectPolicy.shouldResumeAfterSuppression(true, true, Player.PLAYBACK_SUPPRESSION_REASON_NONE))
+        assertFalse(ReconnectPolicy.shouldResumeAfterSuppression(false, false, Player.PLAYBACK_SUPPRESSION_REASON_NONE))
+        assertFalse(ReconnectPolicy.shouldResumeAfterSuppression(true, false, Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS))
+    }
+
+    @Test
+    fun plainConnectionStatesReadConnectingLiveReconnectingOffline() {
+        assertEquals(ReconnectPolicy.ConnectionState.CONNECTING, ReconnectPolicy.connectionState(false, true, false, false, false))
+        assertEquals(ReconnectPolicy.ConnectionState.LIVE, ReconnectPolicy.connectionState(true, false, false, false, false))
+        assertEquals(ReconnectPolicy.ConnectionState.RECONNECTING, ReconnectPolicy.connectionState(false, false, true, false, false))
+        assertEquals(ReconnectPolicy.ConnectionState.OFFLINE, ReconnectPolicy.connectionState(false, false, true, true, false))
+        assertEquals(ReconnectPolicy.ConnectionState.ERROR, ReconnectPolicy.connectionState(false, false, false, false, true))
+        assertEquals(ReconnectPolicy.ConnectionState.IDLE, ReconnectPolicy.connectionState(false, false, false, false, false))
+        assertEquals("Connecting", ReconnectPolicy.connectionLabel(ReconnectPolicy.ConnectionState.CONNECTING))
+        assertEquals("Live", ReconnectPolicy.connectionLabel(ReconnectPolicy.ConnectionState.LIVE))
+        assertEquals("Reconnecting", ReconnectPolicy.connectionLabel(ReconnectPolicy.ConnectionState.RECONNECTING))
+        assertEquals("Offline", ReconnectPolicy.connectionLabel(ReconnectPolicy.ConnectionState.OFFLINE))
+    }
 }

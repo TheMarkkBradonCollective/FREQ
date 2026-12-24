@@ -3,6 +3,7 @@ import { BarChart3, Clock, Music2, RefreshCw, Users } from 'lucide-react';
 import { fetchCharts, type ChartsData } from '../services/socialService';
 import type { Station } from '../types';
 import { compact } from '../lib/format';
+import { dedupeStations } from '../shared/stationList';
 
 const RANGES = [
   { days: 7, label: '7 days' },
@@ -30,7 +31,7 @@ const ChartsPage: React.FC<Props> = ({ stations, onTuneIn, onHistory }) => {
 
   useEffect(() => { load(); }, [load]);
 
-  const live = [...stations].filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners);
+  const live = dedupeStations<Station>(stations).filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners);
   const maxPlays = Math.max(1, data?.topTracks?.[0]?.plays || 1);
 
   return (
@@ -62,11 +63,11 @@ const ChartsPage: React.FC<Props> = ({ stations, onTuneIn, onHistory }) => {
         </div>
       )}
       {state === 'error' && (
-        <div className="freq-empty">
+        <div className="freq-empty" role="alert">
           <BarChart3 className="h-8 w-8 text-freq-neon" />
-          <h2 className="mt-3 text-lg font-bold text-white">Charts need the FREQ server</h2>
-          <p className="mt-1 max-w-md text-sm text-tw-muted">Connect to the internet and the FREQ API. Charts fill from real station plays, with no fake rows.</p>
-          <button type="button" onClick={load} className="freq-btn mt-4"><RefreshCw className="h-4 w-4" /> Try again</button>
+          <h2 className="mt-3 text-lg font-bold text-white">Could not load charts</h2>
+          <p className="mt-1 max-w-md text-sm text-tw-muted">Check your connection and try again. Charts fill from real station plays, with no fake rows.</p>
+          <button type="button" onClick={load} className="freq-btn mt-4 min-h-[44px]"><RefreshCw className="h-4 w-4" /> Retry</button>
         </div>
       )}
       {state === 'ready' && data && (
