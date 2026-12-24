@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Headphones, Music2, Radio, Users } from 'lucide-react';
+import { BarChart3, Headphones, Music2, Radio, RefreshCw, Users } from 'lucide-react';
 import { fetchStationStats, timeAgo, type StationStats } from '../services/socialService';
 
 export const StationStatsPanel: React.FC<{ stationId: string; compact?: boolean; title?: string }> = ({ stationId, compact = false, title = 'Station stats' }) => {
   const [stats, setStats] = useState<StationStats | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -17,14 +18,19 @@ export const StationStatsPanel: React.FC<{ stationId: string; compact?: boolean;
       .then((next) => { if (live) { setStats(next); setState('ready'); } })
       .catch(() => { if (live) setState('error'); });
     return () => { live = false; };
-  }, [stationId]);
+  }, [stationId, reloadKey]);
 
-  if (state === 'loading') return <div className="freq-skeleton h-40 rounded-lg" />;
+  if (state === 'loading') return <div className="freq-skeleton h-40 rounded-lg" aria-busy="true" />;
   if (state === 'error' || !stats) {
     return (
-      <section className="freq-panel p-4">
+      <section className="freq-panel p-4" role="alert">
         <h3 className="freq-panel-title">{title}</h3>
-        <p className="mt-2 text-sm text-tw-muted">Listening stats load from the FREQ station API when this station is connected.</p>
+        <p className="mt-2 text-sm text-tw-muted">Could not load listening stats right now. Check your connection and try again.</p>
+        {/^[0-9a-f-]{36}$/i.test(stationId) && (
+          <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="freq-btn mt-3 min-h-[44px]">
+            <RefreshCw className="h-4 w-4" /> Retry
+          </button>
+        )}
       </section>
     );
   }

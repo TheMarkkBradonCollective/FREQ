@@ -7,6 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,6 +32,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -62,6 +70,8 @@ class MainActivity : AppCompatActivity() {
     private var lastListenerTarget: String? = null
     @Volatile private var servedBundledDocument = false
     @Volatile private var failurePageVisible = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var desiredVolume: Float = 0.8f
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -104,7 +114,28 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = FrameLayout(this)
+        // Edge to edge on modern Android, including fold screens and display cutouts.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF070907.toInt()) }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         webView = WebView(this)
         carBanner = TextView(this).apply {
             setBackgroundColor(0xCC000000.toInt())
@@ -140,7 +171,7 @@ class MainActivity : AppCompatActivity() {
             safeBrowsingEnabled = false
             userAgentString = buildUserAgent(userAgentString)
         }
-        webView.setBackgroundColor(0xFF0E0E10.toInt())
+        webView.setBackgroundColor(0xFF070907.toInt())
         webView.addJavascriptInterface(NativeBridge(), "FreqNative")
 
         webView.webViewClient =
@@ -204,6 +235,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         connectPlayer()
+        startNetworkWatch()
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -251,6 +283,11 @@ class MainActivity : AppCompatActivity() {
                     return@addListener
                 }
                 controller = connected
+                try {
+                    connected.volume = desiredVolume
+                } catch (_: Throwable) {
+                    // The session may not allow volume changes yet; the slider retries later.
+                }
                 connected.addListener(playerListener)
                 pushPlaybackState()
                 pendingPlay?.let { payload ->
@@ -268,11 +305,12 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             return
         }
-        val card = try {
+        val parsed = try {
             PlaybackCard.fromPayload(payload)
         } catch (_: Exception) {
             return
         }
+        val card = parsed.copy(streamUrl = sanitizeStreamUrl(parsed))
         if (card.streamUrl.isEmpty()) {
             lastError = "This station isn’t streaming right now."
             pushPlaybackState()
@@ -305,7 +343,8 @@ class MainActivity : AppCompatActivity() {
         val current = active.currentMediaItem ?: return
         val currentId = PlaybackCard.stationIdFromMediaId(current.mediaId)
         if (card.stationId.isNotEmpty() && currentId != null && card.stationId != currentId) return
-        val uri = current.localConfiguration?.uri?.toString()?.takeIf { it.isNotBlank() } ?: card.streamUrl
+        val uri = current.localConfiguration?.uri?.toString()?.takeIf { it.isNotBlank() }
+            ?: sanitizeStreamUrl(card)
         if (uri.isBlank()) return
         val index = active.currentMediaItemIndex.coerceAtLeast(0)
         active.replaceMediaItem(index, card.toMediaItem(this, overrideUri = uri))
@@ -326,19 +365,134 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    /** Only a saved Studio-on-this-network entry may stream from a LAN address. */
+    private fun sanitizeStreamUrl(card: PlaybackCard): String {
+        val raw = card.streamUrl.trim()
+        if (raw.isEmpty()) return ""
+        val custom = customListenerUrl()
+        val localEntry = card.stationId == StationCatalog.LOCAL_STUDIO_ID ||
+            (custom != null && raw.startsWith(custom.trimEnd('/') + "/"))
+        if (localEntry) return raw
+        val relayKey = card.stationHost.trim().lowercase()
+            .takeIf { it.isNotEmpty() && StreamUrlPolicy.isPublicHost(it) && !it.contains(":") }
+        return StreamUrlPolicy.publicStreamUrl(raw, BuildConfig.FREQ_API_BASE, relayKey)
+    }
+
     private fun playbackStateJson(): String {
         val active = controller
         val state = active?.playbackState ?: Player.STATE_IDLE
         val playing = active?.isPlaying == true
         val buffering = state == Player.STATE_BUFFERING
+        val hasItem = active?.currentMediaItem != null
+        val playWhenReady = active?.playWhenReady == true
         val stationId = PlaybackCard.stationIdFromMediaId(active?.currentMediaItem?.mediaId)
+        val online = networkOnline()
+        val offline = hasItem && playWhenReady && (!online || PlaybackStatus.offline)
+        val reconnecting = !offline && hasItem && playWhenReady && PlaybackStatus.reconnecting
+        val connecting = !offline && !reconnecting && hasItem && playWhenReady && buffering
+        val connection = when {
+            active == null -> if (lastError != null) "error" else "idle"
+            playing -> "live"
+            offline -> "offline"
+            reconnecting -> "reconnecting"
+            connecting -> "connecting"
+            lastError != null -> "error"
+            else -> "idle"
+        }
+        val volume = try {
+            active?.volume?.toDouble() ?: 0.8
+        } catch (_: Throwable) {
+            0.8
+        }
         val json = JSONObject()
             .put("available", active != null)
             .put("playing", playing)
             .put("buffering", buffering)
+            .put("reconnecting", reconnecting)
+            .put("offline", offline)
+            .put("connection", connection)
             .put("stationId", stationId ?: JSONObject.NULL)
             .put("error", lastError ?: JSONObject.NULL)
+            .put("volume", volume)
         return json.toString()
+    }
+
+    // ----------------------------------------------------------- network watch
+
+    private fun startNetworkWatch() {
+        try {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    runOnUiThread { pushNetworkState(); pushPlaybackState() }
+                }
+
+                override fun onLost(network: Network) {
+                    runOnUiThread { pushNetworkState(); pushPlaybackState() }
+                }
+
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    runOnUiThread { pushNetworkState(); pushPlaybackState() }
+                }
+            }
+            networkCallback = callback
+            cm.registerDefaultNetworkCallback(callback)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Network watch could not start", t)
+        }
+    }
+
+    private fun stopNetworkWatch() {
+        try {
+            networkCallback?.let { callback ->
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+            }
+        } catch (_: Throwable) {
+            // Already unregistered.
+        }
+        networkCallback = null
+    }
+
+    private fun networkOnline(): Boolean =
+        try {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: Throwable) {
+            true
+        }
+
+    private fun pushNetworkState() {
+        if (!::webView.isInitialized) return
+        val online = networkOnline()
+        webView.evaluateJavascript(
+            "window.__freqNativeNetwork && window.__freqNativeNetwork($online);",
+            null,
+        )
+    }
+
+    private fun retryPlaybackNow() {
+        lastError = null
+        val active = controller
+        if (active == null) {
+            pendingPlay?.let { payload ->
+                pendingPlay = null
+                startStation(payload)
+            }
+            pushPlaybackState()
+            return
+        }
+        if (active.currentMediaItem == null) {
+            pendingPlay?.let { payload ->
+                pendingPlay = null
+                startStation(payload)
+            }
+            return
+        }
+        if (active.playbackState == Player.STATE_ENDED) active.seekToDefaultPosition()
+        if (active.playbackState == Player.STATE_IDLE || active.playbackState == Player.STATE_ENDED) active.prepare()
+        active.play()
+        pushPlaybackState()
     }
 
     /**
@@ -396,6 +550,27 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun playbackState(): String = cachedStateJson
+
+        @JavascriptInterface
+        fun isNetworkOnline(): Boolean = bridge("isNetworkOnline", true) { networkOnline() }
+
+        @JavascriptInterface
+        fun setVolume(volume: Double) {
+            runOnUiThread {
+                bridge("setVolume", Unit) {
+                    val value = volume.toFloat().coerceIn(0f, 1f)
+                    desiredVolume = value
+                    controller?.volume = value
+                    pushPlaybackState()
+                }
+            }
+        }
+
+        /** Tap Retry: reconnect to the same station now instead of waiting for backoff. */
+        @JavascriptInterface
+        fun retryPlayback() {
+            runOnUiThread { bridge("retryPlayback", Unit) { retryPlaybackNow() } }
+        }
 
         @JavascriptInterface
         fun playStation(payloadJson: String) {
@@ -597,6 +772,7 @@ class MainActivity : AppCompatActivity() {
         }
         controllerFuture = null
         controller = null
+        stopNetworkWatch()
         webView.apply {
             loadUrl("about:blank")
             stopLoading()
@@ -609,7 +785,7 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "FreqListener"
         private const val PRESENCE_PING_MS = 5_000L
         private const val IDLE_STATE_JSON =
-            "{\"available\":false,\"playing\":false,\"buffering\":false,\"stationId\":null,\"error\":null}"
+            "{\"available\":false,\"playing\":false,\"buffering\":false,\"reconnecting\":false,\"offline\":false,\"connection\":\"idle\",\"stationId\":null,\"error\":null,\"volume\":0.8}"
         const val PREFS = "freq_listener"
         const val KEY_LISTENER_URL = "listener_url"
         private const val REQ_NOTIFICATIONS = 1002

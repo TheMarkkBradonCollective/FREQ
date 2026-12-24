@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   LISTEN_IDLE,
+  connectionLabel,
   describeMediaError,
   describePlayError,
+  listenFromNative,
   listenStatusText,
   localStreamUrl,
   nextListenState,
+  reconnectDelayMs,
   relayIngestUrl,
   relayStreamUrl,
   resolveStreamUrl,
+  wantsAudioPhase,
 } from './listenState.ts';
 
 test('listener state goes connecting -> live on one tap', () => {
@@ -96,4 +100,62 @@ test('relay URLs use the station handle', () => {
   assert.equal(relayStreamUrl('https://freq.example/', 'Night Drive'), 'https://freq.example/api/relay/stream?station=night%20drive');
   assert.equal(relayIngestUrl('https://freq.example', ' Station '), 'https://freq.example/api/relay/ingest?station=station');
   assert.equal(relayIngestUrl('https://freq.example/', 'station'), 'https://freq.example/api/relay/ingest?station=station');
+});
+
+test('every player has the four plain states: Connecting, Live, Reconnecting, Offline', () => {
+  assert.equal(connectionLabel('connecting'), 'Connecting');
+  assert.equal(connectionLabel('live'), 'Live');
+  assert.equal(connectionLabel('reconnecting'), 'Reconnecting');
+  assert.equal(connectionLabel('offline'), 'Offline');
+  assert.equal(connectionLabel('idle'), 'Stopped');
+  assert.equal(connectionLabel('error'), 'Can’t play');
+  assert.match(listenStatusText({ phase: 'reconnecting' }), /Reconnecting/);
+  assert.match(listenStatusText({ phase: 'offline' }), /offline/i);
+  assert.equal(wantsAudioPhase('connecting'), true);
+  assert.equal(wantsAudioPhase('live'), true);
+  assert.equal(wantsAudioPhase('buffering'), true);
+  assert.equal(wantsAudioPhase('reconnecting'), true);
+  assert.equal(wantsAudioPhase('offline'), true);
+  assert.equal(wantsAudioPhase('idle'), false);
+  assert.equal(wantsAudioPhase('error'), false);
+});
+
+test('stream drop, network loss and network return move to the right state', () => {
+  const live = { phase: 'live' as const };
+  assert.equal(nextListenState(live, { type: 'reconnecting' }).phase, 'reconnecting');
+  assert.equal(nextListenState(live, { type: 'offline' }).phase, 'offline');
+  assert.equal(nextListenState({ phase: 'offline' }, { type: 'online' }).phase, 'connecting');
+  assert.equal(nextListenState({ phase: 'reconnecting' }, { type: 'online' }).phase, 'connecting');
+  assert.equal(nextListenState(live, { type: 'online' }).phase, 'live');
+  assert.equal(nextListenState({ phase: 'offline' }, { type: 'retry' }).phase, 'connecting');
+  assert.equal(nextListenState({ phase: 'error', error: 'x' }, { type: 'retry' }).phase, 'connecting');
+  assert.equal(nextListenState(LISTEN_IDLE, { type: 'reconnecting' }).phase, 'idle');
+  assert.equal(nextListenState(LISTEN_IDLE, { type: 'offline' }).phase, 'idle');
+  // Phase text stays plain and never says just "error".
+  assert.match(nextListenState(live, { type: 'error', code: 2 }).error ?? '', /did not answer/);
+});
+
+test('reconnect backoff starts at one second and caps at fifteen', () => {
+  assert.equal(reconnectDelayMs(0), 1_000);
+  assert.equal(reconnectDelayMs(1), 1_000);
+  assert.equal(reconnectDelayMs(2), 2_000);
+  assert.equal(reconnectDelayMs(3), 4_000);
+  assert.equal(reconnectDelayMs(4), 8_000);
+  assert.equal(reconnectDelayMs(5), 15_000);
+  assert.equal(reconnectDelayMs(40), 15_000);
+});
+
+test('native Android states map to the same plain states and never take over another station', () => {
+  assert.equal(listenFromNative({ playing: true, connection: 'live' }).phase, 'live');
+  assert.equal(listenFromNative({ buffering: true, connection: 'connecting' }).phase, 'connecting');
+  assert.equal(listenFromNative({ reconnecting: true, connection: 'reconnecting' }).phase, 'reconnecting');
+  assert.equal(listenFromNative({ offline: true, connection: 'offline' }).phase, 'offline');
+  assert.deepEqual(listenFromNative({ connection: 'error', error: 'Can’t reach this station.' }), {
+    phase: 'error',
+    error: 'Can’t reach this station.',
+  });
+  assert.equal(listenFromNative({ playing: true, connection: 'live' }, false).phase, 'idle');
+  assert.equal(listenFromNative({}).phase, 'idle');
+  // Offline wins over buffering while reconnecting, so the listener sees the truth.
+  assert.equal(listenFromNative({ buffering: true, offline: true, reconnecting: true }).phase, 'offline');
 });

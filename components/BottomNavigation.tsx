@@ -1,8 +1,11 @@
 import React from 'react';
 import { Bell, Calendar, Clock, Compass, Heart, Home, LayoutDashboard, Mic, BarChart2, User } from 'lucide-react';
 import { AppView } from '../types';
+import { isBundledListener } from '../lib/clientMode';
 
 type HomeTab = 'HOME' | 'BROWSE' | 'FOLLOWING' | 'SEARCH';
+
+const bundledShell = isBundledListener();
 
 interface BottomNavigationProps {
   currentView: AppView;
@@ -19,10 +22,12 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
     <button
       type="button"
       onClick={onClick}
-      className={`relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 ${active ? 'text-white' : 'text-tw-muted'}`}
+      aria-current={active ? 'page' : undefined}
+      aria-label={label}
+      className={`freq-tab relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 transition-colors ${active ? 'text-white' : bundledShell ? 'text-[#9aa394]' : 'text-tw-muted'}`}
     >
-      <span className={`relative grid h-7 w-12 place-items-center rounded-full transition-colors ${active ? 'bg-tw-purple/30' : ''}`}>
-        <Icon className={`h-[22px] w-[22px] ${active ? 'text-tw-purple-l' : ''}`} />
+      <span className={`relative grid h-8 w-12 place-items-center rounded-full transition-colors ${active ? (bundledShell ? 'bg-freq-neon/15' : 'bg-tw-purple/30') : ''}`}>
+        <Icon className={`h-[22px] w-[22px] ${active ? (bundledShell ? 'text-freq-neon' : 'text-tw-purple-l') : ''}`} />
         {badge ? (
           <span className="absolute right-2 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-tw-live px-1 text-[10px] font-bold text-white">{badge}</span>
         ) : null}
@@ -32,7 +37,7 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
   );
 
   // Listener tabs live in the phone bottom bar only. Tablets and desktops use top tabs.
-  const shell = `safe-bottom fixed inset-x-0 bottom-0 z-50 border-t border-black bg-tw-card ${alwaysVisible ? '' : 'md:hidden'}`;
+  const shell = `freq-tabbar safe-bottom fixed inset-x-0 bottom-0 z-50 border-t ${bundledShell ? 'border-[#1e251d] bg-[#0b0d0b]' : 'border-black bg-tw-card'} ${alwaysVisible ? '' : 'md:hidden'}`;
   const inHome = currentView === AppView.HOME;
 
   if (mode === 'LISTENER') {

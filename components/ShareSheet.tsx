@@ -101,7 +101,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ stationId, title, text, classNa
           aria-expanded={open}
           aria-haspopup="dialog"
           title="Share"
-          className={`grid place-items-center rounded-full border border-white/15 bg-white/5 text-tw-text transition hover:border-freq-neon hover:bg-freq-neon/10 ${compact ? 'h-8 w-8' : 'h-9 w-9'}`}
+          className={`freq-share-trigger grid place-items-center rounded-full border border-white/15 bg-white/5 text-tw-text transition hover:border-freq-neon hover:bg-freq-neon/10 ${compact ? 'h-8 w-8' : 'h-9 w-9'}`}
         >
           <Share2 className="h-4 w-4" />
         </button>

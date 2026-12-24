@@ -31,6 +31,7 @@ internal data class PlaybackCard(
             .setTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
+            .setSubtitle(showTitle.takeIf { it.isNotBlank() }?.let { "On air: $it" })
             .setArtworkData(PlaybackArtwork.bytes(context), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             .setIsBrowsable(false)
             .setIsPlayable(true)
@@ -38,6 +39,7 @@ internal data class PlaybackCard(
                 Bundle().apply {
                     putString(EXTRA_HOST, stationHost)
                     putString(EXTRA_STATION_ID, stationId)
+                    putString(EXTRA_SHOW_TITLE, showTitle)
                 },
             )
             .build()
@@ -53,6 +55,7 @@ internal data class PlaybackCard(
         const val MEDIA_FALLBACK_TITLE = "Live on FREQ"
         const val EXTRA_HOST = "freq_host"
         const val EXTRA_STATION_ID = "freq_station_id"
+        const val EXTRA_SHOW_TITLE = "freq_show_title"
         private const val MEDIA_ID_PREFIX = "freq-station:"
 
         private val whitespace = Regex("\\s+")

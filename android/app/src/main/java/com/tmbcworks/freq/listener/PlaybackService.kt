@@ -3,6 +3,9 @@ package com.tmbcworks.freq.listener
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Handler
@@ -69,6 +72,8 @@ class PlaybackService : MediaLibraryService() {
     private var reconnectRunnable: Runnable? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    @Volatile private var networkAvailable = true
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     // Listener presence: survives the activity leaving the foreground.
     private val presenceIo = Executors.newSingleThreadExecutor { runnable ->
@@ -99,6 +104,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
             }
+            syncStatus()
             updatePresence()
         }
 
@@ -108,6 +114,7 @@ class PlaybackService : MediaLibraryService() {
                 reconnecting = false
                 cancelReconnect()
             }
+            syncStatus()
             updatePresence()
         }
 
@@ -120,12 +127,18 @@ class PlaybackService : MediaLibraryService() {
                 releasePlaybackLocks()
                 stopPresence()
             }
+            syncStatus()
             updatePresence()
         }
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
             // A call or another app taking audio suppresses playback briefly;
-            // ExoPlayer resumes when focus returns.
+            // ExoPlayer resumes when focus returns. If the player stayed paused
+            // after a long suppression, resume the same station when audio is free.
+            if (ReconnectPolicy.shouldResumeAfterSuppression(wantsPlayback, player.playWhenReady, playbackSuppressionReason)) {
+                player.play()
+            }
+            syncStatus()
             updatePresence()
         }
 
@@ -133,6 +146,8 @@ class PlaybackService : MediaLibraryService() {
             Log.i(TAG, "Stream error: ${error.errorCodeName}. Reconnecting=${wantsPlayback}")
             if (ReconnectPolicy.shouldAutoReconnect(wantsPlayback, player.currentMediaItem != null)) {
                 scheduleReconnect()
+            } else {
+                syncStatus()
             }
         }
 
@@ -147,6 +162,7 @@ class PlaybackService : MediaLibraryService() {
             } else {
                 stopPresence()
             }
+            syncStatus()
             updatePresence()
         }
     }
@@ -201,8 +217,9 @@ class PlaybackService : MediaLibraryService() {
 
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(30_000)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(15_000)
+            .setUserAgent("FREQListener-Android")
 
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
@@ -221,6 +238,7 @@ class PlaybackService : MediaLibraryService() {
             .build()
 
         setMediaNotificationProvider(FreqNotificationProvider(applicationContext))
+        startNetworkWatch()
         catalog.refresh(force = true)
     }
 
@@ -241,6 +259,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         player.play()
+        syncStatus()
         updatePresence()
     }
 
@@ -252,6 +271,7 @@ class PlaybackService : MediaLibraryService() {
         releasePlaybackLocks()
         stopPresence()
         player.pause()
+        syncStatus()
     }
 
     private fun stopFromUser() {
@@ -265,7 +285,98 @@ class PlaybackService : MediaLibraryService() {
         player.clearMediaItems()
         NotificationManagerCompat.from(this).cancel(FreqNotificationProvider.NOTIFICATION_ID)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        syncStatus()
         stopSelf()
+    }
+
+    // ----------------------------------------------------------- network watch
+
+    private fun startNetworkWatch() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            networkAvailable = networkOnlineNow(cm)
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    mainHandler.post { onNetworkChanged(true) }
+                }
+
+                override fun onLost(network: Network) {
+                    val cmNow = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    mainHandler.post { onNetworkChanged(cmNow?.let { networkOnlineNow(it) } ?: false) }
+                }
+
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    val ok = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    mainHandler.post { onNetworkChanged(ok) }
+                }
+            }
+            networkCallback = callback
+            cm.registerDefaultNetworkCallback(callback)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Network watch could not start", t)
+        }
+    }
+
+    private fun stopNetworkWatch() {
+        try {
+            networkCallback?.let { callback ->
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.unregisterNetworkCallback(callback)
+            }
+        } catch (_: Throwable) {
+            // Already unregistered.
+        }
+        networkCallback = null
+    }
+
+    private fun networkOnlineNow(cm: ConnectivityManager): Boolean =
+        try {
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: Throwable) {
+            true
+        }
+
+    /** WiFi to 5G, signal loss and signal return: keep the same station, retry at once when back. */
+    private fun onNetworkChanged(online: Boolean) {
+        if (online == networkAvailable) {
+            syncStatus()
+            return
+        }
+        networkAvailable = online
+        if (!online) {
+            if (wantsPlayback && hasStation()) {
+                reconnecting = true
+                cancelReconnect()
+                Log.i(TAG, "Network lost. Waiting for it to return before reconnecting.")
+            }
+            syncStatus()
+            updatePresence()
+            return
+        }
+        Log.i(TAG, "Network is back. Reconnecting now.")
+        if (ReconnectPolicy.shouldReconnectOnNetworkReturn(wantsPlayback, hasStation(), online)) {
+            reconnectAttempt = 0
+            reconnecting = false
+            reconnectRunnable?.let { mainHandler.removeCallbacks(it) }
+            reconnectRunnable = null
+            acquirePlaybackLocks()
+            try {
+                if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+                if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) player.prepare()
+                player.play()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Immediate reconnect failed", t)
+                scheduleReconnect()
+            }
+        }
+        syncStatus()
+        updatePresence()
+    }
+
+    private fun syncStatus() {
+        PlaybackStatus.reconnecting = wantsPlayback && hasStation() && reconnecting
+        PlaybackStatus.offline = wantsPlayback && hasStation() && !networkAvailable
     }
 
     // ---------------------------------------------------------------- reconnect
@@ -280,6 +391,7 @@ class PlaybackService : MediaLibraryService() {
         val runnable = Runnable { attemptReconnect() }
         reconnectRunnable = runnable
         mainHandler.postDelayed(runnable, delayMs)
+        syncStatus()
     }
 
     private fun cancelReconnect() {
@@ -297,6 +409,15 @@ class PlaybackService : MediaLibraryService() {
             reconnecting = false
             return
         }
+        if (!networkAvailable) {
+            // Wait for the network callback; keep the notification in the offline look.
+            Log.i(TAG, "Reconnect waiting for network for ${item.mediaId}")
+            reconnecting = true
+            syncStatus()
+            scheduleReconnect()
+            updatePresence()
+            return
+        }
         Log.i(TAG, "Reconnecting to ${item.mediaId}")
         reconnecting = true
         acquirePlaybackLocks()
@@ -308,6 +429,7 @@ class PlaybackService : MediaLibraryService() {
             Log.w(TAG, "Reconnect attempt failed", t)
             scheduleReconnect()
         }
+        syncStatus()
         updatePresence()
     }
 
@@ -449,10 +571,13 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         cancelReconnect()
+        stopNetworkWatch()
         stopPresence()
         presenceIo.shutdown()
         releasePlaybackLocks()
         wantsPlayback = false
+        reconnecting = false
+        PlaybackStatus.reset()
         session.release()
         player.release()
         super.onDestroy()
@@ -568,7 +693,8 @@ class PlaybackService : MediaLibraryService() {
         const val ROOT_ID = "freq_root"
         const val LIVE_ID = "freq_live"
         private const val TAG = "FreqPlayback"
-        private const val RETRY_COUNT = 8
+        // Let our own backoff (1, 2, 4, 8, 15s) own reconnects after one quick load retry.
+        private const val RETRY_COUNT = 1
         private const val PREFS = "freq_playback"
         private const val KEY_LAST_STATION = "last_station_id"
         private const val PRESENCE_PING_MS = 5_000L

@@ -8,6 +8,9 @@
     <string name="notification_channel_name">FREQ playback</string>
     <string name="notification_channel_description">Live station controls and now playing</string>
     <string name="notification_live_label">Live radio</string>
+    <string name="notification_connecting">Connecting…</string>
+    <string name="notification_reconnecting">Reconnecting…</string>
+    <string name="notification_offline">Offline — waiting for network</string>
     <string name="play_playback">Play</string>
     <string name="pause_playback">Pause</string>
     <string name="stop_playback">Stop</string>

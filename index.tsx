@@ -6,9 +6,12 @@ import DeskPage from './components/DeskPage';
 import { AuthProvider } from './context/AuthContext';
 import { installFreqTheme } from './shared/freqTheme';
 import { registerFreqServiceWorker } from './lib/pwa';
+import { isBundledListener } from './lib/clientMode';
 
 installFreqTheme();
 registerFreqServiceWorker();
+// Scoped polish for the Android listener app only; the website keeps its own look.
+if (isBundledListener()) document.documentElement.classList.add('freq-listener');
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

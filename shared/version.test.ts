@@ -6,28 +6,28 @@ function read(path: string): string {
   return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 }
 
-test('release version 1.4.15 is written everywhere the app and build read it', () => {
+test('release version 1.4.16 is written everywhere the app and build read it', () => {
   const web = JSON.parse(read('package.json')) as { version: string };
-  assert.equal(web.version, '1.4.15', 'web app package version');
+  assert.equal(web.version, '1.4.16', 'web app package version');
 
   const webLock = JSON.parse(read('package-lock.json')) as { version: string; packages?: Record<string, { version?: string }> };
-  assert.equal(webLock.version, '1.4.15', 'web lock root version');
-  assert.equal(webLock.packages?.['']?.version, '1.4.15', 'web lock package version');
+  assert.equal(webLock.version, '1.4.16', 'web lock root version');
+  assert.equal(webLock.packages?.['']?.version, '1.4.16', 'web lock package version');
 
   const desktop = JSON.parse(read('desktop/package.json')) as { version: string };
-  assert.equal(desktop.version, '1.4.15', 'desktop package version');
+  assert.equal(desktop.version, '1.4.16', 'desktop package version');
 
   const desktopLock = JSON.parse(read('desktop/package-lock.json')) as { version: string; packages?: Record<string, { version?: string }> };
-  assert.equal(desktopLock.version, '1.4.15', 'desktop lock root version');
-  assert.equal(desktopLock.packages?.['']?.version, '1.4.15', 'desktop lock package version');
+  assert.equal(desktopLock.version, '1.4.16', 'desktop lock root version');
+  assert.equal(desktopLock.packages?.['']?.version, '1.4.16', 'desktop lock package version');
 
   const gradle = read('android/app/build.gradle.kts');
   const versionName = /versionName\s*=\s*"([^"]+)"/.exec(gradle)?.[1];
   const versionCode = Number(/versionCode\s*=\s*(\d+)/.exec(gradle)?.[1]);
-  assert.equal(versionName, '1.4.15', 'Android versionName');
-  assert.equal(versionCode, 32, 'Android versionCode increased from 31 to 32');
+  assert.equal(versionName, '1.4.16', 'Android versionName');
+  assert.equal(versionCode, 33, 'Android versionCode increased from 32 to 33');
 
   // The release notes for this version exist and name the version.
-  const notes = read('docs/RELEASE-v1.4.15.md');
+  const notes = read('docs/RELEASE-v1.4.16.md');
   assert.match(notes, /1\.4\.15/);
 });

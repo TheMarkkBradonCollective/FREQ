@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart2, Calendar, DollarSign, Heart, Pause, Play, Users, Volume2, VolumeX } from 'lucide-react';
+import { BarChart2, Calendar, ChevronLeft, DollarSign, Heart, Maximize2, Pause, Play, RefreshCw, Users, Volume2, VolumeX } from 'lucide-react';
 import type { ChatMessage, Station } from '../types';
 import AudioVisualizer from './AudioVisualizer';
 import ChatPanel from './ChatPanel';
@@ -30,6 +30,8 @@ import {
   onNativePlayback,
   pauseInNative,
   playInNative,
+  retryInNative,
+  setVolumeInNative,
   updateNowPlayingInNative,
 } from '../lib/nativePlayback';
 import {
@@ -51,19 +53,28 @@ import {
 import { BROADCAST, CATALOG, SHOW_TERMS } from '../shared/broadcastLanguage';
 import {
   LISTEN_IDLE,
+  connectionLabel,
   describePlayError,
+  listenFromNative,
   listenStatusText,
   localStreamUrl,
   nextListenState,
+  reconnectDelayMs,
   relayStreamUrl,
   resolveStreamUrl,
+  wantsAudioPhase,
   type ListenState,
 } from '../shared/listenState';
+import { publicStreamUrl } from '../shared/publicLinks';
+import { apiBase } from '../services/apiClient';
+import { isBundledListener } from '../lib/clientMode';
+import NowPlayingScreen from './NowPlayingScreen';
 
 interface StationListenerViewProps {
   station: Station;
   onNeedSignIn: () => void;
   onOpenDj?: (station: Station) => void;
+  onBack?: () => void;
 }
 
 type Tab = 'CHAT' | 'LIVE' | 'SCHEDULE' | 'ABOUT' | 'COHOSTS';
@@ -89,8 +100,9 @@ const INITIAL_POLL = {
   options: [] as { label: string; votes: number }[],
 };
 
-const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn, onOpenDj }) => {
+const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNeedSignIn, onOpenDj, onBack }) => {
   const { user } = useAuth();
+  const bundled = useMemo(() => isBundledListener(), []);
   const audioRef = useRef<HTMLAudioElement>(null);
   // True while the listener wants web audio (including while iOS interrupts it
   // for a call). System pauses keep this true; user pauses and stops clear it.
@@ -110,15 +122,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const preStream = station.phase === 'pre-stream';
   const closed = station.phase === 'day-closed';
   const listenerOnAir = station.isLive || station.phase === 'on-air';
-  // Never use an http or LAN link on the public HTTPS site: the browser would block it
-  // or ask the listener for local network access. The public relay link is HTTPS.
-  // If an old live row has no link yet, build the relay link from the station handle.
+  // Never use an http or LAN link on the public HTTPS site or the APK: the browser would block it
+  // or ask the listener for local network access. The public relay link is HTTPS and lives on
+  // our own domain, built from the API base (not the bundled appassets host).
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const streamBase = apiBase() || origin;
   const relayKey = station.relayKey || station.host;
-  const relayFallback =
-    listenerOnAir && !localStudio && origin.startsWith('http') && relayKey ? relayStreamUrl(origin, relayKey) : '';
+  const sanitizedListen = localStudio ? station.listenUrl : publicStreamUrl(station.listenUrl, streamBase, relayKey);
+  const relayFallback = listenerOnAir && !localStudio && streamBase ? relayStreamUrl(streamBase, relayKey || '') : '';
   const streamUrl = withListenerParam(
-    resolveStreamUrl(station.listenUrl, streamContext) ||
+    resolveStreamUrl(sanitizedListen, streamContext) ||
       resolveStreamUrl(relayFallback, streamContext) ||
       resolveStreamUrl(localStreamUrl(streamContext), streamContext),
   );
@@ -131,11 +144,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     setVisualBroken(false);
   }, [station.visualUrl]);
   const isPlaying = listen.phase === 'live' || listen.phase === 'buffering';
+  // Sound is wanted while connecting, live or reconnecting; used for the play/pause button.
+  const isActive = wantsAudioPhase(listen.phase);
   // A station counts as listening only after the player actually starts audio.
   useListenerPresence(station, listenerOnAir && !preStream && isPlaying);
   const listenError = listen.phase === 'error' ? listen.error || 'The stream could not play.' : '';
   const [volume, setVolume] = useState(80);
   const [muted, setMuted] = useState(false);
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
+  const webRetryRef = useRef(0);
+  const webRetryTimer = useRef<number | null>(null);
   const [studioShow, setStudioShow] = useState(false);
   const [tab, setTab] = useState<Tab>(() =>
     typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches ? 'ABOUT' : 'CHAT',
@@ -176,7 +194,8 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       audioRef.current.volume = volume / 100;
       audioRef.current.muted = muted;
     }
-  }, [volume, muted]);
+    if (nativePlayer) setVolumeInNative(muted ? 0 : volume);
+  }, [volume, muted, nativePlayer]);
 
   // Live Studio breakdown, last songs, rating, followers: refresh every 4 seconds on About.
   const stationId = station.id;
@@ -214,7 +233,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   }, [stationId]);
 
   // Never spin on Buffering forever: if the stream does not start in time, stop and say why.
+  // The native player runs its own reconnect schedule, so this guard is web-only.
   useEffect(() => {
+    if (nativePlayer) return;
     if (listen.phase !== 'connecting' && listen.phase !== 'buffering') return;
     const timer = window.setTimeout(() => {
       webWantPlayRef.current = false;
@@ -226,7 +247,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       });
     }, 12000);
     return () => window.clearTimeout(timer);
-  }, [listen.phase]);
+  }, [listen.phase, nativePlayer]);
 
   // The show ended: stop audio and clear the player state.
   useEffect(() => {
@@ -247,9 +268,23 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   useEffect(() => {
     if (!nativePlayer) return;
     const ownsStation = !nativeState.stationId || nativeState.stationId === station.id;
-    setListen((s) => (nativeState.playing && ownsStation ? nextListenState(s, { type: 'playing' }) : nextListenState(s, { type: 'pause' })));
-    if (nativeState.error) setListen((s) => nextListenState(s, { type: 'error', message: nativeState.error }));
+    setListen(listenFromNative(nativeState, ownsStation));
   }, [nativeState, nativePlayer, station.id]);
+
+  // Android hardware back closes the full-screen now playing before the station page closes.
+  useEffect(() => {
+    if (!bundled) return;
+    const onPop = (event: PopStateEvent) => {
+      const state = event.state as { freq?: string } | null;
+      if (state?.freq !== 'nowplaying') setNowPlayingOpen(false);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [bundled]);
+
+  useEffect(() => () => {
+    if (webRetryTimer.current) window.clearTimeout(webRetryTimer.current);
+  }, []);
 
   useEffect(() => {
     if (!preStream || !isPlaying || muted) return;
@@ -280,6 +315,108 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   // Start or resume the browser audio element. The same element is used for
   // lock-screen actions, so playback survives screen lock and backgrounding.
+  const clearWebRetry = () => {
+    if (webRetryTimer.current) {
+      window.clearTimeout(webRetryTimer.current);
+      webRetryTimer.current = null;
+    }
+  };
+
+  // Auto-reconnect on a dropped browser stream: backoff 1, 2, 4, 8, 15 seconds.
+  const scheduleWebReconnect = () => {
+    clearWebRetry();
+    if (!webWantPlayRef.current) return;
+    const attempt = webRetryRef.current + 1;
+    webRetryRef.current = attempt;
+    if (attempt > 6) {
+      webWantPlayRef.current = false;
+      setListen({ phase: 'error', error: 'The stream dropped and did not come back. Check your connection and tap Play to try again.' });
+      return;
+    }
+    setListen({ phase: 'reconnecting' });
+    webRetryTimer.current = window.setTimeout(() => {
+      const audio = audioRef.current;
+      if (!audio || !webWantPlayRef.current) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      setListen({ phase: 'connecting' });
+      if (audio.error) audio.load();
+      void audio.play().then(() => {
+        webRetryRef.current = 0;
+        setListen({ phase: 'live' });
+        setLockScreenPlaybackState('playing');
+      }).catch(() => {
+        if (webWantPlayRef.current) scheduleWebReconnect();
+      });
+    }, reconnectDelayMs(attempt));
+  };
+
+  // Browser audio: when the phone loses the network, say so and reconnect when it returns.
+  useEffect(() => {
+    if (nativePlayer || !listenerOnAir || preStream || closed) return;
+    const onOffline = () => {
+      if (webWantPlayRef.current) setListen({ phase: 'offline' });
+    };
+    const onOnline = () => {
+      if (!webWantPlayRef.current) return;
+      webRetryRef.current = 0;
+      setListen({ phase: 'connecting' });
+      const audio = audioRef.current;
+      if (!audio) return;
+      if (audio.error) audio.load();
+      void audio.play().then(() => setListen({ phase: 'live' })).catch(() => scheduleWebReconnect());
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativePlayer, listenerOnAir, preStream, closed, station.id, streamUrl]);
+
+  const openNowPlaying = () => {
+    if (bundled && typeof window !== 'undefined') {
+      try {
+        if (window.history.state?.freq !== 'nowplaying') window.history.pushState({ freq: 'nowplaying' }, '');
+      } catch { /* history unavailable */ }
+    }
+    setNowPlayingOpen(true);
+  };
+
+  const closeNowPlaying = () => {
+    if (bundled && typeof window !== 'undefined') {
+      try {
+        if (window.history.state?.freq === 'nowplaying') {
+          window.history.back();
+          return;
+        }
+      } catch { /* history unavailable */ }
+    }
+    setNowPlayingOpen(false);
+  };
+
+  // Main play button: Retry when the stream is stalled, otherwise play/pause.
+  const handlePrimaryPlay = () => {
+    if (listen.phase === 'reconnecting' || listen.phase === 'offline' || listen.phase === 'error') {
+      retryPlayback();
+      return;
+    }
+    togglePlayback();
+  };
+
+  const retryPlayback = () => {
+    if (closed) return;
+    if (nativePlayer) {
+      setListen({ phase: 'connecting' });
+      if (nativeState.stationId === station.id) retryInNative();
+      else if (!playInNative(station, streamUrl)) setListen({ phase: 'error', error: CATALOG.noAudioProducerMustGoOnAir });
+      return;
+    }
+    webRetryRef.current = 0;
+    setListen({ phase: 'connecting' });
+    playWebAudio(false);
+  };
+
   const playWebAudio = (resumeFromInterruption = false) => {
     const audio = audioRef.current;
     if (!audio || !streamUrl || !listenerOnAir || preStream || closed) return;
@@ -360,11 +497,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       return;
     }
     if (nativePlayer) {
-      setListen(LISTEN_IDLE);
-      if (isPlaying) {
+      if (isActive) {
+        setListen(LISTEN_IDLE);
         pauseInNative();
-      } else if (!playInNative(station, streamUrl)) {
-        setListen({ phase: 'error', error: CATALOG.noAudioProducerMustGoOnAir });
+      } else {
+        if (!playInNative(station, streamUrl)) {
+          setListen({ phase: 'error', error: CATALOG.noAudioProducerMustGoOnAir });
+        } else {
+          setListen({ phase: 'connecting' });
+          if (bundled && typeof window !== 'undefined' && window.innerWidth < 768) openNowPlaying();
+        }
       }
       return;
     }
@@ -376,11 +518,13 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       });
       return;
     }
-    if (isPlaying) {
+    if (isActive) {
+      clearWebRetry();
       pauseWebAudio();
       return;
     }
     playWebAudio(false);
+    if (bundled && typeof window !== 'undefined' && window.innerWidth < 768) openNowPlaying();
   };
 
   // Android APK: keep the native card title/artist in step with the track
@@ -701,20 +845,33 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 onPlaying={() => {
                   webWantPlayRef.current = true;
                   webInterruptedRef.current = false;
+                  webRetryRef.current = 0;
+                  clearWebRetry();
                   setListen((s) => nextListenState(s, { type: 'playing' }));
                   setLockScreenPlaybackState('playing');
                 }}
                 onWaiting={() => setListen((s) => nextListenState(s, { type: 'waiting' }))}
                 onStalled={() => setListen((s) => nextListenState(s, { type: 'waiting' }))}
                 onEnded={() => {
-                  webWantPlayRef.current = false;
+                  if (webWantPlayRef.current) {
+                    scheduleWebReconnect();
+                    return;
+                  }
                   webInterruptedRef.current = false;
                   setListen((s) => nextListenState(s, { type: 'ended' }));
                   setLockScreenPlaybackState('paused');
                 }}
                 onPause={handleWebAudioPause}
                 onError={() => {
-                  webWantPlayRef.current = false;
+                  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    setListen({ phase: 'offline' });
+                    if (webWantPlayRef.current) scheduleWebReconnect();
+                    return;
+                  }
+                  if (webWantPlayRef.current && listenerOnAir) {
+                    scheduleWebReconnect();
+                    return;
+                  }
                   webInterruptedRef.current = false;
                   const mediaError = audioRef.current?.error;
                   setListen((s) => nextListenState(s, { type: 'error', code: mediaError?.code ?? null, message: mediaError?.message }));
@@ -791,11 +948,13 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             </div>
             <button
               type="button"
-              onClick={togglePlayback}
-              aria-label={isPlaying ? 'Pause' : listen.phase === 'connecting' || listen.phase === 'buffering' ? 'Loading' : 'Play'}
+              onClick={handlePrimaryPlay}
+              aria-label={listen.phase === 'reconnecting' || listen.phase === 'offline' || listen.phase === 'error' ? 'Retry' : isActive ? 'Pause' : listen.phase === 'connecting' || listen.phase === 'buffering' ? 'Loading' : 'Play'}
               className={`freq-orb absolute inset-0 m-auto grid h-16 w-16 place-items-center rounded-full shadow-xl transition hover:scale-105 ${isPlaying ? 'opacity-0 group-hover:opacity-100' : ''}`}
             >
-              {isPlaying ? (
+              {isActive && !isPlaying && listen.phase !== 'reconnecting' && listen.phase !== 'offline' ? (
+                <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              ) : isActive ? (
                 <Pause className="h-7 w-7 fill-current" />
               ) : (nativePlayer && nativeState.buffering) || listen.phase === 'connecting' || listen.phase === 'buffering' ? (
                 <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/40 border-t-white" />
@@ -805,10 +964,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             </button>
 
             <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 px-3 pb-2.5 pt-8">
-              <button type="button" onClick={togglePlayback} className="rounded p-1.5 text-white hover:bg-white/15" aria-label={isPlaying ? 'Pause' : 'Play'}>
-                {isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />}
+              <button type="button" onClick={handlePrimaryPlay} className="grid h-11 w-11 place-items-center rounded-full text-white hover:bg-white/15" aria-label={listen.phase === 'reconnecting' || listen.phase === 'offline' || listen.phase === 'error' ? 'Retry' : isActive ? 'Pause' : 'Play'}>
+                {isActive ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />}
               </button>
-              <button type="button" onClick={() => setMuted((m) => !m)} className="rounded p-1.5 text-white hover:bg-white/15" aria-label={muted ? 'Unmute' : 'Mute'}>
+              <button type="button" onClick={() => setMuted((m) => !m)} className="grid h-11 w-11 place-items-center rounded-full text-white hover:bg-white/15" aria-label={muted ? 'Unmute' : 'Mute'}>
                 {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
               </button>
               <input
@@ -823,6 +982,16 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 aria-label="Volume"
                 className="hidden h-1 w-24 cursor-pointer appearance-none rounded-full bg-white/30 accent-white sm:block"
               />
+              {bundled && (
+                <button
+                  type="button"
+                  onClick={openNowPlaying}
+                  className="ml-auto grid h-11 w-11 place-items-center rounded-full text-white hover:bg-white/15"
+                  aria-label="Open full screen now playing"
+                >
+                  <Maximize2 className="h-5 w-5" />
+                </button>
+              )}
               <span className="ml-auto flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-white">
                 {listenerOnAir ? (
                   <>
@@ -835,22 +1004,34 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             </div>
           </div>
           {(listen.phase !== 'idle' || (nativePlayer && nativeState.buffering) || (streamUrl && !isPlaying)) && (
-            <p
-              role={listen.phase === 'error' ? 'alert' : 'status'}
-              className={`px-3 py-1.5 text-xs ${listen.phase === 'error' ? 'bg-tw-live/15 text-[#d6bcbc]' : listen.phase === 'live' ? 'bg-tw-card text-[#6e8a5e]' : 'bg-tw-card text-tw-muted'}`}
+            <div
+              className={`flex items-center gap-2 px-3 py-1.5 text-xs ${
+                listen.phase === 'error' ? 'bg-tw-live/15 text-[#d6bcbc]' : listen.phase === 'live' ? 'bg-tw-card text-[#6e8a5e]' : 'bg-tw-card text-tw-muted'
+              }`}
             >
-              {listen.phase !== 'idle'
-                ? listenStatusText(listen)
-                : nativePlayer && nativeState.buffering
-                  ? listenStatusText({ phase: 'connecting' })
-                  : preStream
-                    ? CATALOG.noAudioUntilOnAir
-                    : streamUrl
-                      ? 'Press play to hear this station.'
-                      : listenerOnAir
-                        ? 'The stream link is not ready yet. Try again in a moment.'
-                        : CATALOG.noAudioProducerMustGoOnAir}
-            </p>
+              <p role={listen.phase === 'error' ? 'alert' : 'status'} className="min-w-0 flex-1 truncate">
+                {listen.phase !== 'idle'
+                  ? `${connectionLabel(listen.phase)} — ${listenStatusText(listen)}`
+                  : nativePlayer && nativeState.buffering
+                    ? listenStatusText({ phase: 'connecting' })
+                    : preStream
+                      ? CATALOG.noAudioUntilOnAir
+                      : streamUrl
+                        ? 'Press play to hear this station.'
+                        : listenerOnAir
+                          ? 'The stream link is not ready yet. Try again in a moment.'
+                          : CATALOG.noAudioProducerMustGoOnAir}
+              </p>
+              {bundled && (listen.phase === 'reconnecting' || listen.phase === 'offline' || listen.phase === 'error') && (
+                <button
+                  type="button"
+                  onClick={retryPlayback}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-freq-neon/50 bg-freq-neon/10 px-3 text-[11px] font-bold text-freq-neon"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Retry
+                </button>
+              )}
+            </div>
           )}
           {listenerOnAir && station.studioWindowClosed && station.studioOnline && (
             <div className="border-t border-freq-neon/25 bg-freq-neon/10 px-3 py-1.5 text-xs font-semibold text-freq-neon">
@@ -861,10 +1042,23 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-2 pt-3 sm:px-4 sm:pb-3 sm:pt-4 md:gap-x-5 md:px-5 md:py-4 lg:items-center lg:gap-6 lg:px-7 lg:py-5">
           <div className="flex min-w-0 flex-1 basis-64 items-start gap-3 md:items-center md:gap-4">
+            {bundled && onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back"
+                className="grid h-11 w-11 shrink-0 place-items-center self-center rounded-full border border-white/10 bg-black/40 text-white active:bg-white/10"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            )}
             <img src={station.avatarUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-tw-live ring-offset-2 ring-offset-tw-bg sm:h-14 sm:w-14 lg:h-16 lg:w-16" />
             <div className="min-w-0">
               <h1 className="truncate text-lg font-bold leading-6 text-tw-text md:text-xl lg:text-2xl lg:font-black lg:tracking-tight">{station.name}</h1>
               <p className="truncate text-sm font-semibold leading-5 text-tw-text lg:text-[15px]">{station.currentTrack ? `Now playing: ${station.currentTrack}` : station.description || (station.showTitle ? `On air: ${station.showTitle}` : 'Live radio station on FREQ.')}</p>
+              {station.showTitle && station.currentTrack && (
+                <p className="truncate text-xs font-semibold leading-5 text-freq-neon">On air: {station.showTitle}</p>
+              )}
               {station.controllerActivity && (
                 <p className="truncate text-xs font-bold leading-5 text-freq-neon">Studio live: {station.controllerActivity}</p>
               )}
@@ -886,7 +1080,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               type="button"
               onClick={() => void onToggleFollow()}
               aria-pressed={following}
-              className={`flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
+              className={`flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
             >
               <Heart className={`h-4 w-4 ${following ? 'fill-current text-freq-live' : ''}`} />
               {following ? 'Following' : 'Follow'}
@@ -897,7 +1091,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               onClick={sendTip}
               aria-label="Send a tip"
               title="Send a tip"
-              className="flex h-9 items-center gap-1.5 rounded-md bg-tw-border px-2.5 text-sm font-semibold text-tw-text hover:bg-tw-hover sm:px-3"
+              className="flex h-11 items-center gap-1.5 rounded-md bg-tw-border px-2.5 text-sm font-semibold text-tw-text hover:bg-tw-hover sm:px-3"
             >
               <DollarSign className="h-4 w-4" /> <span className="hidden sm:inline">Tip</span>
             </button>
@@ -1054,7 +1248,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 type="button"
                 onClick={() => void onToggleFollow()}
                 aria-pressed={following}
-                className={`mt-4 flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
+                className={`mt-4 flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
               >
                 <Heart className={`h-4 w-4 ${following ? 'fill-current text-freq-live' : ''}`} />
                 {following ? 'Following' : 'Follow station'}
@@ -1073,6 +1267,30 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
         <div role="status" className="fixed bottom-20 left-1/2 z-[80] -translate-x-1/2 whitespace-nowrap rounded-full border border-freq-neon/40 bg-[#2a3725] px-4 py-2 text-xs font-bold text-freq-neon shadow-xl lg:bottom-8">
           {betaToast}
         </div>
+      )}
+      {nowPlayingOpen && (
+        <NowPlayingScreen
+          station={station}
+          listen={listen}
+          isPlaying={isPlaying}
+          volume={volume}
+          muted={muted}
+          following={following}
+          onClose={closeNowPlaying}
+          onOpenStation={closeNowPlaying}
+          onTogglePlay={handlePrimaryPlay}
+          onRetry={retryPlayback}
+          onVolume={(value) => {
+            setMuted(false);
+            setVolume(value);
+          }}
+          onToggleMute={() => setMuted((value) => !value)}
+          onToggleFollow={() => void onToggleFollow()}
+          onSendToChat={() => {
+            closeNowPlaying();
+            if (typeof window !== 'undefined' && window.innerWidth < 768) setTab('CHAT');
+          }}
+        />
       )}
     </div>
   );

@@ -83,13 +83,23 @@ internal class FreqNotificationProvider(
 
         val title = metadata.title?.toString()?.takeIf { it.isNotBlank() }
             ?: appContext.getString(R.string.app_name)
-        val text = metadata.artist?.toString()?.takeIf { it.isNotBlank() }
+        val stationLine = metadata.artist?.toString()?.takeIf { it.isNotBlank() }
             ?: appContext.getString(R.string.notification_live_label)
+        val showTitle = metadata.extras?.getString(PlaybackCard.EXTRA_SHOW_TITLE)?.trim().orEmpty()
+        val text = if (showTitle.isNotEmpty()) "$stationLine · On air: $showTitle" else stationLine
+        val status = when {
+            player.isPlaying -> ""
+            PlaybackStatus.offline -> appContext.getString(R.string.notification_offline)
+            PlaybackStatus.reconnecting -> appContext.getString(R.string.notification_reconnecting)
+            player.playbackState == Player.STATE_BUFFERING && player.playWhenReady -> appContext.getString(R.string.notification_connecting)
+            else -> ""
+        }
 
         builder
             .setStyle(style)
             .setContentTitle(title)
             .setContentText(text)
+            .setSubText(status.takeIf { it.isNotBlank() })
             .setContentIntent(mediaSession.sessionActivity)
             .setDeleteIntent(
                 actionFactory.createMediaActionPendingIntent(mediaSession, Player.COMMAND_STOP.toLong()),

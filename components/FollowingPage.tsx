@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, Heart, Radio } from 'lucide-react';
 import type { Station } from '../types';
 import { followedStations, readFollows } from '../lib/follows';
+import { dedupeStations } from '../shared/stationList';
 import { fetchHistory, timeAgo, type PlayItem } from '../services/socialService';
 import { compact } from '../lib/format';
 import StationCard from './StationCard';
@@ -10,6 +11,8 @@ interface Props {
   stations: Station[];
   onTuneIn: (station: Station) => void;
   onBrowse: () => void;
+  onSignIn?: () => void;
+  onOpenDj?: (station: Station) => void;
 }
 
 const FollowingPage: React.FC<Props> = ({ stations, onTuneIn, onBrowse }) => {
@@ -34,7 +37,7 @@ const FollowingPage: React.FC<Props> = ({ stations, onTuneIn, onBrowse }) => {
   }, [load]);
 
   const filtered = activity.filter((play) => (play.stationId && followedUuids.has(play.stationId)) || followedNames.has(play.stationName.toLowerCase()));
-  const suggestions = [...stations].filter((s) => !followedIds.includes(s.id)).sort((a, b) => Number(b.isLive) - Number(a.isLive) || b.listeners - a.listeners).slice(0, 4);
+  const suggestions = dedupeStations<Station>(stations).filter((s) => !followedIds.includes(s.id)).sort((a, b) => Number(b.isLive) - Number(a.isLive) || b.listeners - a.listeners).slice(0, 4);
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 pb-16 pt-5 sm:px-6 lg:px-8">
@@ -72,8 +75,11 @@ const FollowingPage: React.FC<Props> = ({ stations, onTuneIn, onBrowse }) => {
             <p className="p-5 text-sm text-tw-muted">Follow a station to see its plays here.</p>
           ) : state === 'loading' && filtered.length === 0 ? (
             <div className="space-y-2 p-4">{[0, 1, 2].map((row) => <div key={row} className="freq-skeleton h-12 rounded" />)}</div>
-          ) : state === 'error' ? (
-            <p className="p-5 text-sm text-tw-muted">Activity needs the FREQ station API. Check your connection and try again.</p>
+          ) : state === 'error' && filtered.length === 0 ? (
+            <div className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <p role="alert" className="text-sm text-tw-muted">Could not load station activity. Check your connection and try again.</p>
+              <button type="button" onClick={load} className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-freq-neon/50 bg-freq-neon/10 px-4 text-xs font-bold text-freq-neon">Retry</button>
+            </div>
           ) : filtered.length === 0 ? (
             <p className="p-5 text-sm text-tw-muted">No recent plays from your stations yet. When they publish a track, it shows here.</p>
           ) : (
@@ -81,7 +87,7 @@ const FollowingPage: React.FC<Props> = ({ stations, onTuneIn, onBrowse }) => {
               {filtered.slice(0, 20).map((play) => {
                 const station = stations.find((s) => s.name.toLowerCase() === play.stationName.toLowerCase());
                 return (
-                  <li key={play.id} className="flex items-center gap-3 px-4 py-3 hover:bg-tw-hover">
+                  <li key={play.id || `${play.stationId}-${play.playedAt}`} className="flex items-center gap-3 px-4 py-3 hover:bg-tw-hover">
                     <span className="grid h-9 w-9 place-items-center rounded-full bg-tw-side text-freq-neon"><Radio className="h-4 w-4" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] text-tw-muted"><b className="text-tw-text">{play.stationName}</b> played</span>

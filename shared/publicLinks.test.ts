@@ -47,6 +47,13 @@ test('public station stream links use our relay domain, never a stored private o
   assert.equal(publicOrigin('https://freq.themarkkbrandoncollective.workers.dev'), base);
   assert.equal(publicStationShareUrl('abc', 'http://192.168.1.10:8787'), `${PUBLIC_SITE_URL}/?station=abc`);
   assert.equal(publicStationShareUrl('abc', base), `${base}/?station=abc`);
+  // The APK asset host is never a public stream origin.
+  assert.equal(isPublicHost('appassets.androidplatform.net'), false);
+  assert.equal(publicOrigin('https://appassets.androidplatform.net'), PUBLIC_SITE_URL);
+  assert.equal(
+    publicStreamUrl('https://appassets.androidplatform.net/api/relay/stream?station=thefrequency', 'https://appassets.androidplatform.net', 'thefrequency'),
+    `${PUBLIC_SITE_URL}/api/relay/stream?station=thefrequency`,
+  );
 });
 
 test('listener station page has no Station link box, no Connect button and no private IP field', () => {

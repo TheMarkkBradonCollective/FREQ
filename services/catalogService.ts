@@ -1,8 +1,9 @@
 import type { Station } from '../types';
 import { normalizeLiveBreakdown } from '../shared/liveBreakdown';
-import { stationAvatar } from '../lib/stationArt';
-import { api, getSessionToken, isBackendConfigured } from './apiClient';
 import { publicStreamUrl } from '../shared/publicLinks';
+import { dedupeStations } from '../shared/stationList';
+import { stationAvatar } from '../lib/stationArt';
+import { api, apiBase, getSessionToken, isBackendConfigured } from './apiClient';
 
 interface StationRow {
   id: string;
@@ -39,7 +40,13 @@ interface StationRow {
 
 const CACHE_KEY = 'freq.cachedStations';
 
+/** The public FREQ origin for stream links: the baked API base in the APK, the site origin on the web. */
+function streamBase(): string {
+  return apiBase() || (typeof window !== 'undefined' && window.location.hostname !== 'appassets.androidplatform.net' ? window.location.origin : '');
+}
+
 function mapStation(row: StationRow): Station {
+  const relayKey = row.relay_key ? String(row.relay_key).toLowerCase() : undefined;
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -51,18 +58,19 @@ function mapStation(row: StationRow): Station {
     avatarUrl: row.artwork_url || stationAvatar(row.name),
     description: row.description,
     currentTrack: row.current_track ?? undefined,
-    listenUrl: publicStreamUrl(row.listen_url, typeof window !== 'undefined' ? window.location.origin : null, row.relay_key || row.host_name) || undefined,
+    // Public listen link on our own domain from the API. Never a local IP.
+    listenUrl: publicStreamUrl(row.listen_url, streamBase(), relayKey || row.host_name) || undefined,
     showTitle: row.show_title ?? undefined,
     showDescription: row.show_description ?? undefined,
     artworkUrl: row.artwork_url ?? undefined,
     controllerActivity: row.controller_activity ?? undefined,
     visualUrl: row.visual_url ?? undefined,
     visualType: row.visual_type ?? undefined,
-    relayKey: row.relay_key ? String(row.relay_key).toLowerCase() : undefined,
+    relayKey,
     channelSlot: row.channel_slot ? Number(row.channel_slot) : undefined,
     liveBreakdown: row.live_breakdown ? normalizeLiveBreakdown(row.live_breakdown) : undefined,
     phase: row.is_live ? 'on-air' : undefined,
-    premiumStream: Boolean(publicStreamUrl(row.listen_url, typeof window !== 'undefined' ? window.location.origin : null, row.relay_key || row.host_name)),
+    premiumStream: Boolean(publicStreamUrl(row.listen_url, streamBase(), relayKey || row.host_name)),
     driverName: row.driver_name ?? null,
     driverRole: row.driver_role ?? null,
     driverAt: row.driver_at ?? null,
@@ -84,13 +92,15 @@ export function readCachedStations(): Station[] {
     if (!raw) return [];
     const rows = JSON.parse(raw) as unknown;
     if (!Array.isArray(rows)) return [];
-    const origin = typeof window !== 'undefined' ? window.location.origin : null;
-    return rows
-      .filter((row): row is Station => Boolean(row && typeof row === 'object' && typeof (row as Station).id === 'string' && typeof (row as Station).name === 'string'))
-      .map((row) => ({
-        ...row,
-        listenUrl: publicStreamUrl(row.listenUrl, origin, row.relayKey || row.host) || undefined,
-      }));
+    const base = streamBase();
+    return dedupeStations<Station>(
+      rows
+        .filter((row): row is Station => Boolean(row && typeof row === 'object' && typeof (row as Station).id === 'string' && typeof (row as Station).name === 'string'))
+        .map((row) => ({
+          ...row,
+          listenUrl: publicStreamUrl(row.listenUrl, base, row.relayKey || row.host) || undefined,
+        })),
+    );
   } catch {
     return [];
   }
@@ -98,23 +108,41 @@ export function readCachedStations(): Station[] {
 
 function writeCache(stations: Station[]) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(stations.slice(0, 80)));
+    localStorage.setItem(CACHE_KEY, JSON.stringify(dedupeStations<Station>(stations).slice(0, 80)));
   } catch {
     /* storage full or unavailable: skip cache */
   }
 }
 
-/** Stations currently on air. Falls back to the saved catalog when offline. */
-export async function listLiveStations(): Promise<Station[]> {
-  if (!isBackendConfigured()) return readCachedStations();
+export type LiveCatalogResult = {
+  stations: Station[];
+  /** True when the live request failed and saved stations were used. */
+  fromCache: boolean;
+  ok: boolean;
+  error?: string;
+};
+
+/** Load the live catalog and say plainly whether it came from the network or saved rows. */
+export async function loadLiveStations(): Promise<LiveCatalogResult> {
+  if (!isBackendConfigured()) return { stations: readCachedStations(), fromCache: true, ok: false };
   try {
     const data = await api<{ stations: StationRow[] }>('/stations', { auth: false });
-    const rows = (data.stations ?? []).map(mapStation);
+    const rows = dedupeStations<Station>((data.stations ?? []).map(mapStation));
     writeCache(rows);
-    return rows;
-  } catch {
-    return readCachedStations();
+    return { stations: rows, fromCache: false, ok: true };
+  } catch (error) {
+    return {
+      stations: readCachedStations(),
+      fromCache: true,
+      ok: false,
+      error: error instanceof Error ? error.message : 'Can’t reach FREQ. Check your connection and try again.',
+    };
   }
+}
+
+/** Stations currently on air. Falls back to the saved catalog when offline. */
+export async function listLiveStations(): Promise<Station[]> {
+  return (await loadLiveStations()).stations;
 }
 
 /** Create or update the signed-in user's station row. */

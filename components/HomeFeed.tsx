@@ -13,6 +13,8 @@ import { categoryArt, stationThumb } from '../lib/stationArt';
 import { compact, viewers } from '../lib/format';
 import { isBundledListener } from '../lib/clientMode';
 import { isLocalNetworkStation } from '../lib/listenerCatalog';
+import { dedupeStations } from '../shared/stationList';
+import ListenerSkeleton from './ListenerSkeleton';
 
 const bundledShell = isBundledListener();
 
@@ -40,6 +42,7 @@ interface HomeFeedProps {
   query: string;
   category: string | null;
   signedIn: boolean;
+  loading?: boolean;
   onCategory: (name: string | null) => void;
   onTuneIn: (station: Station) => void;
   onBrowse: () => void;
@@ -113,6 +116,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   query,
   category,
   signedIn,
+  loading = false,
   onCategory,
   onTuneIn,
   onBrowse,
@@ -125,8 +129,9 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   liveRow,
 }) => {
   const layout = useLayout();
-  const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
-  const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
+  const uniqueStations = useMemo(() => dedupeStations<Station>(stations), [stations]);
+  const live = useMemo(() => uniqueStations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [uniqueStations]);
+  const offline = useMemo(() => uniqueStations.filter((s) => !s.isLive), [uniqueStations]);
   const liveLocal = useMemo(() => live.filter(isLocalNetworkStation), [live]);
   const liveOnline = useMemo(() => live.filter((s) => !isLocalNetworkStation(s)), [live]);
   const featured = liveLocal[0] ?? liveOnline[0];
@@ -137,6 +142,9 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
     const match = CATEGORIES.find((c) => c.name === category)?.match;
     return match ? live.filter((s) => match.test(`${s.genre} ${s.name}`)) : live;
   }, [live, category]);
+
+  // Listener app: calm skeleton on the first load, never a blank flash.
+  if (loading && bundledShell) return <ListenerSkeleton />;
 
   // Wide screens and tablets use their own layouts. Phones keep the layout below.
   if (layout === 'desktop' || layout === 'tablet') {
@@ -165,7 +173,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
 
   if (tab === 'SEARCH') {
     const q = query.trim().toLowerCase();
-    const results = q ? stations.filter((s) => [s.name, s.host, s.genre, s.description].some((field) => field.toLowerCase().includes(q))) : [];
+    const results = q ? uniqueStations.filter((s) => [s.name, s.host, s.genre, s.description].some((field) => field.toLowerCase().includes(q))) : [];
     return (
       <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
         <h1 className="mb-4 text-2xl font-bold text-tw-text">
@@ -205,7 +213,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
             <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-tw-card px-3 py-1.5 text-xs font-bold text-tw-muted">
               <i className="freq-live-dot" /> {followed.filter((s) => s.isLive).length} of {followed.length} live now
             </p>
-            <Grid stations={followed} onTuneIn={onTuneIn} />
+            <Grid stations={dedupeStations<Station>(followed)} onTuneIn={onTuneIn} />
             {followed.every((s) => !s.isLive) && (
               <p className="mt-4 rounded-xl border border-tw-border bg-tw-card px-4 py-3 text-sm text-tw-muted">
                 None of your stations are on air right now. Follow more stations or check back soon.

@@ -33,10 +33,14 @@ export function isBareIpAddress(hostname: string): boolean {
   return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255);
 }
 
-/** A host we may show publicly: not local/private and not a bare IP. */
+/** Host WebView uses for the files inside the APK. Never a public address. */
+export const APP_ASSET_HOST = 'appassets.androidplatform.net';
+
+/** A host we may show publicly: not local/private, not a bare IP, not the APK asset host. */
 export function isPublicHost(hostname: string): boolean {
   const host = cleanHost(hostname);
   if (!host) return false;
+  if (host === APP_ASSET_HOST) return false;
   return !isPrivateOrLocalHost(host) && !isBareIpAddress(host);
 }
 
