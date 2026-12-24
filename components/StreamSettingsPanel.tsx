@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Radio, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { updateStreamSettings, updateUser } from '../services/authService';
@@ -9,6 +9,7 @@ const StreamSettingsPanel: React.FC = () => {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const saveRef = useRef(false);
   const [bitrate, setBitrate] = useState(user ? String(user.stream.bitrateKbps) : '192');
   const [mount, setMount] = useState(user ? user.stream.mount : '/live/stream.mp3');
   const [stationTitle, setStationTitle] = useState(user ? user.stationName ?? user.displayName : '');
@@ -30,7 +31,8 @@ const StreamSettingsPanel: React.FC = () => {
   }
 
   const save = async () => {
-    if (saving) return;
+    if (saving || saveRef.current) return;
+    saveRef.current = true;
     setError('');
     const safeMount = mount.trim().startsWith('/') ? mount.trim() : `/${mount.trim()}`;
     setSaving(true);
@@ -49,6 +51,7 @@ const StreamSettingsPanel: React.FC = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save stream settings.');
     } finally {
+      saveRef.current = false;
       setSaving(false);
     }
   };

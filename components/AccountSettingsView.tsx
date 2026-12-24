@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowLeft, Save, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { resetPassword, updateUser } from '../services/authService';
@@ -16,11 +16,13 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
   const [saving, setSaving] = useState(false);
   const [resetNote, setResetNote] = useState('');
   const [saveError, setSaveError] = useState('');
+  const saveRef = useRef(false);
 
   if (!user) return null;
 
   const handleSave = async () => {
-    if (saving) return;
+    if (saving || saveRef.current) return;
+    saveRef.current = true;
     setSaveError('');
     const clean = handle.trim().toLowerCase().replace(/^@+/, '');
     if (!/^[a-z0-9_]{3,20}$/.test(clean)) {
@@ -37,6 +39,7 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not save.');
     } finally {
+      saveRef.current = false;
       setSaving(false);
     }
   };

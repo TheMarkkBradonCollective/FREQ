@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowLeft, CreditCard, DollarSign, ExternalLink } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { updateBilling } from '../services/authService';
@@ -29,10 +29,12 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
   const { user, refreshUser } = useAuth();
   const [busyPlan, setBusyPlan] = useState('');
   const [planError, setPlanError] = useState('');
+  const busyRef = useRef(false);
   if (!user) return null;
 
   const selectPlan = async (planId: (typeof PLANS)[number]['id']) => {
-    if (busyPlan) return;
+    if (busyPlan || busyRef.current) return;
+    busyRef.current = true;
     const plan = PLANS.find((p) => p.id === planId)!;
     setBusyPlan(planId);
     setPlanError('');
@@ -48,6 +50,7 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
     } catch (err) {
       setPlanError(err instanceof Error ? err.message : 'Could not save that plan. Try again.');
     } finally {
+      busyRef.current = false;
       setBusyPlan('');
     }
   };

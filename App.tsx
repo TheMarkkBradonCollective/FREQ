@@ -173,12 +173,13 @@ const App: React.FC = () => {
       setCurrentView(AppView.LISTEN);
       return;
     }
-    if (listenerStations.length === 0 || deepLinkRequested.current) return;
-    deepLinkRequested.current = true;
+    if (deepLinkRequested.current) return;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(wanted)) {
-      deepLinkDone.current = true;
+      // Host/relay links need the live catalog loaded before we can say they are dead.
+      if (listenerStations.length > 0) deepLinkDone.current = true;
       return;
     }
+    deepLinkRequested.current = true;
     void getStationById(wanted).then((station) => {
       deepLinkDone.current = true;
       if (!station) return;

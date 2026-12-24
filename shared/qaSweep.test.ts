@@ -18,6 +18,8 @@ test('offline station share links fetch the single station instead of falling ba
   const catalog = read('../services/catalogService.ts');
   assert.match(app, /getStationById/);
   assert.match(app, /deepLinkRequested/);
+  assert.match(app, /deepLinkRequested\.current = true;\s*void getStationById\(wanted\)/);
+  assert.equal(/listenerStations\.length === 0 \|\| deepLinkRequested/.test(app), false);
   assert.match(app, /setActiveStation\(station\)/);
   assert.match(catalog, /export async function getStationById/);
   assert.match(catalog, /\/stations\?station=\$\{encodeURIComponent\(id\)\}/);
@@ -60,6 +62,12 @@ test('year 2026 QA audit guards stay in the source', () => {
 
   const billing = read('../components/BillingView.tsx');
   assert.match(billing, /const \[busyPlan, setBusyPlan\] = useState\(''\);/);
+  assert.match(billing, /const busyRef = useRef\(false\);/);
+  assert.match(billing, /if \(busyPlan \|\| busyRef\.current\) return;/);
+  const accountSettings = read('../components/AccountSettingsView.tsx');
+  assert.match(accountSettings, /const saveRef = useRef\(false\);/);
+  const streamSettings = read('../components/StreamSettingsPanel.tsx');
+  assert.match(streamSettings, /const saveRef = useRef\(false\);/);
   assert.match(billing, /setPlanError\(err instanceof Error/);
   assert.match(billing, /await refreshUser\(\)/);
   assert.match(billing, /disabled=\{user\.billing\.planId === plan\.id \|\| Boolean\(busyPlan\)\}/);
