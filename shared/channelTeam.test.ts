@@ -72,7 +72,7 @@ test('producer gets desk commands only when the owner allows it, and only mixer/
   assert.ok(producerAbilities.can.includes('Watch the live desk and team room'));
   assert.ok(producerAbilities.can.includes('Post in channel chat'));
   assert.ok(producerAbilities.cannot.includes('Use desk commands'));
-  assert.ok(producerAbilities.cannot.includes('Go live or stop the show'));
+  assert.ok(producerAbilities.cannot.includes('Run or stop the show in FREQ Studio'));
   const allowedAbilities = roleAbilities('producer', { commandsAllowed: true });
   assert.ok(allowedAbilities.can.includes('Use desk commands'));
   const moderatorAbilities = roleAbilities('moderator');

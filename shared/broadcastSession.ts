@@ -196,7 +196,7 @@ export function normalizeBroadcast(raw: unknown): BroadcastState {
 
 /** Connected desks must tap Ready. Someone who was assigned and never connected does not block. */
 export function readyBlock(state: BroadcastState, connectedDeskIds: string[], deskLabels: Record<string, string>): string {
-  if (!state.showId) return 'Set up a show before you go on air.';
+  if (!state.showId) return 'Set up a show in FREQ Studio first.';
   if (state.phase === 'day-closed') return 'This station is closed for the day.';
   if (state.phase === 'on-air') return '';
   const missing = connectedDeskIds.filter((id) => !state.ready.includes(id));

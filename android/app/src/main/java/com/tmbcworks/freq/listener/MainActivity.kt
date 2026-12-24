@@ -49,6 +49,7 @@ import java.net.URL
 import java.util.UUID
 import java.util.concurrent.Executors
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * Renders the FREQ listener web UI and forwards playback to [PlaybackService].
@@ -192,6 +193,11 @@ class MainActivity : AppCompatActivity() {
                     request: WebResourceRequest,
                 ): Boolean {
                     val url = request.url.toString()
+                    // Studio/Chromebook desk pages and co-host links belong in the browser, never in this listener.
+                    if (ListenerShellRules.isHostToolUrl(url)) {
+                        openExternalHostTool(url)
+                        return true
+                    }
                     if (
                         url.startsWith("http://") ||
                         url.startsWith("https://") ||
@@ -520,7 +526,19 @@ class MainActivity : AppCompatActivity() {
     inner class NativeBridge {
         @JavascriptInterface
         fun openSettings() {
-            runOnUiThread { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+            runOnUiThread {
+                // Hand the native Hosting section the same account session the web UI uses.
+                webView.evaluateJavascript(
+                    "(function(){try{return localStorage.getItem('freq.session')||''}catch(e){return ''}})()",
+                ) { raw ->
+                    val token = parseJavascriptString(raw)
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_AUTH_TOKEN, token).apply()
+                    startActivity(
+                        Intent(this@MainActivity, SettingsActivity::class.java)
+                            .putExtra(SettingsActivity.EXTRA_AUTH_TOKEN, token),
+                    )
+                }
+            }
         }
 
         @JavascriptInterface
@@ -660,7 +678,7 @@ class MainActivity : AppCompatActivity() {
         }
         val base = if (custom.isNullOrEmpty()) bundledListenerUrl() else custom
         lastBaseTarget = base
-        val target = ListenerDeepLink.urlWithStation(base, stationId)
+        val target = ListenerShellRules.cleanUrl(ListenerDeepLink.urlWithStation(base, stationId))
         lastListenerTarget = target
         webView.loadUrl(target)
     }
@@ -674,7 +692,7 @@ class MainActivity : AppCompatActivity() {
         failurePageVisible = false
         servedBundledDocument = false
         lastBaseTarget = base
-        val target = ListenerDeepLink.urlWithStation(base, stationId)
+        val target = ListenerShellRules.cleanUrl(ListenerDeepLink.urlWithStation(base, stationId))
         lastListenerTarget = target
         webView.loadUrl(target)
     }
@@ -687,6 +705,28 @@ class MainActivity : AppCompatActivity() {
         if (base != lastBaseTarget) {
             webView.clearHistory()
             loadListenerHome()
+        }
+    }
+
+    private fun parseJavascriptString(raw: String?): String {
+        if (raw.isNullOrBlank() || raw == "null") return ""
+        return try {
+            val value = JSONTokener(raw).nextValue()
+            if (value is String) value else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun openExternalHostTool(url: String) {
+        try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        } catch (_: Exception) {
+            Log.w(TAG, "Could not open browser for host page")
         }
     }
 
@@ -788,6 +828,7 @@ class MainActivity : AppCompatActivity() {
             "{\"available\":false,\"playing\":false,\"buffering\":false,\"reconnecting\":false,\"offline\":false,\"connection\":\"idle\",\"stationId\":null,\"error\":null,\"volume\":0.8}"
         const val PREFS = "freq_listener"
         const val KEY_LISTENER_URL = "listener_url"
+        const val KEY_AUTH_TOKEN = "auth_token"
         private const val REQ_NOTIFICATIONS = 1002
     }
 }
