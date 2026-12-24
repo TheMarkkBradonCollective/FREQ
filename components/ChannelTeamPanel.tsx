@@ -29,7 +29,7 @@ interface ChannelTeamPanelProps {
 }
 
 const ROLE_HELP: Array<{ role: InviteRole; title: string; help: string }> = [
-  { role: 'dj', title: 'DJ', help: 'Loads tracks and plays on their deck, can go live, and can use the desk.' },
+  { role: 'dj', title: 'DJ', help: 'Loads tracks and plays on their deck and can use the desk for this channel. This role does not approve them to host their own station.' },
   { role: 'producer', title: 'Producer', help: 'Watches and chats. Desk commands only if you allow them.' },
   { role: 'moderator', title: 'Moderator', help: 'Clears chat and drops song requests.' },
 ];

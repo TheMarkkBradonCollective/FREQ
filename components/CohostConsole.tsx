@@ -280,7 +280,7 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
 
   const act = async (kind: string, payload: Record<string, unknown> = {}) => {
     if (!canRunCommand(role, kind)) {
-      setActionError('Producer role is read + chat only. Deck, mix, FX and Go Live controls are locked.');
+      setActionError('Producer role is read + chat only. Deck, mix and FX controls are locked.');
       return;
     }
     if (!state?.studioOnline) {
@@ -376,7 +376,6 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
 
   const station = state.station;
   const myKey = `user:${state.member.userId}`;
-  const canGoLive = canRunCommand(role, 'relay.start');
   const streamLabel = liveNow ? 'ON AIR' : snapshot.streamState === 'starting' ? 'STARTING…' : 'OFF AIR';
 
   return (
@@ -414,7 +413,7 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-[11px] sm:px-5">
           {!studioOnline && (
             <span className="w-full rounded-lg border border-[#c48080]/45 bg-[#c48080]/10 px-3 py-2 font-semibold text-[#e2b7b7]">
-              Owner Studio is offline. The stream is stopped and deck, mix and Go Live controls are off until the owner opens FREQ Studio again. You can still read and post in chat.
+              Owner Studio is offline. The stream is stopped and deck and mix controls are off until the owner opens FREQ Studio again. You can still read and post in chat.
             </span>
           )}
           {studioOnline && state.studioWindowClosed && (
@@ -433,7 +432,7 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
         <div className="flex min-w-0 flex-col gap-4">
           {role === 'producer' && (
             <div className="rounded-xl border border-tw-border bg-tw-card px-4 py-3 text-xs leading-relaxed text-tw-muted">
-              <b className="text-tw-text">Producer role: read + chat only.</b> You can see Deck A/B, mixer and controller state, read the station page and post in live chat. Deck, FX, mix and Go Live controls are locked by the owner.
+              <b className="text-tw-text">Producer role: read + chat only.</b> You can see Deck A/B, mixer and controller state, read the station page and post in live chat. Deck, FX and mix controls are locked by the owner.
             </div>
           )}
 
@@ -443,35 +442,13 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
           </div>
 
           <section className="rounded-2xl border border-tw-border bg-tw-card p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-tw-muted">Live relay</div>
-                <div className="text-sm font-bold text-tw-text">
-                  {liveNow ? 'Station is on air' : snapshot.streamState === 'starting' ? 'Relay is starting…' : 'Station is off air'}
-                  <span className="ml-2 font-mono text-xs text-tw-muted">{snapshot.streamState}</span>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={controlsDisabled || !canGoLive || busy.startsWith('relay.start') || liveNow}
-                  onClick={() => void act('relay.start')}
-                  className="h-11 min-w-[104px] rounded-xl bg-freq-neon px-4 text-sm font-black text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  Go Live
-                </button>
-                <button
-                  type="button"
-                  disabled={controlsDisabled || !canGoLive || busy.startsWith('relay.stop') || !liveNow}
-                  onClick={() => void act('relay.stop')}
-                  className="h-11 min-w-[104px] rounded-xl border border-[#c48080]/55 bg-[#c48080]/10 px-4 text-sm font-bold text-[#e2b7b7] transition hover:bg-[#c48080]/20 disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  Go Off Air
-                </button>
-              </div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-tw-muted">Live relay</div>
+            <div className="mt-1 text-sm font-bold text-tw-text">
+              {liveNow ? 'Station is on air' : snapshot.streamState === 'starting' ? 'Relay is starting…' : 'Station is off air'}
+              <span className="ml-2 font-mono text-xs text-tw-muted">{snapshot.streamState}</span>
             </div>
-            <p className="text-[11px] leading-relaxed text-tw-muted">
-              Go Live starts the same public relay the owner uses, so listeners hear the Studio mix from the owner PC even when the owner is away from the desk. Last transport action wins if two co-hosts press at once.
+            <p className="mt-1 text-[11px] leading-relaxed text-tw-muted">
+              The stream starts and stops in FREQ Studio on the host's computer, never from this website.
             </p>
           </section>
 

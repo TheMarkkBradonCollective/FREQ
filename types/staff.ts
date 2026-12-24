@@ -53,6 +53,7 @@ export type StaffPermission =
   | 'mod.users'
   | 'admin.users'
   | 'admin.billing'
+  | 'hosting.review'
   | 'manager.teams'
   | 'director.policy'
   | 'founder.all';
@@ -60,7 +61,7 @@ export type StaffPermission =
 const ROLE_PERMISSIONS: Record<StaffRole, StaffPermission[]> = {
   support: ['staff.view_self', 'support.tickets'],
   moderator: ['staff.view_self', 'support.tickets', 'mod.chat', 'mod.users'],
-  admin: ['staff.view_self', 'staff.view_roster', 'support.tickets', 'mod.chat', 'mod.users', 'admin.users', 'admin.billing'],
+  admin: ['staff.view_self', 'staff.view_roster', 'support.tickets', 'mod.chat', 'mod.users', 'admin.users', 'admin.billing', 'hosting.review'],
   manager: [
     'staff.view_self',
     'staff.view_roster',
@@ -70,6 +71,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, StaffPermission[]> = {
     'mod.users',
     'admin.users',
     'admin.billing',
+    'hosting.review',
     'manager.teams',
   ],
   director: [
@@ -81,6 +83,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, StaffPermission[]> = {
     'mod.users',
     'admin.users',
     'admin.billing',
+    'hosting.review',
     'manager.teams',
     'director.policy',
   ],

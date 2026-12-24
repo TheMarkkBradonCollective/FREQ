@@ -317,3 +317,14 @@ create table if not exists channel_host_history (
   created_at timestamptz not null default now()
 );
 create index if not exists channel_host_history_station_idx on channel_host_history(station_id, started_at desc);
+
+create table if not exists hosting_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null unique references profiles(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'declined')),
+  requested_at timestamptz not null default now(),
+  reviewed_by uuid references profiles(id) on delete set null,
+  reviewed_at timestamptz,
+  note text
+);
+create index if not exists hosting_requests_status_idx on hosting_requests(status, requested_at);

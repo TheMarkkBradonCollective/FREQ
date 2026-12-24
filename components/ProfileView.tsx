@@ -56,7 +56,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ hasStation, onNavigate, onSig
           {user && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               <span className="rounded-full bg-tw-border px-2.5 py-0.5 text-xs font-semibold text-tw-muted">{user.billing.planLabel}</span>
-              {hasStation && <span className="rounded-full bg-tw-purple/20 px-2.5 py-0.5 text-xs font-semibold text-tw-purple-l">Broadcaster</span>}
+              {hasStation && <span className="rounded-full bg-freq-neon/15 px-2.5 py-0.5 text-xs font-semibold text-freq-neon">Host</span>}
               {isStaff && staffRole && (
                 <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${staffBadgeClass(staffRole)}`}>
                   {user.staff?.title ?? STAFF_ROLE_LABEL[staffRole]}
@@ -90,7 +90,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ hasStation, onNavigate, onSig
         )}
         {user && (
           <>
-            <Row icon={Settings} label="Account settings" onClick={() => onNavigate(AppView.ACCOUNT)} />
+            <Row icon={Settings} label="Settings" hint="Profile, login and hosting" onClick={() => onNavigate(AppView.ACCOUNT)} />
             <Row icon={CreditCard} label="Billing & plans" onClick={() => onNavigate(AppView.BILLING)} />
             {isStaff && (
               <Row icon={Shield} label="Staff console" hint="Support, moderation, and team tools" tone="accent" onClick={() => onNavigate(AppView.STAFF)} />

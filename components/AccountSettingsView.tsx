@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ArrowLeft, Save, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { resetPassword, updateUser } from '../services/authService';
+import HostingPanel from './HostingPanel';
 
 interface AccountSettingsViewProps {
   onBack: () => void;
@@ -49,8 +50,10 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
       <button onClick={onBack} className="flex items-center gap-2 text-tw-text hover:text-white mb-6">
         <ArrowLeft className="w-5 h-5" /> Back
       </button>
-      <h1 className="text-3xl font-black tracking-tighter mb-2">Account settings</h1>
-      <p className="text-tw-text text-sm mb-8">Profile and login details for your FREQ account.</p>
+      <h1 className="text-3xl font-black tracking-tighter mb-2">Settings</h1>
+      <p className="text-tw-text text-sm mb-8">Profile, login and hosting for your FREQ account.</p>
+
+      <HostingPanel />
 
       <div className="bg-tw-card border border-tw-border rounded-xl p-6 space-y-4">
         <div className="flex items-center gap-4 mb-4">

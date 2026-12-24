@@ -2,7 +2,7 @@ import React from 'react';
 import { Radio, Smartphone } from 'lucide-react';
 import ChannelKindBadge from './ChannelKindBadge';
 import { CHANNEL_SPECS } from '../lib/channelKind';
-import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
+import { CATALOG } from '../shared/broadcastLanguage';
 
 interface ListenerLocalConnectProps {
   onOpenProfile: () => void;
@@ -17,7 +17,7 @@ const ListenerLocalConnect: React.FC<ListenerLocalConnectProps> = ({ onOpenProfi
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#6e8a5e]/35 bg-[#6e8a5e]/10 px-4 py-3 text-sm text-tw-text">
         <ChannelKindBadge kind="local" />
         <span>
-          <strong className="font-semibold">Listen on your WiFi.</strong> Open FREQ Producer Studio to open the pre-stream page or listen to the station on air. Scroll down for{' '}
+          <strong className="font-semibold">Listen on your WiFi.</strong> Open FREQ Studio on the host laptop to open the pre-stream page or listen to the station on air. Scroll down for{' '}
           <strong className="font-semibold">{CATALOG.onlineStationsOnAir.toLowerCase()}</strong> from the public site.
         </span>
       </div>
@@ -28,10 +28,9 @@ const ListenerLocalConnect: React.FC<ListenerLocalConnectProps> = ({ onOpenProfi
             <Radio className="h-6 w-6" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-bold text-tw-text">Connect to FREQ Host Studio (EXE → APK)</h2>
+            <h2 className="text-base font-bold text-tw-text">Connect to FREQ Studio (laptop → phone)</h2>
             <p className="mt-1 text-sm leading-relaxed text-tw-muted">
-              On the host PC, open <strong className="text-tw-text">FREQ Host Studio</strong> and press{' '}
-              <strong className="text-tw-text">{BROADCAST.goOnAir}</strong>. Copy the Wi‑Fi link from the top bar.
+              On the host laptop, open <strong className="text-tw-text">FREQ Studio</strong> and start the stream there. Copy the Wi‑Fi link from the top bar.
             </p>
             <p className="mt-2 text-sm leading-relaxed text-tw-muted">
               <strong className="text-tw-text">Recommended:</strong> paste that link in{' '}

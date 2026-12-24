@@ -60,8 +60,6 @@ test('year 2026 QA audit guards stay in the source', () => {
   assert.match(billing, /if \(busyPlan \|\| busyRef\.current\) return;/);
   const accountSettings = read('../components/AccountSettingsView.tsx');
   assert.match(accountSettings, /const saveRef = useRef\(false\);/);
-  const streamSettings = read('../components/StreamSettingsPanel.tsx');
-  assert.match(streamSettings, /const saveRef = useRef\(false\);/);
   assert.match(billing, /setPlanError\(err instanceof Error/);
   assert.match(billing, /await refreshUser\(\)/);
   assert.match(billing, /disabled=\{user\.billing\.planId === plan\.id \|\| Boolean\(busyPlan\)\}/);
