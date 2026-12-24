@@ -30,7 +30,7 @@ Both DDJ-RB and DDJ-1000 use USB channels 1/2 for main audio and 3/4 for PHONES,
 
 ## Tests and build
 
-- Shared tests: **154 pass** (`node --test shared/*.test.ts`), including release version 1.4.18 checks.
+- Shared tests: **168 pass** (`node --test shared/*.test.ts`), including release version 1.4.18 checks and the website/Chromebook shared tests merged from main.
 - Desktop tests: **145 pass** (`node --test desktop/tests/*.test.ts`), including new tests for device channel mapping (4ch, 2ch, 6ch, shared vs exclusive), DDJ-RB/DDJ-1000 channel-shortage guidance, native and fallback route resolution, helper JSON list/ready/error protocol, calibration value clamping/maths and per-profile save/export/import, MIDI engine calibration, learnable `mastercue`, and electron-builder/helper packaging config.
 - Desktop TypeScript check: **pass** (`npx tsc --noEmit -p desktop/tsconfig.json`).
 - Desktop build: **pass** (`npm --prefix desktop run build`, renderer + Electron main + preload); root `npm run build` also run.
