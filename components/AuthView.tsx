@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Radio } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { EmailConfirmationRequired } from '../services/authService';
+import { MIN_PASSWORD_LENGTH, PASSWORD_MIN_ERROR, PASSWORD_MIN_HINT, PASSWORD_MIN_PLACEHOLDER } from '../shared/passwordRules';
 
 interface AuthViewProps {
   onClose: () => void;
@@ -18,6 +19,12 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError('');
+    setNotice('');
+  }, [initialMode]);
 
   const switchMode = (next: 'signin' | 'signup') => {
     setMode(next);
@@ -37,8 +44,8 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
       setError('Enter a display name so listeners know who you are.');
       return;
     }
-    if (password.length < 6) {
-      setError('Use at least 6 characters for your password.');
+    if (mode === 'signup' && password.length < MIN_PASSWORD_LENGTH) {
+      setError(PASSWORD_MIN_ERROR);
       return;
     }
     setBusy(true);
@@ -137,10 +144,10 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
+                placeholder={mode === 'signup' ? PASSWORD_MIN_PLACEHOLDER : 'Your password'}
                 className="w-full rounded-xl border border-white/10 bg-black/50 p-3 pr-12 text-white outline-none transition placeholder:text-tw-muted/60 focus:border-freq-neon"
                 required
-                minLength={6}
+                minLength={mode === 'signup' ? MIN_PASSWORD_LENGTH : undefined}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 aria-describedby="auth-password-hint"
               />
@@ -155,7 +162,7 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
               </button>
             </div>
             <p id="auth-password-hint" className="mt-1 text-xs text-tw-muted">
-              {mode === 'signup' ? 'Use at least 6 characters.' : 'Passwords are case sensitive.'}
+              {mode === 'signup' ? PASSWORD_MIN_HINT : 'Passwords are case sensitive.'}
             </p>
           </div>
           {notice && <p role="status" className="rounded-lg border border-freq-neon/30 bg-freq-neon/10 px-3 py-2 text-sm text-freq-neon">{notice}</p>}

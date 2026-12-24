@@ -12,6 +12,7 @@ import { handleCohostRequest } from '../functions/api/cohost.ts';
 const stationId = '11111111-1111-4111-8111-111111111111';
 const ownerId = '22222222-2222-4222-8222-222222222222';
 const listenerId = '33333333-3333-4333-8333-333333333333';
+const moderatorId = '55555555-5555-4555-8555-555555555555';
 const requestId = '44444444-4444-4444-8444-444444444444';
 
 const snapshot = {
@@ -73,6 +74,8 @@ type FakeState = {
   rateCount: number;
   queries: string[];
   newRequestId: string;
+  teamModeratorId: string | null;
+  invite: Row | null;
 };
 
 class FakeHttpError extends Error {
@@ -87,6 +90,7 @@ class FakeHttpError extends Error {
 
 function profileFor(uid: string): Row {
   if (uid === ownerId) return { id: ownerId, email: 'owner@freq.test', display_name: 'DJ Markk', handle: 'markk' };
+  if (uid === moderatorId) return { id: moderatorId, email: 'mod@freq.test', display_name: 'Mod M', handle: 'mod' };
   return { id: listenerId, email: 'listener@freq.test', display_name: 'Listener', handle: 'listener' };
 }
 
@@ -107,6 +111,8 @@ function baseState(overrides: Partial<FakeState> = {}): FakeState {
     rateCount: 0,
     queries: [],
     newRequestId: requestId,
+    teamModeratorId: null,
+    invite: null,
     ...overrides,
   };
 }
@@ -148,6 +154,13 @@ function makeSql(state: FakeState) {
     if (/^insert into station_chat_messages/.test(text)) {
       state.chatLines.push(String(values[4]));
       return Promise.resolve([]);
+    }
+    if (/from station_cohost_invites i join stations s/.test(text)) {
+      return Promise.resolve(state.invite ? [state.invite] : []);
+    }
+    if (/^select s\.owner_id, m\.role, m\.commands_allowed from stations s left join channel_team_members/.test(text)) {
+      const role = state.teamModeratorId && values[0] === state.teamModeratorId ? 'moderator' : null;
+      return Promise.resolve([{ owner_id: ownerId, role, commands_allowed: false }]);
     }
     if (/^select \* from station_song_requests/.test(text)) {
       return Promise.resolve(state.requests.filter((row) => row.station_id === values[0]).slice().sort((a, b) => b.created_at - a.created_at));
@@ -300,4 +313,42 @@ test('API: host sees requester and track, accepts or dismisses, and only the own
   state.signedIn = false;
   const signedOut = await call(state, 'POST', '/station-song-requests', { stationId, trackId: 'track-2' });
   assert.equal(signedOut.status, 401);
+});
+
+test('API: a moderator who resolves a song request is recorded as resolved_by, not the owner', async () => {
+  const state = baseState({ teamModeratorId: moderatorId });
+  state.station.song_requests_enabled = true;
+  const posted = await call(state, 'POST', '/station-song-requests', { stationId, trackId: 'track-1' });
+  assert.equal(posted.status, 201);
+  state.viewerUid = moderatorId;
+  const hostList = await call(state, 'GET', `/station-song-requests/host?stationId=${stationId}`);
+  assert.equal(hostList.status, 200);
+  const resolved = await call(state, 'POST', '/station-song-requests/resolve', { stationId, requestId, action: 'accept' });
+  assert.equal(resolved.status, 200);
+  assert.equal(state.requests[0].resolved_by, moderatorId);
+  assert.equal(resolved.data.request.status, 'accepted');
+});
+
+test('API: public invite preview never exposes the target email or handle', async () => {
+  const state = baseState({
+    invite: {
+      id: 'invite-1',
+      station_id: stationId,
+      station_name: 'TheFrequency',
+      station_artwork: null,
+      token_hash: 'hash',
+      role: 'cohost',
+      target: 'private@example.com',
+      max_uses: 1,
+      use_count: 0,
+      expires_at: new Date(Date.now() + 3600_000).toISOString(),
+      revoked_at: null,
+    },
+  });
+  const res = await call(state, 'GET', '/cohost/invite?token=secret-token');
+  assert.equal(res.status, 200);
+  assert.equal(res.data.valid, true);
+  assert.equal('target' in res.data, false);
+  assert.equal(JSON.stringify(res.data).includes('private@example.com'), false);
+  assert.equal(res.data.stationName, 'TheFrequency');
 });

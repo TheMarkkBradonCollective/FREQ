@@ -11,6 +11,7 @@ import { MAX_CHANNELS } from '../shared/liveBreakdown.ts';
 import type { UserAccount } from '../types/user.ts';
 import { EmailConfirmationRequired, loadCurrentUser, signIn, signUp } from '../services/authService.ts';
 import { isBackendConfigured } from '../services/apiClient.ts';
+import { MIN_PASSWORD_LENGTH, PASSWORD_MIN_ERROR, PASSWORD_MIN_PLACEHOLDER } from '../shared/passwordRules.ts';
 import {
   createChannel,
   rememberSelectedChannel,
@@ -103,8 +104,8 @@ const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) 
       setAuthError('Enter a display name so listeners know who you are.');
       return;
     }
-    if (authPassword.length < 6) {
-      setAuthError('Use at least 6 characters for your password.');
+    if (authMode === 'signup' && authPassword.length < MIN_PASSWORD_LENGTH) {
+      setAuthError(PASSWORD_MIN_ERROR);
       return;
     }
     setAuthBusy(true);
@@ -302,7 +303,7 @@ const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) 
             value={authPassword}
             onChange={(event) => setAuthPassword(event.target.value)}
             className={inputClass}
-            placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Your password'}
+            placeholder={authMode === 'signup' ? PASSWORD_MIN_PLACEHOLDER : 'Your password'}
             autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
           />
         </label>

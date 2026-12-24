@@ -30,18 +30,28 @@ export const StationOwnerCohosts: React.FC<{ stationId: string }> = ({ stationId
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
+  const stationRef = useRef(stationId);
+  stationRef.current = stationId;
 
   const refresh = useCallback(async () => {
+    const target = stationId;
     try {
-      const next = await fetchOwnerOverview(stationId);
+      const next = await fetchOwnerOverview(target);
+      if (stationRef.current !== target) return;
       setOverview(next);
       setError('');
     } catch (err) {
+      if (stationRef.current !== target) return;
       setError(err instanceof Error ? err.message : 'Could not load the co-host panel.');
     }
   }, [stationId]);
 
   useEffect(() => {
+    setOverview(null);
+    setError('');
+    setLink('');
+    setTarget('');
+    setCopied(false);
     void refresh();
     const timer = window.setInterval(() => { void refresh(); }, 3000);
     return () => window.clearInterval(timer);

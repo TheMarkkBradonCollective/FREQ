@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Radio, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { updateStreamSettings, updateUser } from '../services/authService';
@@ -7,28 +7,50 @@ import { PLATFORM } from '../constants/platform';
 const StreamSettingsPanel: React.FC = () => {
   const { user, refreshUser } = useAuth();
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [bitrate, setBitrate] = useState(user ? String(user.stream.bitrateKbps) : '192');
+  const [mount, setMount] = useState(user ? user.stream.mount : '/live/stream.mp3');
+  const [stationTitle, setStationTitle] = useState(user ? user.stationName ?? user.displayName : '');
+
+  const userId = user?.id ?? '';
+  useEffect(() => {
+    if (!user) return;
+    setBitrate(String(user.stream.bitrateKbps));
+    setMount(user.stream.mount);
+    setStationTitle(user.stationName ?? user.displayName);
+    // Only reseed when the signed-in account changes, not after every save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
   if (!user) {
     return (
       <p className="text-tw-text text-sm">Sign in to configure stream settings for the desktop broadcaster.</p>
     );
   }
 
-  const [bitrate, setBitrate] = useState(String(user.stream.bitrateKbps));
-  const [mount, setMount] = useState(user.stream.mount);
-  const [stationTitle, setStationTitle] = useState(user.stationName ?? user.displayName);
-
   const save = async () => {
-    await updateStreamSettings({
-      bitrateKbps: Number(bitrate) || 192,
-      mount: mount.startsWith('/') ? mount : `/${mount}`,
-      publicListenUrl: `https://listen.freq.radio${mount.startsWith('/') ? mount : `/${mount}`}`,
-    });
-    if (stationTitle !== user.stationName) {
-      await updateUser({ stationName: stationTitle });
+    if (saving) return;
+    setError('');
+    const safeMount = mount.trim().startsWith('/') ? mount.trim() : `/${mount.trim()}`;
+    setSaving(true);
+    try {
+      await updateStreamSettings({
+        bitrateKbps: Number(bitrate) || 192,
+        mount: safeMount,
+        publicListenUrl: `https://listen.freq.radio${safeMount}`,
+      });
+      if (stationTitle !== user.stationName) {
+        await updateUser({ stationName: stationTitle });
+      }
+      await refreshUser();
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save stream settings.');
+    } finally {
+      setSaving(false);
     }
-    refreshUser();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
   };
 
   return (
@@ -79,11 +101,14 @@ const StreamSettingsPanel: React.FC = () => {
             </p>
           )}
         </div>
+        {error && <p role="alert" className="rounded-lg border border-[#c48080]/45 bg-[#c48080]/10 px-3 py-2 text-xs text-[#e2b7b7]">{error}</p>}
         <button
-          onClick={save}
-          className="flex items-center gap-2 px-6 py-2 bg-white text-black font-bold rounded-lg hover:bg-freq-neon"
+          type="button"
+          onClick={() => void save()}
+          disabled={saving}
+          className="flex items-center gap-2 px-6 py-2 bg-white text-black font-bold rounded-lg hover:bg-freq-neon disabled:opacity-50"
         >
-          <Save className="w-4 h-4" /> {saved ? 'Saved' : 'Save stream settings'}
+          <Save className="w-4 h-4" /> {saving ? 'Saving…' : saved ? 'Saved' : 'Save stream settings'}
         </button>
       </div>
     </div>

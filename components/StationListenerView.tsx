@@ -222,7 +222,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   useEffect(() => {
     setFollowing(readFollows().includes(stationId));
     setStats(null);
-  }, [stationId]);
+    setOptimisticChats([]);
+    setChatError(null);
+    setVoted(null);
+    setPoll(localBeta ? freshLocalBetaPoll() : INITIAL_POLL);
+    setMessages(localBeta ? localBetaWelcomeChat() : []);
+  }, [stationId, localBeta, cloudChat]);
 
   // Never spin on Buffering forever: if the stream does not start in time, stop and say why.
   useEffect(() => {
@@ -578,8 +583,10 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   useEffect(() => {
     const root = host || (servedByStudioWifi() ? window.location.origin : '');
+    let dead = false;
+    let cloudTimer = 0;
+    let localTimer = 0;
     if (cloudChat) {
-      let dead = false;
       const tickCloud = () => {
         void fetchStationChat(station.id)
           .then((lines) => {
@@ -589,32 +596,32 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           .catch(() => undefined);
       };
       tickCloud();
-      const cloudTimer = window.setInterval(tickCloud, 2000);
-      return () => {
-        dead = true;
-        window.clearInterval(cloudTimer);
+      cloudTimer = window.setInterval(tickCloud, 2000);
+    } else if (root) {
+      const tick = () => {
+        void fetch(`${root}/api/chat`)
+          .then((response) => (response.ok ? response.json() : null))
+          .then((body: { messages?: { id: string; user: string; text: string; from?: string }[] } | null) => {
+            if (dead || !body?.messages) return;
+            setMessages(body.messages.map((line) => ({
+              id: line.id,
+              user: line.user,
+              text: line.text,
+              timestamp: new Date(),
+              isHost: line.from === 'producer',
+              color: line.from === 'producer' ? '#adc899' : '#9aa394',
+            })));
+          })
+          .catch(() => undefined);
       };
+      tick();
+      localTimer = window.setInterval(tick, 2000);
     }
-    if (!root) return;
-    const tick = () => {
-      void fetch(`${root}/api/chat`)
-        .then((response) => (response.ok ? response.json() : null))
-        .then((body: { messages?: { id: string; user: string; text: string; from?: string }[] } | null) => {
-          if (!body?.messages) return;
-          setMessages(body.messages.map((line) => ({
-            id: line.id,
-            user: line.user,
-            text: line.text,
-            timestamp: new Date(),
-            isHost: line.from === 'producer',
-            color: line.from === 'producer' ? '#adc899' : '#9aa394',
-          })));
-        })
-        .catch(() => undefined);
+    return () => {
+      dead = true;
+      if (cloudTimer) window.clearInterval(cloudTimer);
+      if (localTimer) window.clearInterval(localTimer);
     };
-    tick();
-    const timer = window.setInterval(tick, 2000);
-    return () => window.clearInterval(timer);
   }, [host, cloudChat, station.id]);
 
   const vote = (index: number) => {

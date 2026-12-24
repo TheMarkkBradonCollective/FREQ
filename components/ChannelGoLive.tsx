@@ -24,6 +24,7 @@ import {
 } from '../services/channelService';
 import { useAuth } from '../context/AuthContext';
 import { EmailConfirmationRequired } from '../services/authService';
+import { MIN_PASSWORD_LENGTH, PASSWORD_MIN_ERROR, PASSWORD_MIN_PLACEHOLDER } from '../shared/passwordRules';
 
 interface HostChannelBarProps {
   signedIn: boolean;
@@ -146,8 +147,8 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
       setAuthError('Enter a display name so listeners know who you are.');
       return;
     }
-    if (authPassword.length < 6) {
-      setAuthError('Use at least 6 characters for your password.');
+    if (authMode === 'signup' && authPassword.length < MIN_PASSWORD_LENGTH) {
+      setAuthError(PASSWORD_MIN_ERROR);
       return;
     }
     setAuthBusy(true);
@@ -426,7 +427,7 @@ export const HostChannelBar: React.FC<HostChannelBarProps> = ({
                       type="password"
                       value={authPassword}
                       onChange={(event) => setAuthPassword(event.target.value)}
-                      placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Your password'}
+                      placeholder={authMode === 'signup' ? PASSWORD_MIN_PLACEHOLDER : 'Your password'}
                       autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                       className="h-10 w-full rounded-xl border border-tw-border bg-black px-3 text-sm text-white placeholder:text-tw-muted focus:border-freq-neon focus:outline-none"
                     />

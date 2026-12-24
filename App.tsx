@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppView, Station, AppNotification } from './types';
-import { listLiveStations } from './services/catalogService';
+import { getStationById, listLiveStations } from './services/catalogService';
 import BroadcasterStudio from './components/BroadcasterStudio';
 import StationListenerView from './components/StationListenerView';
 import DesktopBroadcastControls from './components/DesktopBroadcastControls';
@@ -144,17 +144,33 @@ const App: React.FC = () => {
   const localNetworkStation = useLocalNetworkStation(bundledListener);
   const listenerStations = buildListenerHomeCatalog(localNetworkStation, liveStations);
 
-  // Shareable station links: /?station=<id> opens that station straight away.
+  // Shareable station links: /?station=<id> opens that station straight away,
+  // including an offline station that is not in the live catalog.
   const deepLinkDone = useRef(false);
+  const deepLinkRequested = useRef(false);
   useEffect(() => {
     if (deepLinkDone.current) return;
-    const wanted = new URLSearchParams(window.location.search).get('station');
-    if (!wanted || listenerStations.length === 0) return;
+    const wanted = (new URLSearchParams(window.location.search).get('station') || '').trim();
+    if (!wanted) return;
     const match = listenerStations.find((station) => station.id === wanted || station.host === wanted || station.relayKey === wanted);
-    if (!match) return;
-    deepLinkDone.current = true;
-    setActiveStation(match);
-    setCurrentView(AppView.LISTEN);
+    if (match) {
+      deepLinkDone.current = true;
+      setActiveStation(match);
+      setCurrentView(AppView.LISTEN);
+      return;
+    }
+    if (listenerStations.length === 0 || deepLinkRequested.current) return;
+    deepLinkRequested.current = true;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(wanted)) {
+      deepLinkDone.current = true;
+      return;
+    }
+    void getStationById(wanted).then((station) => {
+      deepLinkDone.current = true;
+      if (!station) return;
+      setActiveStation(station);
+      setCurrentView(AppView.LISTEN);
+    });
   }, [listenerStations]);
 
   useEffect(() => {

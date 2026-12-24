@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowLeft, CreditCard, DollarSign, ExternalLink } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { updateBilling } from '../services/authService';
@@ -27,18 +27,29 @@ const PLANS = [
 
 const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
   const { user, refreshUser } = useAuth();
+  const [busyPlan, setBusyPlan] = useState('');
+  const [planError, setPlanError] = useState('');
   if (!user) return null;
 
   const selectPlan = async (planId: (typeof PLANS)[number]['id']) => {
+    if (busyPlan) return;
     const plan = PLANS.find((p) => p.id === planId)!;
-    await updateBilling({
-      planId,
-      planLabel: plan.name,
-      status: planId === 'free' ? 'active' : 'trialing',
-      renewsAt: planId === 'free' ? null : new Date(Date.now() + 30 * 86400000).toISOString(),
-      paymentMethodLast4: planId === 'free' ? null : '4242',
-    });
-    refreshUser();
+    setBusyPlan(planId);
+    setPlanError('');
+    try {
+      await updateBilling({
+        planId,
+        planLabel: plan.name,
+        status: planId === 'free' ? 'active' : 'trialing',
+        renewsAt: planId === 'free' ? null : new Date(Date.now() + 30 * 86400000).toISOString(),
+        paymentMethodLast4: planId === 'free' ? null : '4242',
+      });
+      await refreshUser();
+    } catch (err) {
+      setPlanError(err instanceof Error ? err.message : 'Could not save that plan. Try again.');
+    } finally {
+      setBusyPlan('');
+    }
   };
 
   return (
@@ -82,14 +93,16 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
             </ul>
             <button
               onClick={() => selectPlan(plan.id)}
-              disabled={user.billing.planId === plan.id}
+              disabled={user.billing.planId === plan.id || Boolean(busyPlan)}
               className="w-full py-2 text-sm font-bold rounded-lg border border-tw-border hover:border-freq-neon disabled:opacity-50"
             >
-              {user.billing.planId === plan.id ? 'Current' : 'Select'}
+              {busyPlan === plan.id ? 'Saving…' : user.billing.planId === plan.id ? 'Current' : 'Select'}
             </button>
           </div>
         ))}
       </div>
+
+      {planError && <p role="alert" className="mb-6 rounded-lg border border-[#c48080]/45 bg-[#c48080]/10 px-3 py-2 text-xs text-[#e2b7b7]">{planError}</p>}
 
       <button
         onClick={() => onNavigate(AppView.MONETIZATION)}

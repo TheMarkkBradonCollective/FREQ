@@ -37,27 +37,47 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
   const [requests, setRequests] = useState<SongRequest[]>([]);
   const timerRef = useRef<number>(0);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const stationRef = useRef(stationId);
+  stationRef.current = stationId;
+
+  useEffect(() => {
+    setState(null);
+    setError('');
+    setNotice('');
+    setBusy('');
+    setChatDraft('');
+    setChatSending(false);
+    setChatError(null);
+    setPendingChats([]);
+    setRequests([]);
+    setLibraryPick({ A: '', B: '' });
+  }, [stationId]);
 
   const refresh = useCallback(async () => {
+    const target = stationId;
     try {
-      const next = await fetchTeamState(stationId);
+      const next = await fetchTeamState(target);
+      if (stationRef.current !== target) return;
       setState(next);
       setError('');
     } catch (e) {
+      if (stationRef.current !== target) return;
       setError(e instanceof Error ? e.message : 'Could not load the team room.');
     }
   }, [stationId]);
 
   useEffect(() => {
-    void refresh();
-    const tick = () => {
-      timerRef.current = window.setTimeout(async () => {
-        await refresh();
-        tick();
-      }, 1200);
+    let dead = false;
+    const tick = async () => {
+      await refresh();
+      if (dead) return;
+      timerRef.current = window.setTimeout(() => { void tick(); }, 1200);
     };
-    tick();
-    return () => window.clearTimeout(timerRef.current);
+    void tick();
+    return () => {
+      dead = true;
+      window.clearTimeout(timerRef.current);
+    };
   }, [refresh]);
 
   const canDrop = Boolean(state && teamCan(state.member.role, 'drop_requests', { commandsAllowed: state.member.commandsAllowed }));
@@ -65,8 +85,10 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
 
   const loadRequests = useCallback(async () => {
     if (!canDrop) return;
+    const target = stationId;
     try {
-      const data = await fetchHostSongRequests(stationId);
+      const data = await fetchHostSongRequests(target);
+      if (stationRef.current !== target) return;
       setRequests(data.requests.filter((item) => item.status !== 'dismissed'));
     } catch { /* request list is optional here */ }
   }, [canDrop, stationId]);

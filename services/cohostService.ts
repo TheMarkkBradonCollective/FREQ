@@ -98,7 +98,6 @@ export type InviteInfo = {
   artworkUrl: string | null;
   role: CohostRole;
   roleLabel: string;
-  target: string;
   singleUse: boolean;
   expiresAt: string | null;
 };

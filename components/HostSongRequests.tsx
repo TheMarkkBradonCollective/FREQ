@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Music2, X } from 'lucide-react';
 import SongRequestsSwitch from './SongRequestsSwitch';
 import { fetchHostSongRequests, resolveSongRequest } from '../services/songRequestService';
@@ -22,30 +22,37 @@ const HostSongRequests: React.FC<Props> = ({ stationId, onLoadTrack, showSwitch 
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState('');
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+  const stationRef = useRef(stationId);
+  stationRef.current = stationId;
 
   const load = useCallback(
     async (quiet = false) => {
       if (!stationId) return;
+      const target = stationId;
       if (!quiet) setLoading(true);
       try {
-        const data = await fetchHostSongRequests(stationId);
+        const data = await fetchHostSongRequests(target);
+        if (stationRef.current !== target) return;
         setEnabled(data.enabled);
         setRequests(data.requests);
         setError('');
       } catch (e) {
+        if (stationRef.current !== target) return;
         if (!quiet) setError(e instanceof Error ? e.message : 'Could not load song requests.');
       } finally {
-        if (!quiet) setLoading(false);
+        if (!quiet && stationRef.current === target) setLoading(false);
       }
     },
     [stationId],
   );
 
   useEffect(() => {
+    setEnabled(null);
     setRequests([]);
     setLoaded({});
     setNotice('');
     setError('');
+    setBusy('');
     void load();
     const timer = window.setInterval(() => void load(true), 5000);
     return () => window.clearInterval(timer);

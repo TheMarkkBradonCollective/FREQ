@@ -13,26 +13,31 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
   const [handle, setHandle] = useState(user?.handle ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [resetNote, setResetNote] = useState('');
   const [saveError, setSaveError] = useState('');
 
   if (!user) return null;
 
   const handleSave = async () => {
+    if (saving) return;
     setSaveError('');
     const clean = handle.trim().toLowerCase().replace(/^@+/, '');
     if (!/^[a-z0-9_]{3,20}$/.test(clean)) {
       setSaveError('Handle must be 3 to 20 letters, numbers or _.');
       return;
     }
+    setSaving(true);
     try {
       await updateUser({ displayName: displayName.trim(), handle: clean, email: email.trim() });
       setHandle(clean);
-      refreshUser();
+      await refreshUser();
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not save.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -106,10 +111,12 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
         </div>
         {saveError && <p className="text-xs text-[#d6bcbc]" role="alert">{saveError}</p>}
         <button
+          type="button"
           onClick={handleSave}
-          className="flex items-center gap-2 px-6 py-2 bg-white text-black font-bold rounded-lg hover:bg-freq-neon"
+          disabled={saving}
+          className="flex items-center gap-2 px-6 py-2 bg-white text-black font-bold rounded-lg hover:bg-freq-neon disabled:opacity-50"
         >
-          <Save className="w-4 h-4" /> {saved ? 'Saved' : 'Save changes'}
+          <Save className="w-4 h-4" /> {saving ? 'Saving…' : saved ? 'Saved' : 'Save changes'}
         </button>
       </div>
     </div>

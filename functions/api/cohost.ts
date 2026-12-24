@@ -256,7 +256,7 @@ function millis(value: unknown): number {
   return Number.isFinite(d) ? d : 0;
 }
 
-async function rateLimit(sql: Sql, key: string, limit: number, windowSec: number): Promise<boolean> {
+export async function rateLimit(sql: Sql, key: string, limit: number, windowSec: number): Promise<boolean> {
   try {
     const cutoff = new Date(Date.now() - windowSec * 1000).toISOString();
     const rows = (await sql`
@@ -679,7 +679,6 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
       artworkUrl: invite.station_artwork ? String(invite.station_artwork) : null,
       role: normalizeCohostRole(invite.role) ?? 'cohost',
       roleLabel: roleLabel(invite.role),
-      target: String(invite.target || ''),
       singleUse: Number(invite.max_uses || 1) === 1,
       expiresAt: iso(invite.expires_at),
     });
@@ -1059,14 +1058,14 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
   // ---------------------------------------------------------------- song requests: owner accept or dismiss
   if (path === '/station-song-requests/resolve' && m === 'POST') {
     const body = await readBody<{ stationId?: string; requestId?: string; action?: string }>(req);
-    const { station } = await requireRequestManager(deps, body.stationId);
+    const { uid, station } = await requireRequestManager(deps, body.stationId);
     const stationId = String(station.id);
     const requestId = String(body.requestId || '').trim();
     if (!UUID_RE.test(requestId)) throw new HttpError(400, 'A valid requestId is required.');
     const resolved = resolveSongRequestStatus(body.action);
     if (!resolved.ok) throw new HttpError(400, resolved.error, resolved.code);
     const rows = (await sql`update station_song_requests
-      set status = ${resolved.status}, resolved_at = now(), resolved_by = ${String(station.owner_id)}::uuid
+      set status = ${resolved.status}, resolved_at = now(), resolved_by = ${uid}::uuid
       where id = ${requestId}::uuid and station_id = ${stationId}::uuid
       returning *`) as Row[];
     if (!rows[0]) throw new HttpError(404, 'Song request not found.');
@@ -1081,12 +1080,12 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     if (!station) throw new HttpError(404, 'Station not found.');
     const stateRow = await readStateRow(sql, stationId);
     const commandRow = await latestCommandRow(sql, stationId);
-    const ownerProfile = (await readProfile(sql, String(station.owner_id))) ?? { display_name: '' };
+    const ownerProfile = (await readProfile(sql, String(station.owner_id))) ?? { display_name: '', handle: '' };
     const snapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
     const team = await teamPublicFieldsForStation(sql, stationId, String(station.name || ''));
     return json({
       ok: true,
-      driver: driverFor(String(ownerProfile.display_name || 'Someone'), snapshot, commandRow),
+      driver: driverFor(String(ownerProfile.display_name || ownerProfile.handle || 'Someone'), snapshot, commandRow),
       studioOnline: studioOnline(stateRow),
       studioWindowClosed: Boolean(stateRow?.studio_window_closed),
       live: snapshot.live,
@@ -1196,7 +1195,7 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
   }
 
   // ---------------------------------------------------------------- owner: Studio runtime publish + command poll
-  if ((path === '/station-cohosts/runtime' || path === '/station-cohosts/runtime') && (m === 'POST' || m === 'GET')) {
+  if (path === '/station-cohosts/runtime' && (m === 'POST' || m === 'GET')) {
     const body = m === 'POST'
       ? await readBody<{
           stationId?: string;

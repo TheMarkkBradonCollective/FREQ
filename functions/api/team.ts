@@ -824,7 +824,8 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
       action: 'team.member.commands',
       detail: { userId, commandsAllowed },
     });
-    return json({ ok: true, member: mapMember(rows[0]) });
+    const profileRow = (await readProfileRow(sql, userId)) ?? { display_name: '', handle: '' };
+    return json({ ok: true, member: mapMember({ ...rows[0], display_name: profileRow.display_name, handle: profileRow.handle }) });
   }
 
   // ---------------------------------------------------------------- owner: remove a member
@@ -978,8 +979,13 @@ export async function handleTeamRequest(deps: TeamApiDeps): Promise<Response | n
     const snapshot: CohostStateSnapshot = normalizeCohostSnapshot(parseJsonb<Record<string, unknown>>(stateRow?.state, {}));
     const holders = await deckHolderViews(sql, activeSession);
     const ownerProfile = (await readProfileRow(sql, String(station.owner_id))) ?? { display_name: '', handle: '' };
+    const onAirHolder = holders.A ?? holders.B;
     const driver: DriverInfo = activeSession
-      ? { role: membership.role === 'owner' ? 'owner' : 'cohost', name: membership.displayName, at: Date.now() }
+      ? {
+          role: onAirHolder && onAirHolder.userId === String(station.owner_id) ? 'owner' : 'cohost',
+          name: onAirHolder?.name || String(ownerProfile.display_name || ownerProfile.handle || 'Someone'),
+          at: Date.now(),
+        }
       : { role: 'owner', name: String(ownerProfile.display_name || ownerProfile.handle || 'Someone'), at: Date.now() };
     return json({
       ok: true,

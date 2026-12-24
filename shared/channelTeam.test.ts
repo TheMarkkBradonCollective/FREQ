@@ -293,6 +293,12 @@ class FakeDb {
       if (/^select \* from channel_team_members where station_id = \?::uuid and user_id = \?::uuid limit 1/.test(text)) {
         return Promise.resolve(this.members.filter((m) => m.station_id === values[0] && m.user_id === values[1]).map((m) => ({ ...m })));
       }
+      if (/^update channel_team_members set commands_allowed = \?, updated_at = now\(\)/.test(text)) {
+        const row = this.members.find((m) => m.station_id === values[1] && m.user_id === values[2]);
+        if (!row) return Promise.resolve([]);
+        row.commands_allowed = values[0];
+        return Promise.resolve([{ ...row }]);
+      }
       if (/^update channel_team_members set role = \?, commands_allowed = \?, updated_at = now\(\)/.test(text)) {
         const row = this.members.find((m) => m.station_id === values[2] && m.user_id === values[3]);
         if (!row) return Promise.resolve([]);
@@ -601,6 +607,20 @@ test('API: deck locking blocks non-holders; handover posts in chat and history n
   assert.equal(history.data.history.length, 2);
   assert.ok(history.data.history.some((h: Row) => h.displayName === 'DJ A'));
   assert.ok(history.data.history.some((h: Row) => h.displayName === 'DJ B'));
+
+  // Team room driver is the deck holder on air, never the signed-in viewer.
+  db.viewerUid = targetId;
+  const room = await call(db, 'GET', `/channel-team/state?stationId=${stationId}`);
+  assert.equal(room.status, 200);
+  assert.equal(room.data.driver.name, 'DJ A');
+  assert.equal(room.data.onAirName, 'DJ A & DJ B');
+  assert.notEqual(room.data.driver.name, 'DJ B');
+
+  // Allowing producer commands returns the member's real display name, not a fallback.
+  db.viewerUid = ownerId;
+  const allowed = await call(db, 'POST', '/channel-team/members/commands', { stationId, userId: djId, commandsAllowed: true });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.data.member.displayName, 'DJ A');
 
   // Public station fields name the DJs on air; clearing decks falls back to the channel name.
   const publicFields = await teamPublicFieldsForStation(db.sql, stationId, 'TheFrequency');

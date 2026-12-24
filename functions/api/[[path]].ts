@@ -13,9 +13,11 @@ import {
   normalizeLiveBreakdown,
   type StationChannel,
 } from '../../shared/liveBreakdown';
-import { ensureCohostSchema, handleCohostRequest, publicDriverFields } from './cohost';
+import { ensureCohostSchema, handleCohostRequest, publicDriverFields, rateLimit } from './cohost';
 import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStation } from './team';
 import { isPublicHost, publicStationShareUrl, publicStreamUrl, safeStoredStreamUrl } from '../../shared/publicLinks';
+import { validateAccountPatch } from '../../shared/accountValidation';
+import { MIN_PASSWORD_LENGTH } from '../../shared/passwordRules';
 
 interface Env { DATABASE_URL: string; JWT_SECRET: string; CORS_ORIGIN?: string }
 type Ctx = { request: Request; env: Env };
@@ -52,9 +54,13 @@ async function hashPassword(password: string) {
   return `pbkdf2$${PBKDF2_ITER}$${b64u(salt)}$${b64u(await pbkdf2(password, salt, PBKDF2_ITER))}`;
 }
 async function verifyPassword(password: string, stored: string) {
-  const [scheme, iter, salt, hash] = stored.split('$');
-  if (scheme !== 'pbkdf2' || !salt || !hash) return false;
-  return timingEqual(await pbkdf2(password, unb64u(salt), Number(iter)), unb64u(hash));
+  try {
+    const [scheme, iter, salt, hash] = String(stored || '').split('$');
+    if (scheme !== 'pbkdf2' || !salt || !hash) return false;
+    return timingEqual(await pbkdf2(password, unb64u(salt), Number(iter)), unb64u(hash));
+  } catch {
+    return false;
+  }
 }
 
 async function hmacKey(secret: string) {
@@ -94,10 +100,20 @@ async function sessionUser(sql: Sql, req: Request, env: Env): Promise<string> {
   const auth = req.headers.get('Authorization') || '';
   const [head, body, sig] = auth.startsWith('Bearer ') ? auth.slice(7).split('.') : [];
   if (!head || !body || !sig) throw new HttpError(401, 'Not signed in', 'not_signed_in');
-  const ok = await crypto.subtle.verify('HMAC', await hmacKey(env.JWT_SECRET), unb64u(sig), enc.encode(`${head}.${body}`));
+  let ok = false;
+  try {
+    ok = await crypto.subtle.verify('HMAC', await hmacKey(env.JWT_SECRET), unb64u(sig), enc.encode(`${head}.${body}`));
+  } catch {
+    ok = false;
+  }
   if (!ok) throw new HttpError(401, 'Invalid session', 'session_revoked');
-  const claims = JSON.parse(new TextDecoder().decode(unb64u(body))) as { sub?: string; exp?: number; sid?: string };
-  if (!claims.sub || !claims.exp || claims.exp < Date.now() / 1000) throw new HttpError(401, 'Session expired. Sign in again.', 'session_expired');
+  let claims: { sub?: string; exp?: number; sid?: string };
+  try {
+    claims = JSON.parse(new TextDecoder().decode(unb64u(body))) as { sub?: string; exp?: number; sid?: string };
+  } catch {
+    throw new HttpError(401, 'Invalid session', 'session_revoked');
+  }
+  if (!claims || typeof claims !== 'object' || !claims.sub || !claims.exp || claims.exp < Date.now() / 1000) throw new HttpError(401, 'Session expired. Sign in again.', 'session_expired');
   if (!claims.sid) throw new HttpError(401, 'Session is no longer active. Sign in again.', 'session_revoked');
   const rows = (await sql`
     select s.id, s.user_id, s.created_at, s.revoked_at, s.revoked_reason, s.expires_at,
@@ -163,7 +179,8 @@ async function readAccount(sql: Sql, id: string, base: string) {
 
 async function staffRank(sql: Sql, id: string) {
   const rows = (await sql`select role from staff_members where user_id = ${id}`) as Row[];
-  return rows[0] ? RANK[rows[0].role] ?? 0 : 0;
+  const role = rows[0] ? String(rows[0].role || '') : '';
+  return role && Object.hasOwn(RANK, role) ? RANK[role] : 0;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -461,7 +478,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const email = (b.email ?? '').trim().toLowerCase();
     const password = b.password ?? '';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Enter a valid email.');
-    if (password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters.');
+    if (password.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
     const base = (email.split('@')[0] || 'user').replace(/[^a-z0-9_]/g, '').slice(0, 20) || 'user';
     let handle = base;
     for (let i = 0; i < 8; i++) {
@@ -492,6 +509,12 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (path === '/auth/signin' && m === 'POST') {
     const b = await readBody<{ email?: string; password?: string }>(req);
     const email = (b.email ?? '').trim().toLowerCase();
+    if (cohostReady) {
+      const ip = req.headers.get('CF-Connecting-IP') || 'local';
+      if (!(await rateLimit(sql, `signin:${ip}`, 30, 600))) {
+        throw new HttpError(429, 'Too many sign-in attempts. Wait a few minutes and try again.', 'rate_limited');
+      }
+    }
     const rows = (await sql`select id, password_hash from users where email = ${email}`) as Row[];
     if (!rows[0] || !(await verifyPassword(b.password ?? '', rows[0].password_hash))) {
       throw new HttpError(401, 'Wrong email or password.');
@@ -500,15 +523,24 @@ async function handle(req: Request, env: Env): Promise<Response> {
   }
 
   if (path === '/stations' && m === 'GET') {
+    const singleId = (url.searchParams.get('station') || '').trim();
+    if (singleId && !UUID_RE.test(singleId)) throw new HttpError(400, 'A valid station id is required.');
     let stations: Row[] = [];
     if (cohostReady) {
-      const rows = (await sql`
-        select s.id, s.owner_id, s.name, s.host_name, s.genre, s.description, s.is_live, s.listeners, s.current_track,
-               s.listen_url, s.show_title, s.show_description, s.artwork_url, s.relay_key, s.channel_slot,
-               s.live_breakdown, s.updated_at, cs.driver, cs.studio_online_at, cs.studio_window_closed
-        from stations s left join station_cohost_state cs on cs.station_id = s.id
-        where s.is_live and s.updated_at > now() - interval '60 seconds'
-        order by s.listeners desc`) as Row[];
+      const rows = singleId
+        ? ((await sql`
+            select s.id, s.owner_id, s.name, s.host_name, s.genre, s.description, s.is_live, s.listeners, s.current_track,
+                   s.listen_url, s.show_title, s.show_description, s.artwork_url, s.relay_key, s.channel_slot,
+                   s.live_breakdown, s.updated_at, cs.driver, cs.studio_online_at, cs.studio_window_closed
+            from stations s left join station_cohost_state cs on cs.station_id = s.id
+            where s.id = ${singleId}::uuid`) as Row[])
+        : ((await sql`
+            select s.id, s.owner_id, s.name, s.host_name, s.genre, s.description, s.is_live, s.listeners, s.current_track,
+                   s.listen_url, s.show_title, s.show_description, s.artwork_url, s.relay_key, s.channel_slot,
+                   s.live_breakdown, s.updated_at, cs.driver, cs.studio_online_at, cs.studio_window_closed
+            from stations s left join station_cohost_state cs on cs.station_id = s.id
+            where s.is_live and s.updated_at > now() - interval '60 seconds'
+            order by s.listeners desc`) as Row[]);
       stations = rows.map((row) => ({
         id: row.id, owner_id: row.owner_id, name: row.name, host_name: row.host_name, genre: row.genre,
         description: row.description, is_live: row.is_live, listeners: row.listeners, current_track: row.current_track,
@@ -518,12 +550,25 @@ async function handle(req: Request, env: Env): Promise<Response> {
         ...publicDriverFields(row.driver, row.studio_online_at, row.studio_window_closed),
       }));
     } else {
-      stations = (await sql`
-        select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
-               show_title, show_description, artwork_url, relay_key, channel_slot, live_breakdown, updated_at
-        from stations
-        where is_live and updated_at > now() - interval '60 seconds'
-        order by listeners desc`) as Row[];
+      stations = singleId
+        ? ((await sql`
+            select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
+                   show_title, show_description, artwork_url, relay_key, channel_slot, live_breakdown, updated_at
+            from stations
+            where id = ${singleId}::uuid`) as Row[])
+        : ((await sql`
+            select id, owner_id, name, host_name, genre, description, is_live, listeners, current_track, listen_url,
+                   show_title, show_description, artwork_url, relay_key, channel_slot, live_breakdown, updated_at
+            from stations
+            where is_live and updated_at > now() - interval '60 seconds'
+            order by listeners desc`) as Row[]);
+    }
+    if (singleId) {
+      stations = stations.map((row) => {
+        const updatedAt = new Date(row.updated_at).getTime();
+        const fresh = Number.isFinite(updatedAt) && Date.now() - updatedAt <= 60_000;
+        return { ...row, is_live: Boolean(row.is_live && fresh) };
+      });
     }
     if (teamReady && stations.length) {
       stations = await Promise.all(stations.map(async (row) => ({
@@ -541,7 +586,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   // Recently played / listening history (real rows from station_plays).
   if (path === '/history' && m === 'GET') {
     const station = (url.searchParams.get('station') || '').trim();
-    const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit') || '30') || 30));
+    const limit = Math.min(60, Math.max(1, Math.floor(Number(url.searchParams.get('limit') || '30') || 30)));
     if (!(await ensureHistory(sql))) return json({ plays: [] });
     const plays = await recentPlays(sql, UUID_RE.test(station) ? station : null, limit);
     return json({ plays });
@@ -550,7 +595,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   // Top tracks and top artists over the last 1, 7, 30 or 90 days (default 30).
   if (path === '/charts' && m === 'GET') {
     const station = (url.searchParams.get('station') || '').trim();
-    const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days') || '30') || 30));
+    const days = Math.min(365, Math.max(1, Math.floor(Number(url.searchParams.get('days') || '30') || 30)));
     if (!(await ensureHistory(sql))) return json({ days, topTracks: [], topArtists: [], totalPlays: 0 });
     const charts = await computeCharts(sql, UUID_RE.test(station) ? station : null, days);
     return json({ days, ...charts });
@@ -653,6 +698,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
 
   if (path === '/account' && m === 'PATCH') {
     const b = await readBody<{ profile?: Row; stream?: Row; billing?: Row }>(req);
+    const patchError = validateAccountPatch(b);
+    if (patchError) throw new HttpError(400, patchError);
     const p = b.profile;
     if (p) {
       if (p.email !== undefined) {
@@ -665,40 +712,56 @@ async function handle(req: Request, env: Env): Promise<Response> {
       let nextHandle: string | null = null;
       if (p.handle !== undefined && p.handle !== null) {
         nextHandle = String(p.handle).trim().toLowerCase().replace(/^@+/, '');
-        if (!/^[a-z0-9_]{3,20}$/.test(nextHandle)) {
-          throw new HttpError(400, 'Handle must be 3 to 20 letters, numbers or underscores.');
-        }
         const clash = (await sql`select id from profiles where handle = ${nextHandle} and id <> ${uid}`) as Row[];
         if (clash.length) throw new HttpError(409, 'That handle is already taken.');
       }
+      const displayName =
+        p.displayName === undefined || p.displayName === null ? null : String(p.displayName).trim().replace(/\s+/g, ' ');
+      const stationName = 'stationName' in p && p.stationName !== null && p.stationName !== undefined
+        ? String(p.stationName).trim()
+        : null;
       await sql`update profiles set
-        display_name = coalesce(${p.displayName ?? null}, display_name),
+        display_name = coalesce(${displayName}, display_name),
         handle = coalesce(${nextHandle}, handle),
         has_station = coalesce(${p.hasStation ?? null}::boolean, has_station),
-        station_name = case when ${'stationName' in p} then ${p.stationName ?? null} else station_name end
+        station_name = case when ${'stationName' in p} then ${stationName} else station_name end
         where id = ${uid}`;
     }
     const s = b.stream;
     if (s) {
+      const mount = s.mount === undefined || s.mount === null ? null : String(s.mount);
+      const bitrate = s.bitrateKbps === undefined || s.bitrateKbps === null ? null : Number(s.bitrateKbps);
+      const publicListenUrl = s.publicListenUrl === undefined || s.publicListenUrl === null ? null : String(s.publicListenUrl);
+      const streamKey = s.streamKey === undefined || s.streamKey === null ? null : String(s.streamKey);
+      const icecastHost = s.icecastHost === undefined || s.icecastHost === null ? null : String(s.icecastHost);
+      const icecastPort = s.icecastPort === undefined || s.icecastPort === null ? null : Number(s.icecastPort);
       await sql`update stream_settings set
-        mount = coalesce(${s.mount ?? null}, mount),
-        bitrate_kbps = coalesce(${s.bitrateKbps ?? null}::int, bitrate_kbps),
-        public_listen_url = coalesce(${s.publicListenUrl ?? null}, public_listen_url),
-        stream_key = coalesce(${s.streamKey ?? null}, stream_key),
-        icecast_host = coalesce(${s.icecastHost ?? null}, icecast_host),
-        icecast_port = coalesce(${s.icecastPort ?? null}::int, icecast_port)
+        mount = coalesce(${mount}, mount),
+        bitrate_kbps = coalesce(${bitrate}::int, bitrate_kbps),
+        public_listen_url = coalesce(${publicListenUrl}, public_listen_url),
+        stream_key = coalesce(${streamKey}, stream_key),
+        icecast_host = coalesce(${icecastHost}, icecast_host),
+        icecast_port = coalesce(${icecastPort}::int, icecast_port)
         where user_id = ${uid}`;
     }
     const bl = b.billing;
     if (bl) {
-      if (bl.planId !== undefined && !(bl.planId in PLAN_LABELS)) throw new HttpError(400, 'Unknown plan');
-      const label = bl.planLabel ?? (bl.planId !== undefined ? PLAN_LABELS[bl.planId] : null);
+      const planId = bl.planId === undefined ? null : String(bl.planId);
+      const label =
+        bl.planLabel !== undefined && bl.planLabel !== null
+          ? String(bl.planLabel).trim()
+          : planId
+            ? PLAN_LABELS[planId]
+            : null;
+      const status = bl.status === undefined || bl.status === null ? null : String(bl.status);
+      const renewsAt = 'renewsAt' in bl && bl.renewsAt ? String(bl.renewsAt) : null;
+      const last4 = 'paymentMethodLast4' in bl && bl.paymentMethodLast4 ? String(bl.paymentMethodLast4) : null;
       await sql`update billing set
-        plan_id = coalesce(${bl.planId ?? null}, plan_id),
+        plan_id = coalesce(${planId}, plan_id),
         plan_label = coalesce(${label}, plan_label),
-        status = coalesce(${bl.status ?? null}, status),
-        renews_at = case when ${'renewsAt' in bl} then ${bl.renewsAt ?? null}::timestamptz else renews_at end,
-        payment_method_last4 = case when ${'paymentMethodLast4' in bl} then ${bl.paymentMethodLast4 ?? null} else payment_method_last4 end
+        status = coalesce(${status}, status),
+        renews_at = case when ${'renewsAt' in bl} then ${renewsAt}::timestamptz else renews_at end,
+        payment_method_last4 = case when ${'paymentMethodLast4' in bl} then ${last4} else payment_method_last4 end
         where user_id = ${uid}`;
     }
     return json({ user: await readAccount(sql, uid, url.origin) });
@@ -932,33 +995,40 @@ async function handle(req: Request, env: Env): Promise<Response> {
     }
     if (m === 'POST') {
       const b = await readBody<{ userId?: string; role?: string; title?: string; notes?: string }>(req);
-      const target = RANK[b.role ?? ''];
-      if (!target || !b.userId) throw new HttpError(400, 'userId and a valid role are required');
+      const roleKey = typeof b.role === 'string' ? b.role : '';
+      const target = roleKey && Object.hasOwn(RANK, roleKey) ? RANK[roleKey] : 0;
+      const targetUserId = typeof b.userId === 'string' ? b.userId.trim() : '';
+      if (!target || !UUID_RE.test(targetUserId)) throw new HttpError(400, 'userId and a valid role are required');
       if (rank === RANK.founder) {
-        if (b.role === 'founder') throw new HttpError(403, 'Assign founder in SQL only');
+        if (roleKey === 'founder') throw new HttpError(403, 'Assign founder in SQL only');
       } else {
         if (rank < RANK.manager) throw new HttpError(403, 'Insufficient staff rank to assign roles');
         if (target >= rank) throw new HttpError(403, 'Cannot assign a role equal to or above your own');
       }
-      const exists = (await sql`select 1 from profiles where id = ${b.userId}`) as Row[];
+      const exists = (await sql`select 1 from profiles where id = ${targetUserId}::uuid`) as Row[];
       if (!exists.length) throw new HttpError(404, 'Target user has no profile');
+      const title = typeof b.title === 'string' ? b.title.slice(0, 80) : null;
+      const notes = typeof b.notes === 'string' ? b.notes.slice(0, 500) : null;
       await sql`
         insert into staff_members (user_id, role, title, assigned_by, notes)
-        values (${b.userId}, ${b.role}::staff_role, ${b.title ?? null}, ${uid}, ${b.notes ?? null})
+        values (${targetUserId}::uuid, ${roleKey}::staff_role, ${title}, ${uid}, ${notes})
         on conflict (user_id) do update set role = excluded.role,
           title = coalesce(excluded.title, staff_members.title), assigned_by = excluded.assigned_by,
           assigned_at = now(), notes = coalesce(excluded.notes, staff_members.notes)`;
       return json({ ok: true });
     }
     if (m === 'DELETE') {
-      const target = url.searchParams.get('userId') || '';
-      const rows = (await sql`select role from staff_members where user_id = ${target}`) as Row[];
+      const target = (url.searchParams.get('userId') || '').trim();
+      if (!UUID_RE.test(target)) throw new HttpError(400, 'A valid userId is required');
+      const rows = (await sql`select role from staff_members where user_id = ${target}::uuid`) as Row[];
       if (!rows[0]) return json({ ok: true });
       if (rank !== RANK.founder) {
         if (rank < RANK.manager) throw new HttpError(403, 'Insufficient staff rank to revoke roles');
-        if ((RANK[rows[0].role] ?? 0) >= rank) throw new HttpError(403, 'Cannot revoke a role equal to or above your own');
+        const targetRole = String(rows[0].role || '');
+        const targetRank = targetRole && Object.hasOwn(RANK, targetRole) ? RANK[targetRole] : 0;
+        if (targetRank >= rank) throw new HttpError(403, 'Cannot revoke a role equal to or above your own');
       }
-      await sql`delete from staff_members where user_id = ${target}`;
+      await sql`delete from staff_members where user_id = ${target}::uuid`;
       return json({ ok: true });
     }
   }

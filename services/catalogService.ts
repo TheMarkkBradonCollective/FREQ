@@ -117,6 +117,20 @@ export async function listLiveStations(): Promise<Station[]> {
   }
 }
 
+/** One public station by id, live or offline. Used by shared station links. */
+export async function getStationById(stationId: string): Promise<Station | null> {
+  const id = String(stationId || '').trim();
+  if (!id) return null;
+  if (!isBackendConfigured()) return readCachedStations().find((station) => station.id === id) ?? null;
+  try {
+    const data = await api<{ stations: StationRow[] }>(`/stations?station=${encodeURIComponent(id)}`, { auth: false });
+    const row = (data.stations ?? [])[0];
+    return row ? mapStation(row) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Create or update the signed-in user's station row. */
 export async function publishOwnedStation(input: {
   name: string;
