@@ -12,6 +12,8 @@ export type SongRequestTrack = {
 };
 
 export type SongRequestStatus = 'pending' | 'accepted' | 'dismissed';
+export type SongRequestVote = -1 | 1;
+export type SongRequestVoteRecord = { requestId: string; userId: string; value: number };
 
 export type SongRequest = {
   id: string;
@@ -23,6 +25,14 @@ export type SongRequest = {
   status: SongRequestStatus;
   createdAt: string;
   resolvedAt: string | null;
+  score: number;
+  myVote?: SongRequestVote | null;
+};
+
+export type SongRequestBoard = {
+  enabled: boolean;
+  requests: SongRequest[];
+  canManage: boolean;
 };
 
 function clean(value: unknown, max = 160): string {
@@ -87,6 +97,59 @@ export function resolveSongRequestStatus(
   if (action === 'accept') return { ok: true, status: 'accepted' };
   if (action === 'dismiss') return { ok: true, status: 'dismissed' };
   return { ok: false, error: 'Choose accept or dismiss.', code: 'bad_action' };
+}
+
+/** Vote values are only +1 (up) or -1 (down). */
+export function normalizeSongRequestVote(value: unknown): SongRequestVote | null {
+  if (value === 1 || value === -1) return value;
+  return null;
+}
+
+/** Tapping the same arrow removes the vote; tapping the other arrow switches it. */
+export function nextSongRequestVote(current: unknown, arrow: unknown): SongRequestVote | null {
+  const existing = normalizeSongRequestVote(current);
+  const picked = normalizeSongRequestVote(arrow);
+  if (!picked) return existing;
+  return existing === picked ? null : picked;
+}
+
+export function isOpenSongRequest(request: { status?: string }): boolean {
+  return request.status === 'pending';
+}
+
+/** Add real scores and the viewer's own vote to request rows. No synthetic counts. */
+export function applySongRequestVotes(
+  requests: SongRequest[],
+  votes: SongRequestVoteRecord[],
+  viewerId?: string | null,
+): SongRequest[] {
+  const scores = new Map<string, number>();
+  const mine = new Map<string, SongRequestVote>();
+  for (const vote of votes) {
+    const value = normalizeSongRequestVote(vote.value);
+    if (!value || !vote.requestId) continue;
+    scores.set(vote.requestId, (scores.get(vote.requestId) || 0) + value);
+    if (viewerId && vote.userId === viewerId) mine.set(vote.requestId, value);
+  }
+  return requests.map((request) => ({
+    ...request,
+    score: scores.get(request.id) || 0,
+    myVote: viewerId ? (mine.get(request.id) ?? null) : null,
+  }));
+}
+
+/** Ranked board order: highest score first, then oldest request first on a tie. */
+export function rankSongRequests<T extends { id?: string; score?: number; createdAt?: string | null }>(requests: T[]): T[] {
+  return requests.slice().sort((a, b) => {
+    const scoreDiff = Number(b.score || 0) - Number(a.score || 0);
+    if (scoreDiff !== 0) return scoreDiff;
+    const aTime = Date.parse(String(a.createdAt || ''));
+    const bTime = Date.parse(String(b.createdAt || ''));
+    const at = Number.isFinite(aTime) ? aTime : 0;
+    const bt = Number.isFinite(bTime) ? bTime : 0;
+    if (at !== bt) return at - bt;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
 }
 
 /** True only for the channel owner. Used with the API owner checks. */

@@ -8,16 +8,15 @@ import {
   type TeamAction,
 } from '../shared/channelTeam';
 import type { StationChatMessage } from '../shared/cohost';
-import type { SongRequest } from '../shared/songRequests';
 import { chatAuthorName, sendStationChat, type ChatSendPrompt } from '../shared/stationChat';
 import { postStationChat } from '../services/cohostService';
-import { fetchHostSongRequests, resolveSongRequest } from '../services/songRequestService';
 import {
   clearTeamChat,
   fetchTeamState,
   sendTeamCommand,
   type TeamStateResponse,
 } from '../services/teamService';
+import SongRequestBoard from './SongRequestBoard';
 
 interface TeamRoomProps {
   stationId: string;
@@ -34,7 +33,6 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
   const [chatError, setChatError] = useState<ChatSendPrompt | null>(null);
   const [pendingChats, setPendingChats] = useState<StationChatMessage[]>([]);
   const [libraryPick, setLibraryPick] = useState<Record<DeckId, string>>({ A: '', B: '' });
-  const [requests, setRequests] = useState<SongRequest[]>([]);
   const timerRef = useRef<number>(0);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const stationRef = useRef(stationId);
@@ -49,7 +47,6 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
     setChatSending(false);
     setChatError(null);
     setPendingChats([]);
-    setRequests([]);
     setLibraryPick({ A: '', B: '' });
   }, [stationId]);
 
@@ -80,22 +77,7 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
     };
   }, [refresh]);
 
-  const canDrop = Boolean(state && teamCan(state.member.role, 'drop_requests', { commandsAllowed: state.member.commandsAllowed }));
   const canClear = Boolean(state && teamCan(state.member.role, 'moderate_chat', { commandsAllowed: state.member.commandsAllowed }));
-
-  const loadRequests = useCallback(async () => {
-    if (!canDrop) return;
-    const target = stationId;
-    try {
-      const data = await fetchHostSongRequests(target);
-      if (stationRef.current !== target) return;
-      setRequests(data.requests.filter((item) => item.status !== 'dismissed'));
-    } catch { /* request list is optional here */ }
-  }, [canDrop, stationId]);
-
-  useEffect(() => {
-    void loadRequests();
-  }, [loadRequests, state?.revision]);
 
   const displayMessages = useMemo(
     () => [...(state?.messages ?? []), ...pendingChats],
@@ -337,51 +319,7 @@ const TeamRoom: React.FC<TeamRoomProps> = ({ stationId, onExit }) => {
             </div>
           </section>
 
-          {canDrop && (
-            <section className="rounded-lg border border-tw-border bg-tw-card p-3">
-              <h2 className="mb-2 text-sm font-bold text-white">Song requests</h2>
-              {requests.length === 0 ? (
-                <p className="text-xs text-tw-muted">No song requests waiting.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {requests.map((request) => (
-                    <li key={request.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-tw-border px-3 py-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-white">{request.trackTitle}</p>
-                        <p className="truncate text-[11px] text-tw-muted">{request.requesterName} · {request.status}</p>
-                      </div>
-                      <div className="flex gap-2">
-                        {role === 'owner' && request.status === 'pending' && (
-                          <button
-                            type="button"
-                            onClick={() => void act(`accept-${request.id}`, async () => {
-                              await resolveSongRequest(stationId, request.id, 'accept');
-                              await loadRequests();
-                              return '';
-                            })}
-                            className="rounded border border-freq-neon/60 px-2 py-1 text-[11px] font-bold text-freq-neon"
-                          >
-                            Accept
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => void act(`drop-${request.id}`, async () => {
-                            const result = await resolveSongRequest(stationId, request.id, 'dismiss');
-                            await loadRequests();
-                            return `Dropped ${result.request.trackTitle || 'the request'}.`;
-                          })}
-                          className="rounded border border-[#c48080]/40 px-2 py-1 text-[11px] font-bold text-[#e2b7b7]"
-                        >
-                          Drop
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
+          <SongRequestBoard stationId={stationId} signedIn onNeedSignIn={() => {}} />
         </div>
 
         <aside className="flex min-h-[360px] min-w-0 flex-col rounded-lg border border-tw-border bg-tw-card lg:sticky lg:top-[84px] lg:h-[calc(100dvh-108px)]">

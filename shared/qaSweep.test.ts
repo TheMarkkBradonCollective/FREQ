@@ -58,7 +58,8 @@ test('year 2026 QA audit guards stay in the source', () => {
   assert.match(room, /const stationRef = useRef\(stationId\);/);
   assert.match(room, /if \(stationRef\.current !== target\) return;/);
   assert.match(room, /let dead = false;\s*const tick = async \(\) => \{\s*await refresh\(\);\s*if \(dead\) return;/);
-  assert.match(room, /setPendingChats\(\[\]\);\s*setRequests\(\[\]\);/);
+  assert.match(room, /setPendingChats\(\[\]\);\s*setLibraryPick/);
+  assert.match(room, /<SongRequestBoard stationId=\{stationId\} signedIn/);
 
   const billing = read('../components/BillingView.tsx');
   assert.match(billing, /const \[busyPlan, setBusyPlan\] = useState\(''\);/);

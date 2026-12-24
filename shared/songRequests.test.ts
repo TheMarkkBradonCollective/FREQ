@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applySongRequestVotes,
   buildSongRequestChatLine,
   hostMusicList,
   isSongRequestsEnabled,
+  nextSongRequestVote,
+  normalizeSongRequestVote,
+  rankSongRequests,
   resolveSongRequestStatus,
   validateSongRequest,
 } from './songRequests.ts';
@@ -14,6 +18,9 @@ const ownerId = '22222222-2222-4222-8222-222222222222';
 const listenerId = '33333333-3333-4333-8333-333333333333';
 const moderatorId = '55555555-5555-4555-8555-555555555555';
 const requestId = '44444444-4444-4444-8444-444444444444';
+const requestId2 = '66666666-6666-4666-8666-666666666666';
+const requestId3 = '77777777-7777-4777-8777-777777777777';
+const requestId4 = '88888888-8888-4888-8888-888888888888';
 
 const snapshot = {
   library: [
@@ -76,6 +83,8 @@ type FakeState = {
   newRequestId: string;
   teamModeratorId: string | null;
   invite: Row | null;
+  votes: Row[];
+  missingVotesTable: boolean;
 };
 
 class FakeHttpError extends Error {
@@ -113,6 +122,8 @@ function baseState(overrides: Partial<FakeState> = {}): FakeState {
     newRequestId: requestId,
     teamModeratorId: null,
     invite: null,
+    votes: [],
+    missingVotesTable: false,
     ...overrides,
   };
 }
@@ -162,8 +173,49 @@ function makeSql(state: FakeState) {
       const role = state.teamModeratorId && values[0] === state.teamModeratorId ? 'moderator' : null;
       return Promise.resolve([{ owner_id: ownerId, role, commands_allowed: false }]);
     }
-    if (/^select \* from station_song_requests/.test(text)) {
+    if (/^select \* from station_song_requests where station_id = \?::uuid and status = 'pending' order by created_at asc limit 200$/.test(text)) {
+      return Promise.resolve(
+        state.requests
+          .filter((row) => row.station_id === values[0] && row.status === 'pending')
+          .slice()
+          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()),
+      );
+    }
+    if (/^select \* from station_song_requests where id = \?::uuid and station_id = \?::uuid and status = 'pending' limit 1$/.test(text)) {
+      const found = state.requests.find(
+        (row) => row.id === values[0] && row.station_id === values[1] && row.status === 'pending',
+      );
+      return Promise.resolve(found ? [found] : []);
+    }
+    if (/^select \* from station_song_requests where station_id = \?::uuid order by created_at desc limit 60$/.test(text)) {
       return Promise.resolve(state.requests.filter((row) => row.station_id === values[0]).slice().sort((a, b) => b.created_at - a.created_at));
+    }
+    if (/^select v\.request_id, v\.user_id, v\.value from station_song_request_votes v join station_song_requests r on r\.id = v\.request_id where r\.station_id = \?::uuid$/.test(text)) {
+      if (state.missingVotesTable) return Promise.reject(new Error('relation "station_song_request_votes" does not exist'));
+      return Promise.resolve(state.votes.filter((vote) => {
+        const req = state.requests.find((row) => row.id === vote.request_id);
+        return Boolean(req && req.station_id === values[0]);
+      }));
+    }
+    if (/^insert into station_song_request_votes/.test(text)) {
+      if (state.missingVotesTable) return Promise.reject(new Error('relation "station_song_request_votes" does not exist'));
+      const [rid, uid, value] = values;
+      const existing = state.votes.find((vote) => vote.request_id === rid && vote.user_id === uid);
+      if (existing) existing.value = value;
+      else state.votes.push({ request_id: rid, user_id: uid, value });
+      return Promise.resolve([]);
+    }
+    if (/^delete from station_song_request_votes where request_id = \?::uuid and user_id = \?::uuid$/.test(text)) {
+      if (state.missingVotesTable) return Promise.reject(new Error('relation "station_song_request_votes" does not exist'));
+      state.votes = state.votes.filter((vote) => !(vote.request_id === values[0] && vote.user_id === values[1]));
+      return Promise.resolve([]);
+    }
+    if (/^select coalesce\(sum\(value\), 0\)::int as score from station_song_request_votes where request_id = \?::uuid$/.test(text)) {
+      if (state.missingVotesTable) return Promise.reject(new Error('relation "station_song_request_votes" does not exist'));
+      const score = state.votes
+        .filter((vote) => vote.request_id === values[0])
+        .reduce((sum, vote) => sum + Number(vote.value || 0), 0);
+      return Promise.resolve([{ score }]);
     }
     if (/^update station_song_requests/.test(text)) {
       const [status, resolvedBy, id, sid] = values;
@@ -327,6 +379,206 @@ test('API: a moderator who resolves a song request is recorded as resolved_by, n
   assert.equal(resolved.status, 200);
   assert.equal(state.requests[0].resolved_by, moderatorId);
   assert.equal(resolved.data.request.status, 'accepted');
+});
+
+function requestRow(
+  id: string,
+  title: string,
+  createdAt: string,
+  overrides: Row = {},
+): Row {
+  return {
+    id,
+    station_id: stationId,
+    user_id: listenerId,
+    requester_name: 'Listener',
+    track_id: `track-${id.slice(0, 4)}`,
+    track_title: title,
+    track_artist: 'Artist',
+    status: 'pending',
+    created_at: new Date(createdAt),
+    resolved_at: null,
+    ...overrides,
+  };
+}
+
+test('vote helper: up, down, switch, remove and invalid values behave plainly', () => {
+  assert.equal(normalizeSongRequestVote(1), 1);
+  assert.equal(normalizeSongRequestVote(-1), -1);
+  assert.equal(normalizeSongRequestVote(0), null);
+  assert.equal(normalizeSongRequestVote('1'), null);
+  assert.equal(nextSongRequestVote(null, 1), 1);
+  assert.equal(nextSongRequestVote(null, -1), -1);
+  assert.equal(nextSongRequestVote(1, -1), -1);
+  assert.equal(nextSongRequestVote(-1, 1), 1);
+  assert.equal(nextSongRequestVote(1, 1), null);
+  assert.equal(nextSongRequestVote(-1, -1), null);
+  assert.equal(nextSongRequestVote(null, null), null);
+});
+
+test('ranking: highest score first, oldest first on a tie, and real scores attach to requests', () => {
+  const base = [
+    { id: 'b', score: 2, createdAt: '2026-12-23T10:00:00.000Z' },
+    { id: 'a', score: 2, createdAt: '2026-12-23T09:00:00.000Z' },
+    { id: 'c', score: 5, createdAt: '2026-12-23T11:00:00.000Z' },
+    { id: 'd', score: -1, createdAt: '2026-12-23T08:00:00.000Z' },
+  ];
+  assert.deepEqual(rankSongRequests(base).map((item) => item.id), ['c', 'a', 'b', 'd']);
+
+  const requests = [
+    {
+      id: 'r1', stationId, requesterName: 'A', trackId: 't1', trackTitle: 'One', trackArtist: '',
+      status: 'pending' as const, createdAt: '2026-12-23T09:00:00.000Z', resolvedAt: null, score: 0,
+    },
+    {
+      id: 'r2', stationId, requesterName: 'B', trackId: 't2', trackTitle: 'Two', trackArtist: '',
+      status: 'pending' as const, createdAt: '2026-12-23T09:00:00.000Z', resolvedAt: null, score: 0,
+    },
+  ];
+  const decorated = applySongRequestVotes(
+    requests,
+    [
+      { requestId: 'r1', userId: listenerId, value: 1 },
+      { requestId: 'r1', userId: ownerId, value: 1 },
+      { requestId: 'r2', userId: listenerId, value: -1 },
+    ],
+    listenerId,
+  );
+  assert.equal(decorated[0].score, 2);
+  assert.equal(decorated[0].myVote, 1);
+  assert.equal(decorated[1].score, -1);
+  assert.equal(decorated[1].myVote, -1);
+  const signedOut = applySongRequestVotes(requests, [{ requestId: 'r1', userId: listenerId, value: 1 }], null);
+  assert.equal(signedOut[0].myVote, null);
+  assert.equal(signedOut[0].score, 1);
+});
+
+test('API: voting up then down switches one vote per person, remove clears it, board shows score and myVote', async () => {
+  const state = baseState();
+  state.station.song_requests_enabled = true;
+  state.requests.push(requestRow(requestId, 'Midnight City', '2026-12-23T12:00:00.000Z'));
+
+  const up = await call(state, 'POST', '/station-song-requests/vote', { stationId, requestId, value: 1 });
+  assert.equal(up.status, 200);
+  assert.equal(up.data.request.score, 1);
+  assert.equal(up.data.request.myVote, 1);
+  assert.equal(state.votes.length, 1);
+
+  const down = await call(state, 'POST', '/station-song-requests/vote', { stationId, requestId, value: -1 });
+  assert.equal(down.status, 200);
+  assert.equal(down.data.request.score, -1);
+  assert.equal(down.data.request.myVote, -1);
+  assert.equal(state.votes.length, 1, 'switching a vote updates the same row');
+  assert.equal(state.votes[0].value, -1);
+
+  // A second person gets their own row, and the board shows each viewer their own vote.
+  state.viewerUid = ownerId;
+  const ownerUp = await call(state, 'POST', '/station-song-requests/vote', { stationId, requestId, value: 1 });
+  assert.equal(ownerUp.data.request.score, 0);
+  assert.equal(state.votes.length, 2);
+  const ownerBoard = await call(state, 'GET', `/station-song-requests/board?stationId=${stationId}`);
+  assert.equal(ownerBoard.status, 200);
+  assert.equal(ownerBoard.data.canManage, true);
+  assert.equal(ownerBoard.data.requests[0].score, 0);
+  assert.equal(ownerBoard.data.requests[0].myVote, 1);
+
+  state.viewerUid = listenerId;
+  const board = await call(state, 'GET', `/station-song-requests/board?stationId=${stationId}`);
+  assert.equal(board.status, 200);
+  assert.equal(board.data.enabled, true);
+  assert.equal(board.data.canManage, false);
+  assert.equal(board.data.requests.length, 1);
+  assert.equal(board.data.requests[0].trackTitle, 'Midnight City');
+  assert.equal(board.data.requests[0].trackArtist, 'Artist');
+  assert.equal(board.data.requests[0].requesterName, 'Listener');
+  assert.equal(board.data.requests[0].score, 0);
+  assert.equal(board.data.requests[0].myVote, -1);
+
+  // Same arrow again is handled by the remove endpoint.
+  const removed = await call(state, 'POST', '/station-song-requests/vote/remove', { stationId, requestId });
+  assert.equal(removed.status, 200);
+  assert.equal(removed.data.request.score, 1);
+  assert.equal(removed.data.request.myVote, null);
+  assert.equal(state.votes.length, 1);
+  assert.equal(state.votes[0].user_id, ownerId);
+});
+
+test('API: board ranks score high first then oldest on tie, shows only open requests, and obeys requests off', async () => {
+  const state = baseState();
+  state.station.song_requests_enabled = true;
+  state.requests.push(
+    requestRow(requestId, 'Old tie', '2026-12-23T10:00:00.000Z'),
+    requestRow(requestId2, 'New tie', '2026-12-23T12:00:00.000Z'),
+    requestRow(requestId3, 'Top', '2026-12-23T13:00:00.000Z'),
+    requestRow(requestId4, 'Already accepted', '2026-12-23T08:00:00.000Z', { status: 'accepted' }),
+  );
+  state.votes.push(
+    { request_id: requestId3, user_id: listenerId, value: 1 },
+    { request_id: requestId3, user_id: ownerId, value: 1 },
+    { request_id: requestId, user_id: ownerId, value: 1 },
+    { request_id: requestId2, user_id: ownerId, value: 1 },
+  );
+
+  const board = await call(state, 'GET', `/station-song-requests/board?stationId=${stationId}`);
+  assert.equal(board.status, 200);
+  assert.deepEqual(board.data.requests.map((item: Row) => item.trackTitle), ['Top', 'Old tie', 'New tie']);
+  assert.deepEqual(board.data.requests.map((item: Row) => item.score), [2, 1, 1]);
+  assert.equal(board.data.requests.some((item: Row) => item.status !== 'pending'), false);
+
+  state.viewerUid = ownerId;
+  const host = await call(state, 'GET', `/station-song-requests/host?stationId=${stationId}`);
+  assert.equal(host.status, 200);
+  const topHost = host.data.requests.find((item: Row) => item.id === requestId3);
+  assert.equal(topHost.score, 2);
+
+  state.viewerUid = moderatorId;
+  state.teamModeratorId = moderatorId;
+  const modBoard = await call(state, 'GET', `/station-song-requests/board?stationId=${stationId}`);
+  assert.equal(modBoard.data.canManage, true);
+
+  state.viewerUid = listenerId;
+  state.station.song_requests_enabled = false;
+  const off = await call(state, 'GET', `/station-song-requests/board?stationId=${stationId}`);
+  assert.equal(off.status, 200);
+  assert.equal(off.data.enabled, false);
+  assert.deepEqual(off.data.requests, []);
+
+  const voteOff = await call(state, 'POST', '/station-song-requests/vote', { stationId, requestId, value: 1 });
+  assert.equal(voteOff.status, 403);
+  assert.equal(voteOff.data.code, 'requests_off');
+});
+
+test('API: vote needs sign in, a valid value and an open request; a missing votes table still lets the board load', async () => {
+  const state = baseState();
+  state.station.song_requests_enabled = true;
+  state.requests.push(requestRow(requestId, 'Open song', '2026-12-23T12:00:00.000Z'));
+
+  state.signedIn = false;
+  const signedOut = await call(state, 'POST', '/station-song-requests/vote', { stationId, requestId, value: 1 });
+  assert.equal(signedOut.status, 401);
+  const signedOutBoard = await call(state, 'GET', `/station-song-requests/board?stationId=${stationId}`);
+  assert.equal(signedOutBoard.status, 200);
+  assert.equal(signedOutBoard.data.requests[0].myVote, null);
+  assert.equal(signedOutBoard.data.canManage, false);
+
+  state.signedIn = true;
+  const badVote = await call(state, 'POST', '/station-song-requests/vote', { stationId, requestId, value: 0 });
+  assert.equal(badVote.status, 400);
+  assert.equal(badVote.data.code, 'bad_vote');
+
+  state.requests[0].status = 'accepted';
+  const closed = await call(state, 'POST', '/station-song-requests/vote', { stationId, requestId, value: 1 });
+  assert.equal(closed.status, 404);
+  assert.equal(closed.data.code, 'request_not_open');
+  state.requests[0].status = 'pending';
+
+  state.missingVotesTable = true;
+  const boardWithoutTable = await call(state, 'GET', `/station-song-requests/board?stationId=${stationId}`);
+  assert.equal(boardWithoutTable.status, 200);
+  assert.equal(boardWithoutTable.data.requests[0].score, 0);
+  const voteWithoutTable = await call(state, 'POST', '/station-song-requests/vote', { stationId, requestId, value: 1 });
+  assert.equal(voteWithoutTable.status, 503);
+  assert.equal(voteWithoutTable.data.code, 'votes_unavailable');
 });
 
 test('API: public invite preview never exposes the target email or handle', async () => {

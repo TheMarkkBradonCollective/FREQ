@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Headphones, Music2, Radio, RefreshCw, Users } from 'lucide-react';
+import { BarChart3, Headphones, Radio, RefreshCw, Users } from 'lucide-react';
 import { fetchStationStats, timeAgo, type StationStats } from '../services/socialService';
 
-export const StationStatsPanel: React.FC<{ stationId: string; compact?: boolean; title?: string }> = ({ stationId, compact = false, title = 'Station stats' }) => {
+export const StationStatsPanel: React.FC<{ stationId: string; title?: string }> = ({ stationId, title = 'Station stats' }) => {
   const [stats, setStats] = useState<StationStats | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [reloadKey, setReloadKey] = useState(0);
@@ -55,40 +55,19 @@ export const StationStatsPanel: React.FC<{ stationId: string; compact?: boolean;
           <b className="mt-1 block font-mono text-xl text-white">{stats.uniqueListeners}</b>
         </div>
       </div>
-      <div className={compact ? 'p-4' : 'grid gap-0 md:grid-cols-2 md:divide-x md:divide-tw-border'}>
-        <div className={compact ? '' : 'p-4'}>
-          <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-tw-muted">Top tracks</h4>
-          {stats.topTracks.length === 0 ? (
-            <p className="text-sm text-tw-muted">No plays recorded yet.</p>
-          ) : (
-            <ol className="space-y-1.5">
-              {stats.topTracks.slice(0, compact ? 5 : 8).map((track) => (
-                <li key={`${track.rank}-${track.fullTitle}`} className="flex items-center gap-2.5 text-[13px]">
-                  <span className="freq-chart-rank w-5">{track.rank}</span>
-                  <Music2 className="h-3.5 w-3.5 shrink-0 text-freq-neon" />
-                  <span className="min-w-0 flex-1 truncate text-tw-text">{track.fullTitle}</span>
-                  <span className="font-mono text-[11px] text-tw-muted">{track.plays}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-        {!compact && (
-          <div className="p-4">
-            <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-tw-muted">Recent plays</h4>
-            {stats.recent.length === 0 ? (
-              <p className="text-sm text-tw-muted">No recent plays.</p>
-            ) : (
-              <ul className="space-y-1.5">
-                {stats.recent.slice(0, 8).map((play) => (
-                  <li key={play.id} className="flex items-center gap-2 text-[13px]">
-                    <span className="min-w-0 flex-1 truncate text-tw-text">{play.fullTitle}</span>
-                    <span className="shrink-0 text-[11px] text-tw-muted">{timeAgo(play.playedAt)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+      <div className="p-4">
+        <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-tw-muted">Recent plays</h4>
+        {stats.recent.length === 0 ? (
+          <p className="text-sm text-tw-muted">No recent plays.</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {stats.recent.slice(0, 8).map((play) => (
+              <li key={play.id} className="flex items-center gap-2 text-[13px]">
+                <span className="min-w-0 flex-1 truncate text-tw-text">{play.fullTitle}</span>
+                <span className="shrink-0 text-[11px] text-tw-muted">{timeAgo(play.playedAt)}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </section>

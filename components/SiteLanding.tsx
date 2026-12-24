@@ -41,7 +41,7 @@ const SiteLanding: React.FC<Props> = ({ stations, onEnter, onSignUp, onSignIn })
                 Live radio,<br /><span className="text-freq-neon">your taste.</span>
               </h1>
               <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-tw-muted sm:text-base">
-                FREQ is live radio and a music profile in one place. Tune in to real stations, follow DJs, see what is playing across every channel, and keep your own listening history, charts and top tracks.
+                FREQ is live radio and a music profile in one place. Tune in to real stations, follow DJs, see what is playing across every channel, and keep your own listening history, charts and recent plays.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <button type="button" onClick={onEnter} className="freq-btn freq-btn-primary h-11 px-5 text-sm"><Headphones className="h-4 w-4" /> Open FREQ</button>
@@ -85,8 +85,8 @@ const SiteLanding: React.FC<Props> = ({ stations, onEnter, onSignUp, onSignIn })
         <section className="mx-auto grid max-w-[1180px] gap-4 px-5 py-12 sm:grid-cols-3 lg:px-8">
           {[
             { icon: Radio, title: 'Live stations', body: 'Tune in to real stations from FREQ Studio. No video, no noise. Just live radio, chat and reactions.' },
-            { icon: BarChart3, title: 'Charts from real plays', body: 'Top tracks and artists come from real station play history, not a hand-picked list.' },
-            { icon: Users, title: 'Your music profile', body: 'Follow stations, keep your listening history, and see your top tracks and artists on your profile.' },
+            { icon: BarChart3, title: 'Charts from real plays', body: 'Most played tracks and artists come from real station play history, not a hand-picked list.' },
+            { icon: Users, title: 'Your music profile', body: 'Follow stations, keep your listening history, and see your top artists and recent plays on your profile.' },
           ].map((item) => (
             <article key={item.title} className="freq-panel p-5">
               <span className="grid h-10 w-10 place-items-center rounded-md bg-freq-neon/12 text-freq-neon"><item.icon className="h-5 w-5" /></span>

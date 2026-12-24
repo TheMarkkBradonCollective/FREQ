@@ -14,6 +14,7 @@ import StationOwnerCohosts from './StationOwnerCohosts';
 import ChannelTeamPanel from './ChannelTeamPanel';
 import SongRequestsPanel from './SongRequestsPanel';
 import HostSongRequests from './HostSongRequests';
+import SongRequestBoard from './SongRequestBoard';
 import { roleLabel as cohostRoleLabel, type StationChatMessage } from '../shared/cohost';
 import {
   CHAT_SEND_FAILED_TEXT,
@@ -1220,8 +1221,13 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 </div>
               </div>
             )}
-            <div className="mx-auto max-w-2xl px-4 pb-6 md:px-6">
-              <StationStatsPanel stationId={station.id} compact title={`${station.name} listening stats`} />
+            <div className="mx-auto max-w-2xl px-4 pb-6 pt-4 md:px-6">
+              <SongRequestBoard
+                stationId={station.id}
+                signedIn={Boolean(user)}
+                onNeedSignIn={onNeedSignIn}
+                hideWhenOff
+              />
             </div>
             {!studioShow && (station.showTitle || station.showDescription) && (
               <div className="mx-auto max-w-2xl px-6 py-8">
