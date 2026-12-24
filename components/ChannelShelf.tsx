@@ -324,18 +324,18 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
 
   useEffect(() => () => cancelAnimation(), [cancelAnimation]);
 
-  // Horizontal trackpad / wheel scrolling moves the shelf; vertical wheel leaves the page alone.
+  // Trackpad sideways scroll, wheel and shift+wheel all move the shelf over the stage.
   useEffect(() => {
     const node = stageRef.current;
     if (!node || effectiveFlat || filtered.length <= 1) return;
     let timer: number | null = null;
     const onWheel = (event: WheelEvent) => {
-      const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey;
-      if (!horizontal) return;
+      if (event.ctrlKey) return;
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (delta === 0) return;
       event.preventDefault();
       const count = countRef.current;
       if (count <= 1) return;
-      const delta = event.shiftKey && Math.abs(event.deltaX) < Math.abs(event.deltaY) ? event.deltaY : event.deltaX;
       const stepPx = Math.max(120, cardWidthRef.current * 0.58);
       const next = clampShelfPosition(positionRef.current + delta / stepPx, count);
       positionRef.current = next;
@@ -472,7 +472,7 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
     <section
       className={`freq-shelf ${performance.mode === 'full' ? 'is-full' : performance.mode === 'lite' ? 'is-lite' : 'is-flat'}`}
       aria-labelledby="freq-shelf-title"
-      data-shelf-mode={performance.mode}
+      data-shelf-mode={effectiveFlat ? 'flat' : performance.mode}
       data-filter={filter}
     >
       <div className="freq-shelf-head">
