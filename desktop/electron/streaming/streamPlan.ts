@@ -61,8 +61,16 @@ export type StreamStatusEvent =
   | { type: 'audio' }
   | { type: 'stderr'; line: string }
   | { type: 'live-timeout' }
+  | { type: 'relay-lost' }
+  | { type: 'relay-restored' }
   | { type: 'stopping' }
   | { type: 'exit'; code: number | null; signal: string | null; stderr: string[]; intentional: boolean };
+
+/** Backoff between relay reconnect attempts. Kept short so the show resumes fast. */
+export function relayRetryMs(attempt: number): number {
+  const safe = Number.isFinite(attempt) ? Math.max(0, Math.floor(attempt)) : 0;
+  return Math.min(8000, 1000 * 2 ** Math.min(3, safe));
+}
 
 /** Keep the last few real FFmpeg stderr lines for error messages. */
 export function pushStderrLine(lines: string[], raw: string, limit = 8): string[] {
@@ -93,7 +101,10 @@ export function nextStreamStatus(current: StreamStatus, event: StreamStatusEvent
     case 'starting':
       return { state: 'starting' };
     case 'audio':
-      if (current.state === 'starting') return { state: 'live', startedAt: Date.now(), ffmpegLine: current.ffmpegLine };
+      if (current.state === 'starting') {
+        if (current.relayDown) return { ...current, state: 'reconnecting', startedAt: Date.now() };
+        return { state: 'live', startedAt: Date.now(), ffmpegLine: current.ffmpegLine };
+      }
       return current;
     case 'stderr': {
       if (!event.line) return current;
@@ -103,14 +114,28 @@ export function nextStreamStatus(current: StreamStatus, event: StreamStatusEvent
       return current;
     }
     case 'live-timeout':
-      if (current.state === 'starting') return { state: 'live', startedAt: Date.now(), ffmpegLine: current.ffmpegLine };
+      if (current.state === 'starting') {
+        if (current.relayDown) return { ...current, state: 'reconnecting', startedAt: Date.now() };
+        return { state: 'live', startedAt: Date.now(), ffmpegLine: current.ffmpegLine };
+      }
+      return current;
+    case 'relay-lost':
+      if (current.state === 'live') return { ...current, state: 'reconnecting', relayDown: true };
+      if (current.state === 'starting' && !current.relayDown) return { ...current, relayDown: true };
+      return current;
+    case 'relay-restored':
+      if (current.state === 'reconnecting') {
+        return { ...current, state: 'live', startedAt: current.startedAt ?? Date.now(), relayDown: false };
+      }
+      if (current.relayDown) return { ...current, relayDown: false };
       return current;
     case 'stopping':
-      return { state: 'stopping' };
+      return { state: 'stopping', relayDown: false };
     case 'exit':
       if (event.intentional) return { state: 'idle' };
       if (current.state === 'error') return current;
       if (event.code === 0 && event.stderr.length === 0) return { state: 'idle' };
+      // A dropped relay never exits FFmpeg; only a real encoder exit lands here.
       return { state: 'error', error: streamExitError(event.code, event.signal, event.stderr) };
     default:
       return current;

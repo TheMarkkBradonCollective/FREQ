@@ -56,6 +56,7 @@ import { isLiteMode } from '../perf';
 import { artworkFromBytes, generatedArtwork, readFileArtwork, type ArtworkPalette, type TrackArtwork } from '../dj/artwork';
 import { PAD_CUE_COLORS, PAD_FX_KINDS } from '../dj/padStyle';
 import { isDeckLockedNow, subscribeTeamStore } from '../team/teamStore';
+import type { DeckSessionCapture, DeskSessionCapture } from '../sessionStore';
 
 export type { DeckId };
 
@@ -191,6 +192,15 @@ function mod(value: number, size: number) {
   return ((value % size) + size) % size;
 }
 
+function numOr(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function boolOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
 const AUDIO = /\.(mp3|wav|aac|m4a|flac|ogg|aiff?)$/i;
 
 export function useDesk(engine: StudioEngine, decksLive = true) {
@@ -302,6 +312,16 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   const jogSideTimer = useRef<Record<string, number>>({});
   const heldHot = useRef<{ deck: DeckId; index: number; wasPlaying: boolean } | null>(null);
   const loopInMark = useRef<Record<DeckId, number | null>>({ A: null, B: null, C: null, D: null });
+  const pendingRestore = useRef<Record<string, {
+    trackId: string | null;
+    relPath: string;
+    title: string;
+    position: number;
+    grid: { bpm: number; downbeat: number; key: string; keyName: string };
+  }>>({});
+  // Saved position kept until the restored audio is really ready to seek, so
+  // autosave cannot write 0 over the position during startup.
+  const restoredSeek = useRef<Record<string, { trackId: string; position: number }>>({});
   const lastLoop = useRef<Record<DeckId, LoopSpan | null>>({ A: null, B: null, C: null, D: null });
   const rollerStart = useRef<Record<DeckId, { time: number; at: number } | null>>({ A: null, B: null, C: null, D: null });
   const padModesRef = useRef(padModes);
@@ -1062,7 +1082,17 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
 
   const applyLoad = (deck: DeckId, track: Track, url: string) => {
     engine.load(deck, url);
-    const quickWave = track.quickWave ?? quickWaves.current.get(track.id) ?? null;
+    const saved = pendingRestore.current[deck];
+    const useSaved = Boolean(saved && saved.trackId && saved.trackId === track.id);
+    const grid = useSaved && saved ? saved.grid : null;
+    const trackWithGrid = grid
+      ? { ...track, bpm: grid.bpm || track.bpm, downbeat: grid.downbeat, key: grid.key || track.key, keyName: grid.keyName || track.keyName }
+      : track;
+    if (grid && (grid.bpm !== (track.bpm ?? 0) || grid.downbeat !== track.downbeat || grid.key !== (track.key ?? '') || grid.keyName !== (track.keyName ?? ''))) {
+      setLibrary((current) => current.map((item) => (item.id === track.id ? trackWithGrid : item)));
+      void saveOfflineMeta(toOfflineMeta(trackWithGrid));
+    }
+    const quickWave = trackWithGrid.quickWave ?? quickWaves.current.get(track.id) ?? null;
     if ((deck === 'C' || deck === 'D')) setFader((current) => (current[deck] === 0 ? { ...current, [deck]: 0.85 } : current));
     const cues = track.hotCues.map((cue) => (cue ? { ...cue } : null));
     setHotCues((current) => ({ ...current, [deck]: cues }));
@@ -1086,13 +1116,35 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
         artPalette: track.artPalette ?? null,
         artInitials: track.artInitials || '',
         loading: false,
-        bpm: track.bpm ?? 0,
-        downbeat: track.downbeat,
-        key: track.key ?? '',
-        keyName: track.keyName ?? '',
+        bpm: trackWithGrid.bpm ?? 0,
+        downbeat: trackWithGrid.downbeat,
+        key: trackWithGrid.key ?? '',
+        keyName: trackWithGrid.keyName ?? '',
         error: '',
       },
     }));
+    if (useSaved && saved) {
+      const position = saved.position;
+      delete pendingRestore.current[deck];
+      if (position > 0) {
+        restoredSeek.current[deck] = { trackId: track.id, position };
+        const audio = engine.decks[deck];
+        const seekRestored = () => {
+          const guard = restoredSeek.current[deck];
+          if (!guard || guard.trackId !== track.id) return;
+          if (decksRef.current[deck]?.trackId !== track.id) return;
+          engine.seekSeconds(deck, position);
+          const pos = engine.position(deck);
+          if (pos.playing || Math.abs(pos.time - position) < 0.5) delete restoredSeek.current[deck];
+        };
+        // Wait for the audio metadata, then put the deck back where the session left it.
+        if (audio.readyState >= 1) window.setTimeout(seekRestored, 30);
+        else audio.addEventListener('loadedmetadata', seekRestored, { once: true });
+        for (const delay of [50, 300, 900, 2000]) window.setTimeout(seekRestored, delay);
+      }
+    } else if (restoredSeek.current[deck] && restoredSeek.current[deck].trackId !== track.id) {
+      delete restoredSeek.current[deck];
+    }
     // Full analysis runs in the background (disk cache first) and never blocks the UI.
     void analyzeTrack({ ...track, url, quickWave }, 'high');
     if (!quickWave) {
@@ -1416,7 +1468,17 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
   };
 
   const nudgeGrid = (deck: DeckId, seconds: number) => {
-    setDecks((current) => ({ ...current, [deck]: { ...current[deck], downbeat: Math.max(0, current[deck].downbeat + seconds) } }));
+    const downbeat = Math.max(0, decksRef.current[deck].downbeat + seconds);
+    setDecks((current) => ({ ...current, [deck]: { ...current[deck], downbeat } }));
+    const trackId = decksRef.current[deck].trackId;
+    if (trackId) {
+      const found = libraryRef.current.find((track) => track.id === trackId);
+      if (found) {
+        const patched = { ...found, downbeat };
+        setLibrary((current) => current.map((track) => (track.id === trackId ? patched : track)));
+        void saveOfflineMeta(toOfflineMeta(patched));
+      }
+    }
   };
 
   const toggleSlip = (deck: DeckId) => {
@@ -1452,6 +1514,7 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
 
   const seek = (deck: DeckId, fraction: number) => {
     seekGuard.current = performance.now();
+    delete restoredSeek.current[deck];
     engine.seek(deck, fraction);
   };
 
@@ -1825,6 +1888,254 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     if (hadCount) applyDeckCount(laptopCountRef.current, false);
   }, []);
 
+  // FREQ 1.4.19: full session capture and restore. These read and write the
+  // real desk state and engine, so the persisted session is the source of truth.
+  const captureSession = (): DeskSessionCapture => {
+    const outDecks: Record<string, DeckSessionCapture> = {};
+    for (const id of DECKS) {
+      const deck = decksRef.current[id];
+      const track = deck.trackId ? libraryRef.current.find((item) => item.id === deck.trackId) : undefined;
+      const pos = engine.position(id);
+      const span = loops[id];
+      const pending = pendingRestore.current[id];
+      const restored = restoredSeek.current[id];
+      let position = Number.isFinite(pos?.time) ? Math.max(0, pos.time) : 0;
+      if (pending) position = Math.max(0, pending.position);
+      else if (restored && deck.trackId === restored.trackId && !pos?.playing) position = restored.position;
+      else if (restored) delete restoredSeek.current[id];
+      outDecks[id] = {
+        trackId: deck.trackId,
+        title: deck.title,
+        relPath: track?.relPath || '',
+        position,
+        cuePoint: cuePoint[id] || 0,
+        hotCues: (hotCues[id] || blankCues()).map((cue) => (cue ? { ...cue } : null)),
+        memory: (memory[id] || []).slice(),
+        loop: span ? { inn: span.inn, out: span.out, beats: span.beats } : null,
+        bpm: deck.bpm,
+        downbeat: deck.downbeat,
+        key: deck.key,
+        keyName: deck.keyName,
+        pitch: pitch[id] || 0,
+        trim: trim[id],
+        eq: { ...eq[id] },
+        filter: filter[id] || 0,
+        fader: fader[id],
+        assign: assign[id],
+        pfl: Boolean(pfl[id]),
+        keyLock: keyLock[id] !== false,
+        semitones: semitones[id] || 0,
+        sync: Boolean(sync[id]),
+        slip: Boolean(slip[id]),
+        padMode: padModes[id] || 'cue',
+        fxOn: Boolean(fxOn[id]),
+      };
+    }
+    return {
+      decks: outDecks,
+      deckCount: deckCountRef.current,
+      mixer: {
+        cross,
+        curve,
+        master,
+        quantize,
+        masterDeck,
+        micOn,
+        micGain,
+        pitchRange,
+      },
+      fx: {
+        type: fxType,
+        beats: fxBeats,
+        wet: fxWet,
+        hold: { ...fxHold },
+      },
+      crates: cratesRef.current.map((crate) => ({ id: crate.id, name: crate.name, trackIds: crate.trackIds.slice() })),
+      crateId,
+      prepare: prepareRef.current.slice(),
+    };
+  };
+
+  const restoreSession = (data: DeskSessionCapture | null | undefined) => {
+    if (!data || typeof data !== 'object' || !data.decks) return;
+    if (Number.isFinite(Number(data.deckCount))) applyDeckCount(Number(data.deckCount), true);
+    const m = (data.mixer || {}) as Partial<DeskSessionCapture['mixer']>;
+    const nextCross = Math.max(0, Math.min(1, numOr(m.cross, cross)));
+    const nextCurve: CrossCurve = m.curve === 'linear' || m.curve === 'cut' ? m.curve : 'smooth';
+    const nextMaster = Math.max(0, Math.min(2, numOr(m.master, master)));
+    const nextMasterDeck: DeckId | null = m.masterDeck === 'A' || m.masterDeck === 'B' || m.masterDeck === 'C' || m.masterDeck === 'D' ? m.masterDeck : null;
+    const nextQuantize = boolOr(m.quantize, quantize);
+    const nextMicOn = boolOr(m.micOn, micOn);
+    const nextMicGain = Math.max(0, Math.min(1.5, numOr(m.micGain, micGain)));
+    setCross(nextCross);
+    setCurve(nextCurve);
+    setMaster(nextMaster);
+    setQuantize(nextQuantize);
+    setMasterDeck(nextMasterDeck);
+    setMicOn(nextMicOn);
+    setMicGain(nextMicGain);
+    engine.setCrossfader(nextCross);
+    engine.setCrossCurve(nextCurve);
+    engine.setMaster(nextMaster);
+    engine.setMicGain(nextMicGain);
+    const range = numOr(m.pitchRange, pitchRange);
+    if (range === 6 || range === 8 || range === 10 || range === 16 || range === 50) setPitchRangeState(range);
+
+    const fx = data.fx || ({} as DeskSessionCapture['fx']);
+    const fxTypes: FxType[] = ['off', 'echo', 'delay', 'reverb', 'flanger', 'phaser', 'crush', 'filter'];
+    const nextFxType: FxType = fxTypes.includes(fx.type as FxType) ? fx.type as FxType : 'echo';
+    const nextFxBeats = Math.max(0.0625, Math.min(64, numOr(fx.beats, fxBeats)));
+    const nextFxWet = Math.max(0, Math.min(1, numOr(fx.wet, fxWet)));
+    setFxType(nextFxType);
+    setFxBeats(nextFxBeats);
+    setFxWet(nextFxWet);
+    setFxHold({ A: Boolean(fx.hold?.A), B: Boolean(fx.hold?.B), C: Boolean(fx.hold?.C), D: Boolean(fx.hold?.D) });
+    engine.setFxType(nextFxType);
+    engine.setFxBeats(nextFxBeats);
+    engine.setFxWet(nextFxWet);
+
+    if (Array.isArray(data.crates)) {
+      const restoredCrates = data.crates.flatMap((crate) => {
+        if (!crate || typeof crate !== 'object' || typeof crate.id !== 'string') return [];
+        return [{
+          id: crate.id.slice(0, 80),
+          name: String(crate.name || 'Crate').slice(0, 80),
+          trackIds: Array.isArray(crate.trackIds) ? crate.trackIds.filter((id): id is string => typeof id === 'string') : [],
+        }];
+      });
+      setCrates(restoredCrates);
+      writeOfflineCrates(restoredCrates);
+    }
+    if (typeof data.crateId === 'string') {
+      setCrateId(data.crateId);
+      writeOfflineCrateId(data.crateId);
+    }
+    if (Array.isArray(data.prepare)) {
+      const restoredPrepare = data.prepare.filter((id): id is string => typeof id === 'string');
+      setPrepare(restoredPrepare);
+      writeOfflinePrepare(restoredPrepare);
+    }
+
+    const validAssign = (value: unknown, fallback: XfAssign): XfAssign => (value === 'A' || value === 'B' || value === 'THRU' ? value : fallback);
+    const validPadMode = (value: unknown, fallback: PadMode): PadMode => (typeof value === 'string' && PAD_MODE_ORDER.includes(value as PadMode) ? value as PadMode : fallback);
+    for (const id of DECKS) {
+      const cap = data.decks[id];
+      if (!cap) continue;
+      const hot = Array.isArray(cap.hotCues)
+        ? Array.from({ length: 8 }, (_, index) => {
+            const cue = cap.hotCues[index];
+            return cue && Number.isFinite(Number(cue.time)) ? { time: Math.max(0, Number(cue.time)), color: String(cue.color || '#adc899') } : null;
+          })
+        : blankCues();
+      const mem = Array.isArray(cap.memory) ? cap.memory.map(Number).filter(Number.isFinite).slice(0, 16) : [];
+      const savedLoop = cap.loop && Number.isFinite(Number(cap.loop.inn)) && Number.isFinite(Number(cap.loop.out)) && Number(cap.loop.out) > Number(cap.loop.inn)
+        ? { inn: Number(cap.loop.inn), out: Number(cap.loop.out), beats: cap.loop.beats == null ? null : Number(cap.loop.beats) }
+        : null;
+      setHotCues((current) => ({ ...current, [id]: hot }));
+      setMemory((current) => ({ ...current, [id]: mem }));
+      setCuePoint((current) => ({ ...current, [id]: Math.max(0, numOr(cap.cuePoint, 0)) }));
+      setLoops((current) => ({ ...current, [id]: savedLoop }));
+      if (savedLoop) engine.setLoop(id, savedLoop.inn, savedLoop.out);
+      else engine.clearLoop(id);
+      const nextPitch = numOr(cap.pitch, 0);
+      const nextTrim = Math.max(0, Math.min(1.5, numOr(cap.trim, trim[id])));
+      const nextEq = {
+        hi: Math.max(0, Math.min(1, numOr(cap.eq?.hi, eq[id].hi))),
+        mid: Math.max(0, Math.min(1, numOr(cap.eq?.mid, eq[id].mid))),
+        low: Math.max(0, Math.min(1, numOr(cap.eq?.low, eq[id].low))),
+      };
+      const nextFilter = Math.max(-1, Math.min(1, numOr(cap.filter, filter[id])));
+      const nextFader = Math.max(0, Math.min(1, numOr(cap.fader, fader[id])));
+      const nextAssign = validAssign(cap.assign, assign[id]);
+      const nextPfl = boolOr(cap.pfl, pfl[id]);
+      const nextKeyLock = boolOr(cap.keyLock, keyLock[id]);
+      const nextSemitones = Math.max(-12, Math.min(12, Math.round(numOr(cap.semitones, 0))));
+      const nextSync = boolOr(cap.sync, sync[id]);
+      const nextSlip = boolOr(cap.slip, slip[id]);
+      const nextFxOn = boolOr(cap.fxOn, fxOn[id]);
+      setPitch((current) => ({ ...current, [id]: nextPitch }));
+      setTrim((current) => ({ ...current, [id]: nextTrim }));
+      setEq((current) => ({ ...current, [id]: nextEq }));
+      setFilter((current) => ({ ...current, [id]: nextFilter }));
+      setFader((current) => ({ ...current, [id]: nextFader }));
+      setAssign((current) => ({ ...current, [id]: nextAssign }));
+      setPfl((current) => ({ ...current, [id]: nextPfl }));
+      setKeyLock((current) => ({ ...current, [id]: nextKeyLock }));
+      setSemitones((current) => ({ ...current, [id]: nextSemitones }));
+      setSync((current) => ({ ...current, [id]: nextSync }));
+      setSlip((current) => ({ ...current, [id]: nextSlip }));
+      setFxOn((current) => ({ ...current, [id]: nextFxOn }));
+      setPadModes((current) => ({ ...current, [id]: validPadMode(cap.padMode, padModes[id]) }));
+      engine.setPitch(id, nextPitch);
+      engine.setTrim(id, nextTrim);
+      engine.setEq(id, 'hi', nextEq.hi);
+      engine.setEq(id, 'mid', nextEq.mid);
+      engine.setEq(id, 'low', nextEq.low);
+      engine.setFilter(id, nextFilter);
+      engine.setChannelGain(id, nextFader);
+      engine.setAssign(id, nextAssign);
+      engine.setCue(id, nextPfl);
+      engine.setKeyLock(id, nextKeyLock);
+      engine.setKeyShift(id, nextKeyLock ? nextSemitones : 0);
+      engine.setSlip(id, nextSlip);
+      engine.setFxAssign(id, nextFxOn);
+
+      const grid = {
+        bpm: Math.max(0, numOr(cap.bpm, 0)),
+        downbeat: Math.max(0, numOr(cap.downbeat, 0)),
+        key: typeof cap.key === 'string' ? cap.key : '',
+        keyName: typeof cap.keyName === 'string' ? cap.keyName : '',
+      };
+      const trackId = typeof cap.trackId === 'string' && cap.trackId ? cap.trackId : null;
+      if (trackId) {
+        delete restoredSeek.current[id];
+        pendingRestore.current[id] = {
+          trackId,
+          relPath: typeof cap.relPath === 'string' ? cap.relPath : '',
+          title: typeof cap.title === 'string' ? cap.title : 'Saved track',
+          position: Math.max(0, numOr(cap.position, 0)),
+          grid,
+        };
+        setDecks((current) => ({
+          ...current,
+          [id]: {
+            ...current[id],
+            title: typeof cap.title === 'string' ? cap.title : current[id].title,
+            trackId,
+            bpm: grid.bpm,
+            downbeat: grid.downbeat,
+            key: grid.key,
+            keyName: grid.keyName,
+            loading: false,
+            error: '',
+          },
+        }));
+      } else {
+        delete pendingRestore.current[id];
+        delete restoredSeek.current[id];
+        engine.unload(id);
+        setDecks((current) => ({ ...current, [id]: { ...EMPTY_DECK } }));
+      }
+    }
+  };
+
+  // Tracks from the local library may finish loading after the session restore
+  // request (for example while the saved music folder reconnects). Put each
+  // saved track on its deck as soon as its library row exists.
+  useEffect(() => {
+    for (const id of DECKS) {
+      const pending = pendingRestore.current[id];
+      if (!pending || (pending as { loading?: boolean }).loading) continue;
+      const track = (pending.trackId ? libraryRef.current.find((item) => item.id === pending.trackId) : undefined)
+        || (pending.relPath ? libraryRef.current.find((item) => item.relPath === pending.relPath) : undefined);
+      if (!track) continue;
+      (pending as { loading?: boolean }).loading = true;
+      // Use the real library id so applyLoad matches the saved grid and position.
+      pending.trackId = track.id;
+      loadDeck(id, track);
+    }
+  }, [library, loadDeck]);
+
   return {
     library,
     addFiles,
@@ -1937,6 +2248,8 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     addMemory,
     midi,
     channels,
+    captureSession,
+    restoreSession,
     browserTrackId,
     setBrowserTrackId,
   };

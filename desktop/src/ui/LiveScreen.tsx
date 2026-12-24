@@ -21,6 +21,8 @@ import { selectTeamForChannel, useTeamState } from '../team/teamStore';
 import { onAirLabel } from '../team/teamLogic';
 import { TeamPanel as ChannelTeamPanel } from './ChannelTeamPanel';
 import type { AirChannel } from './ProductionScreen';
+import { useOnline } from '../offline';
+import { GO_LIVE_OFFLINE_LINE, PRACTICE_LABEL, practiceMode } from '../../../shared/offlinePractice';
 
 const PUBLIC_SITE = 'https://freq.themarkkbrandoncollective.workers.dev';
 const PUBLIC_API = 'https://freq.themarkkbrandoncollective.workers.dev';
@@ -40,6 +42,7 @@ export type LiveScreenProps = {
   channels: AirChannel[];
   separateDj: boolean;
   live: boolean;
+  online?: boolean;
   stopping: boolean;
   stationSince?: number | null;
   status: string;
@@ -63,8 +66,10 @@ function clockText(since: number | null | undefined, now: number) {
 }
 
 /** Friendly dashboards never show raw status codes or tech words. */
-function streamLabel(live: boolean, phase: string, status: string) {
-  if (live || phase === 'on-air') return 'On air';
+function streamLabel(online: boolean, live: boolean, phase: string, status: string) {
+  if (!online) return PRACTICE_LABEL;
+  if (status === 'reconnecting') return 'Reconnecting…';
+  if (live && status === 'live') return 'On air';
   if (status === 'starting') return 'Going live…';
   if (status === 'stopping') return 'Ending the show…';
   if (status === 'error') return 'Needs a look';
@@ -77,6 +82,7 @@ function LiveDashboard(props: {
   extended: boolean;
   channels: AirChannel[];
   live: boolean;
+  online: boolean;
   stopping: boolean;
   stationSince?: number | null;
   status: string;
@@ -141,6 +147,10 @@ function LiveDashboard(props: {
   const shownName = selectedChannel?.name || stationName;
 
   useEffect(() => {
+    if (!props.online || !props.live || props.status !== 'live') {
+      setListeners(null);
+      return;
+    }
     if (!selectedChannel?.id && !relayKey && !handle) {
       setListeners(null);
       return;
@@ -157,7 +167,7 @@ function LiveDashboard(props: {
             || (handle && (item.host_name || '').toLowerCase() === handle.toLowerCase()),
           );
           if (found) setListeners(Number(found.listeners) || 0);
-          else if (!props.live && air.phase !== 'on-air') setListeners(null);
+          else setListeners(null);
         })
         .catch(() => undefined);
     };
@@ -167,7 +177,7 @@ function LiveDashboard(props: {
       dead = true;
       window.clearInterval(timer);
     };
-  }, [selectedChannel?.id, relayKey, handle, props.live, air.phase]);
+  }, [selectedChannel?.id, relayKey, handle, props.live, props.online, props.status]);
 
   useEffect(() => {
     let dead = false;
@@ -230,13 +240,17 @@ function LiveDashboard(props: {
     writeShowBug(next);
   };
 
-  const onAir = props.live || air.phase === 'on-air';
-  const team = selectTeamForChannel(teamState, selectedChannel?.id ?? null);
-  const sessionOnAir = onAir || Boolean(team?.live);
-  const onAirNameText = onAirLabel({ team, channelName: selectedChannel?.name || stationName, onAir: sessionOnAir });
+  const online = props.online;
   const starting = props.status === 'starting';
+  const reconnecting = props.live && props.status === 'reconnecting';
+  // ON AIR only when this Studio is really broadcasting. Cached public phase never turns it on.
+  const onAir = online && props.live && props.status === 'live';
+  const practice = practiceMode({ online, broadcasting: props.live, starting, reconnecting });
+  const team = selectTeamForChannel(teamState, selectedChannel?.id ?? null);
+  const sessionOnAir = onAir;
+  const onAirNameText = onAirLabel({ team, channelName: selectedChannel?.name || stationName, onAir: sessionOnAir });
   const ending = props.stopping || props.status === 'stopping';
-  const phaseText = streamLabel(props.live, air.phase, props.status);
+  const phaseText = reconnecting ? 'Reconnecting…' : !online ? PRACTICE_LABEL : streamLabel(online, props.live, air.phase, props.status);
   const station = currentStation();
   const hasShow = Boolean(air.showId && station);
   const active = props.channels.filter((channel) => channel.title.trim() && channel.title !== 'Empty');
@@ -258,23 +272,31 @@ function LiveDashboard(props: {
     return counts;
   }, [chat]);
 
-  const stateLine = onAir
-    ? listeners === null
-      ? "You're live."
-      : `You're live, ${listeners} listening.`
-    : starting
-      ? 'Going live now…'
-      : ending
-        ? 'Ending the show…'
-        : air.phase === 'day-closed'
-          ? 'Your station is closed for today.'
-          : "You're off air. Ready when you are.";
-  const helperLine = onAir
-    ? 'Your show is going out now. Press End show when you are done.'
-    : hasShow
-      ? 'Press Go live. Your listeners hear you as soon as you are on air.'
-      : 'Press Set up your show to add your show details once.';
-  const timeOnAir = onAir && props.stationSince ? clockText(props.stationSince, now) : '';
+  const stateLine = reconnecting
+    ? 'Reconnecting… Your mix keeps playing on this computer.'
+    : !online
+      ? 'Practice, not live. Decks, mixer, FX, loops, cues, recording and sessions all work with no internet.'
+      : onAir
+        ? listeners === null
+          ? "You're live."
+          : `You're live, ${listeners} listening.`
+        : starting
+          ? 'Going live now…'
+          : ending
+            ? 'Ending the show…'
+            : air.phase === 'day-closed'
+              ? 'Your station is closed for today.'
+              : "You're off air. Ready when you are.";
+  const helperLine = !online
+    ? GO_LIVE_OFFLINE_LINE
+    : reconnecting
+      ? 'Your show state is kept. The stream resumes when the relay is back.'
+      : onAir
+        ? 'Your show is going out now. Press End show when you are done.'
+        : hasShow
+          ? 'Press Go live. Your listeners hear you as soon as you are on air.'
+          : 'Press Set up your show to add your show details once.';
+  const timeOnAir = (onAir || reconnecting) && props.stationSince ? clockText(props.stationSince, now) : '';
 
   return (
     <div className="live-dash friendly-dash">
@@ -291,29 +313,35 @@ function LiveDashboard(props: {
           </div>
         </div>
         <h1>Hello, {greetingName}!</h1>
-        <p className="fd-onair-line"><span>{sessionOnAir ? 'On air' : 'Channel'}</span><b>{onAirNameText}</b></p>
+        <p className="fd-onair-line"><span>{onAir ? 'On air' : 'Channel'}</span><b>{onAirNameText}</b></p>
         <p className={`fd-state ${onAir ? 'on' : ''}`}>
           {onAir && <i className="fd-live-dot" aria-hidden="true" />}
           <span>{stateLine}</span>
           {timeOnAir && <em>{timeOnAir}</em>}
         </p>
         <div className="fd-hero-action">
-          {!onAir ? (
+          {!onAir && !reconnecting ? (
             <button
               type="button"
               className="fd-go"
-              disabled={ending || air.phase === 'day-closed'}
-              onClick={() => (hasShow ? setPickerOpen(true) : props.onOpenSetup())}
+              disabled={ending || !online || air.phase === 'day-closed'}
+              title={!online ? GO_LIVE_OFFLINE_LINE : undefined}
+              onClick={() => {
+                if (!online) return;
+                if (hasShow) setPickerOpen(true);
+                else props.onOpenSetup();
+              }}
             >
-              {hasShow ? 'Go live' : 'Set up your show'}
+              {!online ? 'Go live' : hasShow ? 'Go live' : 'Set up your show'}
             </button>
           ) : (
             <button type="button" className="fd-go fd-go-stop" disabled={ending} onClick={props.onGoOffAir}>
-              {ending ? 'Ending the show…' : 'End show'}
+              {ending ? 'Ending the show…' : reconnecting ? 'Reconnecting… End show' : 'End show'}
             </button>
           )}
           <p className="fd-help">{helperLine}</p>
         </div>
+        {!online && <p className="fd-help practice-mode-line"><b>{PRACTICE_LABEL}.</b> {practice.statusLine}</p>}
         {props.error && <p className="fd-error" role="alert">{props.error}</p>}
         {air.phase === 'day-closed' && !props.error && (
           <p className="fd-error">Your station is closed for today. Open Setup to open it again.</p>
@@ -447,13 +475,16 @@ function LiveDashboard(props: {
               <section className="fd-more-card">
                 <h3>Broadcast details</h3>
                 <div className="fd-stats">
-                  <div><span>People listening</span><b>{listeners === null ? '—' : listeners}</b></div>
+                  {online && (onAir || reconnecting) && (
+                    <div><span>People listening</span><b>{onAir && listeners !== null ? listeners : '—'}</b></div>
+                  )}
                   <div><span>Sound quality</span><b>{board.bitrate} kbps · {board.sampleRate === 48000 ? '48' : '44.1'} kHz</b></div>
                   <div><span>Sound comes from</span><b>{props.source === 'device' ? 'Controller or sound card' : 'Studio mix'}</b></div>
-                  <div><span>Live for</span><b className="mono">{timeOnAir || '—'}</b></div>
+                  {(onAir || reconnecting) && <div><span>Live for</span><b className="mono">{timeOnAir || '—'}</b></div>}
                 </div>
                 {!props.error && starting && <p className="fd-help">Going live. Give it a moment.</p>}
-                {!props.error && !onAir && !starting && <p className="fd-help">Press Go live when you are ready.</p>}
+                {!props.error && !onAir && !reconnecting && !starting && online && <p className="fd-help">Press Go live when you are ready.</p>}
+                {!online && <p className="fd-help">{GO_LIVE_OFFLINE_LINE}</p>}
                 {props.error && <p className="fd-error">{props.error}</p>}
               </section>
             </div>
@@ -499,6 +530,8 @@ function LiveDashboard(props: {
 }
 
 export function LiveScreen(props: LiveScreenProps) {
+  const detectedOnline = useOnline();
+  const online = props.online ?? detectedOnline;
   const producer = props.role === 'producer';
   const host = props.role === 'host';
   const tabs: { id: LiveTab; label: string }[] = producer
@@ -546,6 +579,7 @@ export function LiveScreen(props: LiveScreenProps) {
             extended={props.extended}
             channels={props.channels}
             live={props.live}
+            online={online}
             stopping={props.stopping}
             stationSince={props.stationSince}
             status={props.status}

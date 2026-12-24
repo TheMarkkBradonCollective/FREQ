@@ -16,6 +16,7 @@ import {
 import { ensureCohostSchema, handleCohostRequest, publicDriverFields, rateLimit } from './cohost';
 import { ensureHostingSchema, handleHostingRequest, requireHostingApproval } from './hosting';
 import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStation } from './team';
+import { ensureStudioSessionSchema, handleStudioSessionRequest } from './studioSessions';
 import { isPublicHost, publicStationShareUrl, publicStreamUrl, safeStoredStreamUrl } from '../../shared/publicLinks';
 import { validateAccountPatch } from '../../shared/accountValidation';
 import { MIN_PASSWORD_LENGTH } from '../../shared/passwordRules';
@@ -450,6 +451,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   const cohostReady = await ensureCohostSchema(sql);
   const teamReady = await ensureTeamSchema(sql);
   const hostingReady = await ensureHostingSchema(sql);
+  const studioSessionReady = await ensureStudioSessionSchema(sql);
 
   // Hosting approval: request once, read own status, staff queue and review.
   if (hostingReady) {
@@ -461,6 +463,18 @@ async function handle(req: Request, env: Env): Promise<Response> {
     if (hostingRes) return hostingRes;
   } else if (path === '/hosting' || path.startsWith('/hosting/') || path === '/staff/hosting-requests' || path.startsWith('/staff/hosting-requests/')) {
     throw new HttpError(503, 'Hosting approvals are starting. Try again in a moment.', 'hosting_unavailable');
+  }
+
+  // Studio sessions: durable per-account DJ session library (FREQ 1.4.19).
+  if (studioSessionReady) {
+    const sessionRes = await handleStudioSessionRequest({
+      req, env, sql, url, path, method: m,
+      sessionUser: (request, environment) => sessionUser(sql, request, environment),
+      json, readBody, HttpError,
+    });
+    if (sessionRes) return sessionRes;
+  } else if (path === '/studio-sessions') {
+    throw new HttpError(503, 'Session sync is starting. Try again in a moment.', 'studio_sessions_unavailable');
   }
 
   // Channel team: account invites, roles, deck positions and handover.

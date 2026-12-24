@@ -5,6 +5,7 @@ import {
   nextStreamStatus,
   normalizeCaptureRate,
   pushStderrLine,
+  relayRetryMs,
   streamExitError,
 } from '../electron/streaming/streamPlan.ts';
 import type { StreamConfig, StreamStatus } from '../electron/controllers/types.ts';
@@ -111,4 +112,47 @@ test('stderr history is capped and keeps the newest lines', () => {
   let lines: string[] = [];
   for (let i = 0; i < 12; i += 1) lines = pushStderrLine(lines, `line ${i}`, 4);
   assert.deepEqual(lines, ['line 8', 'line 9', 'line 10', 'line 11']);
+});
+
+test('a dropped relay keeps the show state and reconnecting resumes live', () => {
+  let status: StreamStatus = nextStreamStatus({ state: 'idle' }, { type: 'starting' });
+  status = nextStreamStatus(status, { type: 'audio' });
+  assert.equal(status.state, 'live');
+  const startedAt = status.startedAt;
+  status = nextStreamStatus(status, { type: 'relay-lost' });
+  assert.equal(status.state, 'reconnecting');
+  assert.equal(status.relayDown, true);
+  assert.equal(status.startedAt, startedAt, 'the show timer keeps its start time');
+  assert.equal(status.error, undefined, 'a relay drop is not a stream failure');
+  status = nextStreamStatus(status, { type: 'relay-restored' });
+  assert.equal(status.state, 'live');
+  assert.equal(status.relayDown, false);
+  assert.equal(status.startedAt, startedAt);
+});
+
+test('relay lost before audio flows does not go live until real audio arrives', () => {
+  let status: StreamStatus = nextStreamStatus({ state: 'idle' }, { type: 'starting' });
+  status = nextStreamStatus(status, { type: 'relay-lost' });
+  assert.equal(status.relayDown, true);
+  status = nextStreamStatus(status, { type: 'audio' });
+  assert.equal(status.state, 'reconnecting');
+  status = nextStreamStatus(status, { type: 'relay-restored' });
+  assert.equal(status.state, 'live');
+  assert.equal(status.relayDown, false);
+});
+
+test('stopping during a relay reconnect ends cleanly at idle', () => {
+  let status: StreamStatus = nextStreamStatus({ state: 'live', startedAt: 5 }, { type: 'relay-lost' });
+  status = nextStreamStatus(status, { type: 'stopping' });
+  assert.equal(status.state, 'stopping');
+  status = nextStreamStatus(status, { type: 'exit', code: null, signal: 'SIGTERM', stderr: [], intentional: true });
+  assert.equal(status.state, 'idle');
+});
+
+test('relay reconnect backoff is short and capped', () => {
+  assert.equal(relayRetryMs(0), 1000);
+  assert.equal(relayRetryMs(1), 2000);
+  assert.equal(relayRetryMs(2), 4000);
+  assert.equal(relayRetryMs(3), 8000);
+  assert.equal(relayRetryMs(10), 8000);
 });

@@ -447,6 +447,32 @@ ipcMain.handle('freq:stop-stream', () => {
   return getStreamStatus();
 });
 
+// FREQ 1.4.19: save a recorded practice mix to a local file. No internet needed.
+ipcMain.handle('freq:save-recording', async (_evt, payload: { data?: ArrayBuffer | Uint8Array; suggestedName?: string }) => {
+  try {
+    const rawName = String(payload?.suggestedName || 'FREQ-practice.webm');
+    const safeName = path.basename(rawName).replace(/[^a-z0-9._-]+/gi, '-').slice(0, 120) || 'FREQ-practice.webm';
+    const bytes = payload?.data instanceof Uint8Array
+      ? payload.data
+      : payload?.data instanceof ArrayBuffer
+        ? new Uint8Array(payload.data)
+        : null;
+    if (!bytes || !bytes.byteLength) return { saved: false, error: 'The recording was empty.' };
+    const options = {
+      title: 'Save practice mix',
+      buttonLabel: 'Save recording',
+      defaultPath: path.join(app.getPath('music') || app.getPath('downloads'), safeName),
+      filters: [{ name: 'WebM audio', extensions: ['webm'] }],
+    };
+    const picked = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    if (picked.canceled || !picked.filePath) return { saved: false, canceled: true };
+    await fs.promises.writeFile(picked.filePath, Buffer.from(bytes));
+    return { saved: true, path: picked.filePath };
+  } catch (err) {
+    return { saved: false, error: err instanceof Error ? err.message : 'Could not save the recording.' };
+  }
+});
+
 ipcMain.handle('freq:live-state', () => publicLiveShow());
 ipcMain.handle('freq:live-action', (_evt, action: Record<string, unknown> & { type: string }) => {
   const result = applyLiveAction(action, true);

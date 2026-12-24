@@ -17,7 +17,7 @@ import { normalizeHandle, readyBlock } from '../../shared/broadcastSession';
 import { relayIngestUrl, relayStreamUrl } from '../../shared/listenState';
 import { onStudioRoleChange, readAppRole, studioRoleChosen } from './appRole';
 import { markOffAir, markOnAir, openProducerLobby, patchBroadcast, readBroadcast, writeBroadcast } from './broadcastSession';
-import { publicSiteBase, publishStudioAir, publishStudioBreakdown, publishStudioLive, readStudioAccount } from './liveCatalog';
+import { flushPendingAir, publicSiteBase, publishStudioAir, publishStudioBreakdown, publishStudioLive, readStudioAccount } from './liveCatalog';
 import { createChannel, currentChannel, refreshChannels, useChannels } from './channels';
 import { markTeamLiveQuiet, useTeamLive, useTeamOnAirName, useTeamSession } from './team/teamStore';
 import { onAirDisplay } from './team/teamLogic';
@@ -25,14 +25,51 @@ import { buildStudioBreakdown } from './liveBreakdown';
 import type { LiveBreakdown } from '../../shared/liveBreakdown';
 import { currentAirPublish } from './airPublish';
 import { currentControllerActivity } from './controllerActivity';
-import { useOnline } from './offline';
+import { isOnline, useOnline } from './offline';
 import { attachMixToHost, fetchHost, fetchMix, postMix, readHostBase } from './deskLink';
 import { readExtended, writeExtended } from './license/extended';
 import { readStationDetails, STATION_EVENT, useRemoteStation } from './stationDetails';
 import { currentStation, LIBRARY_EVENT, notePlaylist, prepareStations, readActiveId, readActivePlaylist, saveLastSession } from './stationLibrary';
 import { useEngineMics } from './mics';
-import { bindAudioRoutingEngine } from './audioRoutingStore';
-import { readRoutingSettings } from './audioRouting';
+import { bindAudioRoutingEngine, setRoutingSettings } from './audioRoutingStore';
+import { readRoutingSettings, type AudioRoutingSettings } from './audioRouting';
+import { applyLights, LIGHTS_EVENT } from './dj/lights';
+import { readPerfSetting, setPerfSetting, type PerfSetting } from './perf';
+import { MAPPING_EVENT } from '../../shared/midiMappings';
+import {
+  GO_LIVE_OFFLINE_LINE,
+  PRACTICE_LABEL,
+  isShowStatus,
+  planReconnect,
+  practiceMode,
+  showStateFromStatus,
+} from '../../shared/offlinePractice';
+import {
+  PRACTICE_SESSION_ID,
+  PRACTICE_SESSION_NAME,
+  activeSession,
+  findSession,
+  type SessionLibrary,
+  type SessionSnapshot,
+} from '../../shared/sessionState';
+import {
+  activeSessionName,
+  autosaveActiveSession,
+  captureSessionItems,
+  createSessionAutosaver,
+  deskCaptureFromItems,
+  prefsFromSession,
+  readLocalSessionLibrary,
+  removeNamedSession,
+  restoreLibraryActive,
+  saveNamedSession,
+  sessionItemValue,
+  sessionNames,
+  sessionStatusLine,
+  syncSessionLibrary,
+  writeLocalSessionLibrary,
+  writeSessionPrefs,
+} from './sessionStore';
 import { useBroadcastState } from './ui/StationScreen';
 import { LiveScreen } from './ui/LiveScreen';
 import { AudiencePage, SoundPage, StationPage } from './ui/MergedScreens';
@@ -350,7 +387,8 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     };
     const stopStatus = window.freqStream.subscribeStreamStatus?.((next) => {
       setStatus(next.state);
-      const on = next.state === 'live' || next.state === 'starting';
+      // Keep the show state and timer through a relay reconnect; local decks keep playing.
+      const on = isShowStatus(next.state);
       setLive(on);
       if (on) {
         if (liveSinceRef.current === null) liveSinceRef.current = Date.now();
@@ -358,6 +396,9 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         liveSinceRef.current = null;
       }
       setLiveSince(liveSinceRef.current);
+      if (next.state === 'reconnecting') {
+        setError('');
+      }
       if (next.state === 'live') {
         if (!wasLiveRef.current) {
           peakListenersRef.current = 0;
@@ -433,7 +474,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
 
   // Peak listeners this show: watch the selected channel on the public catalog.
   useEffect(() => {
-    if (!live) return;
+    if (!live || !online) return;
     let dead = false;
     const load = () => {
       const base = publicSiteBase();
@@ -459,7 +500,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       dead = true;
       window.clearInterval(timer);
     };
-  }, [live, selectedChannel?.id]);
+  }, [live, online, selectedChannel?.id]);
 
   useEffect(() => {
     return window.freqStream?.onCallerPcm?.((payload) => {
@@ -544,6 +585,11 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
     goBusy.current = true;
     try {
       setError('');
+      if (!isOnline()) {
+        const msg = GO_LIVE_OFFLINE_LINE;
+        setError(msg);
+        return { ok: false, error: msg };
+      }
       if (!remote && role !== 'producer') {
         const msg = 'Go on air from the Producer desk on Station.';
         setError(msg);
@@ -561,7 +607,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
         return { ok: false, error: msg };
       }
       const current = await window.freqStream.getStreamStatus?.().catch(() => ({ state: status }));
-      const onAirNow = current?.state === 'starting' || current?.state === 'live' || status === 'starting' || status === 'live' || live;
+      const onAirNow = current?.state === 'starting' || current?.state === 'live' || current?.state === 'reconnecting' || status === 'starting' || status === 'live' || status === 'reconnecting' || live;
       const shouldStop = want === 'stop' ? true : want === 'start' ? false : onAirNow;
       if (onAirNow && shouldStop) {
         if (!remote && stopping) return { ok: false, error: 'Already going off air.' };
@@ -736,6 +782,264 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   refreshRef.current = refreshInputs;
   const deskRef = useRef(desk);
   deskRef.current = desk;
+
+  /* ---------------- FREQ 1.4.19: durable sessions + offline practice ---------------- */
+  const [sessionLibrary, setSessionLibrary] = useState<SessionLibrary>(() => readLocalSessionLibrary());
+  const [sessionOpen, setSessionOpen] = useState(false);
+  const [sessionNameDraft, setSessionNameDraft] = useState('');
+  const [sessionConflict, setSessionConflict] = useState('');
+  const [sessionSyncing, setSessionSyncing] = useState(false);
+  const [sessionError, setSessionError] = useState('');
+  const [sessionSavedAt, setSessionSavedAt] = useState(() => readLocalSessionLibrary().updatedAt);
+  const [reconnectedOffer, setReconnectedOffer] = useState(false);
+  const syncInFlightRef = useRef(false);
+  const lastSyncRef = useRef(0);
+  const autosaverRef = useRef<{ flush: (at?: number) => boolean } | null>(null);
+  const sessionLiveRef = useRef(false);
+  sessionLiveRef.current = live && isShowStatus(status);
+  const captureCtxRef = useRef<{
+    playlist: { id: string; title: string }[];
+    layout: {
+      screen: string;
+      separateDj: boolean;
+      accent: string;
+      extended: boolean;
+      team: Record<string, boolean>;
+      perf: string;
+    };
+  }>({ playlist: [], layout: { screen: 'live', separateDj: false, accent: '#8fae7b', extended: false, team: {}, perf: 'auto' } });
+  captureCtxRef.current = {
+    playlist,
+    layout: {
+      screen,
+      separateDj,
+      accent,
+      extended,
+      team: { host: teamHost, dj: teamDj, production: teamProduction, moderation: teamModeration, broadcast: teamBroadcast, digital: teamDigital },
+      perf: readPerfSetting(),
+    },
+  };
+  const captureNow = (): Record<string, unknown> =>
+    captureSessionItems(deskRef.current.captureSession(), {
+      playlist: captureCtxRef.current.playlist,
+      layout: captureCtxRef.current.layout,
+    });
+
+  const applySessionSnapshot = (session: SessionSnapshot, options: { restoreScreen?: boolean } = {}) => {
+    const prefs = prefsFromSession(session);
+    writeSessionPrefs(prefs);
+    if (prefs.routing) setRoutingSettings(prefs.routing as Partial<AudioRoutingSettings>);
+    if (prefs.perf === 'auto' || prefs.perf === 'lite' || prefs.perf === 'full') setPerfSetting(prefs.perf as PerfSetting);
+    window.dispatchEvent(new CustomEvent(MAPPING_EVENT));
+    applyLights();
+    window.dispatchEvent(new CustomEvent(LIGHTS_EVENT));
+    deskRef.current.restoreSession(deskCaptureFromItems(session.items));
+    const layout = sessionItemValue(session, 'layout') as Record<string, unknown> | null;
+    if (layout && typeof layout === 'object') {
+      if (typeof layout.accent === 'string') setAccent(layout.accent);
+      if (typeof layout.separateDj === 'boolean') setSeparateDj(layout.separateDj);
+      if (typeof layout.extended === 'boolean') setExtended(layout.extended);
+      if (options.restoreScreen !== false && typeof layout.screen === 'string') {
+        const nextScreen = parseScreenId(layout.screen);
+        if (nextScreen) setScreen(nextScreen);
+      }
+      const team = layout.team as Record<string, unknown> | undefined;
+      if (team && typeof team === 'object') {
+        setTeamHost(team.host !== false);
+        setTeamDj(team.dj !== false);
+        setTeamProduction(team.production !== false);
+        setTeamModeration(team.moderation !== false);
+        setTeamBroadcast(team.broadcast !== false);
+        setTeamDigital(team.digital !== false);
+      }
+    }
+    const playlists = sessionItemValue(session, 'playlists') as { playlist?: unknown } | null;
+    if (playlists && typeof playlists === 'object' && Array.isArray(playlists.playlist)) {
+      const next = playlists.playlist.flatMap((entry) => {
+        if (!entry || typeof entry !== 'object') return [];
+        const item = entry as { id?: unknown; title?: unknown };
+        return typeof item.title === 'string'
+          ? [{ id: typeof item.id === 'string' ? item.id : `pl-${Date.now().toString(36)}`, title: item.title.slice(0, 200) }]
+          : [];
+      });
+      setPlaylist(next);
+      notePlaylist(next);
+    }
+    window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
+    window.dispatchEvent(new CustomEvent(STATION_EVENT));
+  };
+
+  const syncSessions = async (manual = false): Promise<void> => {
+    const account = readStudioAccount();
+    if (!isOnline() || !account?.access_token) {
+      if (manual) setSessionError('');
+      return;
+    }
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
+    // Save the newest live state first so this sync merges everything the DJ just did.
+    autosaverRef.current?.flush();
+    setSessionSyncing(true);
+    try {
+      const result = await syncSessionLibrary({
+        baseUrl: publicSiteBase(),
+        token: account.access_token,
+        online: isOnline(),
+      });
+      if (result.library) setSessionLibrary(result.library);
+      // If the account had newer edits for the active session, put them on the
+      // desk now (never during a live show) so autosave cannot overwrite them.
+      if (
+        result.remoteItemsApplied?.some((entry) => entry.sessionId === result.library.activeId)
+        && !sessionLiveRef.current
+      ) {
+        const mergedActive = findSession(result.library, result.library.activeId);
+        if (mergedActive) applySessionSnapshot(mergedActive, { restoreScreen: false });
+      }
+      if (result.synced) {
+        lastSyncRef.current = Date.now();
+        setSessionError('');
+        if (result.conflictLine) setSessionConflict(result.conflictLine);
+      } else if (result.error) {
+        setSessionError(result.error);
+      }
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : 'Account sync did not finish.');
+    } finally {
+      syncInFlightRef.current = false;
+      setSessionSyncing(false);
+    }
+  };
+  const syncRef = useRef(syncSessions);
+  syncRef.current = syncSessions;
+
+  const saveCurrentSession = (): void => {
+    const lib = readLocalSessionLibrary();
+    const active = findSession(lib, lib.activeId) ?? findSession(lib, PRACTICE_SESSION_ID);
+    const name = active?.name || PRACTICE_SESSION_NAME;
+    const now = Date.now();
+    const saved = saveNamedSession(lib, name, captureNow(), now, true);
+    writeLocalSessionLibrary(saved.library);
+    setSessionLibrary(saved.library);
+    setSessionSavedAt(now);
+    if (isOnline() && readStudioAccount()) void syncRef.current(true);
+  };
+
+  const saveNamedNow = (): void => {
+    const name = sessionNameDraft.trim();
+    if (!name) return;
+    const lib = readLocalSessionLibrary();
+    const now = Date.now();
+    const saved = saveNamedSession(lib, name, captureNow(), now, true);
+    writeLocalSessionLibrary(saved.library);
+    setSessionLibrary(saved.library);
+    setSessionNameDraft('');
+    setSessionSavedAt(now);
+    setSessionConflict('');
+    if (isOnline() && readStudioAccount()) void syncRef.current(true);
+  };
+
+  const restoreNamedSession = (id: string): void => {
+    const lib = restoreLibraryActive(readLocalSessionLibrary(), id);
+    const session = findSession(lib, id);
+    if (!session) return;
+    writeLocalSessionLibrary(lib);
+    setSessionLibrary(lib);
+    applySessionSnapshot(session, { restoreScreen: true });
+    setSessionSavedAt(Date.now());
+    setSessionConflict('');
+    setSessionOpen(false);
+  };
+
+  const deleteNamed = (id: string): void => {
+    if (id === PRACTICE_SESSION_ID) return;
+    const lib = removeNamedSession(readLocalSessionLibrary(), id);
+    writeLocalSessionLibrary(lib);
+    setSessionLibrary(lib);
+  };
+
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  const restoredRef = useRef(false);
+
+  // Restore the active local session at launch, before any network call. Works offline.
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    const lib = readLocalSessionLibrary();
+    setSessionLibrary(lib);
+    const active = activeSession(lib);
+    if (active && Object.keys(active.items).length) {
+      applySessionSnapshot(active, { restoreScreen: !new URLSearchParams(window.location.search).get('screen') });
+      setSessionSavedAt(active.updatedAt || Date.now());
+    }
+  }, []);
+
+  // Autosave every 4 seconds and on close / page hide. localStorage is the local source of truth.
+  useEffect(() => {
+    const saver = createSessionAutosaver({
+      everyMs: 4000,
+      collect: () => captureNow(),
+      save: (items, at) => {
+        const current = readLocalSessionLibrary();
+        const result = autosaveActiveSession(current, items, at);
+        if (!result.changed) return;
+        writeLocalSessionLibrary(result.library);
+        setSessionLibrary(result.library);
+        setSessionSavedAt(at);
+        // Keep account sync light: at most every 12 seconds while online and signed in.
+        if (isOnline() && readStudioAccount() && Date.now() - lastSyncRef.current > 12000) {
+          void syncRef.current(false);
+        }
+      },
+    });
+    autosaverRef.current = saver;
+    const stop = saver.start();
+    return () => {
+      autosaverRef.current = null;
+      stop();
+    };
+  }, []);
+
+  // Quiet initial sync when signed in and online.
+  useEffect(() => {
+    if (isOnline() && readStudioAccount()) void syncRef.current(false);
+  }, []);
+
+  // Coming back online: reconnect quietly, sync sessions/settings, offer Go Live or resume a dropped show.
+  const prevOnlineRef = useRef(online);
+  useEffect(() => {
+    const was = prevOnlineRef.current;
+    prevOnlineRef.current = online;
+    if (!online) {
+      setReconnectedOffer(false);
+      if (liveRef.current && statusRef.current === 'live') setStatus('reconnecting');
+      return;
+    }
+    if (was) return;
+    const plan = planReconnect({
+      online,
+      wasOnline: was,
+      broadcasting: liveRef.current,
+      reconnecting: statusRef.current === 'reconnecting',
+    });
+    if (!plan) return;
+    void flushPendingAir().catch(() => undefined);
+    void refreshChannels().catch(() => undefined);
+    void syncRef.current(false);
+    if (plan.offerGoLive && !liveRef.current) setReconnectedOffer(true);
+    if (plan.resumeStream) {
+      // The encoder reconnects the relay itself. Read its real state quietly.
+      void window.freqStream?.getStreamStatus?.().then((next) => {
+        if (next.state === 'live' || next.state === 'reconnecting') {
+          setStatus(next.state);
+          setLive(true);
+        }
+      }).catch(() => undefined);
+    }
+  }, [online]);
 
   // FREQ 1.4.10: remote co-host bridge (state publisher + command executor).
   const cohostBridge = useCohostStudioBridge({
@@ -1003,8 +1307,20 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   }, [role, screen, crewTab, showAudience, showDj, showCrew, showSound]);
 
   const updater = useUpdater();
-  const onAir = live || air.phase === 'on-air';
-  const sessionOnAir = onAir || teamLive;
+  const showStatusActive = live && isShowStatus(status);
+  const reconnectingNow = showStatusActive && (status === 'reconnecting' || (!online && status !== 'starting'));
+  const practiceUi = practiceMode({
+    online,
+    broadcasting: showStatusActive,
+    starting: status === 'starting',
+    reconnecting: reconnectingNow,
+    signedIn,
+    reconnected: reconnectedOffer,
+  });
+  // Only a real broadcast is ON AIR. A cached public phase never turns it on.
+  const onAir = practiceUi.showOnAir;
+  const sessionOnAir = onAir;
+  const netChipLabel = online ? 'Online' : reconnectingNow ? 'Offline' : PRACTICE_LABEL;
   const titleChannelName = selectedChannel?.name || stationName || air.stationName || 'FREQ channel';
   const onAirTitleName = onAirDisplay({ onAirName: teamOnAirName, channelName: titleChannelName, onAir: sessionOnAir });
   useEffect(() => {
@@ -1059,12 +1375,15 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
           {deskTabs && showCrew && <button type="button" className={`fq-tab fq-tab-lg ${screen === 'crew' ? 'fq-tab-on' : ''}`} role="tab" aria-selected={screen === 'crew'} onClick={() => setScreen('crew')}>Station</button>}
         </nav>
         <div className="fq-top-status">
-          <span className={`net-chip ${online ? '' : 'net-chip-off'}`} title={online ? 'Connected' : 'Offline: local playback and controllers still work'}><i className="fq-net-dot" />{online ? 'Online' : 'Offline'}</span>
-          <span className={`cohost-driver-chip ${cohostBridge.activeCohosts > 0 ? 'on' : ''}`} title="Who is currently driving the station">
-            On the controls: {describeDriver(cohostBridge.driver)}{cohostBridge.activeCohosts > 0 ? ` · ${cohostBridge.activeCohosts} co-host${cohostBridge.activeCohosts === 1 ? '' : 's'} on` : ''}
-          </span>
-          {shareUrl && <ShareLinks url={shareUrl} title={stationName || 'FREQ station'} compact />}
-          {producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
+          <span className={`net-chip ${online ? '' : 'net-chip-off'}`} title={online ? 'Connected' : 'Practice mode: local playback, recording, controllers and sessions work offline'}><i className="fq-net-dot" />{netChipLabel}</span>
+          {online && (
+            <span className={`cohost-driver-chip ${cohostBridge.activeCohosts > 0 ? 'on' : ''}`} title="Who is currently driving the station">
+              On the controls: {describeDriver(cohostBridge.driver)}{cohostBridge.activeCohosts > 0 ? ` · ${cohostBridge.activeCohosts} co-host${cohostBridge.activeCohosts === 1 ? '' : 's'} on` : ''}
+            </span>
+          )}
+          {online && shareUrl && <ShareLinks url={shareUrl} title={stationName || 'FREQ station'} compact />}
+          {online && producerHere && wifiUrls.length === 0 && <span className="dim">Station link starting…</span>}
+          <button type="button" className={`fq-session-btn ${sessionOpen ? 'on' : ''}`} onClick={() => setSessionOpen((open) => !open)} title="Saved DJ sessions" aria-pressed={sessionOpen}>Sessions</button>
           <div className="master-h">
             <span>OUT</span>
             <Meter horizontal read={() => engine.level('MASTER')} />
@@ -1075,17 +1394,98 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
           <button type="button" className={`fq-ico-btn ${screen === 'settings' || (screen === 'crew' && crewTab === 'settings') ? 'on' : ''}`} onClick={() => { setCrewTab('settings'); setScreen('crew'); }} title="Settings" aria-label="Settings" aria-pressed={screen === 'settings' || (screen === 'crew' && crewTab === 'settings')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z" /></svg>
           </button>
-          <div className={`onair ${live ? 'onair-on' : ''}`}>
+          <div className={`onair ${practiceUi.showOnAir ? 'onair-on' : reconnectingNow ? 'onair-reconnect' : ''}`}>
             <i />
-            <b>{live || air.phase === 'on-air' ? BROADCAST.onAir : air.phase === 'day-closed' ? BROADCAST.closedForDay : BROADCAST.preStream}</b>
-            <span className="mono">{live && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
+            <b>{practiceUi.onAirLabel}</b>
+            <span className="mono">{practiceUi.headerTimer && liveSince ? timer(now - liveSince) : '00:00:00'}</span>
           </div>
         </div>
       </header>
-      {!online && (
+      {!online && !reconnectingNow && (
         <div className="offline-bar" role="status">
-          <b>Offline mode.</b> Local playback, decks and controllers still work. The public station page and sign-in need the network.
+          <b>{PRACTICE_LABEL}.</b> Decks, mixer, FX, loops, cues, recording, controllers and session saving all work with no internet. {GO_LIVE_OFFLINE_LINE}.
         </div>
+      )}
+      {reconnectingNow && (
+        <div className="offline-bar reconnect-bar" role="status">
+          <b>Reconnecting…</b> Your show state is kept and your mix keeps playing on this computer. The stream resumes when the relay is back.
+        </div>
+      )}
+      {reconnectedOffer && online && !showStatusActive && (
+        <div className="upd-banner reconnect-offer" role="status">
+          <div className="upd-banner-text">
+            <b>Back online.</b>
+            <span>Sessions and settings are syncing. Go live when you are ready.</span>
+          </div>
+          <div className="upd-banner-actions">
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => { setReconnectedOffer(false); setScreen('live'); void goLiveRef.current(); }}>Go live</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setReconnectedOffer(false)}>Not now</button>
+          </div>
+        </div>
+      )}
+      {sessionConflict && !sessionOpen && (
+        <div className="upd-banner session-conflict" role="status">
+          <div className="upd-banner-text"><b>Session conflict</b><span>{sessionConflict}</span></div>
+          <div className="upd-banner-actions">
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSessionConflict('')}>OK</button>
+          </div>
+        </div>
+      )}
+      {sessionOpen && (
+        <section className="session-panel" role="dialog" aria-label="DJ sessions">
+          <div className="session-panel-head">
+            <b>DJ sessions</b>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSessionOpen(false)}>Close</button>
+          </div>
+          <p className="session-panel-status" role="status">
+            {sessionStatusLine({
+              online,
+              signedIn: Boolean(readStudioAccount()),
+              library: sessionLibrary,
+              syncing: sessionSyncing,
+              conflictLine: sessionConflict,
+              lastError: sessionError,
+            })}
+          </p>
+          <div className="session-panel-save">
+            <input
+              value={sessionNameDraft}
+              onChange={(event) => setSessionNameDraft(event.target.value)}
+              placeholder="Name a new session, e.g. Friday warm-up"
+              aria-label="New session name"
+              onKeyDown={(event) => { if (event.key === 'Enter') saveNamedNow(); }}
+            />
+            <button type="button" className="btn btn-sm btn-primary" disabled={!sessionNameDraft.trim()} onClick={saveNamedNow}>Save as new session</button>
+            <button type="button" className="btn btn-sm" onClick={saveCurrentSession}>Save current</button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              disabled={!online || !readStudioAccount() || sessionSyncing}
+              onClick={() => void syncRef.current(true)}
+              title={online ? 'Sync sessions to your account now' : 'Syncing needs internet; sessions stay saved on this computer'}
+            >{sessionSyncing ? 'Syncing…' : 'Sync now'}</button>
+          </div>
+          <ul className="session-list">
+            {sessionNames(sessionLibrary).map((item) => (
+              <li key={item.id} className={item.id === sessionLibrary.activeId ? 'active' : ''}>
+                <span>
+                  <b>{item.name}</b>
+                  <small>{item.id === PRACTICE_SESSION_ID ? 'Autosaved practice session' : item.id === sessionLibrary.activeId ? 'Active session' : 'Saved session'}</small>
+                </span>
+                <span className="session-list-actions">
+                  <button type="button" className="btn btn-sm" onClick={() => restoreNamedSession(item.id)}>Restore</button>
+                  {item.id !== PRACTICE_SESSION_ID && (
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => deleteNamed(item.id)}>Delete</button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="session-panel-note">
+            Autosaves every 4 seconds and when Studio closes. Saved on this computer first, then synced to your account when online.
+            {sessionSavedAt > 0 ? ` Last saved ${new Date(sessionSavedAt).toLocaleTimeString()}.` : ''}
+          </p>
+        </section>
       )}
       {updater.notice && (
         <div className="upd-banner" role="status" aria-live="polite">
@@ -1150,6 +1550,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
             channels={airChannels()}
             separateDj={separateDj}
             live={live}
+            online={online}
             stopping={stopping}
             stationSince={liveSince}
             status={status}
@@ -1257,8 +1658,8 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
       </main>
 
       <footer className="statusbar">
-        <span className={`sb-dot ${live ? 'sb-live' : errorText ? 'sb-err' : ''}`} />
-        <span>{errorText || (live ? BROADCAST.onAir : screenLabel)}</span>
+        <span className={`sb-dot ${practiceUi.showOnAir ? 'sb-live' : errorText ? 'sb-err' : ''}`} />
+        <span>{errorText || (practiceUi.showOnAir ? BROADCAST.onAir : reconnectingNow ? 'Reconnecting…' : !online ? PRACTICE_LABEL : screenLabel)}</span>
         <span className="sb-sep" />
         <span>{desk.hardwareLabel ? `${desk.hardwareLabel} · ${desk.deckCount} decks` : `Laptop · ${desk.deckCount} decks`}</span>
         {showDj && <button type="button" className="btn btn-sm" onClick={() => { setScreen('dj'); requestConnectPanel(); }}>Controllers</button>}

@@ -9,6 +9,7 @@ import {
   buildStreamArgs,
   nextStreamStatus,
   pushStderrLine,
+  relayRetryMs,
   streamExitError,
   type StreamStatusEvent,
 } from './streamPlan';
@@ -103,6 +104,7 @@ type RelayUploader = { write(chunk: Buffer): void; close(): void };
 const RELAY_CHUNK_BYTES = 8192;
 const RELAY_FLUSH_MS = 250;
 const MAX_RELAY_QUEUE_BYTES = 512 * 1024;
+const MAX_RELAY_RECONNECT_QUEUE_BYTES = 2 * 1024 * 1024;
 
 function relayEndpoint(url: string, action: 'start' | 'chunk' | 'end'): string {
   const target = new URL(url);
@@ -150,11 +152,12 @@ function startRelay(url: string, token: string): RelayUploader | null {
     const endUrl = relayEndpoint(url, 'end');
     let ingestToken = '';
     let ready = false;
-    let failed = false;
     let closed = false;
     let ended = false;
     let pumping = false;
     let timer: NodeJS.Timeout | null = null;
+    let retryTimer: NodeJS.Timeout | null = null;
+    let reconnectAttempt = 0;
     let pending: Buffer[] = [];
     let pendingBytes = 0;
 
@@ -164,34 +167,67 @@ function startRelay(url: string, token: string): RelayUploader | null {
         timer = null;
       }
     };
+    const clearRetry = () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+    const trimPending = () => {
+      const cap = ready ? MAX_RELAY_QUEUE_BYTES : MAX_RELAY_RECONNECT_QUEUE_BYTES;
+      while (pendingBytes > cap && pending.length > 1) {
+        const dropped = pending.shift();
+        if (dropped) pendingBytes -= dropped.length;
+      }
+    };
 
-    const startPromise = relayPost(startUrl, token, null).then((res) => {
+    const scheduleReconnect = (reason: string) => {
+      if (closed || retryTimer) return;
+      ready = false;
+      ingestToken = '';
+      clearTimer();
+      // First start failures and dropped shows both mark the relay down; the encoder stays alive.
+      applyStatus({ type: 'relay-lost' });
+      const wait = relayRetryMs(reconnectAttempt);
+      reconnectAttempt += 1;
+      console.error(`[stream] Relay unavailable (${reason}); retrying in ${wait} ms. Local playback continues.`);
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (!closed) void connect();
+      }, wait);
+    };
+
+    const connect = async (): Promise<void> => {
+      if (closed) return;
+      const res = await relayPost(startUrl, token, null);
+      if (closed) return;
       if (res.status < 200 || res.status >= 300) {
-        failed = true;
-        console.error('[stream] Relay start rejected: HTTP', res.status, res.text.trim());
+        scheduleReconnect(`start HTTP ${res.status}`);
         return;
       }
+      let nextToken = '';
       try {
-        ingestToken = (JSON.parse(res.text) as { ingestToken?: string }).ingestToken || '';
+        nextToken = (JSON.parse(res.text) as { ingestToken?: string }).ingestToken || '';
       } catch {
-        ingestToken = '';
+        nextToken = '';
       }
-      if (!ingestToken) {
-        failed = true;
-        console.error('[stream] Relay start returned no ingest token.');
+      if (!nextToken) {
+        scheduleReconnect('start returned no ingest token');
         return;
       }
+      ingestToken = nextToken;
       ready = true;
+      reconnectAttempt = 0;
+      applyStatus({ type: 'relay-restored' });
       pump();
-    });
+    };
 
     const pump = () => {
       if (pumping) return;
       pumping = true;
       void (async () => {
         try {
-          await startPromise;
-          while (!failed && ready) {
+          while (ready && (!closed || !ended)) {
             if (pending.length) {
               const body = Buffer.concat(pending);
               pending = [];
@@ -199,44 +235,49 @@ function startRelay(url: string, token: string): RelayUploader | null {
               const res = await relayPost(chunkUrl, ingestToken, body);
               if (res.status < 200 || res.status >= 300) {
                 console.error('[stream] Relay chunk failed: HTTP', res.status, res.text.trim());
-                if (res.status === 401 || res.status === 404) failed = true;
+                // Put the unsent audio back so it goes out when the relay returns.
+                if (!closed) {
+                  pending.unshift(body);
+                  pendingBytes += body.length;
+                  trimPending();
+                }
+                scheduleReconnect(`chunk HTTP ${res.status}`);
+                return;
               }
               continue;
             }
-            if (closed && !ended) {
-              clearTimer();
+            if (closed && !ended && ingestToken) {
               ended = true;
               const res = await relayPost(endUrl, ingestToken, null);
               if (res.status < 200 || res.status >= 300) {
                 console.error('[stream] Relay end failed: HTTP', res.status, res.text.trim());
               }
-              return;
             }
             return;
           }
         } finally {
           pumping = false;
-          if (!failed && ready && pending.length) pump();
+          if (!closed && ready && pending.length) pump();
         }
       })();
     };
 
+    // Initial relay start also retries, so a short network drop at Go Live never ends the show.
+    void connect();
+
     return {
       write(chunk: Buffer) {
-        if (failed || closed || !chunk.length) return;
+        if (closed || !chunk.length) return;
         pending.push(chunk);
         pendingBytes += chunk.length;
-        while (pendingBytes > MAX_RELAY_QUEUE_BYTES && pending.length > 1) {
-          const dropped = pending.shift();
-          if (dropped) pendingBytes -= dropped.length;
-        }
-        if (pendingBytes >= RELAY_CHUNK_BYTES) {
+        trimPending();
+        if (ready && pendingBytes >= RELAY_CHUNK_BYTES) {
           clearTimer();
           pump();
-        } else if (!timer) {
+        } else if (ready && !timer) {
           timer = setTimeout(() => {
             timer = null;
-            pump();
+            if (ready) pump();
           }, RELAY_FLUSH_MS);
         }
       },
@@ -244,7 +285,8 @@ function startRelay(url: string, token: string): RelayUploader | null {
         if (closed) return;
         closed = true;
         clearTimer();
-        pump();
+        clearRetry();
+        if (ready) pump();
       },
     };
   } catch (err) {
@@ -265,7 +307,7 @@ function markLiveIfStarting() {
 }
 
 export function startStream(ffmpegPath: string, config: StreamConfig): void {
-  if (proc || status.state === 'starting' || status.state === 'live') {
+  if (proc || status.state === 'starting' || status.state === 'live' || status.state === 'reconnecting') {
     throw new Error('Stream is already starting or live.');
   }
 
@@ -283,6 +325,7 @@ export function startStream(ffmpegPath: string, config: StreamConfig): void {
   intentionalStop = false;
   clearPcmQueue();
   applyStatus({ type: 'starting' });
+  setStatus({ state: 'starting' });
   setLanAudioLive(true);
 
   const resolvedFfmpeg = resolveBinaryPath(ffmpegPath);
@@ -384,6 +427,7 @@ function cleanupRun() {
 export function stopStream(): void {
   resetLiveShow();
   intentionalStop = true;
+  clearPcmQueue();
   const child = proc;
   if (!child) {
     setStatus({ state: 'idle' });
