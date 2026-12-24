@@ -44,7 +44,8 @@ if (!installers.some((name) => /Portable\.exe$/i.test(name))) problems.push('Por
 
 // The app main process resolves the helper from process.resourcesPath/native.
 // electron-builder extraResources copies native/bin -> resources/native.
-const appMain = path.join(unpacked, '..', '..', 'resources', 'app.asar');
+// unpacked = .../resources/native/freq-wasapi.exe -> app.asar is .../resources/app.asar
+const appMain = path.join(path.dirname(unpacked), '..', 'app.asar');
 if (!existsSync(appMain)) {
   problems.push('Missing app.asar next to the native helper.');
 } else {

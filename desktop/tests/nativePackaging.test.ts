@@ -61,6 +61,7 @@ test('afterPack fails Windows builds when the helper is missing; verify script r
   assert.match(verify, /'--version'/);
   assert.match(verify, /'--list'/);
   assert.match(verify, /app\.asar/);
+  assert.ok(!/appMain\s*=\s*path\.join\(unpacked,[^\n]*'resources',\s*'app\.asar'\)/.test(verify), 'app.asar path must not add a second resources folder');
   assert.match(verify, /freq:native-audio-start/);
   assert.match(verify, /Setup\\\.exe/);
   assert.match(verify, /Portable\\\.exe/);
