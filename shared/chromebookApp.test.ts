@@ -48,10 +48,11 @@ test('service worker caches the desk shell and offline page, with auto reconnect
   const sw = read('public/sw.js');
   assert.match(sw, /freq-shell-v2/);
   assert.match(sw, /'\.\/desk'/);
-  assert.match(sw, /'\.\/offline\.html'/);
+  assert.match(sw, /\.\/offline/);
+  assert.match(sw, /cacheOfflinePage/);
   assert.match(sw, /\/assets\//);
   assert.match(sw, /\/api\//);
-  assert.match(sw, /cache\.match\(shellUrl\('\.\/offline\.html'\)\)/);
+  assert.match(sw, /cache\.match\(shellUrl\('\.\/offline'\)\)/);
   assert.match(sw, /request\.headers\.has\('range'\)/);
   assert.match(sw, /caches\.delete/);
   assert.match(sw, /clients\.claim\(\)/);

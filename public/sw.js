@@ -6,7 +6,6 @@ const CACHE = 'freq-shell-v2';
 const APP_SHELL = [
   './',
   './desk',
-  './offline.html',
   './manifest.webmanifest',
   './icons/icon-32.png',
   './icons/icon-192.png',
@@ -28,12 +27,29 @@ function isBypassed(url) {
   );
 }
 
+async function cacheOfflinePage(cache) {
+  // Cloudflare serves the clean URL ./offline and redirects ./offline.html.
+  // Try both so a direct file host works too, then store one offline fallback key.
+  for (const path of ['./offline', './offline.html']) {
+    try {
+      const response = await fetch(shellUrl(path), { cache: 'reload' });
+      if (response && response.ok) {
+        await cache.put(shellUrl('./offline'), response.clone());
+        return;
+      }
+    } catch {
+      /* try the next path */
+    }
+  }
+}
+
 async function precacheShell(cache) {
   await Promise.all(
     APP_SHELL.map((path) =>
       cache.add(new Request(shellUrl(path), { cache: 'reload' })).catch(() => undefined),
     ),
   );
+  await cacheOfflinePage(cache);
   // The hashed Vite bundle names change every release. Read them from the cached
   // shell HTML so an installed app still boots when the network is gone.
   const assets = new Set();
@@ -108,7 +124,9 @@ self.addEventListener('fetch', (event) => {
             (isDesk ? await cache.match(shellUrl('./desk')) : null) ||
             (await cache.match(shellUrl('./')));
           if (cached) return cached;
-          const offline = await cache.match(shellUrl('./offline.html'));
+          const offline =
+            (await cache.match(shellUrl('./offline'))) ||
+            (await cache.match(shellUrl('./offline.html')));
           if (offline) return offline;
           return new Response('<h1>FREQ Studio is offline</h1>', {
             status: 503,
