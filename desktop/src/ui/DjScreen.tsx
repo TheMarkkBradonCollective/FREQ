@@ -16,6 +16,8 @@ import { useLightsLevel, useLightsOn } from './useLights';
 import { LibraryView } from './DjLibrary';
 import { ControllerDeck } from './ControllerDeck';
 import { ControllerProfilePanel } from './ControllerProfilePanel';
+import { AudioRoutingPanel } from './AudioRoutingPanel';
+import { setActiveControllerPort, useAudioRouting } from '../audioRoutingStore';
 import { Meter } from './Meter';
 import { VFader } from './Dock';
 import { ScrollWave, StackWave } from './ProWave';
@@ -681,25 +683,14 @@ function DeckPanel({
 }
 
 function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk; showMaster?: boolean }) {
-  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
   const [recOn, setRecOn] = useState(false);
-  const [hpDevice, setHpDevice] = useState('');
+  const routing = useAudioRouting();
   const showMics = useMics();
   const djMic = showMics.mics.find((mic) => mic.team === 'dj');
   const micOwner = readAppRole() === 'dj' ? 'dj' : 'host';
   const lightsOn = useLightsOn();
   const lightsLevel = useLightsLevel();
   const micGain = djMic?.gain ?? desk.micGain;
-
-  useEffect(() => {
-    const load = async () => {
-      const listed = await navigator.mediaDevices.enumerateDevices();
-      setOutputs(listed.filter((device) => device.kind === 'audiooutput'));
-    };
-    void load();
-    navigator.mediaDevices.addEventListener?.('devicechange', load);
-    return () => navigator.mediaDevices.removeEventListener?.('devicechange', load);
-  }, []);
 
   const toggleRec = async () => {
     if (!recOn) {
@@ -786,6 +777,9 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
         <span>2 CH · BEAT FX</span>
         <button type="button" className={`dj2-chip ${recOn ? 'dj2-rec-on' : ''}`} onClick={() => void toggleRec()}>{recOn ? '■ STOP REC' : '● REC'}</button>
       </div>
+      <p className={`dj2-audio-status ${routing.messageTone === 'warn' ? 'warn' : ''}`} role="status" title="Controller and audio output status">
+        {routing.message || routing.resolution?.status || 'Audio output: automatic'}
+      </p>
 
       {fxBar}
 
@@ -894,22 +888,8 @@ function Mixer({ engine, desk, showMaster }: { engine: StudioEngine; desk: Desk;
               <option value="cut">Cut</option>
             </select>
           </label>
-          <label className="djv-tool">
-            <span>Headphones</span>
-            <select className="input select djv-select" aria-label="Headphones" value={hpDevice} onChange={(event) => { setHpDevice(event.target.value); void engine.setHeadphoneDevice(event.target.value); }}>
-              <option value="">System output</option>
-              {outputs.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label || 'Output'}</option>)}
-            </select>
-          </label>
-          <label className="djv-tool">
-            <span>Cue mix</span>
-            <input className="hslider" type="range" min={0} max={1} step={0.01} aria-label="Cue mix" defaultValue={0} onChange={(event) => engine.setCueMix(Number(event.target.value))} />
-          </label>
-          <label className="djv-tool">
-            <span>Cue level</span>
-            <input className="hslider" type="range" min={0} max={1.5} step={0.01} aria-label="Cue level" defaultValue={0.85} onChange={(event) => engine.setHeadphoneLevel(Number(event.target.value))} />
-          </label>
         </div>
+        <AudioRoutingPanel compact />
       </details>
     </aside>
   );
@@ -970,6 +950,8 @@ const MIDI_ROWS: { id: string; label: string }[] = [
   { id: 'mic', label: 'Mic level' },
   { id: 'cuemix', label: 'Headphone mix' },
   { id: 'cuelevel', label: 'Headphone level' },
+  { id: 'splitcue', label: 'Split cue (cue left / master right)' },
+  ...DECKS.flatMap((deck) => [{ id: `temprange:${deck}`, label: `Deck ${deck} tempo range` }]),
   { id: 'mastergain', label: 'Master level' },
   { id: 'browse', label: 'Browse / select track' },
   { id: 'quantize', label: 'Quantize' },
@@ -1175,6 +1157,10 @@ export function DjWorkspace({ engine, desk, onQueue, showMaster = true, midi, fe
     // hitSample uses the stable engine and state setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine]);
+
+  useEffect(() => {
+    setActiveControllerPort(midi.activePort || midi.inputs[0] || '');
+  }, [midi.activePort, midi.inputs]);
 
   const midiRows = MIDI_ROWS.filter((row) => {
     const deck = row.id.split(':')[1] as DeckId | undefined;

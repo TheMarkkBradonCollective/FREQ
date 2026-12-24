@@ -5,6 +5,7 @@ import path from 'path';
 import ffmpegStatic from 'ffmpeg-static';
 import { resolveBinaryPath } from './binaries';
 import { listAudioInputDevices } from './devices/audioDevices';
+import { listAudioOutputDevices } from './devices/audioOutputs';
 import { listInstalledDjDrivers } from './devices/djDrivers';
 import { listMidiPorts } from './devices/midiDevices';
 import {
@@ -20,7 +21,7 @@ import {
   stopStream,
   writeStudioPcm,
 } from './streaming/ffmpegStreamer';
-import type { AudioInputDevice, MidiPortInfo, DetectedController, ControllerProfile } from './controllers/types';
+import type { AudioInputDevice, AudioOutputDevice, MidiPortInfo, DetectedController, ControllerProfile } from './controllers/types';
 import { startWifiShare, stopWifiShare, wifiShareStatus } from './sharing/wifiServer';
 import { applyLiveAction, onCallerAudio, publicLiveShow } from './live/session';
 import {
@@ -62,6 +63,7 @@ function ffmpegPath(): string {
 // the renderer gets the cache at once. Only a manual Rescan or a long TTL refreshes.
 type DeviceSnapshot = {
   audioDevices: AudioInputDevice[];
+  audioOutputs: AudioOutputDevice[];
   midiPorts: MidiPortInfo[];
   drivers: InstalledDriver[];
   detected: DetectedController[];
@@ -76,6 +78,7 @@ const AUDIO_TTL_MS = 60_000;
 const MIDI_TTL_MS = 60_000;
 const DRIVER_TTL_MS = 5 * 60_000;
 let audioLayer: Cached<AudioInputDevice[]> | null = null;
+let audioOutputLayer: Cached<AudioOutputDevice[]> | null = null;
 let midiLayer: Cached<MidiPortInfo[]> | null = null;
 let driverLayer: Cached<InstalledDriver[]> | null = null;
 let deviceSnapshot: DeviceSnapshot | null = null;
@@ -86,14 +89,18 @@ async function refreshDevices(force: boolean): Promise<DeviceSnapshot> {
   if (deviceRefresh) return deviceRefresh;
   const now = Date.now();
   const needAudio = force || !audioLayer || now - audioLayer.at > AUDIO_TTL_MS;
+  const needOutputs = force || !audioOutputLayer || now - audioOutputLayer.at > AUDIO_TTL_MS;
   const needMidi = force || !midiLayer || now - midiLayer.at > MIDI_TTL_MS;
   const needDrivers = force || !driverLayer || now - driverLayer.at > DRIVER_TTL_MS;
-  if (!needAudio && !needMidi && !needDrivers && deviceSnapshot) return deviceSnapshot;
+  if (!needAudio && !needOutputs && !needMidi && !needDrivers && deviceSnapshot) return deviceSnapshot;
   deviceRefresh = (async () => {
-    const [audio, midi, drivers] = await Promise.all([
+    const [audio, outputs, midi, drivers] = await Promise.all([
       needAudio
         ? listAudioInputDevices(ffmpegPath()).then((value) => { audioLayer = { at: Date.now(), value }; return value; }).catch(() => audioLayer?.value ?? [])
         : Promise.resolve(audioLayer?.value ?? []),
+      needOutputs
+        ? listAudioOutputDevices().then((value) => { audioOutputLayer = { at: Date.now(), value }; return value; }).catch(() => audioOutputLayer?.value ?? [])
+        : Promise.resolve(audioOutputLayer?.value ?? []),
       needMidi
         ? listMidiPorts().then((value) => { midiLayer = { at: Date.now(), value }; return value; }).catch(() => midiLayer?.value ?? [])
         : Promise.resolve(midiLayer?.value ?? []),
@@ -101,9 +108,10 @@ async function refreshDevices(force: boolean): Promise<DeviceSnapshot> {
         ? listInstalledDjDrivers().then((value) => { driverLayer = { at: Date.now(), value }; return value; }).catch(() => driverLayer?.value ?? [])
         : Promise.resolve(driverLayer?.value ?? []),
     ]);
-    const detected = detectControllers(midi, audio);
+    const detected = detectControllers(midi, audio, outputs);
     deviceSnapshot = {
       audioDevices: audio,
+      audioOutputs: outputs,
       midiPorts: midi,
       drivers,
       detected,
@@ -331,7 +339,7 @@ app.whenReady().then(() => {
   // Web MIDI is denied unless this check returns true, so a DDJ never appears.
   session.defaultSession.setPermissionCheckHandler(() => true);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(['media', 'audioCapture', 'midi', 'midiSysex'].includes(String(permission)));
+    callback(['media', 'audioCapture', 'midi', 'midiSysex', 'speaker-selection'].includes(String(permission)));
   });
   createWindow();
   // Auto-update checks after the window is ready and again every 3 hours.

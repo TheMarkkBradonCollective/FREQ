@@ -12,12 +12,18 @@ export interface ControllerProfile {
   seratoCompatible?: boolean;
   /** Performance decks on this model. Omitted when one profile covers several models. */
   decks?: number;
+  /** Match hints for the controller's own Windows render endpoints. */
+  audioOutputs?: {
+    master?: string[];
+    cue?: string[];
+  };
 }
 
 export interface DetectedController {
   profile: ControllerProfile;
   matchedMidiPorts: string[];
   matchedAudioDevices: string[];
+  matchedAudioOutputs?: string[];
   confidence: 'high' | 'medium' | 'generic';
 }
 
@@ -25,6 +31,13 @@ export interface AudioInputDevice {
   id: string;
   name: string;
   isDefault?: boolean;
+}
+
+export interface AudioOutputDevice {
+  id: string;
+  name: string;
+  isDefault?: boolean;
+  source?: 'windows';
 }
 
 export interface MidiPortInfo {

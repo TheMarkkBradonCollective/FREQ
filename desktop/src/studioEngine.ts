@@ -2,6 +2,14 @@ import type { TrackAnalysis } from './dj/analyze';
 import { analyzeUrlInWorkers, setAnalysisPaused } from './dj/analysisClient';
 import type { MicTeam } from './mics';
 import { setTransportPlaying } from './ui/transportBus';
+import {
+  DEFAULT_ROUTING_SETTINGS,
+  cueMixGains,
+  effectiveWasapiMode,
+  latencyHintFor,
+  normalizeRoutingSettings,
+  type AudioRoutingSettings,
+} from './audioRouting';
 
 export type DeckId = 'A' | 'B' | 'C' | 'D';
 export type MeterId = DeckId | 'MIC' | 'MASTER';
@@ -145,7 +153,7 @@ export class StudioEngine {
   private readonly stereoMeters: { left: AnalyserNode; right: AnalyserNode; leftBuf: Float32Array<ArrayBuffer>; rightBuf: Float32Array<ArrayBuffer> } = { left: null as unknown as AnalyserNode, right: null as unknown as AnalyserNode, leftBuf: new Float32Array(512) as Float32Array<ArrayBuffer>, rightBuf: new Float32Array(512) as Float32Array<ArrayBuffer> };
   private readonly peakCache = new Map<string, Float32Array>();
 
-  readonly ctx = new AudioContext();
+  readonly ctx: AudioContext;
   readonly decks: Record<DeckId, HTMLAudioElement> = {
     A: new Audio(),
     B: new Audio(),
@@ -165,6 +173,14 @@ export class StudioEngine {
   private readonly hostBus: GainNode;
   private readonly cohostBus: GainNode;
   private readonly productionBus: GainNode;
+  private readonly djMicBus: GainNode;
+  private readonly micSum: GainNode;
+  private readonly micMasterFader: GainNode;
+  private readonly micStreamFader: GainNode;
+  private readonly micCueSend: GainNode;
+  private readonly masterFader: GainNode;
+  private readonly streamBus: GainNode;
+  private readonly masterHardware: GainNode;
   private readonly callerGain: GainNode;
   private readonly deckBus: GainNode;
   private readonly djGain: GainNode;
@@ -176,6 +192,8 @@ export class StudioEngine {
   private readonly hpCue: GainNode;
   private readonly hpMasterSend: GainNode;
   private readonly hpLevel: GainNode;
+  private readonly cueNormalGain: GainNode;
+  private readonly cueSplitGain: GainNode;
   private readonly sampleGain: GainNode;
   private readonly sampleBuffers: (AudioBuffer | null)[] = Array.from({ length: 8 }, () => null);
   private readonly sampleSources: (AudioBufferSourceNode | null)[] = Array.from({ length: 8 }, () => null);
@@ -211,11 +229,12 @@ export class StudioEngine {
         }
         this.onLinkPcm(mono, this.ctx.sampleRate);
       };
-      this.master.connect(tapProcessor);
+      this.streamBus.connect(tapProcessor);
       tapProcessor.connect(this.ctx.destination);
       this.linkProcessor = tapProcessor;
     } else if (this.linkProcessor) {
       this.linkProcessor.onaudioprocess = null;
+      try { this.streamBus.disconnect(this.linkProcessor); } catch { /* already gone */ }
       try { this.linkProcessor.disconnect(); } catch { /* already gone */ }
       this.linkProcessor = null;
     }
@@ -249,11 +268,36 @@ export class StudioEngine {
   private readonly loops: Record<DeckId, { inn: number; out: number } | null> = { A: null, B: null, C: null, D: null };
   private readonly slipAnchor: Record<DeckId, SlipAnchor | null> = { A: null, B: null, C: null, D: null };
   private cueMix = 0;
-  private hpSeparated = false;
+  private splitCue = false;
+  private masterLevel = 1;
+  private micRoutes = { master: true, stream: true, cue: false };
+  private masterDeviceId = '';
+  private masterAudio: HTMLAudioElement | null = null;
+  private masterDest: MediaStreamAudioDestinationNode | null = null;
+  private cueDeviceId = '';
+  private latencySettings: Pick<AudioRoutingSettings, 'latencyMode' | 'bufferSize' | 'wasapiMode'> = {
+    latencyMode: DEFAULT_ROUTING_SETTINGS.latencyMode,
+    bufferSize: DEFAULT_ROUTING_SETTINGS.bufferSize,
+    wasapiMode: DEFAULT_ROUTING_SETTINGS.wasapiMode,
+  };
   private timer = 0;
   private audioStarted = false;
 
-  constructor() {
+  constructor(routingSettings: Partial<AudioRoutingSettings> = DEFAULT_ROUTING_SETTINGS) {
+    const routing = normalizeRoutingSettings(routingSettings);
+    this.latencySettings = {
+      latencyMode: routing.latencyMode,
+      bufferSize: routing.bufferSize,
+      wasapiMode: routing.wasapiMode,
+    };
+    try {
+      this.ctx = new AudioContext({ latencyHint: latencyHintFor(routing) });
+    } catch {
+      this.ctx = new AudioContext();
+    }
+    this.micRoutes = { master: routing.micToMaster, stream: routing.micToStream, cue: routing.micToCue };
+    this.cueMix = routing.cueMix;
+    this.splitCue = routing.splitCue;
     this.gains = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
     this.trims = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
     this.dry = { A: this.ctx.createGain(), B: this.ctx.createGain(), C: this.ctx.createGain(), D: this.ctx.createGain() };
@@ -285,6 +329,21 @@ export class StudioEngine {
     this.cohostBus.gain.value = 1;
     this.productionBus = this.ctx.createGain();
     this.productionBus.gain.value = 1;
+    this.djMicBus = this.ctx.createGain();
+    this.djMicBus.gain.value = 1;
+    this.micSum = this.ctx.createGain();
+    this.micMasterFader = this.ctx.createGain();
+    this.micStreamFader = this.ctx.createGain();
+    this.micCueSend = this.ctx.createGain();
+    this.micCueSend.gain.value = routing.micToCue ? 1 : 0;
+    this.masterFader = this.ctx.createGain();
+    this.masterFader.gain.value = 1;
+    this.streamBus = this.ctx.createGain();
+    this.masterHardware = this.ctx.createGain();
+    this.cueNormalGain = this.ctx.createGain();
+    this.cueNormalGain.gain.value = 1;
+    this.cueSplitGain = this.ctx.createGain();
+    this.cueSplitGain.gain.value = 0;
     this.callerGain = this.ctx.createGain();
     this.callerGain.gain.value = 1;
     this.deckBus = this.ctx.createGain();
@@ -327,16 +386,32 @@ export class StudioEngine {
       this.cues[id].connect(this.hpCue);
       this.gains[id].connect(this.deckBus);
     });
+    // Non-mic program mix -> master fader. Microphones have their own buses so
+    // master, stream and cue can each include or exclude them by choice.
     this.deckBus.connect(mix);
-    this.hostBus.connect(mix);
-    this.cohostBus.connect(mix);
-    this.productionBus.connect(mix);
     this.callerGain.connect(mix);
     this.djGain.connect(mix);
     this.sampleGain.connect(mix);
     this.fxReturn.connect(mix);
-    mix.connect(this.master);
-    this.master.connect(this.ctx.destination);
+    this.hostBus.connect(this.micSum);
+    this.cohostBus.connect(this.micSum);
+    this.productionBus.connect(this.micSum);
+    this.djMicBus.connect(this.micSum);
+    this.micSum.connect(this.micMasterFader);
+    this.micSum.connect(this.micStreamFader);
+    this.micSum.connect(this.micCueSend);
+    this.micCueSend.connect(this.hpCue);
+    this.micMasterFader.connect(this.master);
+    mix.connect(this.masterFader);
+    this.masterFader.connect(this.master);
+    this.masterFader.connect(this.streamBus);
+    this.micStreamFader.connect(this.streamBus);
+    this.master.connect(this.masterHardware);
+    this.masterHardware.connect(this.ctx.destination);
+    // Backward compatible: setMaster() drives both faders and mic sends.
+    this.master.gain.value = 1;
+    this.applyMicRouting();
+    void 0;
 
     this.fxUnits = {
       echo: this.makeDelayFx(0.48),
@@ -353,10 +428,30 @@ export class StudioEngine {
     this.hpCue.connect(cueSum);
     this.master.connect(this.hpMasterSend);
     this.hpMasterSend.connect(cueSum);
-    cueSum.connect(this.hpLevel);
+    cueSum.connect(this.cueNormalGain);
+    this.cueNormalGain.connect(this.hpLevel);
+    // Split cue: cue bus mono to left, master bus mono to right.
+    const cueMono = this.ctx.createGain();
+    cueMono.channelCount = 1;
+    cueMono.channelCountMode = 'explicit';
+    cueMono.channelInterpretation = 'speakers';
+    const masterMono = this.ctx.createGain();
+    masterMono.channelCount = 1;
+    masterMono.channelCountMode = 'explicit';
+    masterMono.channelInterpretation = 'speakers';
+    const splitMerger = this.ctx.createChannelMerger(2);
+    this.hpCue.connect(cueMono);
+    cueMono.connect(splitMerger, 0, 0);
+    this.master.connect(masterMono);
+    masterMono.connect(splitMerger, 0, 1);
+    splitMerger.connect(this.cueSplitGain);
+    this.cueSplitGain.connect(this.hpLevel);
     const hpDest = this.ctx.createMediaStreamDestination();
     this.hpLevel.connect(hpDest);
     this.hpAudio.srcObject = hpDest.stream;
+    this.setCueMix(routing.cueMix);
+    this.setHeadphoneLevel(routing.cueLevel);
+    this.setSplitCue(routing.splitCue);
 
     this.recDest = this.ctx.createMediaStreamDestination();
     this.master.connect(this.recDest);
@@ -389,6 +484,7 @@ export class StudioEngine {
     this.stereoMeters.leftBuf = new Float32Array(left.fftSize);
     this.stereoMeters.rightBuf = new Float32Array(right.fftSize);
 
+    this.setMaster(1);
     this.applyMix();
     this.applyFilter('A', 0);
     this.applyFilter('B', 0);
@@ -599,6 +695,7 @@ export class StudioEngine {
       this.audioStarted = true;
       DECKS.forEach((id) => this.shifters[id].start());
       void this.hpAudio.play().catch(() => undefined);
+      if (this.masterAudio) void this.masterAudio.play().catch(() => undefined);
     }
   }
 
@@ -661,7 +758,78 @@ export class StudioEngine {
   }
 
   setMaster(value: number) {
-    this.master.gain.value = value;
+    const level = Number.isFinite(value) ? Math.max(0, Math.min(2, value)) : 1;
+    this.masterLevel = level;
+    this.applyMicRouting();
+  }
+
+  /** Route the master output to a Windows output device ('' = system default). */
+  async setMasterDevice(deviceId: string): Promise<'context' | 'element' | 'default'> {
+    const id = typeof deviceId === 'string' ? deviceId : '';
+    const ctx = this.ctx as AudioContext & { setSinkId?: (sinkId: string) => Promise<void> };
+    if (typeof ctx.setSinkId === 'function') {
+      try {
+        await ctx.setSinkId(id);
+        this.stopMasterElement();
+        this.masterHardware.gain.value = 1;
+        this.masterDeviceId = id;
+        return 'context';
+      } catch (err) {
+        if (!id) throw err;
+        // Older/custom engines may not allow context sink selection; try the <audio> fallback.
+      }
+    }
+    if (!id) {
+      this.stopMasterElement();
+      this.masterHardware.gain.value = 1;
+      this.masterDeviceId = '';
+      return 'default';
+    }
+    const audio = this.ensureMasterElement();
+    const element = audio as HTMLAudioElement & { setSinkId?: (sinkId: string) => Promise<void> };
+    if (typeof element.setSinkId !== 'function') {
+      throw new Error('This build cannot pick a separate master output device.');
+    }
+    await element.setSinkId(id);
+    this.masterHardware.gain.value = 0;
+    this.masterDeviceId = id;
+    try {
+      await audio.play();
+    } catch {
+      /* autoplay unlocks on the first click via resume() */
+    }
+    return 'element';
+  }
+
+  private ensureMasterElement(): HTMLAudioElement {
+    if (this.masterAudio) return this.masterAudio;
+    const dest = this.ctx.createMediaStreamDestination();
+    this.master.connect(dest);
+    this.masterDest = dest;
+    const audio = new Audio();
+    audio.srcObject = dest.stream;
+    this.masterAudio = audio;
+    return audio;
+  }
+
+  private stopMasterElement() {
+    if (this.masterAudio) {
+      try {
+        this.masterAudio.pause();
+      } catch {
+        /* already paused */
+      }
+      this.masterAudio.srcObject = null;
+      this.masterAudio = null;
+    }
+    if (this.masterDest) {
+      try {
+        this.master.disconnect(this.masterDest);
+      } catch {
+        /* not connected */
+      }
+      this.masterDest = null;
+    }
   }
 
   setDjMaster(value: number) {
@@ -709,8 +877,16 @@ export class StudioEngine {
 
   setCueMix(value: number) {
     this.cueMix = Math.max(0, Math.min(1, value));
-    this.hpCue.gain.value = Math.cos((this.cueMix * Math.PI) / 2);
-    this.hpMasterSend.gain.value = this.hpSeparated ? Math.sin((this.cueMix * Math.PI) / 2) : 0;
+    const gains = cueMixGains(this.cueMix, this.splitCue);
+    this.hpCue.gain.value = gains.cue;
+    this.hpMasterSend.gain.value = gains.master;
+    this.cueNormalGain.gain.value = this.splitCue ? 0 : 1;
+    this.cueSplitGain.gain.value = this.splitCue ? 1 : 0;
+  }
+
+  setSplitCue(on: boolean) {
+    this.splitCue = Boolean(on);
+    this.setCueMix(this.cueMix);
   }
 
   setHeadphoneLevel(value: number) {
@@ -718,10 +894,21 @@ export class StudioEngine {
   }
 
   async setHeadphoneDevice(deviceId: string) {
-    this.hpSeparated = Boolean(deviceId);
-    this.setCueMix(this.cueMix);
+    const id = typeof deviceId === 'string' ? deviceId : '';
     const audio = this.hpAudio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
-    if (audio.setSinkId) await audio.setSinkId(deviceId);
+    if (typeof audio.setSinkId !== 'function') {
+      if (id) throw new Error('This build cannot pick a separate headphone output device.');
+      this.cueDeviceId = '';
+      return;
+    }
+    await audio.setSinkId(id);
+    this.cueDeviceId = id;
+    this.setCueMix(this.cueMix);
+    try {
+      await audio.play();
+    } catch {
+      /* unlocked by the first click via resume() */
+    }
   }
 
   setFxType(type: FxType) {
@@ -923,8 +1110,47 @@ export class StudioEngine {
   private micBus(team: MicTeam): GainNode {
     if (team === 'host') return this.hostBus;
     if (team === 'cohost') return this.cohostBus;
-    if (team === 'dj') return this.djGain;
+    if (team === 'dj') return this.djMicBus;
     return this.productionBus;
+  }
+
+  /** Route microphones to master/record, to the stream, and/or to cue. Cue never goes to the stream. */
+  setMicRouting(routes: Partial<{ master: boolean; stream: boolean; cue: boolean }>) {
+    this.micRoutes = {
+      master: routes.master ?? this.micRoutes.master,
+      stream: routes.stream ?? this.micRoutes.stream,
+      cue: routes.cue ?? this.micRoutes.cue,
+    };
+    this.applyMicRouting();
+  }
+
+  private applyMicRouting() {
+    const level = this.masterLevel;
+    this.masterFader.gain.value = level;
+    this.micMasterFader.gain.value = level * (this.micRoutes.master ? 1 : 0);
+    this.micStreamFader.gain.value = level * (this.micRoutes.stream ? 1 : 0);
+    this.micCueSend.gain.value = this.micRoutes.cue ? 1 : 0;
+  }
+
+  /** Read-only snapshot for the routing UI and support. */
+  routingInfo() {
+    const ctx = this.ctx as AudioContext & { outputLatency?: number };
+    const wasapi = effectiveWasapiMode(this.latencySettings.wasapiMode);
+    return {
+      sampleRate: ctx.sampleRate,
+      baseLatency: Number(ctx.baseLatency) || 0,
+      outputLatency: Number(ctx.outputLatency) || 0,
+      bufferSize: this.latencySettings.bufferSize,
+      latencyMode: this.latencySettings.latencyMode,
+      wasapiRequested: this.latencySettings.wasapiMode,
+      wasapiEffective: wasapi.effective,
+      wasapiNote: wasapi.note,
+      masterDeviceId: this.masterDeviceId,
+      cueDeviceId: this.cueDeviceId,
+      cueMix: this.cueMix,
+      splitCue: this.splitCue,
+      micRoutes: { ...this.micRoutes },
+    };
   }
 
   setMicGroups(groups: { host: number; cohost: number; production: number }) {
@@ -1147,7 +1373,7 @@ export class StudioEngine {
     if (this.captureConnected) return;
     const node = this.captureNode ?? this.captureFallback;
     if (!node) return;
-    this.master.connect(node);
+    this.streamBus.connect(node);
     this.captureConnected = true;
   }
 
@@ -1155,7 +1381,7 @@ export class StudioEngine {
     if (!this.captureConnected) return;
     const node = this.captureNode ?? this.captureFallback;
     try {
-      this.master.disconnect(node as AudioNode);
+      this.streamBus.disconnect(node as AudioNode);
     } catch {
       /* not connected */
     }

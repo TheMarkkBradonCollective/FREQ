@@ -60,6 +60,8 @@ export type DeckFeedbackState = {
   /** Beat FX type and beat setting for pad / beat FX LEDs. */
   fxType?: string;
   fxBeats?: number;
+  /** Beat FX depth 0..1 for a learned FX level LED. */
+  fxWet?: number;
   loopBeats?: number | null;
   semitones?: number;
 };
@@ -67,6 +69,8 @@ export type DeckFeedbackState = {
 export type FeedbackState = {
   decks: Partial<Record<DeckLetter, DeckFeedbackState>>;
   beatFxOn: boolean;
+  /** Active beat FX type, for learned FX select lamps. */
+  beatFxType?: string;
   /** Master output level 0..1 for controllers with a master meter. */
   masterMeter?: number;
 };
@@ -183,6 +187,9 @@ function lampModeFor(deck: DeckFeedbackState, key: string): LampMode {
     case 'reloop': return deck.loopActive ? 'blink' : deck.reloopReady ? 'on' : 'off';
     case 'load': return deck.loaded ? 'on' : 'off';
     case 'queued': return deck.queued ? 'on' : 'off';
+    case 'temprange': return deck.loaded ? 'on' : 'off';
+    case 'browse': return deck.loaded ? 'on' : 'off';
+    case 'fxlevel': return (deck.fxWet ?? 0) > 0.01 ? 'on' : 'off';
     case 'shift': return 'off';
     default: return 'off';
   }
@@ -210,9 +217,12 @@ const LAMP_LABELS: Record<string, string> = {
   load: 'track loaded',
   queued: 'track queued',
   shift: 'shift',
+  temprange: 'tempo range',
+  browse: 'browse / load',
+  fxlevel: 'Beat FX level',
 };
 
-const LAMP_KEYS: LampKey[] = ['play', 'cue', 'sync', 'master', 'pfl', 'keylock', 'slip', 'quantize', 'loopin', 'loopout', 'reloop', 'beatloop', 'load', 'queued', 'shift'];
+const LAMP_KEYS: LampKey[] = ['play', 'cue', 'sync', 'master', 'pfl', 'keylock', 'slip', 'quantize', 'loopin', 'loopout', 'reloop', 'beatloop', 'load', 'queued', 'temprange', 'browse', 'fxlevel', 'shift'];
 const PAD_MODES = ['cue', 'loop', 'jump', 'fx', 'sampler', 'roller', 'key'] as const;
 const PAD_LOOP_BEATS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 const PAD_KEYS = [-3, -2, -1, 0, 1, 2, 3, 4];
@@ -451,6 +461,21 @@ export function buildFeedback(
       label: `Beat FX on${learnedBeatFx ? ' (learned)' : ''}`,
     });
   }
+  // Learned per-FX select lamps (global targets beatfx:echo, beatfx:delay, ...).
+  if (custom) {
+    Object.entries(custom).forEach(([targetKey, binding]) => {
+      if (!targetKey.startsWith('beatfx:')) return;
+      const fxType = targetKey.slice('beatfx:'.length);
+      const active = state.beatFxOn && state.beatFxType === fxType;
+      put({
+        key: `fx:select:${fxType}`,
+        status: binding.status,
+        data1: binding.data1,
+        data2: binding.data2 ?? (active ? 0x7f : 0x00),
+        label: `Beat FX ${fxType}${active ? ' on' : ''} (learned)`,
+      });
+    });
+  }
 
   // Master output level meter (built-in CC or learned lamp).
   const deckLevels = (Object.values(state.decks) as (DeckFeedbackState | undefined)[])
@@ -483,8 +508,8 @@ export function buildFeedback(
           key: `lamp:${ch}:${lampKeyName(target)}`,
           status: binding.status,
           data1: binding.data1,
-          data2: binding.data2 ?? lampValue(mode, blinkOn),
-          label: `Deck ${letter} ${LAMP_LABELS[target] ?? target} (learned)`,
+          data2: binding.data2 ?? (target === 'fxlevel' ? clamp7((deck.fxWet ?? 0) * 0x7f) : lampValue(mode, blinkOn)),
+          label: `Deck ${letter} ${LAMP_LABELS[target] ?? target}${target === 'fxlevel' ? ' level' : ''} (learned)`,
         });
         return;
       }

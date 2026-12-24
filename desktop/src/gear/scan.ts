@@ -30,11 +30,12 @@ function systemNames(snap: DeviceSnap | null): { devices: string[]; profiles: st
   const devices = visibleGearNames([
     ...snap.midiPorts.map((port) => port.name),
     ...snap.audioDevices.map((device) => device.name),
-    ...snap.detected.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices]),
+    ...(snap.audioOutputs ?? []).map((device) => device.name),
+    ...snap.detected.flatMap((item) => [...item.matchedMidiPorts, ...item.matchedAudioDevices, ...(item.matchedAudioOutputs ?? [])]),
   ]);
   const profiles = visibleGearNames(
     snap.detected
-      .filter((item) => visibleGearNames([...item.matchedMidiPorts, ...item.matchedAudioDevices]).length > 0)
+      .filter((item) => visibleGearNames([...item.matchedMidiPorts, ...item.matchedAudioDevices, ...(item.matchedAudioOutputs ?? [])]).length > 0)
       .map((item) => item.profile.name),
   );
   return { devices, profiles };

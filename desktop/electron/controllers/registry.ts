@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import type {
   AudioInputDevice,
+  AudioOutputDevice,
   ControllerProfile,
   DetectedController,
   MidiPortInfo,
@@ -26,9 +27,19 @@ function scoreProfile(
   profile: ControllerProfile,
   midiPorts: MidiPortInfo[],
   audioDevices: AudioInputDevice[],
+  audioOutputs: AudioOutputDevice[] = [],
 ): DetectedController | null {
   const midiNeedles = profile.match.midiPortSubstrings ?? [];
-  const audioNeedles = profile.match.audioDeviceSubstrings ?? [];
+  const audioNeedles = [
+    ...(profile.match.audioDeviceSubstrings ?? []),
+    ...(profile.audioOutputs?.master ?? []),
+    ...(profile.audioOutputs?.cue ?? []),
+  ];
+  const outputNeedles = [
+    ...(profile.audioOutputs?.master ?? []),
+    ...(profile.audioOutputs?.cue ?? []),
+    ...(profile.match.audioDeviceSubstrings ?? []),
+  ];
 
   const matchedMidiPorts = midiPorts
     .filter((p) =>
@@ -42,12 +53,18 @@ function scoreProfile(
     )
     .map((d) => d.name);
 
-  if (matchedMidiPorts.length === 0 && matchedAudioDevices.length === 0) {
+  const matchedAudioOutputs = audioOutputs
+    .filter((d) =>
+      outputNeedles.some((n) => d.name.toLowerCase().includes(n.toLowerCase())),
+    )
+    .map((d) => d.name);
+
+  if (matchedMidiPorts.length === 0 && matchedAudioDevices.length === 0 && matchedAudioOutputs.length === 0) {
     return null;
   }
 
   let confidence: DetectedController['confidence'] = 'medium';
-  if (matchedMidiPorts.length > 0 && matchedAudioDevices.length > 0) {
+  if (matchedMidiPorts.length > 0 && (matchedAudioDevices.length > 0 || matchedAudioOutputs.length > 0)) {
     confidence = 'high';
   } else if (profile.id === 'generic-midi-controller') {
     confidence = 'generic';
@@ -57,6 +74,7 @@ function scoreProfile(
     profile,
     matchedMidiPorts,
     matchedAudioDevices,
+    matchedAudioOutputs,
     confidence,
   };
 }
@@ -64,10 +82,11 @@ function scoreProfile(
 export function detectControllers(
   midiPorts: MidiPortInfo[],
   audioDevices: AudioInputDevice[],
+  audioOutputs: AudioOutputDevice[] = [],
 ): DetectedController[] {
   const profiles = loadProfiles();
   const detected = profiles
-    .map((p) => scoreProfile(p, midiPorts, audioDevices))
+    .map((p) => scoreProfile(p, midiPorts, audioDevices, audioOutputs))
     .filter((d): d is DetectedController => d !== null);
 
   const matchedMidi = new Set(detected.flatMap((d) => d.matchedMidiPorts));
@@ -100,4 +119,15 @@ export function suggestAudioDevice(detected: DetectedController[]): string | und
     if (d.matchedAudioDevices[0]) return d.matchedAudioDevices[0];
   }
   return undefined;
+}
+
+/** Names of controller sound-card outputs seen in the Windows render list. */
+export function suggestAudioOutputs(detected: DetectedController[]): string[] {
+  const out: string[] = [];
+  for (const d of detected) {
+    for (const name of d.matchedAudioOutputs ?? []) {
+      if (!out.includes(name)) out.push(name);
+    }
+  }
+  return out;
 }

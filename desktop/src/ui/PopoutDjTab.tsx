@@ -4,12 +4,15 @@ import { publishPopout } from '../studioBus';
 import { StudioEngine } from '../studioEngine';
 import { useMidi } from '../dj/midi';
 import { useMidiFeedback } from '../dj/midiFeedback';
+import { bindAudioRoutingEngine } from '../audioRoutingStore';
+import { readRoutingSettings } from '../audioRouting';
 import { useDesk } from './Desk';
 import { DjWorkspace } from './DjScreen';
 
 /** Full DJ desk in a second window. Audio and decks run here while this window is open. */
 export function PopoutDjTab() {
-  const engine = useMemo(() => new StudioEngine(), []);
+  const engine = useMemo(() => new StudioEngine(readRoutingSettings()), []);
+  useEffect(() => bindAudioRoutingEngine(engine), [engine]);
   useEngineMics(engine, 'dj');
   const desk = useDesk(engine);
   const [midiOpen, setMidiOpen] = useState(false);

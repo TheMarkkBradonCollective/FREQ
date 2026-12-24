@@ -31,6 +31,8 @@ import { readExtended, writeExtended } from './license/extended';
 import { readStationDetails, STATION_EVENT, useRemoteStation } from './stationDetails';
 import { currentStation, LIBRARY_EVENT, notePlaylist, prepareStations, readActiveId, readActivePlaylist, saveLastSession } from './stationLibrary';
 import { useEngineMics } from './mics';
+import { bindAudioRoutingEngine } from './audioRoutingStore';
+import { readRoutingSettings } from './audioRouting';
 import { useBroadcastState } from './ui/StationScreen';
 import { LiveScreen } from './ui/LiveScreen';
 import { AudiencePage, SoundPage, StationPage } from './ui/MergedScreens';
@@ -82,6 +84,7 @@ function StudioApp({ engine }: { engine: StudioEngine }) {
   const teamOnAirName = useTeamOnAirName();
   const teamLive = useTeamLive();
   useEngineMics(engine, role === 'dj' ? 'dj' : role === 'production' ? 'production' : 'host');
+  useEffect(() => bindAudioRoutingEngine(engine), [engine]);
 
   useEffect(() => onStudioRoleChange(() => {
     setRole(readAppRole());
@@ -1294,7 +1297,7 @@ function EngineHost() {
     let dead = false;
     void import('./studioEngine')
       .then((module) => {
-        if (!dead) setEngine(new module.StudioEngine());
+        if (!dead) setEngine(new module.StudioEngine(readRoutingSettings()));
       })
       .catch(() => undefined);
     // Opening straight onto the DJ tab: fetch its chunk while the engine chunk loads.

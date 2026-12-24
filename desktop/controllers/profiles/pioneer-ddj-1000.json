@@ -1,0 +1,21 @@
+{
+  "id": "pioneer-ddj-1000",
+  "name": "Pioneer DDJ-1000",
+  "manufacturer": "Pioneer DJ",
+  "rekordboxCertified": true,
+  "decks": 4,
+  "match": {
+    "midiPortSubstrings": ["DDJ-1000", "DDJ_1000", "DDJ 1000"],
+    "audioDeviceSubstrings": ["DDJ-1000", "DDJ 1000", "Pioneer DJ DDJ"]
+  },
+  "audioOutputs": {
+    "master": ["DDJ-1000", "DDJ 1000"],
+    "cue": ["Headphones (DDJ-1000)", "DDJ-1000 PHONES", "DDJ-1000 HEADPHONES", "DDJ-1000 CUE"]
+  },
+  "audioHints": [
+    "Install the Pioneer DDJ-1000 driver so Windows exposes the controller USB sound card.",
+    "FREQ auto-routes master to the DDJ-1000 main output when it is listed as a Windows playback device.",
+    "The DDJ-1000 headphones jack is USB audio channels 3/4. If Windows shows only one stereo DDJ-1000 output, pick a second output for cue (laptop headphones or USB adapter) until the native 4-channel backend is added.",
+    "For the live stream, keep Studio source = Studio. The stream captures the master mix, never the cue bus."
+  ]
+}

@@ -8,9 +8,14 @@
     "midiPortSubstrings": ["DDJ-RB", "DDJ_RB"],
     "audioDeviceSubstrings": ["DDJ-RB", "DDJ RB", "Pioneer DJ DDJ"]
   },
+  "audioOutputs": {
+    "master": ["DDJ-RB", "DDJ RB"],
+    "cue": ["Headphones (DDJ-RB)", "DDJ-RB PHONES", "DDJ-RB HEADPHONES", "DDJ-RB CUE"]
+  },
   "audioHints": [
-    "Install Rekordbox / Pioneer drivers so Windows exposes the DDJ-RB USB audio device.",
-    "In Rekordbox: Preferences → Audio → set USB output, then pick the Master or Rec 1/2 input in FREQ Stream.",
-    "Stream the master mix, not the microphone-only channel, unless you intend to talk over silence."
+    "Install the Pioneer DDJ-RB driver so Windows exposes the controller USB sound card.",
+    "FREQ auto-routes master to the DDJ-RB main output when it is listed as a Windows playback device.",
+    "The DDJ-RB PHONES jack is USB audio channels 3/4 (ASIO PHONES). If Windows shows only one stereo DDJ-RB output, pick a second output for cue (laptop headphones or USB adapter) until the native 4-channel backend is added.",
+    "For the live stream, keep Studio source = Studio. The stream captures the master mix, never the cue bus."
   ]
 }

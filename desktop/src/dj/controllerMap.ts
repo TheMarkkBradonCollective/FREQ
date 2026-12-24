@@ -573,6 +573,8 @@ export function actionName(action: string): string {
     case 'mic': return 'Mic level';
     case 'cuemix': return 'Headphone mix';
     case 'cuelevel': return 'Headphone level';
+    case 'splitcue': return 'Split cue (cue left / master right)';
+    case 'temprange': return `${deck} tempo range`;
     case 'browse': return 'Browse / select track';
     case 'quantize': return 'Quantize';
     case 'shift': return 'Shift layer';

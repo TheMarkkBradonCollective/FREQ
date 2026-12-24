@@ -12,6 +12,7 @@ import { ShareLinks } from './ShareLinks';
 import { isLiteMode, PERF_EVENT, readPerfSetting, setPerfSetting, systemInfo, type PerfSetting } from '../perf';
 import { setLightsLevel, setLightsOn, type LightsLevel } from '../dj/lights';
 import { useLightsLevel, useLightsOn } from './useLights';
+import { AudioRoutingPanel } from './AudioRoutingPanel';
 
 type Props = {
   role: AppRole;
@@ -90,6 +91,9 @@ export function SettingsScreen(props: Props) {
             </div>
             {props.note && <p className="dim">{props.note}</p>}
           </div>
+        </Dock>
+        <Dock title="Audio output">
+          <AudioRoutingPanel />
         </Dock>
         <Dock title="Desk lights">
           <div className="stack">
