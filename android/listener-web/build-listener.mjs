@@ -28,7 +28,7 @@ const result = spawnSync(
   {
     cwd: repo,
     stdio: 'inherit',
-    env: { ...process.env, VITE_FREQ_API_BASE: apiBase, FREQ_LISTENER_OUT: out },
+    env: { ...process.env, VITE_FREQ_CLIENT: 'listener', VITE_FREQ_API_BASE: apiBase, FREQ_LISTENER_OUT: out },
   },
 );
 process.exit(result.status ?? 1);

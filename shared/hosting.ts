@@ -13,7 +13,7 @@ export const OWNER_EMAILS = ['markkisstickz96@gmail.com'] as const;
 
 /** Direct download for the latest release Setup exe. */
 export const HOSTING_WINDOWS_URL =
-  'https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.20/FREQ-Studio-1.4.20-Setup.exe';
+  'https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.21/FREQ-Studio-1.4.21-Setup.exe';
 export const HOSTING_CHROMEBOOK_URL = './desk';
 
 /**

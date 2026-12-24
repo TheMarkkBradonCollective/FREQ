@@ -8,23 +8,26 @@ import { AuthProvider } from './context/AuthContext';
 import { installFreqTheme } from './shared/freqTheme';
 import { initInstallPromptCapture, registerFreqServiceWorker } from './lib/pwa';
 import { isBundledListener } from './lib/clientMode';
+import { resolveAppRoute } from './shared/appRoute';
+
+const bundledListener = isBundledListener();
 
 installFreqTheme();
 initInstallPromptCapture();
 registerFreqServiceWorker();
 // Scoped polish for the Android listener app only; the website keeps its own look.
-if (isBundledListener()) document.documentElement.classList.add('freq-listener');
+if (bundledListener) document.documentElement.classList.add('freq-listener');
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error('Could not find root element to mount to');
 }
 
-const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/';
-// /desk is the installable FREQ Studio DJ/host desk for Chromebook: no account, no network needed.
-const isDeskRoute = cleanPath === '/desk';
-const isKnownAppRoute = cleanPath === '/' || cleanPath === '/index.html';
-const isNotFoundRoute = !isDeskRoute && !isKnownAppRoute;
+// The APK serves its bundle at /freq-web/index.html. Every bundled path and every /index.html URL is the app root.
+// /desk is the installable FREQ Studio desk for Chromebook, and only outside the bundled listener.
+const route = resolveAppRoute(window.location.pathname, bundledListener);
+const isDeskRoute = route.route === 'desk';
+const isNotFoundRoute = route.route === 'not_found';
 
 const NotFoundPage: React.FC = () => (
   <div className="flex min-h-screen flex-col items-center justify-center bg-freq-black px-6 text-center text-white">
@@ -36,7 +39,7 @@ const NotFoundPage: React.FC = () => (
     <p className="mt-3 max-w-sm text-sm leading-relaxed text-tw-muted">
       This page is not on the air. Check the link, or head back to FREQ.
     </p>
-    <a href="/" className="mt-6 inline-flex h-11 items-center rounded-full bg-freq-neon px-6 text-sm font-black text-black hover:bg-freq-neon-hot">
+    <a href={route.homeHref} className="mt-6 inline-flex h-11 items-center rounded-full bg-freq-neon px-6 text-sm font-black text-black hover:bg-freq-neon-hot">
       Back to FREQ
     </a>
   </div>
