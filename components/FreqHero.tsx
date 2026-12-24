@@ -1,7 +1,6 @@
 import React from 'react';
 import { ArrowRight, Play, Radio } from 'lucide-react';
 import type { Station } from '../types';
-import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
 
 interface FreqHeroProps {
@@ -13,23 +12,13 @@ interface FreqHeroProps {
   onSignUp: () => void;
 }
 
-const WALL_COLORS = [
-  'linear-gradient(135deg,#8fae7b,#adc899)',
-  'linear-gradient(135deg,#6e8a5e,#adc899)',
-  'linear-gradient(135deg,#adc899,#adc899)',
-  'linear-gradient(135deg,#adc899,#adc899)',
-  'linear-gradient(135deg,#dbe6d3,#6e8a5e)',
-  'linear-gradient(135deg,#adc899,#6e8a5e)',
-];
-
-const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTuneIn, onSignIn, onSignUp }) => {
+const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTuneIn, onSignIn }) => {
   const live = stations.filter((station) => station.isLive);
   const listeners = live.reduce((sum, station) => sum + station.listeners, 0);
   const featured = live[0];
-  const wall = live.length >= 3 ? live.slice(0, 6) : stations.slice(0, 6);
 
   return (
-    <section className="freq-glass relative mb-9 grid items-center gap-8 overflow-hidden rounded-3xl p-6 sm:p-9 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+    <section className="freq-glass relative mb-9 overflow-hidden rounded-3xl p-6 sm:p-9">
       <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-freq-electric/20 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 -left-16 h-72 w-72 rounded-full bg-freq-neon/15 blur-3xl" />
       <div className="relative z-10">
@@ -53,7 +42,7 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
             onClick={() => (featured ? onTuneIn(featured) : onBrowse())}
             className="inline-flex h-11 items-center gap-2 rounded-full bg-tw-purple px-6 text-sm font-black text-black shadow-none transition hover:-translate-y-0.5 hover:bg-tw-purple-hover"
           >
-            <Play className="h-4 w-4 fill-current" /> Listen live
+            <Play className="h-4 w-4 fill-current" /> {featured ? 'Listen live' : 'Browse stations'}
           </button>
           {!signedIn && (
             <button type="button" onClick={onSignIn} className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-5 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
@@ -71,36 +60,13 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
             <p className="font-mono text-2xl font-black text-white">{compact(listeners)}</p>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-tw-muted">Listening now</p>
           </div>
-          <div className="freq-eq" aria-hidden="true">
-            {Array.from({ length: 16 }).map((_, index) => (
-              <span key={index} style={{ animationDelay: `${(index % 7) * 0.1}s` }} />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="freq-wall-stage relative z-10 hidden sm:block" aria-hidden="true">
-        <div className="freq-wall">
-          {Array.from({ length: 6 }).map((_, index) => {
-            const station = wall[index];
-            const name = station?.name || ['Night Drive', 'Lofi Hour', 'Talk Radio', 'Soul FM', 'Bassline', 'Old School'][index];
-            return (
-              <div key={`${name}-${index}`} className="freq-wall-card">
-                <div className="freq-wall-art" style={{ background: WALL_COLORS[index % WALL_COLORS.length] }}>
-                  {station ? (
-                    <img src={stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-85" draggable={false} />
-                  ) : (
-                    <span>{name.slice(0, 1)}</span>
-                  )}
-                </div>
-                <div className="px-1 pt-2">
-                  <p className="truncate text-[12px] font-bold text-white">{name}</p>
-                  <p className="truncate text-[10px] text-tw-muted">{station?.isLive ? `${compact(station.listeners)} listening` : station?.genre || 'FREQ station'}</p>
-                </div>
-                <span className="freq-live-badge absolute right-3 top-3 !text-[8px]">LIVE</span>
-              </div>
-            );
-          })}
+          {live.length > 0 && (
+            <div className="freq-eq" aria-hidden="true">
+              {Array.from({ length: 16 }).map((_, index) => (
+                <span key={index} style={{ animationDelay: `${(index % 7) * 0.1}s` }} />
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>

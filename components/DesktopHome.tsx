@@ -21,7 +21,6 @@ interface DesktopHomeProps {
   onBrowse: () => void;
   onSignIn: () => void;
   onSignUp: () => void;
-  liveRow?: React.ReactNode;
 }
 
 interface DesktopCategory {
@@ -40,16 +39,6 @@ const CATEGORIES: DesktopCategory[] = [
   { name: 'Local Radio', match: /local/i },
 ];
 
-const WALL_COLORS = [
-  'linear-gradient(135deg,#8fae7b,#adc899)',
-  'linear-gradient(135deg,#6e8a5e,#adc899)',
-  'linear-gradient(135deg,#adc899,#adc899)',
-  'linear-gradient(135deg,#adc899,#adc899)',
-  'linear-gradient(135deg,#dbe6d3,#6e8a5e)',
-  'linear-gradient(135deg,#adc899,#6e8a5e)',
-];
-
-const PLACEHOLDER_NAMES = ['Night Drive', 'Lofi Hour', 'Talk Radio', 'Soul FM', 'Bassline', 'Old School'];
 const bundledShell = isBundledListener();
 
 const DesktopGrid: React.FC<{ stations: Station[]; onTuneIn: (station: Station) => void }> = ({ stations, onTuneIn }) => (
@@ -103,7 +92,6 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
   onBrowse,
   onSignIn,
   onSignUp,
-  liveRow,
 }) => {
   const live = useMemo(() => stations.filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners), [stations]);
   const offline = useMemo(() => stations.filter((s) => !s.isLive), [stations]);
@@ -111,7 +99,6 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
   const liveOnline = useMemo(() => live.filter((s) => !isLocalNetworkStation(s)), [live]);
   const featured = liveLocal[0] ?? liveOnline[0];
   const listeners = live.reduce((sum, station) => sum + station.listeners, 0);
-  const wall = live.length >= 3 ? live.slice(0, 6) : stations.slice(0, 6);
   const followed = useMemo(() => followedStations(stations), [stations, tab, signedIn]);
 
   const filtered = useMemo(() => {
@@ -272,15 +259,10 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
   return (
     <div className="h-full min-h-0 overflow-y-auto tw-scroll">
       <div className="desktop-home mx-auto w-full max-w-[1500px] px-5 py-5 xl:px-7">
-        {liveRow && (
-          <div className="mb-5 space-y-4">
-            {liveRow}
-          </div>
-        )}
         <section className="freq-glass desktop-hero relative mb-7 overflow-hidden rounded-3xl p-6 xl:p-7">
           <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-freq-electric/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-32 -left-16 h-72 w-72 rounded-full bg-freq-neon/15 blur-3xl" />
-          <div className="relative z-10 grid items-center gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(250px,0.85fr)] xl:grid-cols-[minmax(0,1.15fr)_minmax(230px,0.9fr)_minmax(230px,0.78fr)]">
+          <div className="relative z-10 grid items-center gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(250px,0.85fr)]">
             <div>
               <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/40 px-3 py-1 text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">
                 <Radio className="h-3.5 w-3.5" /> Radio, live · no video
@@ -317,40 +299,17 @@ const DesktopHome: React.FC<DesktopHomeProps> = ({
                   <p className="font-mono text-2xl font-black text-white">{compact(listeners)}</p>
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-tw-muted">Listening now</p>
                 </div>
-                <div className="freq-eq" aria-hidden="true">
-                  {Array.from({ length: 16 }).map((_, index) => (
-                    <span key={index} style={{ animationDelay: `${(index % 7) * 0.1}s` }} />
-                  ))}
-                </div>
+                {live.length > 0 && (
+                  <div className="freq-eq" aria-hidden="true">
+                    {Array.from({ length: 16 }).map((_, index) => (
+                      <span key={index} style={{ animationDelay: `${(index % 7) * 0.1}s` }} />
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="desk-wall-stage" aria-hidden="true">
-              <div className="desk-wall">
-                {Array.from({ length: 6 }).map((_, index) => {
-                  const station = wall[index];
-                  const name = station?.name || PLACEHOLDER_NAMES[index];
-                  return (
-                    <div key={`${name}-${index}`} className="desk-cover">
-                      <div className="desk-cover-art" style={{ background: WALL_COLORS[index % WALL_COLORS.length] }}>
-                        {station ? (
-                          <img src={stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-85" draggable={false} />
-                        ) : (
-                          <span>{name.slice(0, 1)}</span>
-                        )}
-                      </div>
-                      <div className="px-1.5 pb-0.5 pt-2">
-                        <p className="truncate text-[12.5px] font-bold text-white">{name}</p>
-                        <p className="truncate text-[10.5px] text-tw-muted">{station?.isLive ? `${compact(station.listeners)} listening` : station?.genre || 'FREQ station'}</p>
-                      </div>
-                      <span className="freq-live-badge absolute right-3 top-3 !text-[8px]">LIVE</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-black/30 p-3.5 lg:col-span-2 xl:col-span-1">
+            <div className="rounded-2xl border border-white/10 bg-black/30 p-3.5">
               <div className="mb-2.5 flex items-center justify-between">
                 <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-white">On air now</p>
                 <button type="button" onClick={onBrowse} className="text-[11px] font-bold text-freq-neon hover:underline">Browse all</button>
