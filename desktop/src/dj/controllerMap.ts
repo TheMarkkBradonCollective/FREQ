@@ -12,6 +12,14 @@ import {
   type ControllerProfile,
 } from '../../../shared/controllerProfiles.ts';
 import type { MidiBinding } from '../../../shared/midiMappings.ts';
+import {
+  applyAbsoluteCalibration,
+  applyJogCalibration,
+  calibrationKindForAction,
+  isCalibratedAbsoluteAction,
+  normalizeCalibration,
+  type ControllerCalibration,
+} from '../../../shared/controllerCalibration.ts';
 
 export const DECK_CHANNELS = ['A', 'B', 'C', 'D'] as const;
 
@@ -295,6 +303,7 @@ export class MidiControllerEngine {
   port = '';
   profile: ControllerProfile;
   custom: MidiBinding[] = [];
+  calibration: ControllerCalibration = normalizeCalibration(undefined);
   armedAction: string | null = null;
   armedShift = false;
   shiftHeld = false;
@@ -304,9 +313,14 @@ export class MidiControllerEngine {
   private cc14 = new Map<string, { msb: number; at: number }>();
   private lastNoteOn = new Map<string, number>();
 
-  constructor(port = '', custom: MidiBinding[] = []) {
+  constructor(port = '', custom: MidiBinding[] = [], calibration?: Partial<ControllerCalibration>) {
     this.profile = detectControllerProfile(port);
+    this.calibration = normalizeCalibration(calibration);
     this.setPort(port, custom);
+  }
+
+  setCalibration(calibration?: Partial<ControllerCalibration>) {
+    this.calibration = normalizeCalibration(calibration);
   }
 
   setPort(port: string, custom?: MidiBinding[]) {
@@ -524,6 +538,17 @@ export class MidiControllerEngine {
     const relative = isRelativeAction(action);
     if (relative) {
       const delta = relativeDeltaFor(raw.value, this.profile.encoderMode);
+      if (action.startsWith('jog')) {
+        // Jog wheels use the jog calibration (centre, deadzone, range, invert).
+        const legacyRaw = Math.max(0, Math.min(127, 64 + delta));
+        const jog = applyJogCalibration(legacyRaw, this.calibration.jog);
+        return {
+          event: { action, value: jog.value, edge: 'cc', raw: jog.raw, bits: 7, relative: true, shifted: shifted || undefined },
+          raw,
+          mapped: actionName(action) + (resolved.learned ? ' · custom' : ''),
+          action,
+        };
+      }
       return {
         event: {
           action,
@@ -536,6 +561,18 @@ export class MidiControllerEngine {
         },
         raw,
         mapped: actionName(action) + (resolved.learned ? ' · custom' : ''),
+        action,
+      };
+    }
+    if (isCalibratedAbsoluteAction(action)) {
+      // Faders, crossfader, pitch, filters, EQ, trims, mic and cue knobs follow
+      // the saved per-profile range calibration.
+      const kind = calibrationKindForAction(action);
+      const cal = applyAbsoluteCalibration(raw.value, this.calibration[kind]);
+      return {
+        event: { action, value: cal.value, edge: 'cc', raw: cal.raw, bits: 7, shifted: shifted || undefined },
+        raw,
+        mapped: actionName(action) + (resolved.learned ? ' · custom' : '') + (shifted ? ' · shift' : ''),
         action,
       };
     }
@@ -574,6 +611,7 @@ export function actionName(action: string): string {
     case 'cuemix': return 'Headphone mix';
     case 'cuelevel': return 'Headphone level';
     case 'splitcue': return 'Split cue (cue left / master right)';
+    case 'mastercue': return 'Master cue (listen to master in headphones)';
     case 'temprange': return `${deck} tempo range`;
     case 'browse': return 'Browse / select track';
     case 'quantize': return 'Quantize';

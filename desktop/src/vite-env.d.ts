@@ -2,6 +2,7 @@ import type { StreamConfig, StreamStatus } from '../electron/controllers/types';
 import type { PublicLiveShow } from '../../shared/liveShow';
 import type { PortableLibrary } from '../../shared/libraryFile';
 import type { UpdateState } from '../../shared/updateState';
+import type { NativeAudioBackend, NativeAudioRequest, NativeAudioStatusInfo } from '../../shared/nativeAudioProtocol';
 
 type UpdateInstallResult = { installed: boolean; blocked?: boolean; message?: string };
 
@@ -41,6 +42,7 @@ interface DeviceSnapshot {
     confidence: string;
   }[];
   suggestedAudioDevice?: string;
+  nativeAudio?: NativeAudioBackend;
   profiles: { id: string; name: string }[];
   platform: string;
   ffmpegPath: string;
@@ -56,6 +58,13 @@ declare global {
         put: (folder: string, relPath: string, size: number, mtimeMs: number, data: unknown) => Promise<{ ok: boolean; error?: string }>;
       };
       getDevices: (force?: boolean) => Promise<DeviceSnapshot>;
+      nativeAudio?: {
+        start: (request: NativeAudioRequest) => Promise<NativeAudioStatusInfo>;
+        stop: () => Promise<NativeAudioStatusInfo>;
+        status: () => Promise<NativeAudioStatusInfo>;
+        push: (chunk: ArrayBuffer) => void;
+        subscribe: (cb: (status: NativeAudioStatusInfo) => void) => () => void;
+      };
       getStreamStatus: () => Promise<StreamStatus>;
       startStream: (config: StreamConfig) => Promise<StreamStatus>;
       stopStream: () => Promise<StreamStatus>;

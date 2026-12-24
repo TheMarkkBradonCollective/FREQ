@@ -951,6 +951,7 @@ const MIDI_ROWS: { id: string; label: string }[] = [
   { id: 'cuemix', label: 'Headphone mix' },
   { id: 'cuelevel', label: 'Headphone level' },
   { id: 'splitcue', label: 'Split cue (cue left / master right)' },
+  { id: 'mastercue', label: 'Master cue (listen to master in headphones)' },
   ...DECKS.flatMap((deck) => [{ id: `temprange:${deck}`, label: `Deck ${deck} tempo range` }]),
   { id: 'mastergain', label: 'Master level' },
   { id: 'browse', label: 'Browse / select track' },

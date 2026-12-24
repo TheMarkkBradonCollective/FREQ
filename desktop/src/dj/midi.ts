@@ -17,13 +17,16 @@ import {
   exportMappingProfile,
   importMappingProfile,
   pickActivePort,
+  readCalibration,
   readMappingProfile,
   rememberController,
   renameMappingProfile,
+  saveCalibration as persistCalibration,
   setLightBinding,
   type MappingProfile,
   type MidiBinding,
 } from '../../../shared/midiMappings.ts';
+import type { CalibrationKind, ControllerCalibration } from '../../../shared/controllerCalibration.ts';
 import {
   actionName,
   defaultBindingForAction,
@@ -35,6 +38,16 @@ import {
 } from './controllerMap';
 
 export type { MidiEdge } from './controllerMap';
+
+export type CalibrationLive = {
+  kind: CalibrationKind;
+  type: 'cc' | 'note';
+  channel: number;
+  number: number;
+  value: number;
+  edge: MidiEdge;
+  at: number;
+};
 
 export type MidiMonitorRow = {
   id: number;
@@ -94,6 +107,9 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
   const [lightArmed, setLightArmedState] = useState<string | null>(null);
   const lightArmedRef = useRef<string | null>(null);
   const [lightVersion, setLightVersion] = useState(0);
+  const [calLive, setCalLive] = useState<CalibrationLive | null>(null);
+  const [calListening, setCalListening] = useState<CalibrationKind | null>(null);
+  const calListenRef = useRef<CalibrationKind | null>(null);
   const enginesRef = useRef(new Map<string, MidiControllerEngine>());
   const lastPortRef = useRef('');
   const eventCountRef = useRef(0);
@@ -102,7 +118,7 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
     const key = port || 'MIDI input';
     let engine = enginesRef.current.get(key);
     if (!engine) {
-      engine = new MidiControllerEngine(key, readMappingProfile(key).bindings);
+      engine = new MidiControllerEngine(key, readMappingProfile(key).bindings, readCalibration(key));
       enginesRef.current.set(key, engine);
     }
     return engine;
@@ -118,6 +134,12 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
   const setLightArmed = useCallback((target: string | null) => {
     lightArmedRef.current = target;
     setLightArmedState(target);
+  }, []);
+
+  const startCalibrationListen = useCallback((kind: CalibrationKind | null) => {
+    calListenRef.current = kind;
+    setCalLive(null);
+    setCalListening(kind);
   }, []);
 
   const notifyMappingChanged = useCallback(() => {
@@ -230,6 +252,17 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
       const parsed: RawMidiInput | undefined = result.raw;
       let action = result.action;
       let mapped = result.mapped;
+      if (parsed && calListenRef.current) {
+        setCalLive({
+          kind: calListenRef.current,
+          type: parsed.type,
+          channel: parsed.channel,
+          number: parsed.number,
+          value: parsed.value,
+          edge: parsed.edge,
+          at: Date.now(),
+        });
+      }
 
       if (parsed && lightArmedRef.current && (parsed.edge === 'note-on' || (parsed.type === 'cc' && parsed.value > 0))) {
         const target = lightArmedRef.current;
@@ -391,6 +424,18 @@ export function useMidi(onAction: (action: string, value: number, edge: MidiEdge
       clearAllBindings(port);
       notifyMappingChanged();
     },
+    calibration(forPort: string) {
+      void mappingVersion;
+      return readCalibration(forPort || port);
+    },
+    saveCalibration(forPort: string, next: ControllerCalibration) {
+      const saved = persistCalibration(forPort || port, next);
+      notifyMappingChanged();
+      return saved;
+    },
+    calLive,
+    calListening,
+    startCalibrationListen,
     exportMap() {
       return exportMappingProfile(port);
     },

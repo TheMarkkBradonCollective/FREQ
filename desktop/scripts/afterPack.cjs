@@ -34,5 +34,13 @@ exports.default = async function afterPack(context) {
   } catch { /* no locales folder */ }
   // Unused ffmpeg copies: only the tiny .exe encoder is used on Windows.
   removed += remove(path.join(dir, 'resources', 'app.asar.unpacked', 'node_modules', 'ffmpeg-static', 'ffmpeg'));
+  // Windows builds must carry the native WASAPI helper for the controller PHONES jack.
+  if (context.electronPlatformName === 'win32') {
+    const helper = path.join(dir, 'resources', 'native', 'freq-wasapi.exe');
+    if (!fs.existsSync(helper) || fs.statSync(helper).size < 4096) {
+      throw new Error(`[afterPack] Missing native WASAPI helper in packaged app: ${helper}. Run scripts/build-native-win.mjs before electron-builder.`);
+    }
+    console.log(`[afterPack] native WASAPI helper packed: ${helper} (${fs.statSync(helper).size} bytes)`);
+  }
   console.log(`[afterPack] removed ${(removed / (1024 * 1024)).toFixed(2)} MB of unused runtime files from ${dir}`);
 };

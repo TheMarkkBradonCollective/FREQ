@@ -13,9 +13,13 @@ import {
   learnLightBinding,
   type LightBinding,
 } from './controllerProfiles.ts';
+import {
+  normalizeCalibration,
+  type ControllerCalibration,
+} from './controllerCalibration.ts';
 
 export const MAPPING_FORMAT = 'freq-midi-map';
-export const MAPPING_VERSION = 2;
+export const MAPPING_VERSION = 3;
 
 export type MidiBinding = {
   type: 'cc' | 'note';
@@ -34,6 +38,8 @@ export type MappingProfile = {
   portHint: string;
   bindings: MidiBinding[];
   lights: CustomLightMap;
+  /** Saved range calibration for the jog wheel, faders and knobs. */
+  calibration?: ControllerCalibration;
   updatedAt: number;
 };
 
@@ -45,6 +51,7 @@ export type ExportedMapping = {
   portHint: string;
   bindings: MidiBinding[];
   lights: CustomLightMap;
+  calibration?: ControllerCalibration;
 };
 
 const PROFILES_KEY = 'freq.midi.mappingProfiles.v2';
@@ -163,6 +170,7 @@ export function readMappingProfile(port: string): MappingProfile {
       ...all[key],
       bindings: sanitizeBindings(all[key].bindings),
       lights: sanitizeLights(all[key].lights),
+      ...(all[key].calibration ? { calibration: normalizeCalibration(all[key].calibration) } : {}),
     };
   }
   // Migrate legacy global MIDI Learn bindings once.
@@ -333,8 +341,23 @@ export function exportMappingProfile(port: string): string {
     portHint: current.portHint,
     bindings: current.bindings,
     lights: current.lights,
+    ...(current.calibration ? { calibration: normalizeCalibration(current.calibration) } : {}),
   };
   return JSON.stringify(payload, null, 2);
+}
+
+/** Read the saved controller calibration, with safe defaults when none is saved. */
+export function readCalibration(port: string): ControllerCalibration {
+  return normalizeCalibration(readMappingProfile(port).calibration);
+}
+
+/** Save and clamp controller calibration on this controller's mapping profile. */
+export function saveCalibration(port: string, calibration: unknown): ControllerCalibration {
+  const current = readMappingProfile(port);
+  const normalized = normalizeCalibration(calibration);
+  const saved = { ...current, calibration: normalized };
+  save(saved);
+  return normalized;
 }
 
 export type ImportResult = { ok: true; profile: MappingProfile; warnings: string[] } | { ok: false; error: string };
@@ -370,6 +393,7 @@ export function importMappingProfile(port: string, json: string): ImportResult {
     portHint: port || current.portHint,
     bindings,
     lights,
+    ...(data.calibration ? { calibration: normalizeCalibration(data.calibration) } : {}),
     updatedAt: Date.now(),
   };
   save(saved);

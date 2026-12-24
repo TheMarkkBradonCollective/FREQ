@@ -45,6 +45,10 @@ export type AudioRoutingSettings = {
   latencyMode: LatencyMode;
   bufferSize: BufferSize;
   wasapiMode: WasapiMode;
+  /** Use the native WASAPI helper for 4-channel controller phones output when available. */
+  nativeAudioEnabled: boolean;
+  /** Master cue button: send master into the headphone/cue bus. */
+  masterCue: boolean;
   /** Last non-controller output seen, used when a USB device disappears. */
   lastLaptopMasterId: string;
   lastLaptopMasterName: string;
@@ -67,6 +71,8 @@ export const DEFAULT_ROUTING_SETTINGS: AudioRoutingSettings = {
   latencyMode: 'balanced',
   bufferSize: 512,
   wasapiMode: 'shared',
+  nativeAudioEnabled: true,
+  masterCue: false,
   lastLaptopMasterId: '',
   lastLaptopMasterName: '',
   lastLaptopCueId: '',
@@ -105,6 +111,8 @@ export function normalizeRoutingSettings(raw: unknown): AudioRoutingSettings {
     latencyMode,
     bufferSize,
     wasapiMode,
+    nativeAudioEnabled: data.nativeAudioEnabled !== false,
+    masterCue: data.masterCue === true,
     lastLaptopMasterId: text(data.lastLaptopMasterId, ''),
     lastLaptopMasterName: text(data.lastLaptopMasterName, ''),
     lastLaptopCueId: text(data.lastLaptopCueId, ''),
@@ -187,7 +195,7 @@ export function controllerOutputNotice(controller: SoundCardController, separato
 
 /* ------------------------------------------------------------------ resolution */
 
-export type RouteSource = 'auto' | 'manual' | 'default' | 'fallback';
+export type RouteSource = 'auto' | 'manual' | 'default' | 'fallback' | 'native';
 
 export type RouteResolution = {
   /** sink ids ('' = Windows system default). */
@@ -206,6 +214,10 @@ export type RouteResolution = {
   outputsSeparate: boolean;
   notices: string[];
   status: string;
+  /** Plain line when the controller PHONES jack is not available. */
+  phoneReason?: string;
+  /** True when master and cue go through the native multi-channel WASAPI helper. */
+  native?: boolean;
 };
 
 export function outputLabel(id: string, devices: AudioOutputDevice[], kind: 'master' | 'cue'): string {

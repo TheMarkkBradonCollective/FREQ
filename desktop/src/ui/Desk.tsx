@@ -9,6 +9,7 @@ import {
   getRoutingState,
   setCueLevel as setRoutingCueLevel,
   setCueMix as setRoutingCueMix,
+  setMasterCue as setRoutingMasterCue,
   setSplitCue as setRoutingSplitCue,
   useAudioRouting,
 } from '../audioRoutingStore';
@@ -1564,6 +1565,11 @@ export function useDesk(engine: StudioEngine, decksLive = true) {
     if (kind === 'splitcue' && (edge === 'note-on' || (edge === 'cc' && raw >= 64))) {
       setRoutingSplitCue(!getRoutingState().settings.splitCue);
       noteControllerActivity('Split cue');
+      return;
+    }
+    if (kind === 'mastercue' && (edge === 'note-on' || (edge === 'cc' && raw >= 64))) {
+      setRoutingMasterCue(!getRoutingState().settings.masterCue);
+      noteControllerActivity('Master cue');
       return;
     }
     if (kind === 'temprange' && edge === 'note-on') {

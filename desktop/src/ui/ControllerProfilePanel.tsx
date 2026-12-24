@@ -5,6 +5,15 @@ import {
   type LightBinding,
 } from '../../../shared/controllerProfiles.ts';
 import type { UseMidi } from '../dj/midi';
+import {
+  CALIBRATION_KINDS,
+  DEFAULT_CALIBRATION,
+  clampCalibrationRange,
+  formatCalibrationValue,
+  type CalibrationKind,
+  type CalibrationRange,
+  type ControllerCalibration,
+} from '../../../shared/controllerCalibration.ts';
 
 type Props = {
   midi: UseMidi;
@@ -12,6 +21,7 @@ type Props = {
 };
 
 const DECKS = ['A', 'B', 'C', 'D'] as const;
+const CAL_LABELS: Record<CalibrationKind, string> = { jog: 'Jog wheel', fader: 'Faders & pitch', knob: 'Knobs & filters' };
 
 /**
  * Controller profile, mapping profile save/rename/export/import, and Light Learn.
@@ -23,6 +33,9 @@ export function ControllerProfilePanel({ midi, port }: Props) {
   const [target, setTarget] = useState('play');
   const [name, setName] = useState('');
   const [status, setStatus] = useState('');
+  const [calKind, setCalKind] = useState<CalibrationKind>('fader');
+  const [calDraft, setCalDraft] = useState<ControllerCalibration>(() => midi.calibration(port));
+  const [calSeen, setCalSeen] = useState<{ min: number; max: number } | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const bindings = midi.lightBindings(port);
@@ -40,6 +53,46 @@ export function ControllerProfilePanel({ midi, port }: Props) {
     if (!midi.lightVersion) return;
     setName(midi.lightProfileName(port));
   }, [midi.lightVersion, port, midi]);
+
+  useEffect(() => {
+    setCalDraft(midi.calibration(port));
+    setCalSeen(null);
+    midi.startCalibrationListen(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [port, midi.lightVersion]);
+
+  useEffect(() => {
+    const live = midi.calLive;
+    if (!live || live.kind !== calKind) return;
+    setCalSeen((prev) => (prev ? { min: Math.min(prev.min, live.value), max: Math.max(prev.max, live.value) } : { min: live.value, max: live.value }));
+  }, [midi.calLive, calKind]);
+
+  const calRange = calDraft[calKind];
+  const calLive = midi.calLive && midi.calLive.kind === calKind ? midi.calLive : null;
+  const calListening = midi.calListening === calKind;
+  const setCalRange = (patch: Partial<CalibrationRange>) => {
+    setCalDraft((prev) => ({ ...prev, [calKind]: clampCalibrationRange({ ...prev[calKind], ...patch }, prev[calKind]) }));
+  };
+  const captureCal = (field: 'low' | 'high' | 'center') => {
+    if (!calLive) {
+      setStatus('Start listening and move the control before capturing a value.');
+      return;
+    }
+    setCalDraft((prev) => ({ ...prev, [calKind]: clampCalibrationRange({ ...prev[calKind], [field]: calLive.value }, prev[calKind]) }));
+  };
+  const saveCal = () => {
+    const saved = midi.saveCalibration(port, calDraft);
+    setCalDraft(saved);
+    midi.startCalibrationListen(null);
+    setStatus(`Calibration saved with the ${profile.name} mapping profile.`);
+  };
+  const resetCal = () => {
+    setCalDraft((prev) => ({ ...prev, [calKind]: { ...DEFAULT_CALIBRATION[calKind] } }));
+    setCalSeen(null);
+    midi.startCalibrationListen(null);
+    setStatus(`${CAL_LABELS[calKind]} calibration reset. Press Save calibration to keep it.`);
+  };
+  const calMapped = calLive ? formatCalibrationValue(calKind, calLive.value, calRange) : '';
 
   const learn = () => {
     midi.setLightArmed(armedKey === lookupKey ? null : lookupKey);
@@ -115,6 +168,93 @@ export function ControllerProfilePanel({ midi, port }: Props) {
           {profile.limits.map((line) => <li key={line}>{line}</li>)}
         </ul>
         <small className="cprof-source">{profile.source} · Encoder: {profile.encoderMode === 'twos' ? 'two’s complement' : 'signed centre 64'} · Pads: {profile.padChannels.length ? profile.padChannels.map((channel) => channel + 1).join(', ') : 'learn in Controls'} · Saved inputs: {midi.bindings.length} · Saved lights: {entries.length}</small>
+      </div>
+
+      <div className="cprof-learn cprof-calibration">
+        <div className="cprof-learn-top">
+          <span className="cprof-label">CONTROLLER CALIBRATION — JOG, FADERS, KNOBS</span>
+          <span className="cprof-hint">Optional. Check the real range of a control, capture low / centre / high, then save it with this controller profile. Values are applied to the mapped controls and travel with Export mapping.</span>
+        </div>
+        <div className="cprof-controls">
+          <div className="cprof-deck-pick" role="group" aria-label="Calibration control type">
+            {CALIBRATION_KINDS.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className={calKind === kind ? 'on' : ''}
+                onClick={() => {
+                  setCalKind(kind);
+                  setCalSeen(null);
+                  midi.startCalibrationListen(null);
+                }}
+              >
+                {CAL_LABELS[kind]}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${calListening ? 'btn-go' : 'btn-primary'}`}
+            disabled={!port}
+            onClick={() => {
+              if (calListening) {
+                midi.startCalibrationListen(null);
+              } else {
+                setCalSeen(null);
+                midi.startCalibrationListen(calKind);
+              }
+            }}
+          >
+            {calListening ? 'Stop listening' : 'Listen to control'}
+          </button>
+        </div>
+        {calListening && (
+          <div className="cprof-armed" role="status">
+            <i />
+            Listening for {CAL_LABELS[calKind].toLowerCase()} MIDI. Move a control on the controller.
+            {calLive && <b style={{ marginLeft: 4 }}>{calMapped}</b>}
+          </div>
+        )}
+        <div className="cprof-cal-live" role="status">
+          <b>{calLive ? calMapped : calListening ? 'Waiting for a MIDI move…' : 'Press Listen to control, then move a control to see raw and mapped values.'}</b>
+          <span>
+            {calSeen
+              ? `Range check: sees ${calSeen.min} to ${calSeen.max} (span ${calSeen.max - calSeen.min})`
+              : 'Range check: no movement seen yet'}
+          </span>
+        </div>
+        <div className="cprof-cal-grid">
+          <label>
+            <span>Low <output>{calRange.low}</output></span>
+            <input type="range" min={0} max={127} step={1} value={calRange.low} aria-label="Calibration low" onChange={(event) => setCalRange({ low: Number(event.target.value) })} />
+          </label>
+          <label>
+            <span>High <output>{calRange.high}</output></span>
+            <input type="range" min={0} max={127} step={1} value={calRange.high} aria-label="Calibration high" onChange={(event) => setCalRange({ high: Number(event.target.value) })} />
+          </label>
+          <label>
+            <span>Centre <output>{calRange.center}</output></span>
+            <input type="range" min={calRange.low} max={calRange.high} step={1} value={calRange.center} aria-label="Calibration centre" onChange={(event) => setCalRange({ center: Number(event.target.value) })} />
+          </label>
+          <label>
+            <span>Deadzone <output>{calRange.deadzone}</output></span>
+            <input type="range" min={0} max={16} step={1} value={calRange.deadzone} aria-label="Calibration deadzone" onChange={(event) => setCalRange({ deadzone: Number(event.target.value) })} />
+          </label>
+        </div>
+        <div className="cprof-controls">
+          <button type="button" className="btn btn-sm" disabled={!calLive} onClick={() => captureCal('low')}>Capture low{calLive ? ` (${calLive.value})` : ''}</button>
+          <button type="button" className="btn btn-sm" disabled={!calLive} onClick={() => captureCal('high')}>Capture high{calLive ? ` (${calLive.value})` : ''}</button>
+          <button type="button" className="btn btn-sm" disabled={!calLive} onClick={() => captureCal('center')}>Capture centre{calLive ? ` (${calLive.value})` : ''}</button>
+          <label className="cprof-cal-check">
+            <input type="checkbox" checked={calRange.invert} onChange={(event) => setCalRange({ invert: event.target.checked })} />
+            Invert direction
+          </label>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!port} onClick={saveCal}>Save calibration</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={resetCal}>Reset {CAL_LABELS[calKind].toLowerCase()}</button>
+        </div>
+        <p className="cprof-hint">
+          Values are clamped: low 0–127, high at least 2 steps above low, centre between low and high, deadzone 0–16 raw steps. The jog centre is normally 64. Saved per controller profile.
+        </p>
       </div>
 
       <div className="cprof-learn">
