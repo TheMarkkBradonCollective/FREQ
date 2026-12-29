@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Link2, Share2, Smartphone, X } from 'lucide-react';
+import { Check, Link2, Share2, Smartphone, X } from './FreqIcons';
 import { publicStationShareUrl } from '../shared/publicLinks';
+import { useFocusStage } from '../lib/focusStage';
 
 interface ShareSheetProps {
   stationId?: string;
@@ -39,6 +40,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ stationId, title, text, classNa
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useFocusStage(open);
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -139,7 +141,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ stationId, title, text, classNa
 
   return (
     <>
-      {open && <div className={`freq-share-backdrop ${closing ? 'is-closing' : ''}`} aria-hidden="true" onClick={closeSheet} />}
+      {open && <div className={`freq-share-backdrop freq-stage-scrim ${closing ? 'is-closing' : ''}`} aria-hidden="true" onClick={closeSheet} />}
       <div ref={wrap} className={`relative ${className}`}>
         <button
           ref={trigger}

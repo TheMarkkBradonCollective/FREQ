@@ -15,7 +15,7 @@ import {
 } from '../../shared/liveBreakdown';
 import { ensureCohostSchema, handleCohostRequest, publicDriverFields, rateLimit } from './cohost';
 import { ensureHostingSchema, handleHostingRequest, requireHostingApproval } from './hosting';
-import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStation } from './team';
+import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStations } from './team';
 import { ensureStudioSessionSchema, handleStudioSessionRequest } from './studioSessions';
 import { isPublicHost, publicStationShareUrl, publicStreamUrl, safeStoredStreamUrl } from '../../shared/publicLinks';
 import { validateAccountPatch } from '../../shared/accountValidation';
@@ -634,10 +634,22 @@ async function handle(req: Request, env: Env): Promise<Response> {
       });
     }
     if (teamReady && stations.length) {
-      stations = await Promise.all(stations.map(async (row) => ({
+      // R3: one batched lookup for every live station, not several queries per row.
+      const teamFields = await teamPublicFieldsForStations(
+        sql,
+        stations.map((row) => ({ id: String(row.id), name: String(row.name || '') })),
+      );
+      stations = stations.map((row) => ({
         ...row,
-        ...(await teamPublicFieldsForStation(sql, String(row.id), String(row.name || ''))),
-      })));
+        ...(teamFields.get(String(row.id)) || {
+          on_air_name: null,
+          deck_a_holder_id: null,
+          deck_a_holder_name: null,
+          deck_b_holder_id: null,
+          deck_b_holder_name: null,
+          team_live: false,
+        }),
+      }));
     }
     stations = stations.map((row) => ({
       ...row,

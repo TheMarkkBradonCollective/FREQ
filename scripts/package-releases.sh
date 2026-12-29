@@ -22,6 +22,7 @@ if [[ ! -f "$SIGNED_APK" ]]; then
   exit 1
 fi
 cp "$SIGNED_APK" "$RELEASES/$APK_NAME"
+"$ROOT/scripts/package-chromebook.sh" "$RELEASES"
 for name in \
   "FREQ-Studio-${VER}-Setup.exe" \
   "FREQ-Studio-${VER}-Portable.exe"

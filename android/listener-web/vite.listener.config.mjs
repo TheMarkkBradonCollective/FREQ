@@ -65,14 +65,14 @@ function androidListenerPatch() {
         // VITE_FREQ_CLIENT=listener, so /desk never renders DeskPage and /freq-web/index.html boots Home.
         let next = replaceOnce(
           code,
-          "import DeskPage from './components/DeskPage';\n",
+          "const DeskPage = React.lazy(() => import('./components/DeskPage'));\n",
           '',
-          'index.tsx DeskPage import',
+          'index.tsx DeskPage lazy import',
         );
         next = replaceOnce(
           next,
-          `    {isDeskRoute ? (\n      <DeskPage />\n    ) : isNotFoundRoute ? (\n      <NotFoundPage />\n    ) : (\n      <AuthProvider>\n        <App />\n      </AuthProvider>\n    )}`,
-          `    {isNotFoundRoute ? (\n      <NotFoundPage />\n    ) : (\n      <AuthProvider>\n        <App />\n      </AuthProvider>\n    )}`,
+          `    {isDeskRoute ? (\n      <React.Suspense fallback={<div className="grid min-h-dvh place-items-center bg-freq-black text-sm text-tw-muted">Loading FREQ Studio…</div>}>\n        <DeskPage />\n        <ToastStack />\n      </React.Suspense>\n    ) : legalKind ? (`,
+          `    {legalKind ? (`,
           'index.tsx DeskPage render branch',
         );
         return { code: next, map: null };
@@ -149,12 +149,11 @@ function androidListenerPatch() {
             <div className="mx-auto max-w-6xl space-y-4 px-4 pb-8 pt-4 md:px-6">
               <ChannelTeamPanel stationId={station.id} channelName={station.name} />
               <HostSongRequests stationId={station.id} />
-              <details className="rounded-lg border border-tw-border bg-tw-card px-3 py-2">
-                <summary className="cursor-pointer text-xs font-bold text-tw-text">Co-host invite links (older flow)</summary>
+              <GlideDetails className="rounded-lg border border-tw-border bg-tw-card px-3 py-2" summary="Co-host invite links (older flow)">
                 <div className="mt-3">
                   <StationOwnerCohosts stationId={station.id} />
                 </div>
-              </details>
+              </GlideDetails>
             </div>
           )}`;
         const newPanel = `          {activeTab === 'COHOSTS' && isOwner && (
@@ -192,6 +191,13 @@ function androidListenerPatch() {
           'authService plan label fallback',
         );
         return { code: next, map: null };
+      }
+
+      if (clean.endsWith('/components/LegalPage.tsx')) {
+        return {
+          code: replaceOnce(code, 'Free Listener, Creator and Pro', 'Free Listener and Pro', 'LegalPage plan wording'),
+          map: null,
+        };
       }
 
       if (clean.endsWith('/shared/channelTeam.ts')) {

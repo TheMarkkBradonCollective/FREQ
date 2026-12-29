@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Music2, X } from 'lucide-react';
+import { Loader2, Music2, X } from './FreqIcons';
 import SongRequestsSwitch from './SongRequestsSwitch';
 import SongRequestBoard from './SongRequestBoard';
 import { fetchHostSongRequests, resolveSongRequest } from '../services/songRequestService';

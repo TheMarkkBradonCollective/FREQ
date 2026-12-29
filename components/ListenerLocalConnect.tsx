@@ -1,5 +1,5 @@
 import React from 'react';
-import { Radio, Smartphone } from 'lucide-react';
+import { Radio, Smartphone } from './FreqIcons';
 import ChannelKindBadge from './ChannelKindBadge';
 import { CHANNEL_SPECS } from '../lib/channelKind';
 import { CATALOG } from '../shared/broadcastLanguage';

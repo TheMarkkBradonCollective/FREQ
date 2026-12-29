@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Wifi } from 'lucide-react';
+import { Wifi } from './FreqIcons';
 import type { WifiShareStatus } from '../lib/desktopHost';
 import { isDesktopHost } from '../lib/desktopHost';
 import { publicStationShareUrl } from '../shared/publicLinks';

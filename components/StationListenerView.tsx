@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart2, Calendar, ChevronLeft, DollarSign, Headphones, Heart, Maximize2, Pause, Play, RefreshCw, Users, Volume2, VolumeX } from 'lucide-react';
+import { BarChart2, Calendar, ChevronLeft, DollarSign, Headphones, Heart, Maximize2, Pause, Play, RefreshCw, Users, Volume2, VolumeX } from './FreqIcons';
 import type { ChatMessage, Station } from '../types';
 import AudioVisualizer from './AudioVisualizer';
 import ChatPanel from './ChatPanel';
@@ -28,6 +28,7 @@ import { gateInteraction } from '../lib/interactionGate';
 import { readFollows, toggleFollow, writeFollows } from '../lib/follows';
 import { LOCAL_NETWORK_STATION_ID } from '../lib/localStation';
 import { stationThumb } from '../lib/stationArt';
+import { STATION_HERO_VT } from '../lib/viewTransition';
 import { compact } from '../lib/format';
 import { useListenerPresence, withListenerParam } from '../services/presence';
 import { getStoredHost, hostAvailable, isLocalStudioSession, servedByStudioWifi } from '../lib/hostBase';
@@ -985,6 +986,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 key={station.visualUrl}
                 src={station.visualUrl}
                 className="absolute inset-0 h-full w-full object-cover"
+                style={{ viewTransitionName: STATION_HERO_VT }}
                 autoPlay
                 loop
                 muted
@@ -997,11 +999,12 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 src={station.visualUrl}
                 alt={`${station.name} live visual`}
                 className="absolute inset-0 h-full w-full object-contain bg-black"
+                style={{ viewTransitionName: STATION_HERO_VT }}
                 draggable={false}
                 onError={() => setVisualBroken(true)}
               />
             ) : (
-              <img src={station.artworkUrl || stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+              <img src={station.artworkUrl || stationThumb(station.name)} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ viewTransitionName: STATION_HERO_VT }} draggable={false} />
             )}
             {closed && <div className="absolute inset-0 grid place-items-center bg-black/75 text-sm font-bold uppercase tracking-wide text-white">{BROADCAST.closedForDay}</div>}
             <div className="absolute inset-0 bg-black/35" />

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, Headphones, Radio, Users } from 'lucide-react';
+import { BarChart3, Headphones, Radio, Users } from './FreqIcons';
 import type { Station } from '../types';
 import FreqMark from './FreqMark';
 import { compact } from '../lib/format';

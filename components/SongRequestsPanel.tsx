@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Music2 } from 'lucide-react';
+import { Loader2, Music2 } from './FreqIcons';
 import { fetchSongRequests, postSongRequest } from '../services/songRequestService';
 import type { SongRequestTrack } from '../shared/songRequests';
 

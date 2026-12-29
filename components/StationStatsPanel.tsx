@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Headphones, Radio, RefreshCw, Users } from 'lucide-react';
+import { BarChart3, Headphones, Radio, RefreshCw, Users } from './FreqIcons';
 import { fetchStationStats, timeAgo, type StationStats } from '../services/socialService';
 
 export const StationStatsPanel: React.FC<{ stationId: string; title?: string }> = ({ stationId, title = 'Station stats' }) => {

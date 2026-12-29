@@ -8,7 +8,7 @@ import {
   RefreshCw,
   Volume2,
   VolumeX,
-} from 'lucide-react';
+} from './FreqIcons';
 import type { Station } from '../types';
 import {
   connectionLabel,
@@ -18,6 +18,7 @@ import {
 import { compact } from '../lib/format';
 import ShareSheet from './ShareSheet';
 import RollingNumber from './RollingNumber';
+import { useFocusStage } from '../lib/focusStage';
 
 interface NowPlayingScreenProps {
   station: Station;
@@ -54,6 +55,7 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({
   onSendToChat,
   onOpenStation,
 }) => {
+  useFocusStage(true);
   const [artBroken, setArtBroken] = useState(false);
   const [heartPop, setHeartPop] = useState(0);
   useEffect(() => setArtBroken(false), [station.artworkUrl, station.id]);

@@ -1,12 +1,12 @@
-import React, { useMemo, useRef } from 'react';
-import { Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
+import React, { lazy, Suspense, useMemo, useRef } from 'react';
+import { Compass, Heart, Play, Radio, SearchX } from './FreqIcons';
 import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
 import FreqHero from './FreqHero';
 import FeedPanels from './FeedPanels';
-import DesktopHome from './DesktopHome';
-import TabletHome from './TabletHome';
+const DesktopHome = lazy(() => import('./DesktopHome'));
+const TabletHome = lazy(() => import('./TabletHome'));
 import { useLayout } from '../lib/useLayout';
 import { followedStations } from '../lib/follows';
 import { categoryArt, stationThumb } from '../lib/stationArt';
@@ -166,18 +166,20 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
           </div>
         )}
         {tab === 'HOME' && <FeedPanels stations={stations} onTuneIn={onTuneIn} />}
-        <Shared
-          stations={stations}
-          tab={tab}
-          query={query}
-          category={category}
-          signedIn={signedIn}
-          onCategory={onCategory}
-          onTuneIn={onTuneIn}
-          onBrowse={onBrowse}
-          onSignIn={onSignIn}
-          onSignUp={onSignUp}
-        />
+        <Suspense fallback={<div className="p-6 text-sm text-tw-muted">Loading stations…</div>}>
+          <Shared
+            stations={stations}
+            tab={tab}
+            query={query}
+            category={category}
+            signedIn={signedIn}
+            onCategory={onCategory}
+            onTuneIn={onTuneIn}
+            onBrowse={onBrowse}
+            onSignIn={onSignIn}
+            onSignUp={onSignUp}
+          />
+        </Suspense>
       </>
     );
   }

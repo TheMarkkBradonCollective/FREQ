@@ -458,6 +458,106 @@ export async function teamPublicFieldsForStation(
   }
 }
 
+/** R3: batched version for GET /stations. Four queries for the whole live
+ *  catalog instead of several queries per station. */
+export interface TeamPublicFields {
+  on_air_name: string | null;
+  deck_a_holder_id: string | null;
+  deck_a_holder_name: string | null;
+  deck_b_holder_id: string | null;
+  deck_b_holder_name: string | null;
+  team_live: boolean;
+}
+
+export async function teamPublicFieldsForStations(
+  sql: Sql,
+  stations: Array<{ id: string; name: string }>,
+): Promise<Map<string, TeamPublicFields>> {
+  const empty = (): TeamPublicFields => ({
+    on_air_name: null,
+    deck_a_holder_id: null,
+    deck_a_holder_name: null,
+    deck_b_holder_id: null,
+    deck_b_holder_name: null,
+    team_live: false,
+  });
+  const result = new Map<string, TeamPublicFields>();
+  const ids = stations.map((st) => String(st.id)).filter((id) => UUID_RE.test(id));
+  if (!ids.length) return result;
+  try {
+    const idJson = JSON.stringify(ids);
+    const sessionRows = (await sql`
+      select distinct on (station_id) station_id, id, live, deck_a_user_id, deck_b_user_id, created_at
+      from channel_live_sessions
+      where ended_at is null
+        and station_id in (select value::uuid from jsonb_array_elements_text(${idJson}::jsonb))
+      order by station_id, created_at desc`) as Row[];
+    const sessions = new Map<string, Row>();
+    const holderIds = new Set<string>();
+    for (const row of sessionRows) {
+      const sid = String(row.station_id);
+      if (!sessions.has(sid)) sessions.set(sid, row);
+      for (const key of ['deck_a_user_id', 'deck_b_user_id']) {
+        const value = String(row[key] || '');
+        if (UUID_RE.test(value)) holderIds.add(value);
+      }
+    }
+    const profiles = new Map<string, string>();
+    if (holderIds.size) {
+      const profileJson = JSON.stringify([...holderIds]);
+      const profileRows = (await sql`
+        select id, display_name, handle from profiles
+        where id in (select value::uuid from jsonb_array_elements_text(${profileJson}::jsonb))`) as Row[];
+      for (const row of profileRows) {
+        profiles.set(String(row.id), String(row.display_name || row.handle || 'Someone'));
+      }
+    }
+    const ownerRows = (await sql`
+      select s.id as station_id, p.display_name, p.handle
+      from stations s join profiles p on p.id = s.owner_id
+      where s.id in (select value::uuid from jsonb_array_elements_text(${idJson}::jsonb))`) as Row[];
+    const ownerNames = new Map<string, string>();
+    for (const row of ownerRows) {
+      ownerNames.set(String(row.station_id), String(row.display_name || row.handle || '').trim());
+    }
+    const driverRows = (await sql`
+      select station_id, driver from station_cohost_state
+      where station_id in (select value::uuid from jsonb_array_elements_text(${idJson}::jsonb))`) as Row[];
+    const driverNames = new Map<string, string>();
+    for (const row of driverRows) {
+      const driver = parseJsonb<{ name?: string } | null>(row.driver, null);
+      driverNames.set(String(row.station_id), String(driver?.name || '').trim());
+    }
+    for (const st of stations) {
+      const sid = String(st.id);
+      const session = sessions.get(sid);
+      if (!session) {
+        result.set(sid, empty());
+        continue;
+      }
+      const toHolder = (value: unknown) => {
+        const id = String(value || '');
+        if (!UUID_RE.test(id) || !profiles.has(id)) return null;
+        return { userId: id, name: profiles.get(id) || 'Someone' };
+      };
+      const A = toHolder(session.deck_a_user_id);
+      const B = toHolder(session.deck_b_user_id);
+      const driverName = !A && !B ? (driverNames.get(sid) || ownerNames.get(sid) || '') : '';
+      result.set(sid, {
+        on_air_name: onAirName({ stationName: st.name, deckA: A, deckB: B, driverName }),
+        deck_a_holder_id: A?.userId ?? null,
+        deck_a_holder_name: A?.name ?? null,
+        deck_b_holder_id: B?.userId ?? null,
+        deck_b_holder_name: B?.name ?? null,
+        team_live: Boolean(session.live),
+      });
+    }
+    return result;
+  } catch {
+    return result;
+  }
+}
+
 /** Team role for a signed-in user on a channel (used by song request moderation). */
 export async function teamPermissionFor(
   sql: Sql,

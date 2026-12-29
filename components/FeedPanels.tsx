@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Radio } from 'lucide-react';
+import { Play, Radio } from './FreqIcons';
 import type { Station } from '../types';
 import { compact } from '../lib/format';
 

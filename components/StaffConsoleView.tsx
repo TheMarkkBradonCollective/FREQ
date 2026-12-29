@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Shield, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, Shield, UserPlus, Users } from './FreqIcons';
 import { useAuth } from '../context/AuthContext';
 import { staffBadgeClass, useStaff } from '../lib/useStaff';
 import * as staffService from '../services/staffService';

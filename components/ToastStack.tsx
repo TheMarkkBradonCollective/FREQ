@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, X } from './FreqIcons';
 import { dismissToast, subscribeToasts, type ToastItem } from '../lib/toast';
 
 /** Stacked toasts with a short enter/exit and an optional Undo action. */

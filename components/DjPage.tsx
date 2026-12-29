@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, CalendarDays, Headphones, Mic2, Music2, Radio } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Headphones, Mic2, Music2, Radio } from './FreqIcons';
 import type { Station } from '../types';
 import { compact } from '../lib/format';
 import StationStatsPanel from './StationStatsPanel';

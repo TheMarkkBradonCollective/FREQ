@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Crown, Gem, Music, Send, ShieldCheck, Star, X } from 'lucide-react';
+import { Crown, Gem, Music, Send, ShieldCheck, Star, X } from './FreqIcons';
 import type { ChatMessage } from '../types';
 import type { UserAccount } from '../types/user';
 import type { ChatSendPrompt } from '../shared/stationChat';
@@ -75,7 +75,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
         <span className="freq-live-dot" /> Station chat
       </div>
 
-      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto py-2">
+      <div className="chat-scroll freq-edge-fade min-h-0 flex-1 overflow-y-auto py-2">
         {messages.map((message) =>
           message.isRequest ? (
             <div key={message.id} className="mx-3 my-1 rounded border border-tw-purple/40 bg-tw-purple/10 px-3 py-1.5 text-[13px] leading-5">

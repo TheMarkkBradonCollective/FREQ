@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ArrowLeft, CreditCard, DollarSign, ExternalLink } from 'lucide-react';
+import { ArrowLeft, CreditCard, DollarSign, ExternalLink } from './FreqIcons';
 import { useAuth } from '../context/AuthContext';
 import { updateBilling } from '../services/authService';
 import { AppView } from '../types';

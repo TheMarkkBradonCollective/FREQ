@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Mic2, PhoneOff, BarChart2, ListMusic, Music, Radio } from 'lucide-react';
+import { Mic2, PhoneOff, BarChart2, ListMusic, Music, Radio } from './FreqIcons';
 import type { PublicLiveShow } from '../shared/liveShow';
 import { isLocalStudioSession, studioApiBase } from '../lib/hostBase';
 import { BROADCAST } from '../shared/broadcastLanguage';

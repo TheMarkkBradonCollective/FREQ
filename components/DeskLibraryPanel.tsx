@@ -259,7 +259,7 @@ const DeskLibraryPanel: React.FC<Props> = ({ api, onLoad, onRemove, onClear }) =
           No tracks match “{query}”.
         </p>
       ) : (
-        <ul className="max-h-[420px] divide-y divide-tw-border/60 overflow-y-auto pr-0.5 lg:max-h-[360px]">
+        <ul className="freq-edge-fade max-h-[420px] divide-y divide-tw-border/60 overflow-y-auto pr-0.5 lg:max-h-[360px]">
           {visible.map((track) => {
             const analysing = !track.analysed && api.analysisSupported;
             const bpmText = track.bpm ? `${track.bpm.toFixed(1)} BPM` : analysing ? 'BPM …' : 'No BPM';

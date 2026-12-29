@@ -1720,4 +1720,281 @@ html.freq-craft [data-reveal].is-visible { clip-path: inset(0 0 0 0); }
   .freq-avatar-fan-item:first-child { margin-left: 0; }
 }
 
+/* =====================================================================
+   FREQ craft layer 3: closes the reported gaps (H2, H6, J5, J9, P3-P6,
+   S3, S4, S7, S9, S10) and the custom FREQ icon set (M2).
+   ===================================================================== */
+
+/* H2: the clicked station card artwork morphs into the station hero. */
+::view-transition-group(freq-station-hero) {
+  animation-duration: 0.34s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(freq-station-hero),
+::view-transition-new(freq-station-hero) {
+  height: 100%;
+  object-fit: cover;
+}
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 0.2s; }
+
+/* H6: stage the focus. Open sheets and dialogs dim the page behind them. */
+html[data-freq-focus-stage="on"] .freq-aurora { opacity: 0.35; }
+.freq-stage-scrim { background: rgba(3, 6, 3, 0.78) !important; }
+
+/* J5: layered soft shadows, green-black hue, never one heavy blur. */
+html.freq-craft .freq-panel,
+html.freq-craft .freq-glass:not(.freq-hero-scene),
+html.freq-craft .freq-quick-menu,
+html.freq-craft .freq-share-pop:not(.is-closing),
+html.freq-craft .freq-more-menu {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 2px 6px rgba(4, 8, 4, 0.28), 0 12px 28px rgba(4, 8, 4, 0.22) !important;
+}
+html.freq-craft .freq-btn-primary,
+.freq-orb {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 2px 5px rgba(4, 8, 4, 0.35), 0 10px 22px rgba(143, 174, 123, 0.18) !important;
+}
+
+/* J9: masked scroll edges on long lists and chat. */
+.freq-edge-fade {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 16px), transparent 100%);
+}
+
+/* J3: concentric radii inside panels and hero glass chips. */
+html.freq-craft .freq-panel { border-radius: 16px; }
+html.freq-craft .freq-panel .freq-panel { border-radius: 12px; }
+.freq-scene-glass { border-radius: 14px; }
+
+/* P3: six-step type scale. Small labels 12, small body 14, body 16, titles 20,
+   section figures 28, display clamp 40-60. Every arbitrary px token maps to
+   the nearest step. */
+html.freq-craft .text-xs,
+html.freq-craft [class~="text-[9px]"],
+html.freq-craft [class~="text-[9.5px]"],
+html.freq-craft [class~="text-[10px]"],
+html.freq-craft [class~="text-[10.5px]"],
+html.freq-craft [class~="text-[11px]"],
+html.freq-craft [class~="text-[11.5px]"] { font-size: 12px !important; line-height: 1.35; }
+html.freq-craft .text-sm,
+html.freq-craft [class~="text-[12px]"],
+html.freq-craft [class~="text-[12.5px]"],
+html.freq-craft [class~="text-[13px]"],
+html.freq-craft [class~="text-[13.5px]"] { font-size: 14px !important; line-height: 1.45; }
+html.freq-craft .text-base,
+html.freq-craft [class~="text-[15px]"] { font-size: 16px !important; }
+html.freq-craft .text-lg,
+html.freq-craft .text-xl,
+html.freq-craft [class~="text-[17px]"],
+html.freq-craft [class~="text-[18px]"],
+html.freq-craft [class~="text-[19px]"],
+html.freq-craft [class~="text-[21px]"],
+html.freq-craft [class~="text-[22px]"] { font-size: 20px !important; line-height: 1.25; }
+html.freq-craft .text-2xl,
+html.freq-craft .text-3xl,
+html.freq-craft [class~="text-[28px]"],
+html.freq-craft [class~="text-[30px]"],
+html.freq-craft [class~="text-[34px]"] { font-size: 28px !important; line-height: 1.1; }
+html.freq-craft .text-4xl,
+html.freq-craft .text-5xl,
+html.freq-craft .text-6xl,
+html.freq-craft [class~="text-[42px]"],
+html.freq-craft [class~="text-[52px]"],
+html.freq-craft [class~="text-[56px]"],
+html.freq-craft [class~="text-[64px]"] { font-size: clamp(40px, 7vw, 60px) !important; line-height: 1; }
+html.freq-craft .tw-scroll { overflow-x: hidden; }
+
+/* P4 / P5 / P6: full-bleed hero scene behind the top content, layered glass
+   info chips over real station art, and matching ambient light. */
+html.freq-craft .freq-hero-scene {
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  max-width: 100vw;
+  border-radius: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  margin-bottom: 2rem;
+  isolation: isolate;
+  min-height: 280px;
+}
+html.freq-craft .freq-hero-scene.desktop-hero {
+  padding-left: max(1.5rem, calc((100vw - 1500px) / 2 + 1.5rem));
+  padding-right: max(1.5rem, calc((100vw - 1500px) / 2 + 1.5rem));
+}
+html.freq-craft .freq-hero-scene.tablet-hero {
+  padding-left: max(1.25rem, calc((100vw - 980px) / 2 + 1.25rem));
+  padding-right: max(1.25rem, calc((100vw - 980px) / 2 + 1.25rem));
+}
+.freq-hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.34;
+  filter: saturate(0.75) contrast(1.05);
+  pointer-events: none;
+}
+.freq-hero-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 85% at 10% 5%, rgba(143, 174, 123, 0.38), transparent 62%),
+    radial-gradient(55% 75% at 95% 90%, rgba(56, 112, 98, 0.26), transparent 62%),
+    linear-gradient(180deg, rgba(6, 9, 6, 0.25) 0%, rgba(6, 9, 6, 0.86) 100%);
+}
+.freq-scene-glass {
+  background: rgba(11, 14, 11, 0.55) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid rgba(143, 174, 123, 0.28) !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 10px 30px rgba(2, 5, 2, 0.35) !important;
+}
+
+/* S3: the More button expands into the full mobile page menu from its origin. */
+.freq-more-menu {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 58px);
+  right: 10px;
+  z-index: 60;
+  width: min(300px, calc(100vw - 20px));
+  padding: 6px;
+  border: 1px solid #2d362b;
+  border-radius: 14px;
+  background: #121612;
+  transform-origin: var(--menu-origin-x, calc(100vw - 36px)) var(--menu-origin-y, 54px);
+  animation: freqMenuGrow 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes freqMenuGrow {
+  from { opacity: 0; clip-path: circle(0 at var(--menu-origin-x, calc(100vw - 36px)) var(--menu-origin-y, 54px)); transform: scale(0.96); }
+  to { opacity: 1; clip-path: circle(650px at var(--menu-origin-x, calc(100vw - 36px)) var(--menu-origin-y, 54px)); transform: scale(1); }
+}
+.freq-more-item {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #dbe6d3;
+}
+.freq-more-item:hover,
+.freq-more-item:focus-visible { background: rgba(143, 174, 123, 0.12); color: #fff; }
+
+/* S7: push-over side drawer. Content moves right instead of being covered. */
+.freq-push-drawer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 75;
+  display: flex;
+  flex-direction: column;
+  width: min(272px, 78vw);
+  padding-top: env(safe-area-inset-top, 0px);
+  background: #0b0d0b;
+  border-right: 1px solid #2d362b;
+  transform: translateX(-102%);
+  visibility: hidden;
+  transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.25, 1), visibility 0.26s;
+}
+.freq-push-drawer.is-open { transform: translateX(0); visibility: visible; }
+.freq-shell-push { transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.freq-drawer-dismiss { position: fixed; inset: 0; z-index: 70; background: transparent; }
+.freq-drawer-link {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #dbe6d3;
+}
+.freq-drawer-link:hover,
+.freq-drawer-link:focus-visible { background: rgba(143, 174, 123, 0.12); color: #fff; }
+.freq-drawer-station {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 9px;
+}
+.freq-drawer-station:hover,
+.freq-drawer-station:focus-visible { background: rgba(143, 174, 123, 0.1); }
+@media (max-width: 1023px) {
+  .freq-shell-push.is-drawer-open { transform: translateX(min(272px, 78vw)); }
+}
+@media (min-width: 1024px) {
+  .freq-push-drawer,
+  .freq-drawer-dismiss { display: none; }
+}
+
+/* S8: long-press quick actions on station cards. */
+.freq-quick-menu {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 20;
+  display: grid;
+  min-width: 156px;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid #2d362b;
+  border-radius: 12px;
+  background: #121612;
+}
+.freq-quick-item {
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  color: #dbe6d3;
+}
+.freq-quick-item:hover,
+.freq-quick-item:focus-visible { background: rgba(143, 174, 123, 0.12); color: #fff; }
+
+/* S9: the page title condenses into the header after scroll. */
+.freq-collapsed-title {
+  display: none;
+  min-width: 0;
+  max-width: 34vw;
+  overflow: hidden;
+  padding-left: 8px;
+  border-left: 1px solid #2d362b;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 800;
+  color: #cfe0c3;
+  opacity: 0;
+  transform: translateY(6px) scale(1.08);
+  transform-origin: left center;
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.freq-collapsed-title.is-in { opacity: 1; transform: none; }
+@media (min-width: 420px) { .freq-collapsed-title { display: block; } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+  .freq-more-menu { animation: none !important; }
+  .freq-push-drawer,
+  .freq-shell-push,
+  .freq-collapsed-title { transition: none !important; }
+  html.freq-craft .freq-hero-scene { transform: translateX(-50%); }
+}
+
 

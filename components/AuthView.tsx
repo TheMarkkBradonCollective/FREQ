@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Eye, EyeOff, Loader2, Radio } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, Radio } from './FreqIcons';
 import { useAuth } from '../context/AuthContext';
 import { EmailConfirmationRequired } from '../services/authService';
 import {

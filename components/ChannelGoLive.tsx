@@ -1,5 +1,5 @@
 import React from 'react';
-import { Headphones } from 'lucide-react';
+import { Headphones } from './FreqIcons';
 import type { Station } from '../types';
 import { dedupeStations } from '../shared/stationList';
 

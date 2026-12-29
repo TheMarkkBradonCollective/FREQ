@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Download, Laptop, Send } from 'lucide-react';
+import { CheckCircle2, Download, Laptop, Send } from './FreqIcons';
 import { useAuth } from '../context/AuthContext';
 import {
   HOSTING_CHROMEBOOK_URL,

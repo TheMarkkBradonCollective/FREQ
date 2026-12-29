@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ListMusic, Loader2, RefreshCw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ListMusic, Loader2, RefreshCw, X } from './FreqIcons';
 import {
   nextSongRequestVote,
   rankSongRequests,
@@ -238,7 +238,7 @@ const SongRequestBoard: React.FC<Props> = ({
           {board.requests.length === 0 ? (
             <p className="px-4 py-6 text-sm text-tw-muted">No song requests yet. Open a station music list on the live page to ask for a song.</p>
           ) : (
-            <ol className="divide-y divide-tw-border" data-testid="song-request-list">
+            <ol className="freq-edge-fade divide-y divide-tw-border" data-testid="song-request-list">
               {board.requests.map((request) => {
                 const myVote = request.myVote === 1 || request.myVote === -1 ? request.myVote : null;
                 const voting = busyVote === `1:${request.id}` || busyVote === `-1:${request.id}`;

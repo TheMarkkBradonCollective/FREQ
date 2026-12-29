@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { History, Play, Radio } from 'lucide-react';
+import { History, Play, Radio } from './FreqIcons';
 import { readChannelHistory } from '../services/socialService';
 import { formatChannelVisit, normalizeChannelHistory, type ChannelVisit } from '../shared/channelHistory';
 import type { Station } from '../types';

@@ -10,7 +10,7 @@ import {
   Users,
   Wifi,
   WifiOff,
-} from 'lucide-react';
+} from './FreqIcons';
 import type { Station } from '../types';
 import type { DeckBreakdown, LiveBreakdown } from '../shared/liveBreakdown';
 import { formatClock } from '../shared/liveBreakdown';

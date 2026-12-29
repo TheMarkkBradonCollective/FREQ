@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Radio, Search, X } from 'lucide-react';
+import { BarChart2, Bell, Clock, History, List, Radio, Search, User, X } from './FreqIcons';
 import type { UserAccount } from '../types/user';
 import { isBundledListener } from '../lib/clientMode';
 
@@ -13,6 +13,10 @@ interface TopNavProps {
   inHome: boolean;
   query: string;
   unread: number;
+  viewTitle?: string;
+  onMenu?: () => void;
+  onCharts?: () => void;
+  onHistory?: () => void;
   onQuery: (value: string) => void;
   onTab: (tab: Tab) => void;
   onAlerts: () => void;
@@ -27,6 +31,10 @@ const TopNav: React.FC<TopNavProps> = ({
   inHome,
   query,
   unread,
+  viewTitle = '',
+  onMenu,
+  onCharts,
+  onHistory,
   onQuery,
   onTab,
   onAlerts,
@@ -36,7 +44,42 @@ const TopNav: React.FC<TopNavProps> = ({
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const mobileSearch = useRef<HTMLInputElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuPanel = useRef<HTMLDivElement>(null);
+
+  const toggleMenu = () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    const rect = menuButton.current?.getBoundingClientRect();
+    const panel = menuPanel.current;
+    const root = document.documentElement;
+    if (rect) {
+      root.style.setProperty('--menu-origin-x', `${Math.round(rect.left + rect.width / 2)}px`);
+      root.style.setProperty('--menu-origin-y', `${Math.round(rect.bottom)}px`);
+    }
+    void panel;
+    setMenuOpen(true);
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (menuPanel.current?.contains(target) || menuButton.current?.contains(target))) return;
+      setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   // The header shrinks a little after the page scrolls down, and expands at the top.
   useEffect(() => {
@@ -107,6 +150,11 @@ const TopNav: React.FC<TopNavProps> = ({
           scrolled ? 'h-12 md:h-[52px] lg:h-14' : 'h-[54px] md:h-[60px] lg:h-16'
         }`}
       >
+        {onMenu && (
+          <button type="button" onClick={onMenu} className="mr-1 rounded-md p-2 text-tw-text hover:bg-tw-hover lg:hidden" aria-label="Open navigation menu" aria-haspopup="dialog">
+            <List className="h-5 w-5" />
+          </button>
+        )}
         <button type="button" onClick={() => onTab('HOME')} className="mr-2 flex items-center gap-2 rounded-xl px-1 py-1 hover:bg-tw-hover md:mr-2 md:shrink-0 lg:mr-5 lg:gap-2.5" aria-label="FREQ home">
           <span className={`freq-nav-icon ${scrolled ? 'lg:h-8 lg:w-8' : 'lg:h-9 lg:w-9 lg:rounded-xl'}`}>
             <Radio className={`h-[18px] w-[18px] ${scrolled ? 'lg:h-[18px] lg:w-[18px]' : 'lg:h-5 lg:w-5'}`} />
@@ -125,6 +173,7 @@ const TopNav: React.FC<TopNavProps> = ({
         {link('FOLLOWING', 'Following')}
         {link('BROWSE', 'Browse')}
 
+        <span className={`freq-collapsed-title ${scrolled && viewTitle ? 'is-in' : ''}`} aria-hidden={!scrolled}>{viewTitle}</span>
         <div className="mx-3 hidden min-w-0 flex-1 justify-center md:flex lg:mx-7">{searchBox()}</div>
         <div className="flex-1 md:hidden" />
 
@@ -138,6 +187,17 @@ const TopNav: React.FC<TopNavProps> = ({
           {searchOpen
             ? <X key="close" className="freq-icon-swap h-5 w-5" />
             : <Search key="open" className="freq-icon-swap h-5 w-5" />}
+        </button>
+        <button
+          ref={menuButton}
+          type="button"
+          onClick={toggleMenu}
+          className="rounded-md p-2 text-tw-text hover:bg-tw-hover md:hidden"
+          aria-label="More pages"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+        >
+          <List className="h-5 w-5" />
         </button>
         <button type="button" onClick={onAlerts} className="relative rounded-md p-2 text-tw-text hover:bg-tw-hover md:shrink-0" aria-label="Notifications">
           <Bell className="h-5 w-5" />
@@ -165,6 +225,17 @@ const TopNav: React.FC<TopNavProps> = ({
       {searchOpen && (
         <div className="freq-search-drop border-t border-tw-border p-2 md:hidden">
           {searchBox(mobileSearch)}
+        </div>
+      )}
+      {menuOpen && (
+        <div ref={menuPanel} role="menu" aria-label="All FREQ pages" className="freq-more-menu md:hidden">
+          <button type="button" role="menuitem" className="freq-more-item" onClick={() => { setMenuOpen(false); onTab('HOME'); }}><Radio className="h-4 w-4" /> Home</button>
+          <button type="button" role="menuitem" className="freq-more-item" onClick={() => { setMenuOpen(false); onTab('SEARCH'); }}><Search className="h-4 w-4" /> Search stations</button>
+          <button type="button" role="menuitem" className="freq-more-item" onClick={() => { setMenuOpen(false); onTab('FOLLOWING'); }}><Bell className="h-4 w-4" /> Following</button>
+          <button type="button" role="menuitem" className="freq-more-item" onClick={() => { setMenuOpen(false); onCharts?.(); }}><BarChart2 className="h-4 w-4" /> Charts</button>
+          <button type="button" role="menuitem" className="freq-more-item" onClick={() => { setMenuOpen(false); onHistory?.(); }}><History className="h-4 w-4" /> History</button>
+          <button type="button" role="menuitem" className="freq-more-item" onClick={() => { setMenuOpen(false); onAlerts(); }}><Clock className="h-4 w-4" /> Alerts</button>
+          <button type="button" role="menuitem" className="freq-more-item" onClick={() => { setMenuOpen(false); onProfile(); }}><User className="h-4 w-4" /> Profile</button>
         </div>
       )}
     </header>

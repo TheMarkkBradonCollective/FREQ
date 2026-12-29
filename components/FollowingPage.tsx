@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Heart, Radio } from 'lucide-react';
+import { Activity, Heart, Radio } from './FreqIcons';
 import type { Station } from '../types';
 import { followedStations, readFollows } from '../lib/follows';
 import { dedupeStations } from '../shared/stationList';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { RefreshCw, WifiOff } from './FreqIcons';
 import RetryButton from './RetryButton';
 
 interface OfflineScreenProps {

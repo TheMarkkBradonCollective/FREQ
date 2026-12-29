@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Clock, Music2, RefreshCw, Users } from 'lucide-react';
+import { BarChart3, Clock, Music2, RefreshCw, Users } from './FreqIcons';
 import { fetchCharts, type ChartsData } from '../services/socialService';
 import type { Station } from '../types';
 import { compact } from '../lib/format';

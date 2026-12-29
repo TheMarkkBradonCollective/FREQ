@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, Radio } from 'lucide-react';
+import { Check, Loader2, Radio } from './FreqIcons';
 import type { UseDeskGoLive } from '../lib/useDeskGoLive.ts';
 import type { CohostBridgeInfo } from '../lib/useDeskCohostBridge.ts';
 import StationOwnerCohosts from './StationOwnerCohosts.tsx';

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Clock, Headphones, Radio, Users } from 'lucide-react';
+import { BarChart3, Clock, Headphones, Radio, Users } from './FreqIcons';
 import { fetchProfileStats, readChannelHistory, type ProfileData } from '../services/socialService';
 import { formatChannelVisit, type ChannelVisit } from '../shared/channelHistory';
 import { useAuth } from '../context/AuthContext';

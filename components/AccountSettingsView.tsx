@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, Save, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, Save, User } from './FreqIcons';
 import { useAuth } from '../context/AuthContext';
 import { resetPassword, updateUser } from '../services/authService';
 import { ACCOUNT_EMAIL_RE } from '../shared/accountValidation';

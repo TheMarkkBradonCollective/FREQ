@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Headphones, List, Radio } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Headphones, List, Radio } from './FreqIcons';
 import type { Station } from '../types';
 import { readFollows } from '../lib/follows';
 import { stationThumb } from '../lib/stationArt';

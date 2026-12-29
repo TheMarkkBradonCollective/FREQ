@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppNotification } from '../types';
-import { Bell, Calendar, Check, Megaphone, Radio } from 'lucide-react';
+import { Bell, Calendar, Check, Megaphone, Radio } from './FreqIcons';
 import SwipeRow from './SwipeRow';
 
 interface NotificationsViewProps {
@@ -42,7 +42,7 @@ const NotificationsView: React.FC<NotificationsViewProps> = ({ notifications, on
     ) : (
       <>
         <p className="mb-2 text-[11px] font-semibold text-tw-muted md:hidden">Swipe a row left to mark it read.</p>
-        <ul className="space-y-2">
+        <ul className="freq-edge-fade space-y-2">
           {notifications.map((notification, index) => {
             const { icon: Icon, tone } = ICON[notification.type];
             return (

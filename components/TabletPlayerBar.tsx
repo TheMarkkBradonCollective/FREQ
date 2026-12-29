@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Compass, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Compass, Pause, Play, Volume2, VolumeX } from './FreqIcons';
 import type { Station } from '../types';
 import { compact } from '../lib/format';
 import { getStoredHost, isLocalStudioSession } from '../lib/hostBase';

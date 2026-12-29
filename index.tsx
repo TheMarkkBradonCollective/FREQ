@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles.css';
 import App from './App';
-import DeskPage from './components/DeskPage';
+const DeskPage = React.lazy(() => import('./components/DeskPage'));
 import LegalPage, { type LegalKind } from './components/LegalPage';
 import ToastStack from './components/ToastStack';
 import FreqMark from './components/FreqMark';
@@ -61,10 +61,10 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     {isDeskRoute ? (
-      <>
+      <React.Suspense fallback={<div className="grid min-h-dvh place-items-center bg-freq-black text-sm text-tw-muted">Loading FREQ Studio…</div>}>
         <DeskPage />
         <ToastStack />
-      </>
+      </React.Suspense>
     ) : legalKind ? (
       <LegalPage kind={legalKind} />
     ) : isNotFoundRoute ? (

@@ -648,8 +648,9 @@ async function handleStations(request: Request, env: WorkerEnv, url: URL): Promi
   if (!res.ok) return res;
   const body = (await res.json().catch(() => ({}))) as { stations?: Array<Record<string, unknown>> };
   const rows = Array.isArray(body.stations) ? body.stations : [];
-  const live: Array<Record<string, unknown>> = [];
-  for (const row of rows) {
+  // R3: read every station's relay status in parallel instead of one by one,
+  // so a busy catalog waits for the slowest relay once, not the sum of all.
+  const live = (await Promise.all(rows.map(async (row): Promise<Record<string, unknown> | null> => {
     const handle = String(row.host_name ?? '').trim().toLowerCase();
     // Extra channels get their own relay: handle for channel 1, handle_2/handle_3 for more.
     const relayKey = (String(row.relay_key ?? '').trim().toLowerCase() || handle);
@@ -666,14 +667,14 @@ async function handleStations(request: Request, env: WorkerEnv, url: URL): Promi
     const relayLive = relay ? Boolean(relay.live) : true;
     const updatedAt = typeof row.updated_at === 'string' ? Date.parse(row.updated_at) : 0;
     const justPublished = updatedAt > 0 && Date.now() - updatedAt < 10_000;
-    if (!relayLive && !justPublished) continue;
+    if (!relayLive && !justPublished) return null;
     const listeners = relay && typeof relay.listeners === 'number' ? relay.listeners : Number(row.listeners) || 0;
     const storedListenUrl = typeof row.listen_url === 'string' ? row.listen_url : '';
     const listenUrl = publicStreamUrl(storedListenUrl, url.origin, relayKey) || null;
     const relayTrack = typeof relay?.currentTrack === 'string' ? relay.currentTrack.trim() : '';
     const activity = typeof relay?.activity === 'string' ? relay.activity.trim() : '';
     const visualVersion = typeof relay?.visualVersion === 'number' ? relay.visualVersion : 0;
-    live.push({
+    return {
       ...row,
       relay_key: relayKey,
       current_track: relayTrack || row.current_track || null,
@@ -685,8 +686,8 @@ async function handleStations(request: Request, env: WorkerEnv, url: URL): Promi
       listeners,
       listen_url: listenUrl,
       is_live: true,
-    });
-  }
+    };
+  }))).filter((row): row is Record<string, unknown> => row !== null);
   live.sort((a, b) => (Number(b.listeners) || 0) - (Number(a.listeners) || 0));
   return json({ stations: live });
 }

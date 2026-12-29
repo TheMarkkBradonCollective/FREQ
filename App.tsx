@@ -1,22 +1,22 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { AppView, Station, AppNotification } from './types';
 import { getStationById, loadLiveStations, readCachedStations } from './services/catalogService';
-import StationListenerView from './components/StationListenerView';
 import BottomNavigation from './components/BottomNavigation';
 import ProfileView from './components/ProfileView';
 import NotificationsView from './components/NotificationsView';
 import AuthView from './components/AuthView';
-import AccountSettingsView from './components/AccountSettingsView';
-import BillingView from './components/BillingView';
-import StaffConsoleView from './components/StaffConsoleView';
+const AccountSettingsView = lazy(() => import('./components/AccountSettingsView'));
+const BillingView = lazy(() => import('./components/BillingView'));
+const StaffConsoleView = lazy(() => import('./components/StaffConsoleView'));
 import WifiShareBar from './components/WifiShareBar';
 import HomeFeed, { type HomeTab } from './components/HomeFeed';
 import TopNav from './components/TopNav';
 import SideRail from './components/SideRail';
-import ChartsPage from './components/ChartsPage';
-import HistoryPage from './components/HistoryPage';
-import FollowingPage from './components/FollowingPage';
-import DjPage from './components/DjPage';
+const ChartsPage = lazy(() => import('./components/ChartsPage'));
+const HistoryPage = lazy(() => import('./components/HistoryPage'));
+const FollowingPage = lazy(() => import('./components/FollowingPage'));
+const DjPage = lazy(() => import('./components/DjPage'));
+const StationListenerView = lazy(() => import('./components/StationListenerView'));
 import SiteLanding from './components/SiteLanding';
 import FreqMark from './components/FreqMark';
 import { recordChannelVisit } from './services/socialService';
@@ -24,7 +24,7 @@ import { visitHostName } from './shared/channelHistory';
 import DesktopPlayerBar from './components/DesktopPlayerBar';
 import TabletPlayerBar from './components/TabletPlayerBar';
 import { useLayout } from './lib/useLayout';
-import { Radio, RefreshCw } from 'lucide-react';
+import { BarChart2, Compass, Heart, History as HistoryIcon, Home as HomeIcon, Radio, RefreshCw, User as UserIcon, X } from './components/FreqIcons';
 import OfflineScreen from './components/OfflineScreen';
 import ListenerSkeleton from './components/ListenerSkeleton';
 import { usePullToRefresh } from './lib/usePullToRefresh';
@@ -37,8 +37,11 @@ import { useLocalNetworkStation } from './lib/useLocalNetworkStation';
 import { buildListenerHomeCatalog, isLocalNetworkStation } from './lib/listenerCatalog';
 import { servedByStudioWifi } from './lib/hostBase';
 import { useOnline } from './lib/useOnline';
-import CohostConsole from './components/CohostConsole';
+const CohostConsole = lazy(() => import('./components/CohostConsole'));
 import { showToast } from './lib/toast';
+import { useFocusStage } from './lib/focusStage';
+import { useSwipeNavigation } from './lib/touchGestures';
+import { runViewTransition } from './lib/viewTransition';
 import {
   claimCohostInvite,
   peekInvite,
@@ -145,6 +148,9 @@ const App: React.FC = () => {
     return readCohostSession(sid);
   });
   const [consoleClosed, setConsoleClosed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const viewStack = useRef<AppView[]>([]);
+  useFocusStage(Boolean(cohostInviteToken));
   const inviteClaimAttempt = useRef('');
   const inviteAuthOpened = useRef('');
 
@@ -373,14 +379,21 @@ const App: React.FC = () => {
   );
 
   const handleTuneIn = (station: Station) => {
+    const from = currentViewRef.current;
+    if (from !== AppView.LISTEN && from !== AppView.AUTH) {
+      viewStack.current.push(from);
+      if (viewStack.current.length > 12) viewStack.current.shift();
+    }
     if (bundledListener) {
       if (currentViewRef.current !== AppView.LISTEN) {
         listenBackView.current = currentViewRef.current === AppView.AUTH ? AppView.HOME : currentViewRef.current;
         try { window.history.pushState({ freq: 'station' }, ''); } catch { /* history unavailable */ }
       }
     }
-    setActiveStation(station);
-    setCurrentView(AppView.LISTEN);
+    runViewTransition(() => {
+      setActiveStation(station);
+      setCurrentView(AppView.LISTEN);
+    });
   };
 
   const leaveStation = useCallback(() => {
@@ -476,6 +489,12 @@ const App: React.FC = () => {
       const live = listenerStations.find((station) => station.isLive) || listenerStations[0] || null;
       setDjStation(live);
     }
+    const from = currentViewRef.current;
+    if (view !== from && from !== AppView.AUTH) {
+      viewStack.current.push(from);
+      if (viewStack.current.length > 12) viewStack.current.shift();
+    }
+    setDrawerOpen(false);
     setCurrentView(view);
   };
 
@@ -487,6 +506,49 @@ const App: React.FC = () => {
   const unread = user ? notifications.filter((n) => !n.read).length : 0;
   const playerStation = activeStation ?? listenerStations.find((station) => station.isLive) ?? listenerStations[0] ?? null;
 
+  // S9: the big page title shrinks into the header after the page scrolls.
+  const viewTitle = currentView === AppView.HOME
+    ? (activeHomeTab === 'BROWSE' ? 'Browse' : activeHomeTab === 'SEARCH' ? 'Search' : activeHomeTab === 'FOLLOWING' ? 'Following' : 'Home')
+    : currentView === AppView.CHARTS ? 'Charts'
+      : currentView === AppView.HISTORY ? 'History'
+        : currentView === AppView.FOLLOWING ? 'Following'
+          : currentView === AppView.LISTEN ? (activeStation?.name || 'Station')
+            : currentView === AppView.PROFILE ? 'Profile'
+              : currentView === AppView.NOTIFICATIONS ? 'Alerts'
+                : currentView === AppView.ACCOUNT ? 'Account'
+                  : currentView === AppView.BILLING ? 'Billing'
+                    : currentView === AppView.STAFF ? 'Staff'
+                      : currentView === AppView.DJ ? 'DJ page' : '';
+
+  // S10: swipe from the left edge to go back one step.
+  const handleEdgeBack = useCallback(() => {
+    const from = currentViewRef.current;
+    if (from === AppView.LISTEN) {
+      leaveStation();
+      return;
+    }
+    const previous = viewStack.current.pop();
+    if (previous && previous !== AppView.AUTH && previous !== AppView.LISTEN) {
+      setCurrentView(previous);
+    } else {
+      setCurrentView(AppView.HOME);
+    }
+  }, [leaveStation]);
+
+  // S4: swipe left or right between the bottom tabs on touch screens.
+  const swipeTabs: AppView[] = [AppView.HOME, AppView.CHARTS, AppView.HISTORY, AppView.FOLLOWING, AppView.PROFILE];
+  const swipe = useSwipeNavigation({
+    enabled: currentView !== AppView.AUTH,
+    canEdgeBack: currentView !== AppView.HOME && currentView !== AppView.AUTH && !drawerOpen,
+    onEdgeBack: handleEdgeBack,
+    onTabSwipe: (direction) => {
+      const index = swipeTabs.indexOf(currentViewRef.current);
+      if (index < 0) return;
+      const next = swipeTabs[index + (direction === 'next' ? 1 : -1)];
+      if (next) handleNavigation(next);
+    },
+  });
+
   if (showSplash) {
     return <SplashScreen />;
   }
@@ -495,13 +557,15 @@ const App: React.FC = () => {
     && (!cohostStationId || cohostSession?.stationId === cohostStationId);
   if (showCohostConsole && cohostSession) {
     return (
-      <CohostConsole
-        session={cohostSession}
-        onExit={() => {
-          setConsoleClosed(true);
-          setCurrentView(AppView.HOME);
-        }}
-      />
+      <Suspense fallback={<div className="grid min-h-dvh place-items-center bg-freq-black text-sm text-tw-muted">Loading console…</div>}>
+        <CohostConsole
+          session={cohostSession}
+          onExit={() => {
+            setConsoleClosed(true);
+            setCurrentView(AppView.HOME);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -522,8 +586,8 @@ const App: React.FC = () => {
     >
       <div className="freq-aurora" aria-hidden="true" />
       {cohostInviteToken && !user && !authLoading && currentView !== AppView.AUTH && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-tw-border bg-tw-card p-5 text-tw-text shadow-2xl">
+        <div className="freq-stage-scrim fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-tw-border bg-tw-card p-5 text-tw-text">
             <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-freq-neon">FREQ co-host invite</div>
             <h2 className="mt-2 text-xl font-black text-white">
               {inviteInfo ? `Join ${inviteInfo.stationName}` : 'You are invited to a station'}
@@ -550,16 +614,16 @@ const App: React.FC = () => {
         </div>
       )}
       {cohostInviteToken && user && inviteBusy && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-          <div className="rounded-2xl border border-tw-border bg-tw-card px-6 py-5 text-center text-tw-text shadow-2xl">
+        <div className="freq-stage-scrim fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4">
+          <div className="rounded-2xl border border-tw-border bg-tw-card px-6 py-5 text-center text-tw-text">
             <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-freq-neon/30 border-t-freq-neon" />
             <p className="mt-3 text-sm font-bold">Joining {inviteInfo?.stationName || 'station'} as {inviteInfo?.roleLabel || 'co-host'}…</p>
           </div>
         </div>
       )}
       {cohostInviteToken && user && !inviteBusy && inviteError && currentView !== AppView.AUTH && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-tw-border bg-tw-card p-5 text-tw-text shadow-2xl">
+        <div className="freq-stage-scrim fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-tw-border bg-tw-card p-5 text-tw-text">
             <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-freq-neon">FREQ co-host invite</div>
             <h2 className="mt-2 text-xl font-black text-white">Could not accept this invite</h2>
             <p role="alert" className="mt-3 rounded-xl border border-[#c48080]/45 bg-[#c48080]/10 px-3 py-2 text-sm font-semibold text-[#e2b7b7]">{inviteError}</p>
@@ -592,6 +656,10 @@ const App: React.FC = () => {
         inHome={currentView === AppView.HOME}
         query={query}
         unread={unread}
+        viewTitle={viewTitle}
+        onMenu={() => setDrawerOpen(true)}
+        onCharts={() => handleNavigation(AppView.CHARTS)}
+        onHistory={() => handleNavigation(AppView.HISTORY)}
         onQuery={setQuery}
         onTab={goHomeTab}
         onAlerts={() => handleNavigation(AppView.NOTIFICATIONS)}
@@ -600,7 +668,36 @@ const App: React.FC = () => {
         onSignUp={() => openAuth('signup')}
       />
 
-      <div className="relative z-10 flex flex-1 min-h-0">
+      {drawerOpen && <div className="freq-drawer-dismiss lg:hidden" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
+      <aside className={`freq-push-drawer ${drawerOpen ? 'is-open' : ''}`} aria-label="Stations and pages" aria-hidden={!drawerOpen}>
+        <div className="flex items-center justify-between px-4 pb-2 pt-3">
+          <span className="flex items-center gap-2 text-sm font-black text-white"><Radio className="h-4 w-4 text-freq-neon" /> FREQ</span>
+          <button type="button" onClick={() => setDrawerOpen(false)} className="rounded-md p-1.5 text-tw-muted hover:text-white" aria-label="Close menu"><X className="h-4 w-4" /></button>
+        </div>
+        <nav className="grid gap-1 px-3 py-2" aria-label="Pages">
+          <button type="button" className="freq-drawer-link" onClick={() => { setDrawerOpen(false); goHomeTab('HOME'); }}><HomeIcon className="h-4 w-4" /> Home</button>
+          <button type="button" className="freq-drawer-link" onClick={() => { setDrawerOpen(false); goHomeTab('BROWSE'); }}><Compass className="h-4 w-4" /> Browse stations</button>
+          <button type="button" className="freq-drawer-link" onClick={() => { setDrawerOpen(false); handleNavigation(AppView.CHARTS); }}><BarChart2 className="h-4 w-4" /> Charts</button>
+          <button type="button" className="freq-drawer-link" onClick={() => { setDrawerOpen(false); handleNavigation(AppView.HISTORY); }}><HistoryIcon className="h-4 w-4" /> History</button>
+          <button type="button" className="freq-drawer-link" onClick={() => { setDrawerOpen(false); handleNavigation(AppView.FOLLOWING); }}><Heart className="h-4 w-4" /> Following</button>
+          <button type="button" className="freq-drawer-link" onClick={() => { setDrawerOpen(false); handleNavigation(AppView.PROFILE); }}><UserIcon className="h-4 w-4" /> Profile</button>
+        </nav>
+        <div className="px-4 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.12em] text-tw-muted">Stations</div>
+        <ul className="freq-edge-fade min-h-0 flex-1 overflow-y-auto px-2 pb-6">
+          {listenerStations.slice(0, 14).map((station) => (
+            <li key={station.id}>
+              <button type="button" className="freq-drawer-station" onClick={() => { setDrawerOpen(false); handleTuneIn(station); }}>
+                <img src={station.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" draggable={false} />
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="block truncate text-xs font-bold text-white">{station.name}</span>
+                  <span className="block truncate text-[11px] text-tw-muted">{station.isLive ? 'On air' : 'Off air'}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+      <div className={`freq-shell-push relative z-10 flex flex-1 min-h-0 ${drawerOpen ? 'is-drawer-open' : ''}`}>
       {[AppView.HOME, AppView.LISTEN, AppView.CHARTS, AppView.HISTORY, AppView.FOLLOWING, AppView.DJ, AppView.PROFILE].includes(currentView) && (
         <SideRail
           stations={listenerStations}
@@ -615,6 +712,8 @@ const App: React.FC = () => {
       <main
         ref={mainRef}
         className={`tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 md:pb-0 ${handoff ? 'freq-handoff' : ''}`}
+        onTouchStartCapture={swipe.onTouchStart}
+        onTouchEndCapture={swipe.onTouchEnd}
         {...(bundledListener ? pull.handlers : {})}
       >
         {bundledListener && currentView !== AppView.LISTEN && currentView !== AppView.AUTH && (
@@ -639,6 +738,7 @@ const App: React.FC = () => {
             />
           )
         )}
+        <Suspense fallback={<div className="p-6 text-sm text-tw-muted">Loading…</div>}>
         {(bundledListener ? mountedTabs.has(AppView.HOME) || currentView === AppView.HOME : currentView === AppView.HOME) && (
           <div
             className={
@@ -721,6 +821,7 @@ const App: React.FC = () => {
         {currentView === AppView.NOTIFICATIONS && (
           <NotificationsView notifications={notifications} onMarkAllRead={handleMarkAllRead} onMarkRead={handleMarkRead} />
         )}
+        </Suspense>
       </main>
       </div>
 

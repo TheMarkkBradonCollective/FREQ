@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart2, Clock, Heart, Home, User } from 'lucide-react';
+import { BarChart2, Clock, Heart, Home, Search, User } from './FreqIcons';
 import { AppView } from '../types';
 import { isBundledListener } from '../lib/clientMode';
 
@@ -42,7 +42,8 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
   return (
     <nav className={shell} aria-label="Primary">
       <div className="mx-auto flex h-14 max-w-xl items-stretch">
-        <Item icon={Home} label="Home" active={inHome && (homeTab === 'HOME' || homeTab === 'SEARCH')} onClick={() => onHomeTab('HOME')} />
+        <Item icon={Home} label="Home" active={inHome && homeTab === 'HOME'} onClick={() => onHomeTab('HOME')} />
+        <Item icon={Search} label="Search" active={inHome && homeTab === 'SEARCH'} onClick={() => onHomeTab('SEARCH')} />
         <Item icon={BarChart2} label="Charts" active={currentView === AppView.CHARTS} onClick={() => onNavigate(AppView.CHARTS)} />
         <Item icon={Clock} label="History" active={currentView === AppView.HISTORY} onClick={() => onNavigate(AppView.HISTORY)} />
         <Item icon={Heart} label="Following" active={currentView === AppView.FOLLOWING || (inHome && homeTab === 'FOLLOWING')} onClick={() => onNavigate(AppView.FOLLOWING)} />

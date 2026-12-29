@@ -1,5 +1,5 @@
 import React from 'react';
-import { Radio, Smartphone } from 'lucide-react';
+import { Radio, Smartphone } from './FreqIcons';
 import { isLocalStudioSession } from '../lib/hostBase';
 
 /** Shown in the APK / bundled listener before a Studio host is connected. */

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppNotification } from '../types';
-import { Radio, Calendar, Megaphone, Check, X, Bell } from 'lucide-react';
+import { Radio, Calendar, Megaphone, Check, X, Bell } from './FreqIcons';
 
 interface NotificationsPanelProps {
   notifications: AppNotification[];

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, CreditCard, LogOut, Settings, Shield, Smartphone } from 'lucide-react';
+import { ChevronRight, CreditCard, LogOut, Settings, Shield, Smartphone } from './FreqIcons';
 import { AppView } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { isBundledListener } from '../lib/clientMode';

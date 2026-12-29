@@ -365,3 +365,7 @@ alter table if exists channel_live_sessions enable row level security;
 alter table if exists channel_host_history enable row level security;
 alter table if exists hosting_requests enable row level security;
 alter table if exists studio_sessions enable row level security;
+
+-- R3: faster real-play charts and live catalog reads.
+create index if not exists station_plays_charts_idx on station_plays(played_at desc, station_name, track_title) where track_title <> '';
+create index if not exists stations_live_recent_idx on stations(updated_at desc) where is_live = true;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Radio, Wifi } from 'lucide-react';
+import { Radio, Wifi } from './FreqIcons';
 import { CHANNEL_SPECS, channelKind, type FreqChannelKind } from '../lib/channelKind';
 
 const ChannelKindBadge: React.FC<{ kind?: FreqChannelKind; className?: string }> = ({ kind = channelKind(), className = '' }) => {

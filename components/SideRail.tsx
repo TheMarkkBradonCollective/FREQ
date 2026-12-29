@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, Clock, Compass, Heart, Home, Radio, User } from 'lucide-react';
+import { BarChart3, Clock, Compass, Heart, Home, Radio, User } from './FreqIcons';
 import { BROADCAST } from '../shared/broadcastLanguage';
 import { AppView, type Station } from '../types';
 import { compact } from '../lib/format';

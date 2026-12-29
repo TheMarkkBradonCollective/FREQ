@@ -30,7 +30,7 @@ Start it from **Actions → Release all (full platform)**, or push a tag such as
 | `bump_versions_on_main` | `true` |
 | `release_title` | (optional) defaults to `FREQ 1.2.0` |
 
-The workflow bumps `desktop/package.json` and Android `versionName` to the same semver, builds the Listener APK and FREQ Studio (Setup and Portable), replaces `releases/` on `main`, and uploads that set to the GitHub Release. Notes link to `docs/RELEASE-v{version}.md`.
+The workflow bumps `desktop/package.json` and Android `versionName` to the same semver, builds the Listener APK, FREQ Studio (Setup and Portable) and the Chromebook app package (`scripts/package-chromebook.sh`), replaces `releases/` on `main`, and uploads that set to the GitHub Release. Notes link to `docs/RELEASE-v{version}.md`.
 
 ### Artifact names
 
@@ -38,6 +38,7 @@ The workflow bumps `desktop/package.json` and Android `versionName` to the same 
 | --- |
 | `FREQ-ANDROID-{version}.apk` (+ `.sha256`) |
 | `FREQ-Studio-{version}-Setup.exe` / `-Portable.exe` |
+| `FREQ-Chromebook-{version}.zip` (+ `.sha256`) — built Chromebook app shell |
 
 The GitHub Release notes carry the APK's SHA-256. Verify a download with
 `sha256sum FREQ-ANDROID-{version}.apk`.

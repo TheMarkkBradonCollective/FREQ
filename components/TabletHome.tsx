@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
+import { Compass, Heart, Play, Radio, SearchX } from './FreqIcons';
 import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
@@ -225,7 +225,11 @@ const TabletHome: React.FC<TabletHomeProps> = ({
   return (
     <div className="h-full min-h-0 overflow-y-auto tw-scroll">
       <div className="tablet-home mx-auto w-full max-w-[980px] px-5 py-5">
-        <section className="freq-glass tablet-hero relative mb-5 grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] items-center gap-5 overflow-hidden rounded-3xl p-6">
+        <section className="freq-hero-scene freq-glass tablet-hero relative mb-5 grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] items-center gap-5 overflow-hidden rounded-3xl p-6">
+          {featured && (
+            <img src={categoryArt(featured.genre || featured.name)} alt="" aria-hidden="true" className="freq-hero-art" draggable={false} />
+          )}
+          <div className="freq-hero-light" aria-hidden="true" />
           <div className="relative z-10">
             <p className="mb-3 text-xs font-bold text-freq-neon">Live radio, no video</p>
             <h1 className="text-[34px] font-black leading-[0.98] tracking-tighter text-white">
@@ -251,7 +255,7 @@ const TabletHome: React.FC<TabletHomeProps> = ({
                 </button>
               )}
             </div>
-            <div className="mt-4 flex items-center gap-5">
+            <div className="freq-scene-glass mt-4 inline-flex items-center gap-5 rounded-2xl px-4 py-3">
               <div>
                 <p className="font-mono text-xl font-black text-white">{live.length}</p>
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-tw-muted">Stations on air</p>
@@ -270,7 +274,7 @@ const TabletHome: React.FC<TabletHomeProps> = ({
             </div>
           </div>
 
-          <div className="relative z-10 rounded-2xl border border-white/10 bg-black/35 p-3.5">
+          <div className="freq-scene-glass relative z-10 rounded-2xl border border-white/10 bg-black/35 p-3.5">
             <div className="mb-2.5 flex items-center justify-between">
               <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white">On air now</p>
               <button type="button" onClick={onBrowse} className="text-[11px] font-bold text-freq-neon hover:underline">See all</button>
