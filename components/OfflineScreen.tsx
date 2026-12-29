@@ -1,5 +1,6 @@
 import React from 'react';
 import { RefreshCw, WifiOff } from 'lucide-react';
+import RetryButton from './RetryButton';
 
 interface OfflineScreenProps {
   online: boolean;
@@ -27,16 +28,15 @@ const OfflineScreen: React.FC<OfflineScreenProps> = ({ online, error, retrying =
         {error}
       </p>
     )}
-    <button
-      type="button"
-      onClick={onRetry}
-      disabled={retrying}
+    <RetryButton
+      onRetry={onRetry}
+      busy={retrying}
+      countdown={4}
       className="mt-6 inline-flex h-12 min-w-[160px] items-center justify-center gap-2 rounded-full bg-freq-neon px-6 text-sm font-black text-black transition active:scale-95 disabled:opacity-60"
     >
-      <RefreshCw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} />
-      {retrying ? 'Trying again…' : 'Try again'}
-    </button>
-    <p className="mt-4 text-xs font-semibold text-[#6e8a5e]">
+      <RefreshCw className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`} aria-hidden="true" />
+    </RetryButton>
+    <p className="mt-4 text-xs font-semibold text-[#8b9a80]">
       {online ? 'Listening resumes when the station list loads.' : 'It will retry on its own when the network comes back.'}
     </p>
   </div>

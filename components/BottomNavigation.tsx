@@ -26,7 +26,7 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentView, onNavi
       className={`freq-tab relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 transition-colors ${active ? 'text-white' : bundledShell ? 'text-[#9aa394]' : 'text-tw-muted'}`}
     >
       <span className={`relative grid h-8 w-12 place-items-center rounded-full transition-colors ${active ? (bundledShell ? 'bg-freq-neon/15' : 'bg-tw-purple/30') : ''}`}>
-        <Icon className={`h-[22px] w-[22px] ${active ? (bundledShell ? 'text-freq-neon' : 'text-tw-purple-l') : ''}`} />
+        <Icon key={active ? 'on' : 'off'} className={`freq-icon-swap h-[22px] w-[22px] ${active ? (bundledShell ? 'text-freq-neon' : 'text-tw-purple-l') : ''}`} />
         {badge ? (
           <span className="absolute right-2 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-tw-live px-1 text-[10px] font-bold text-white">{badge}</span>
         ) : null}

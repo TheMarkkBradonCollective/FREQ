@@ -3,6 +3,7 @@ import { BROADCAST } from '../shared/broadcastLanguage';
 import { Station } from '../types';
 import { stationThumb } from '../lib/stationArt';
 import { viewers } from '../lib/format';
+import { prefetchStationPage } from '../lib/prefetch';
 
 interface StationCardProps {
   station: Station;
@@ -20,9 +21,15 @@ const StationCard: React.FC<StationCardProps> = ({ station, onClick }) => {
     const px = (event.clientX - rect.left) / rect.width - 0.5;
     const py = (event.clientY - rect.top) / rect.height - 0.5;
     node.style.transform = `perspective(900px) rotateX(${(-py * 6).toFixed(2)}deg) rotateY(${(px * 9).toFixed(2)}deg) translateY(-4px)`;
+    node.style.setProperty('--spot-x', `${((px + 0.5) * 100).toFixed(1)}%`);
+    node.style.setProperty('--spot-y', `${((py + 0.5) * 100).toFixed(1)}%`);
   };
   const resetTilt = () => {
-    if (ref.current) ref.current.style.transform = '';
+    if (ref.current) {
+      ref.current.style.transform = '';
+      ref.current.style.setProperty('--spot-x', '50%');
+      ref.current.style.setProperty('--spot-y', '50%');
+    }
   };
 
   return (
@@ -32,13 +39,17 @@ const StationCard: React.FC<StationCardProps> = ({ station, onClick }) => {
       onClick={onClick}
       onMouseMove={tilt}
       onMouseLeave={resetTilt}
-      className="freq-tilt group block w-full text-left focus:outline-none"
+      onPointerEnter={() => prefetchStationPage(station.id)}
+      onFocus={() => prefetchStationPage(station.id)}
+      className="freq-tilt group block w-full text-left"
     >
       <div className="freq-glass overflow-hidden rounded-2xl">
         <div className="relative aspect-video overflow-hidden bg-tw-card">
           <img
             src={station.artworkUrl || stationThumb(station.name)}
             alt=""
+            loading="lazy"
+            decoding="async"
             className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${station.isLive ? '' : 'opacity-45 grayscale'}`}
             draggable={false}
           />

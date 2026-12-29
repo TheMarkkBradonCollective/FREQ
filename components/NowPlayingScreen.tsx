@@ -17,6 +17,7 @@ import {
 } from '../shared/listenState';
 import { compact } from '../lib/format';
 import ShareSheet from './ShareSheet';
+import RollingNumber from './RollingNumber';
 
 interface NowPlayingScreenProps {
   station: Station;
@@ -54,6 +55,7 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({
   onOpenStation,
 }) => {
   const [artBroken, setArtBroken] = useState(false);
+  const [heartPop, setHeartPop] = useState(0);
   useEffect(() => setArtBroken(false), [station.artworkUrl, station.id]);
 
   const track = (station.currentTrack || '').trim();
@@ -100,7 +102,7 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({
           <span className="text-[10px] font-extrabold uppercase tracking-[0.28em] text-freq-neon">Now playing</span>
           {listeners > 0 && (
             <span className="mt-0.5 text-[11px] font-semibold text-[#9aa394]">
-              {compact(listeners)} {listeners === 1 ? 'listener' : 'listeners'}
+              <RollingNumber value={compact(listeners)} ariaLabel={`${compact(listeners)} ${listeners === 1 ? 'listener' : 'listeners'}`} /> {listeners === 1 ? 'listener' : 'listeners'}
             </span>
           )}
         </div>
@@ -209,12 +211,15 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({
             <div className="flex flex-col items-center gap-1">
               <button
                 type="button"
-                onClick={onToggleFollow}
+                onClick={() => {
+                  setHeartPop((value) => value + 1);
+                  onToggleFollow();
+                }}
                 aria-pressed={following}
                 aria-label={following ? `Following ${station.name}` : `Like ${station.name}`}
                 className={`np-round-btn ${following ? 'is-on' : ''}`}
               >
-                <Heart className={`h-5 w-5 ${following ? 'fill-current' : ''}`} />
+                <Heart key={heartPop} className={`freq-heart-pop h-5 w-5 ${following ? 'fill-current' : ''}`} />
               </button>
               <span className="text-[11px] font-bold text-[#9aa394]">{following ? 'Liked' : 'Like'}</span>
             </div>
@@ -225,13 +230,13 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({
               className="np-play-btn"
             >
               {isStalled ? (
-                <RefreshCw className="h-8 w-8" />
+                <RefreshCw key="retry" className="freq-icon-swap h-8 w-8" />
               ) : isPlaying ? (
-                <Pause className="h-8 w-8 fill-current" />
+                <Pause key="pause" className="freq-icon-swap h-8 w-8 fill-current" />
               ) : isBusy ? (
-                <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-black/25 border-t-black" />
+                <span key="busy" className="h-8 w-8 animate-spin rounded-full border-[3px] border-black/25 border-t-black" />
               ) : (
-                <Play className="ml-1 h-8 w-8 fill-current" />
+                <Play key="play" className="freq-icon-swap ml-1 h-8 w-8 fill-current" />
               )}
             </button>
             <div className="flex flex-col items-center gap-1">
@@ -267,7 +272,9 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({
                 aria-label={muted ? 'Unmute' : 'Mute'}
                 className="np-icon-btn shrink-0"
               >
-                {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                {muted || volume === 0
+                  ? <VolumeX key="muted" className="freq-icon-swap h-5 w-5" />
+                  : <Volume2 key="sound" className="freq-icon-swap h-5 w-5" />}
               </button>
               <input
                 type="range"

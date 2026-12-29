@@ -2,6 +2,8 @@ import React from 'react';
 import { ArrowRight, Play, Radio } from 'lucide-react';
 import type { Station } from '../types';
 import { compact } from '../lib/format';
+import DecodeText from './DecodeText';
+import RollingNumber from './RollingNumber';
 
 interface FreqHeroProps {
   stations: Station[];
@@ -26,8 +28,8 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
           <Radio className="h-3.5 w-3.5" /> Radio, live · no video
         </p>
         <h1 className="text-4xl font-black leading-[0.95] tracking-tighter text-white sm:text-5xl xl:text-6xl">
-          Own the air.
-          <span className="block bg-gradient-to-r from-freq-neon via-freq-electric to-freq-hot bg-clip-text text-transparent">
+          <DecodeText text="Own the air." />
+          <span className="block text-freq-neon">
             One link. Every listener.
           </span>
         </h1>
@@ -39,6 +41,7 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            data-magnetic
             onClick={() => (featured ? onTuneIn(featured) : onBrowse())}
             className="inline-flex h-11 items-center gap-2 rounded-full bg-tw-purple px-6 text-sm font-black text-black shadow-none transition hover:-translate-y-0.5 hover:bg-tw-purple-hover"
           >
@@ -53,11 +56,11 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
 
         <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
           <div>
-            <p className="font-mono text-2xl font-black text-white">{live.length}</p>
+            <p className="font-mono text-2xl font-black text-white"><RollingNumber value={live.length} ariaLabel={`${live.length} stations on air`} /></p>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-tw-muted">Stations on air</p>
           </div>
           <div>
-            <p className="font-mono text-2xl font-black text-white">{compact(listeners)}</p>
+            <p className="font-mono text-2xl font-black text-white"><RollingNumber value={compact(listeners)} ariaLabel={`${compact(listeners)} listening now`} /></p>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-tw-muted">Listening now</p>
           </div>
           {live.length > 0 && (

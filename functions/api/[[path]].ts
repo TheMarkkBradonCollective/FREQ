@@ -778,23 +778,20 @@ async function handle(req: Request, env: Env): Promise<Response> {
     }
     const bl = b.billing;
     if (bl) {
-      const planId = bl.planId === undefined ? null : String(bl.planId);
-      const label =
-        bl.planLabel !== undefined && bl.planLabel !== null
-          ? String(bl.planLabel).trim()
-          : planId
-            ? PLAN_LABELS[planId]
-            : null;
-      const status = bl.status === undefined || bl.status === null ? null : String(bl.status);
-      const renewsAt = 'renewsAt' in bl && bl.renewsAt ? String(bl.renewsAt) : null;
-      const last4 = 'paymentMethodLast4' in bl && bl.paymentMethodLast4 ? String(bl.paymentMethodLast4) : null;
-      await sql`update billing set
-        plan_id = coalesce(${planId}, plan_id),
-        plan_label = coalesce(${label}, plan_label),
-        status = coalesce(${status}, status),
-        renews_at = case when ${'renewsAt' in bl} then ${renewsAt}::timestamptz else renews_at end,
-        payment_method_last4 = case when ${'paymentMethodLast4' in bl} then ${last4} else payment_method_last4 end
-        where user_id = ${uid}`;
+      const planId = bl.planId === undefined || bl.planId === null ? null : String(bl.planId);
+      if (planId) {
+        // The server owns the plan label and status. FREQ does not take card
+        // payments yet, so a client cannot set a card number or a paid state.
+        const label = PLAN_LABELS[planId] ?? planId;
+        const status = planId === 'free' ? 'active' : 'trialing';
+        await sql`update billing set
+          plan_id = ${planId},
+          plan_label = ${label},
+          status = ${status},
+          renews_at = null,
+          payment_method_last4 = null
+          where user_id = ${uid}`;
+      }
     }
     return json({ user: await readAccount(sql, uid, url.origin) });
   }

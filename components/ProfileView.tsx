@@ -45,7 +45,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({ hasStation, onNavigate, onSig
   const nativeSettings = typeof window !== 'undefined' ? window.FreqNative : undefined;
 
   return (
-    <div className="mx-auto w-full max-w-[1080px] animate-fade-in space-y-4 p-4 sm:p-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1080px] space-y-4 p-4 sm:p-6 lg:px-8">
       <div className="flex items-center gap-4 rounded-lg border border-tw-border bg-tw-card p-5">
         <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-freq-neon text-2xl font-black text-black">
           {user ? user.displayName.slice(0, 1).toUpperCase() : <FreqMark size={42} />}
@@ -99,6 +99,12 @@ const ProfileView: React.FC<ProfileViewProps> = ({ hasStation, onNavigate, onSig
           </>
         )}
       </div>
+
+      <nav aria-label="Legal" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-2 text-xs font-bold text-tw-muted">
+        <a href="/privacy" className="hover:text-freq-neon">Privacy Policy</a>
+        <a href="/terms" className="hover:text-freq-neon">Terms of Use</a>
+        <a href="/cookies" className="hover:text-freq-neon">Cookie Policy</a>
+      </nav>
     </div>
   );
 };

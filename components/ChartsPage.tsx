@@ -4,6 +4,8 @@ import { fetchCharts, type ChartsData } from '../services/socialService';
 import type { Station } from '../types';
 import { compact } from '../lib/format';
 import { dedupeStations } from '../shared/stationList';
+import RetryButton from './RetryButton';
+import { useGlide } from '../lib/useGlide';
 
 const RANGES = [
   { days: 7, label: '7 days' },
@@ -33,6 +35,7 @@ const ChartsPage: React.FC<Props> = ({ stations, onTuneIn, onHistory }) => {
 
   const live = dedupeStations<Station>(stations).filter((s) => s.isLive).sort((a, b) => b.listeners - a.listeners);
   const maxPlays = Math.max(1, data?.topTracks?.[0]?.plays || 1);
+  const rangeGlide = useGlide<HTMLDivElement>(days);
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 pb-16 pt-5 sm:px-6 lg:px-8">
@@ -42,13 +45,21 @@ const ChartsPage: React.FC<Props> = ({ stations, onTuneIn, onHistory }) => {
           <h1 className="text-[30px] font-extrabold leading-none tracking-tight text-white">What FREQ is playing</h1>
           <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-tw-muted">Most played tracks and artists from real station plays. Updates when stations publish songs and listeners tune in.</p>
         </div>
-        <div className="flex items-center gap-1 rounded-md border border-tw-border bg-tw-card p-1">
+        <div
+          ref={rangeGlide.ref}
+          className="relative flex items-center gap-1 rounded-md border border-tw-border bg-tw-card p-1"
+          role="group"
+          aria-label="Chart range"
+        >
+          <span aria-hidden="true" className="freq-glide !rounded-[4px]" style={rangeGlide.style} data-ready={rangeGlide.ready} />
           {RANGES.map((range) => (
             <button
               key={range.days}
               type="button"
+              aria-pressed={days === range.days}
+              data-glide-active={days === range.days}
               onClick={() => setDays(range.days)}
-              className={`h-8 rounded px-3 text-xs font-bold transition-colors ${days === range.days ? 'bg-freq-neon text-black' : 'text-tw-muted hover:text-white'}`}
+              className={`relative z-10 h-8 rounded px-3 text-xs font-bold transition-colors ${days === range.days ? 'text-black' : 'text-tw-muted hover:text-white'}`}
             >
               {range.label}
             </button>
@@ -67,7 +78,7 @@ const ChartsPage: React.FC<Props> = ({ stations, onTuneIn, onHistory }) => {
           <BarChart3 className="h-8 w-8 text-freq-neon" />
           <h2 className="mt-3 text-lg font-bold text-white">Could not load charts</h2>
           <p className="mt-1 max-w-md text-sm text-tw-muted">Check your connection and try again. Charts fill from real station plays, with no fake rows.</p>
-          <button type="button" onClick={load} className="freq-btn mt-4 min-h-[44px]"><RefreshCw className="h-4 w-4" /> Retry</button>
+          <RetryButton onRetry={load} className="freq-btn mt-4 min-h-[44px]"><RefreshCw className="h-4 w-4" aria-hidden="true" /></RetryButton>
         </div>
       )}
       {state === 'ready' && data && (

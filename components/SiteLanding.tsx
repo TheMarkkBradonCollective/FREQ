@@ -25,7 +25,7 @@ const SiteLanding: React.FC<Props> = ({ stations, onEnter, onSignUp, onSignIn })
           <nav className="ml-auto flex items-center gap-2">
             <button type="button" onClick={onSignIn} className="h-9 rounded-md px-3 text-sm font-bold text-tw-muted hover:text-white">Log in</button>
             <button type="button" onClick={onEnter} className="hidden h-9 rounded-md border border-tw-border px-3.5 text-sm font-bold text-tw-text hover:border-freq-neon sm:block">Listen now</button>
-            <button type="button" onClick={onSignUp} className="h-9 rounded-md bg-freq-neon px-4 text-sm font-bold text-black hover:bg-freq-neon-hot">Join free</button>
+            <button type="button" onClick={onSignUp} className="h-9 rounded-md border border-freq-neon/60 px-4 text-sm font-bold text-freq-neon hover:bg-freq-neon/10">Join free</button>
           </nav>
         </div>
       </header>
@@ -109,6 +109,17 @@ const SiteLanding: React.FC<Props> = ({ stations, onEnter, onSignUp, onSignIn })
             </div>
           </div>
         </section>
+
+        <footer className="border-t border-tw-border">
+          <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 px-5 py-5 text-xs font-bold text-tw-muted lg:px-8">
+            <span>© {new Date().getFullYear()} The Markk Brandon Collective</span>
+            <nav aria-label="Legal" className="flex flex-wrap gap-x-4 gap-y-2">
+              <a href="/privacy" className="hover:text-freq-neon">Privacy Policy</a>
+              <a href="/terms" className="hover:text-freq-neon">Terms of Use</a>
+              <a href="/cookies" className="hover:text-freq-neon">Cookie Policy</a>
+            </nav>
+          </div>
+        </footer>
       </main>
     </div>
   );

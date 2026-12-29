@@ -6,6 +6,7 @@ import { dedupeStations } from '../shared/stationList';
 import { fetchHistory, timeAgo, type PlayItem } from '../services/socialService';
 import { compact } from '../lib/format';
 import StationCard from './StationCard';
+import RetryButton from './RetryButton';
 
 interface Props {
   stations: Station[];
@@ -78,7 +79,7 @@ const FollowingPage: React.FC<Props> = ({ stations, onTuneIn, onBrowse }) => {
           ) : state === 'error' && filtered.length === 0 ? (
             <div className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
               <p role="alert" className="text-sm text-tw-muted">Could not load station activity. Check your connection and try again.</p>
-              <button type="button" onClick={load} className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-freq-neon/50 bg-freq-neon/10 px-4 text-xs font-bold text-freq-neon">Retry</button>
+              <RetryButton onRetry={load} className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-freq-neon/50 bg-freq-neon/10 px-4 text-xs font-bold text-freq-neon" />
             </div>
           ) : filtered.length === 0 ? (
             <p className="p-5 text-sm text-tw-muted">No recent plays from your stations yet. When they publish a track, it shows here.</p>

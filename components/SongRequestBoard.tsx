@@ -13,6 +13,9 @@ import {
   resolveSongRequest,
   voteSongRequest,
 } from '../services/songRequestService';
+import HoldButton from './HoldButton';
+import RetryButton from './RetryButton';
+import { prefersReducedMotion } from '../lib/craft';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BOARD_POLL_MS = 3000;
@@ -104,9 +107,22 @@ const SongRequestBoard: React.FC<Props> = ({
     const target = stationId;
     const current = request.myVote === 1 || request.myVote === -1 ? request.myVote : null;
     const next = nextSongRequestVote(current, arrow);
+    const snapshot = board;
     setBusyVote(`${arrow}:${request.id}`);
     setError('');
     setNotice('');
+    // Optimistic: show the new score at once and roll back if the save fails.
+    setBoard((existing) => {
+      if (!existing) return existing;
+      return {
+        ...existing,
+        requests: rankSongRequests(existing.requests.map((item) => (
+          item.id === request.id
+            ? { ...item, score: item.score + (next ?? 0) - (current ?? 0), myVote: next }
+            : item
+        ))),
+      };
+    });
     try {
       const result = next === null
         ? await removeSongRequestVote(target, request.id)
@@ -126,6 +142,7 @@ const SongRequestBoard: React.FC<Props> = ({
       });
     } catch (e) {
       if (stationRef.current !== target) return;
+      setBoard(snapshot);
       setError(e instanceof Error && e.message ? e.message : VOTE_ERROR);
     } finally {
       setBusyVote('');
@@ -141,9 +158,25 @@ const SongRequestBoard: React.FC<Props> = ({
     try {
       await resolveSongRequest(target, request.id, action);
       if (stationRef.current !== target) return;
-      setBoard((existing) => (
+      const removeRow = () => setBoard((existing) => (
         existing ? { ...existing, requests: existing.requests.filter((item) => item.id !== request.id) } : existing
       ));
+      const row = Array.from(document.querySelectorAll<HTMLElement>('[data-request-id]'))
+        .find((node) => node.dataset.requestId === request.id);
+      if (row && !prefersReducedMotion() && typeof row.animate === 'function') {
+        const style = window.getComputedStyle(row);
+        row.style.overflow = 'hidden';
+        const collapse = row.animate(
+          [
+            { height: `${row.offsetHeight}px`, opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom },
+            { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' },
+          ],
+          { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' },
+        );
+        collapse.finished.then(removeRow, removeRow);
+      } else {
+        removeRow();
+      }
       setNotice(action === 'accept' ? `Accepted ${request.trackTitle}.` : `Dismissed ${request.trackTitle}.`);
       onChanged?.();
     } catch (e) {
@@ -181,9 +214,9 @@ const SongRequestBoard: React.FC<Props> = ({
       ) : status === 'error' && !board ? (
         <div className="px-4 py-5" role="alert">
           <p className="text-sm text-tw-muted">{error || LOAD_ERROR}</p>
-          <button type="button" onClick={() => void load(false)} className="freq-btn mt-3 min-h-[40px]">
-            <RefreshCw className="h-4 w-4" /> Try again
-          </button>
+          <RetryButton onRetry={() => void load(false)} className="freq-btn mt-3 min-h-[40px]">
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </RetryButton>
         </div>
       ) : board && !board.enabled ? (
         <p className="px-4 py-3 text-xs text-tw-muted">Song requests are off.</p>
@@ -192,7 +225,7 @@ const SongRequestBoard: React.FC<Props> = ({
           {error && <p role="alert" className="px-4 pt-3 text-xs text-freq-alert">{error}</p>}
           {notice && <p role="status" className="px-4 pt-3 text-xs font-semibold text-freq-neon">{notice}</p>}
           {board.requests.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-tw-muted">No song requests yet.</p>
+            <p className="px-4 py-6 text-sm text-tw-muted">No song requests yet. Open a station music list on the live page to ask for a song.</p>
           ) : (
             <ol className="divide-y divide-tw-border" data-testid="song-request-list">
               {board.requests.map((request) => {
@@ -267,15 +300,14 @@ const SongRequestBoard: React.FC<Props> = ({
                         >
                           {busyResolve === `accept:${request.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} Accept
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleResolve(request, 'dismiss')}
+                        <HoldButton
                           disabled={anyBusy}
-                          aria-label={`Dismiss ${request.trackTitle}`}
-                          className="flex h-8 items-center gap-1 rounded border border-tw-border px-2.5 text-[11px] font-bold text-tw-muted hover:text-white disabled:opacity-50"
+                          label={`Press and hold to confirm: Dismiss ${request.trackTitle}`}
+                          className="flex h-8 items-center gap-1 rounded border border-freq-alert/50 px-2.5 text-[11px] font-bold text-[#e2b7b7] hover:bg-freq-alert/10 disabled:opacity-50"
+                          onConfirm={() => void handleResolve(request, 'dismiss')}
                         >
-                          {busyResolve === `dismiss:${request.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />} Dismiss
-                        </button>
+                          {busyResolve === `dismiss:${request.id}` ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <X className="h-3 w-3" aria-hidden="true" />} Hold to dismiss
+                        </HoldButton>
                       </div>
                     )}
                     {voting && <span className="sr-only">Saving vote…</span>}

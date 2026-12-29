@@ -1173,3 +1173,396 @@ html.freq-listener .freq-tab:active { transform: scale(0.96); }
   .freq-shelf-flat-row { transition: none !important; }
   .freq-shelf-stage.is-parallax .freq-shelf-card.is-center .freq-shelf-art img { transform: none; }
 }
+
+/* =====================================================================
+   FREQ craft layer (Lists A-F, K): motion, focus, loading and feedback.
+   Appended last so it can refine the flat 1.4.7 theme without changing it.
+   Motion is opt-in via html.freq-craft (set by installCraft) and every
+   animation below turns off under prefers-reduced-motion.
+   ===================================================================== */
+
+/* A1-A3: visible keyboard focus everywhere, no outline suppression. */
+html.freq-craft a:focus-visible,
+html.freq-craft button:focus-visible,
+html.freq-craft [role="button"]:focus-visible,
+html.freq-craft [role="tab"]:focus-visible,
+html.freq-craft [tabindex]:focus-visible,
+html.freq-craft summary:focus-visible {
+  outline: 2px solid #8fae7b !important;
+  outline-offset: 2px !important;
+}
+html.freq-craft input:focus-visible,
+html.freq-craft textarea:focus-visible,
+html.freq-craft select:focus-visible {
+  outline: 2px solid #8fae7b !important;
+  outline-offset: 2px !important;
+}
+html.freq-craft .freq-field-input:focus-visible { outline: none !important; }
+
+/* A4: tactile press on every control. scale is separate from transform. */
+html.freq-craft button:not(:disabled):active,
+html.freq-craft [role="button"]:not([aria-disabled="true"]):active,
+html.freq-craft .freq-btn:active,
+html.freq-craft .freq-share-chip:active {
+  scale: 0.96;
+}
+
+/* B: type details. */
+h1, h2, .freq-shelf-title { text-wrap: balance; }
+p { text-wrap: pretty; }
+.freq-roll, time, .freq-chart-rank, .tabular-nums { font-variant-numeric: tabular-nums; }
+input::placeholder, textarea::placeholder { color: #8f9c87 !important; opacity: 1; }
+.freq-panel-note, .freq-chart-rank { color: #8f9c87; }
+
+/* B: floating-label fields with inline error text. */
+.freq-field { display: flex; flex-direction: column; gap: 0; }
+.freq-field-box { position: relative; display: flex; align-items: center; }
+.freq-field-input {
+  width: 100%;
+  height: 54px;
+  padding: 22px 14px 8px;
+  border-radius: 10px;
+  border: 1px solid #2d362b;
+  background: #0d100d;
+  color: #e7ece4;
+  font-size: 16px;
+  line-height: 1.25;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.freq-field-input.pr-12 { padding-right: 48px; }
+.freq-field-label {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 14px;
+  font-weight: 600;
+  color: #9aa394;
+  pointer-events: none;
+  transition: top 0.16s ease, translate 0.16s ease, font-size 0.16s ease, color 0.16s ease, letter-spacing 0.16s ease;
+}
+.freq-field-input:focus + .freq-field-label,
+.freq-field-input:not(:placeholder-shown) + .freq-field-label,
+.freq-field-input:-webkit-autofill + .freq-field-label {
+  top: 10px;
+  translate: 0 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9fb894;
+}
+.freq-field-input:not(:placeholder-shown) + .freq-field-label { color: #9aa394; }
+.freq-field-slot { position: absolute; right: 6px; top: 50%; translate: 0 -50%; display: flex; align-items: center; }
+.freq-field:focus-within .freq-field-box { border-radius: 10px; }
+.freq-field:focus-within .freq-field-input { border-color: #8fae7b; box-shadow: 0 0 0 3px rgba(143, 174, 123, 0.18); }
+.freq-field.has-error .freq-field-input { border-color: #c48080; }
+.freq-field.has-error .freq-field-input:focus { box-shadow: 0 0 0 3px rgba(196, 128, 128, 0.18); }
+.freq-field.has-error .freq-field-label { color: #e2b7b7; }
+.freq-field-error { margin-top: 6px; font-size: 12px; font-weight: 600; line-height: 1.4; color: #e2b7b7; }
+.freq-field-hint { margin-top: 6px; font-size: 12px; line-height: 1.45; color: #9aa394; }
+.freq-field-optional { font-weight: 500; opacity: 0.8; }
+.freq-field-label-static { margin-bottom: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa394; }
+
+/* A5 / D: sliding tab highlight (pill and underline). */
+.freq-glide {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: #8fae7b;
+  pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), width 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), height 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.15s ease;
+}
+.freq-glide[data-ready="false"] { opacity: 0; }
+.freq-glide-underline { border-radius: 2px 2px 0 0; height: 2px; }
+
+/* A: header shrink + search drop and focus stretch. */
+header[data-scrolled="true"] { box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38) !important; border-bottom-color: #252c24 !important; }
+.freq-nav-icon { transition: height 0.2s ease, width 0.2s ease, border-radius 0.2s ease; }
+.freq-search-form { transition: max-width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.freq-search-form:focus-within { max-width: 640px; }
+.freq-search-drop { background: #0e110e; animation: freqSearchDrop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes freqSearchDrop {
+  from { opacity: 0; translate: 0 -8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+/* C: skeleton handoff when the first catalog lands. */
+@keyframes freqHandoff {
+  from { opacity: 0.55; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+main.freq-handoff { animation: freqHandoff 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* A / C: scroll reveal for catalog cards (short stagger, one time). */
+html.freq-craft [data-reveal] {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.42s ease, transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: calc(var(--reveal-i, 0) * 45ms);
+}
+html.freq-craft [data-reveal].is-visible { opacity: 1; transform: none; }
+
+/* Card spotlight that follows the pointer (set in StationCard). */
+.freq-tilt { position: relative; }
+.freq-tilt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(240px circle at var(--spot-x, 50%) var(--spot-y, 0%), rgba(143, 174, 123, 0.15), transparent 65%);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.freq-tilt:hover::after, .freq-tilt:focus-visible::after { opacity: 1; }
+
+/* A: magnetic primary buttons follow --mag-x / --mag-y from installCraft. */
+html.freq-craft .freq-btn-primary,
+html.freq-craft [data-magnetic] {
+  transform: translate(var(--mag-x, 0px), var(--mag-y, 0px)) !important;
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+/* A: odometer numbers roll in when the value changes. */
+.freq-roll { display: inline-block; overflow: hidden; vertical-align: bottom; line-height: 1.15; }
+.freq-roll-inner { display: inline-block; animation: freqRollIn 0.3s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+@keyframes freqRollIn {
+  from { transform: translateY(70%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* A: icon swap, heart pop and check draw. */
+.freq-icon-swap { animation: freqIconSwap 0.2s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes freqIconSwap {
+  from { opacity: 0; scale: 0.7; rotate: -12deg; }
+  to { opacity: 1; scale: 1; rotate: 0deg; }
+}
+.freq-heart-pop { animation: freqHeartPop 0.34s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes freqHeartPop {
+  0% { scale: 1; }
+  35% { scale: 1.32; }
+  65% { scale: 0.92; }
+  100% { scale: 1; }
+}
+.freq-check-draw { stroke-dasharray: 32; stroke-dashoffset: 32; animation: freqCheckDraw 0.34s ease-out 0.04s forwards; }
+@keyframes freqCheckDraw { to { stroke-dashoffset: 0; } }
+.freq-pulse-confirm { animation: freqPulseConfirm 0.5s ease-out; }
+@keyframes freqPulseConfirm {
+  0% { box-shadow: 0 0 0 0 rgba(143, 174, 123, 0.55); }
+  100% { box-shadow: 0 0 0 12px rgba(143, 174, 123, 0); }
+}
+
+/* D: stacked toasts with Undo. */
+.freq-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, calc(100vw - 24px));
+  translate: -50% 0;
+  pointer-events: none;
+}
+@media (min-width: 1024px) {
+  .freq-toasts { left: auto; right: 28px; bottom: 28px; translate: 0 0; }
+}
+.freq-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 12px;
+  border-radius: 12px;
+  background: #171c17;
+  border: 1px solid #2d362b;
+  color: #e7ece4;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  animation: freqToastIn 0.26s cubic-bezier(0.2, 1.1, 0.3, 1) both;
+}
+.freq-toast.is-leaving { animation: freqToastOut 0.15s ease-in both; }
+.freq-toast.is-error { border-color: #8a5a5a; }
+.freq-toast-icon { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 999px; background: rgba(143, 174, 123, 0.16); color: #adc899; }
+.freq-toast.is-error .freq-toast-icon { background: rgba(196, 128, 128, 0.15); color: #e2b7b7; }
+.freq-toast-action { flex: none; height: 30px; padding: 0 11px; border-radius: 8px; background: #8fae7b; color: #0b100a; font-size: 12px; font-weight: 800; }
+.freq-toast-action:hover { background: #adc899; }
+.freq-toast-close { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; color: #9aa394; }
+.freq-toast-close:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+@keyframes freqToastIn {
+  from { opacity: 0; translate: 0 12px; scale: 0.97; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes freqToastOut {
+  from { opacity: 1; translate: 0 0; }
+  to { opacity: 0; translate: 0 8px; }
+}
+
+/* A: press-and-hold destructive button, fill ring driven by --hold. */
+.freq-hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.freq-hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(196, 128, 128, 0.3);
+  transform-origin: left center;
+  transform: scaleX(var(--hold, 0));
+  opacity: 0;
+  pointer-events: none;
+}
+.freq-hold.is-holding::before { opacity: 1; }
+
+/* A: accordion that glides open and closed. */
+.freq-accordion-btn { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; text-align: left; font-size: 12px; font-weight: 700; color: #dbe6d3; cursor: pointer; }
+.freq-accordion-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.freq-accordion.is-open .freq-accordion-body { grid-template-rows: 1fr; }
+.freq-accordion-inner { overflow: hidden; min-height: 0; }
+.freq-accordion-chev { flex: none; transition: rotate 0.22s ease; }
+.freq-accordion-chev.is-open { rotate: 180deg; }
+
+/* B: sticky save bar on phones for account settings. */
+.freq-action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  margin: 8px -24px -24px;
+  padding: 12px 24px calc(12px + env(safe-area-inset-bottom));
+  background: #121612;
+  border-top: 1px solid #252c24;
+  border-radius: 0 0 12px 12px;
+}
+@media (min-width: 768px) {
+  .freq-action-bar { position: static; margin: 8px 0 0; padding: 12px 0 0; border-radius: 0; }
+}
+
+/* A: share sheet. Phones get a bottom sheet with spring and drag; desktops
+   get a popover anchored to the trigger with a short pop. */
+.freq-share-pop {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: 0 !important;
+  z-index: 70 !important;
+  width: 100% !important;
+  max-width: 520px !important;
+  padding: 8px 16px calc(18px + env(safe-area-inset-bottom)) !important;
+  border-radius: 20px 20px 0 0 !important;
+  border: 1px solid #2d362b !important;
+  border-bottom: 0 !important;
+  background: #121612 !important;
+  box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.55) !important;
+  transform: translateY(var(--sheet-drag, 0px)) !important;
+  translate: -50% 0;
+  animation: freqSheetUp 0.3s cubic-bezier(0.2, 1.18, 0.3, 1) both !important;
+  transition: transform 0.16s ease !important;
+}
+.freq-share-pop.is-closing {
+  animation: none !important;
+  transform: translateY(110%) !important;
+  transition: transform 0.14s ease-in !important;
+}
+.freq-share-backdrop {
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 65 !important;
+  background: rgba(4, 6, 4, 0.72) !important;
+  animation: freqFadeIn 0.2s ease both !important;
+}
+.freq-share-backdrop.is-closing { animation: none !important; opacity: 0; transition: opacity 0.14s ease !important; }
+.freq-sheet-head { touch-action: none; cursor: grab; padding-top: 2px; }
+.freq-sheet-grab { width: 38px; height: 4px; margin: 2px auto 10px; border-radius: 999px; background: #3a4637; }
+.freq-share-chip { height: 40px !important; }
+.freq-share-chip:focus-visible { outline: 2px solid #8fae7b !important; outline-offset: 2px !important; }
+@keyframes freqSheetUp {
+  from { translate: -50% 100%; opacity: 0.75; }
+  to { translate: -50% 0; opacity: 1; }
+}
+@keyframes freqPopIn {
+  from { opacity: 0; scale: 0.95; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes freqPopOut {
+  from { opacity: 1; scale: 1; }
+  to { opacity: 0; scale: 0.96; }
+}
+@keyframes freqFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@media (min-width: 768px) {
+  .freq-share-pop {
+    position: absolute !important;
+    left: auto !important;
+    right: 0 !important;
+    top: calc(100% + 8px) !important;
+    bottom: auto !important;
+    width: 380px !important;
+    max-width: calc(100vw - 24px) !important;
+    padding: 16px !important;
+    border-radius: 14px !important;
+    border-bottom: 1px solid #2d362b !important;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5) !important;
+    transform: none !important;
+    translate: 0 0;
+    transform-origin: top right;
+    animation: freqPopIn 0.18s cubic-bezier(0.2, 1.18, 0.3, 1) both !important;
+    transition: none !important;
+  }
+  .freq-share-pop.is-closing { transform: none !important; animation: freqPopOut 0.12s ease-in both !important; transition: none !important; }
+  .freq-share-backdrop { display: none !important; }
+  .freq-sheet-head { cursor: default; padding-top: 0; }
+  .freq-sheet-grab { display: none; }
+}
+
+/* B: blur-up images sharpen when the real picture arrives. */
+html.freq-craft img.freq-img-in {
+  filter: blur(9px);
+  background: #121612;
+  transition: filter 0.38s ease;
+}
+html.freq-craft img.freq-img-in[data-loaded="1"] { filter: none; }
+
+/* C: badge pop when a status or count badge changes. */
+.freq-badge-pop { animation: freqBadgePop 0.26s cubic-bezier(0.3, 1.35, 0.5, 1); }
+@keyframes freqBadgePop {
+  0% { scale: 0.6; }
+  60% { scale: 1.12; }
+  100% { scale: 1; }
+}
+
+/* A: 3D shelf drag feedback. Rubber band moves the track, velocity tilts art. */
+.freq-shelf-track { transform: translateX(var(--shelf-rubber, 0px)); }
+.freq-shelf-stage.is-dragging { cursor: grabbing; }
+.freq-shelf-stage.is-dragging .freq-shelf-card.is-center {
+  scale: 1.04;
+  box-shadow: 0 26px 50px rgba(0, 0, 0, 0.55) !important;
+}
+.freq-shelf-stage.is-dragging .freq-shelf-card.is-center .freq-shelf-art { rotate: calc(var(--shelf-vel, 0) * 2.5deg); }
+
+/* A / D: reduced motion turns every craft animation off. */
+@media (prefers-reduced-motion: reduce) {
+  html.freq-craft [data-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
+  html.freq-craft button:active, html.freq-craft .freq-btn:active, html.freq-craft .freq-share-chip:active { scale: 1 !important; }
+  html.freq-craft .freq-btn-primary, html.freq-craft [data-magnetic] { transform: none !important; transition: none !important; }
+  .freq-glide, .freq-roll-inner, .freq-icon-swap, .freq-heart-pop, .freq-check-draw, .freq-pulse-confirm,
+  .freq-badge-pop, .freq-toast, .freq-search-drop, .freq-accordion-body, .freq-accordion-chev, .freq-share-pop,
+  .freq-share-backdrop, main.freq-handoff, .freq-skeleton, .freq-shelf-track {
+    animation: none !important;
+    transition: none !important;
+  }
+  .freq-check-draw { stroke-dashoffset: 0 !important; }
+  html.freq-craft img.freq-img-in { filter: none !important; transition: none !important; }
+  .freq-tilt::after { transition: none !important; }
+  .freq-field-label, .freq-field-input, .freq-nav-icon, .freq-search-form { transition: none !important; }
+  .freq-shelf-stage.is-dragging .freq-shelf-card.is-center { scale: 1 !important; }
+  .freq-shelf-stage.is-dragging .freq-shelf-card.is-center .freq-shelf-art { rotate: none !important; }
+}
+

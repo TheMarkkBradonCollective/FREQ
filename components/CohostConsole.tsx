@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import HoldButton from './HoldButton';
 import {
   CohostApiError,
   clearCohostSession,
@@ -556,8 +557,13 @@ export const CohostConsole: React.FC<{ session: CohostSession; onExit?: () => vo
                     : <div className="break-words text-tw-text">{message.body}</div>}
                   {canModerate && !message.deleted && (
                     <div className="mt-1 flex flex-wrap gap-1.5">
-                      <button type="button" onClick={() => void moderate({ action: 'delete', messageId: message.id })}
-                        className="rounded border border-[#c48080]/40 px-2 py-0.5 text-[10px] font-bold text-[#e2b7b7] hover:bg-[#c48080]/15">Remove</button>
+                      <HoldButton
+                        label={`Press and hold to confirm: Remove message from ${message.authorName || 'this listener'}`}
+                        className="rounded border border-[#c48080]/40 px-2 py-0.5 text-[10px] font-bold text-[#e2b7b7] hover:bg-[#c48080]/15"
+                        onConfirm={() => void moderate({ action: 'delete', messageId: message.id })}
+                      >
+                        Hold to remove
+                      </HoldButton>
                       {message.authorKey && message.authorKey !== myKey && (
                         <button type="button" onClick={() => void moderate({ action: 'block', userKey: message.authorKey, displayName: message.authorName })}
                           className="rounded border border-tw-border px-2 py-0.5 text-[10px] font-bold text-tw-muted hover:border-freq-neon hover:text-tw-text">Block sender</button>

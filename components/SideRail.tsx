@@ -103,7 +103,11 @@ const SideRail: React.FC<SideRailProps> = ({ stations, activeId, onSelect, curre
 
       <div className="border-t border-tw-border px-4 py-3">
         <p className="text-[10.5px] leading-relaxed text-tw-muted">Live radio, listening history and charts. No video, no noise.</p>
-        <p className="mt-1 text-[9.5px] font-bold uppercase tracking-[0.16em] text-freq-neon">Black · faded green</p>
+        <nav aria-label="Legal" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] font-bold text-tw-muted">
+          <a href="/privacy" className="hover:text-freq-neon">Privacy</a>
+          <a href="/terms" className="hover:text-freq-neon">Terms</a>
+          <a href="/cookies" className="hover:text-freq-neon">Cookies</a>
+        </nav>
       </div>
     </aside>
   );

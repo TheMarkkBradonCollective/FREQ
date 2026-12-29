@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, Headphones, List, Radio } from 'lucide-react
 import type { Station } from '../types';
 import { readFollows } from '../lib/follows';
 import { stationThumb } from '../lib/stationArt';
+import { useFlip } from '../lib/useFlip';
+import { prefetchStationPage } from '../lib/prefetch';
 import {
   SHELF_LIST_CAP,
   clampShelfIndex,
@@ -72,54 +74,65 @@ const ShelfFlatList: React.FC<{
   stations: ShelfStation[];
   onTuneIn: (station: Station) => void;
   label: string;
-}> = ({ stations, onTuneIn, label }) => (
-  <ul className="freq-shelf-flat" aria-label={label}>
-    {stations.map((station) => {
-      const state = shelfCardState(station);
-      const live = state.live;
-      return (
-        <li key={station.id}>
-          <button
-            type="button"
-            className={`freq-shelf-flat-row ${live ? 'is-live' : 'is-offline'}`}
-            aria-label={station.name}
-            onClick={() => onTuneIn(station as Station)}
+}> = ({ stations, onTuneIn, label }) => {
+  const listRef = useRef<HTMLUListElement>(null);
+  useFlip<HTMLUListElement>(listRef, stations.map((station) => station.id).join('|'));
+  return (
+    <ul ref={listRef} className="freq-shelf-flat" aria-label={label}>
+      {stations.map((station, index) => {
+        const state = shelfCardState(station);
+        const live = state.live;
+        return (
+          <li
+            key={station.id}
+            data-flip-id={station.id}
+            data-reveal
+            style={{ '--reveal-i': Math.min(index, 8) } as React.CSSProperties}
           >
-            <img
-              src={artFor(station)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="freq-shelf-flat-art"
-              draggable={false}
-            />
-            <span className="min-w-0 flex-1">
-              <span className="freq-shelf-flat-name">{station.name}</span>
-              <span className="freq-shelf-flat-sub">
-                {shelfHostLabel(station)}
-                {station.genre ? ` · ${station.genre}` : ''}
+            <button
+              type="button"
+              className={`freq-shelf-flat-row ${live ? 'is-live' : 'is-offline'}`}
+              aria-label={station.name}
+              onClick={() => onTuneIn(station as Station)}
+              onPointerEnter={() => prefetchStationPage(station.id)}
+              onFocus={() => prefetchStationPage(station.id)}
+            >
+              <img
+                src={artFor(station)}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="freq-shelf-flat-art"
+                draggable={false}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="freq-shelf-flat-name">{station.name}</span>
+                <span className="freq-shelf-flat-sub">
+                  {shelfHostLabel(station)}
+                  {station.genre ? ` · ${station.genre}` : ''}
+                </span>
               </span>
-            </span>
-            <span className={`freq-shelf-state ${live ? 'is-live' : 'is-offline'}`}>
-              {live ? <i className="freq-live-dot freq-shelf-live-dot" /> : null}
-              {state.label}
-            </span>
-            <span className="freq-shelf-flat-listeners">
-              {live ? (
-                <>
-                  <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
-                  {shelfListenerLabel(station)}
-                </>
-              ) : (
-                'Quiet'
-              )}
-            </span>
-          </button>
-        </li>
-      );
-    })}
-  </ul>
-);
+              <span className={`freq-shelf-state ${live ? 'is-live' : 'is-offline'}`}>
+                {live ? <i className="freq-live-dot freq-shelf-live-dot" /> : null}
+                {state.label}
+              </span>
+              <span className="freq-shelf-flat-listeners">
+                {live ? (
+                  <>
+                    <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+                    {shelfListenerLabel(station)}
+                  </>
+                ) : (
+                  'Quiet'
+                )}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
 
 /**
  * FREQ 3D channel shelf. A Cover-Flow style row of real channels: the centre
@@ -135,6 +148,7 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
   const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion);
   const [slowDevice, setSlowDevice] = useState(detectSlowDevice);
   const [followTick, setFollowTick] = useState(0);
+  const [dragging, setDragging] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -232,6 +246,15 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
     if (!node) return;
     node.style.setProperty('--shelf-px', '0');
     node.style.setProperty('--shelf-py', '0');
+  }, []);
+
+  const resetDragFx = useCallback(() => {
+    const node = stageRef.current;
+    if (node) {
+      node.style.setProperty('--shelf-vel', '0');
+      node.style.setProperty('--shelf-rubber', '0px');
+    }
+    setDragging(false);
   }, []);
 
   const animateTo = useCallback(
@@ -379,19 +402,28 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
         if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
         if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) {
           cleanup();
+          resetDragFx();
           return;
         }
         moved = true;
+        setDragging(true);
       }
       const now = performanceNow();
       const dt = Math.max(1, now - lastTime);
       const stepPx = Math.max(120, cardWidthRef.current * 0.58);
-      const next = clampShelfPosition(startPosition - dx / stepPx, count);
+      const raw = startPosition - dx / stepPx;
+      const next = clampShelfPosition(raw, count);
       const previous = positionRef.current;
       positionRef.current = next;
       setPosition(next);
       velocity = ((next - previous) / dt) * 1000;
       lastTime = now;
+      if (stageRef.current) {
+        const vel = Math.max(-1, Math.min(1, velocity / 600));
+        const rubber = Math.max(-36, Math.min(36, (raw - next) * stepPx * 0.22));
+        stageRef.current.style.setProperty('--shelf-vel', vel.toFixed(3));
+        stageRef.current.style.setProperty('--shelf-rubber', `${rubber.toFixed(1)}px`);
+      }
       if (performance.parallax && stageRef.current) {
         const rect = stageRef.current.getBoundingClientRect();
         const px = Math.max(-1, Math.min(1, ((moveEvent.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1));
@@ -403,6 +435,7 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
 
     const onUp = () => {
       cleanup();
+      resetDragFx();
       if (!moved) return;
       suppressClickUntilRef.current = Date.now() + 360;
       const target = settleShelfIndex(positionRef.current, count, velocity);
@@ -489,6 +522,7 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
             className={`freq-shelf-view-btn ${!effectiveFlat ? 'is-active' : ''}`}
             aria-pressed={!effectiveFlat}
             disabled={reducedMotion}
+            title={reducedMotion ? 'Reduced motion is on. List view is used.' : 'Show the 3D cover shelf'}
             onClick={() => setListView(false)}
           >
             <Radio className="h-3.5 w-3.5" aria-hidden="true" /> 3D shelf
@@ -612,7 +646,7 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
         <>
           <div
             ref={stageRef}
-            className={`freq-shelf-stage ${performance.mode === 'full' && performance.reflection ? 'has-reflection' : ''} ${performance.parallax ? 'is-parallax' : ''}`}
+            className={`freq-shelf-stage ${performance.mode === 'full' && performance.reflection ? 'has-reflection' : ''} ${performance.parallax ? 'is-parallax' : ''} ${dragging ? 'is-dragging' : ''}`}
             style={{ '--shelf-card-w': `${cardWidth}px` } as React.CSSProperties}
             role="group"
             aria-label="Channel shelf. Use the left and right arrow keys to browse, and Enter to open the centre station."
@@ -652,6 +686,8 @@ const ChannelShelf: React.FC<ChannelShelfProps> = ({ stations, onTuneIn, signedI
                     aria-label={station.name}
                     aria-current={isCenter ? 'true' : undefined}
                     tabIndex={0}
+                    onPointerEnter={() => prefetchStationPage(station.id)}
+                    onFocus={() => prefetchStationPage(station.id)}
                     style={{
                       transform: `translate(-50%, -50%) translate3d(${transform.x.toFixed(2)}px, ${transform.y.toFixed(2)}px, ${transform.z.toFixed(2)}px) rotateY(${transform.rotateY.toFixed(2)}deg) scale(${transform.scale.toFixed(3)})`,
                       opacity: transform.opacity,

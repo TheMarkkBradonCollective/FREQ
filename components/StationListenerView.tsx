@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart2, Calendar, ChevronLeft, DollarSign, Heart, Maximize2, Pause, Play, RefreshCw, Users, Volume2, VolumeX } from 'lucide-react';
+import { BarChart2, Calendar, ChevronLeft, DollarSign, Headphones, Heart, Maximize2, Pause, Play, RefreshCw, Users, Volume2, VolumeX } from 'lucide-react';
 import type { ChatMessage, Station } from '../types';
 import AudioVisualizer from './AudioVisualizer';
 import ChatPanel from './ChatPanel';
@@ -77,6 +77,10 @@ import { publicStreamUrl } from '../shared/publicLinks';
 import { apiBase } from '../services/apiClient';
 import { isBundledListener } from '../lib/clientMode';
 import NowPlayingScreen from './NowPlayingScreen';
+import RollingNumber from './RollingNumber';
+import GlideDetails from './GlideDetails';
+import { showToast } from '../lib/toast';
+import { useGlide } from '../lib/useGlide';
 
 interface StationListenerViewProps {
   station: Station;
@@ -169,6 +173,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
     typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches ? 'ABOUT' : 'CHAT',
   );
   const [following, setFollowing] = useState(() => readFollows().includes(station.id));
+  const [heartPop, setHeartPop] = useState(0);
   const [stats, setStats] = useState<StationStats | null>(null);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -176,7 +181,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const [chatError, setChatError] = useState<ChatSendPrompt | null>(null);
   const [poll, setPoll] = useState(() => (localBeta ? freshLocalBetaPoll() : INITIAL_POLL));
   const [voted, setVoted] = useState<number | null>(null);
-  const [betaToast, setBetaToast] = useState('');
   const [liveResetKey, setLiveResetKey] = useState(0);
   const [pollOpen, setPollOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches);
 
@@ -645,8 +649,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   }, [nativePlayer, listenerOnAir, preStream, station.id]);
 
   const flashBetaToast = (text: string) => {
-    setBetaToast(text);
-    window.setTimeout(() => setBetaToast(''), 2200);
+    showToast(text);
   };
 
   useEffect(() => {
@@ -825,27 +828,52 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   };
 
   const onToggleFollow = async () => {
+    const before = following;
+    const next = !before;
+    const applyLocal = (value: boolean) => {
+      const saved = new Set(readFollows());
+      if (value) saved.add(station.id);
+      else saved.delete(station.id);
+      writeFollows([...saved]);
+      setFollowing(value);
+      setStats((current) => (current ? { ...current, following: value } : current));
+    };
     if (!user) {
       if (!interact()) return;
-      const next = toggleFollow(station.id);
+      toggleFollow(station.id);
       setFollowing(next);
       setStats((current) => (current ? { ...current, following: next } : current));
-      flashBetaToast(next ? 'Following. You will see this station in Following.' : 'Unfollowed.');
+      showToast(next ? 'Following. You will see this station in Following.' : 'Unfollowed.', {
+        action: { label: 'Undo', run: () => applyLocal(before) },
+      });
       return;
     }
-    const next = !following;
     setFollowing(next);
     saveLocalFollow(station.id, next);
-    flashBetaToast(next ? 'Following. You will see this station in Following.' : 'Unfollowed.');
+    const undo = () => {
+      setFollowing(before);
+      saveLocalFollow(station.id, before);
+      showToast(before ? 'Following again.' : 'Unfollowed.');
+      void followStation(station.id, before)
+        .then((result) => {
+          setFollowing(result.following);
+          saveLocalFollow(station.id, result.following);
+          setStats((current) => (current ? { ...current, followers: result.followers, following: result.following } : current));
+        })
+        .catch(() => undefined);
+    };
+    showToast(next ? 'Following. You will see this station in Following.' : 'Unfollowed.', {
+      action: { label: 'Undo', run: undo },
+    });
     try {
       const result = await followStation(station.id, next);
       setFollowing(result.following);
       saveLocalFollow(station.id, result.following);
       setStats((current) => (current ? { ...current, followers: result.followers, following: result.following } : current));
     } catch (e) {
-      setFollowing(!next);
-      saveLocalFollow(station.id, !next);
-      flashBetaToast(e instanceof Error ? e.message : 'Could not save follow. Try again.');
+      setFollowing(before);
+      saveLocalFollow(station.id, before);
+      showToast(e instanceof Error ? e.message : 'Could not save follow. Try again.', { tone: 'error' });
     }
   };
 
@@ -869,7 +897,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   const sendTip = () => {
     if (!interact()) return;
-    flashBetaToast(localBeta ? 'Tip sent (test only — no payment, not saved).' : 'Tips are not turned on for this station yet. Try sharing it instead.');
+    flashBetaToast(localBeta ? 'Tip sent (test only, no payment, not saved).' : 'Tips are not turned on for this station yet. Try sharing it instead.');
   };
 
   const showTab = (id: Tab) => {
@@ -893,6 +921,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
   const tabs = allTabs.filter((item) => showTab(item.id));
 
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? 'LIVE');
+  const tabGlide = useGlide<HTMLDivElement>(activeTab, 'underline');
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-tw-bg md:flex-row">
@@ -979,13 +1008,14 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
             <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2">
               <span
-                className={`rounded-full px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide ${listenerOnAir ? 'freq-live-badge' : preStream ? 'bg-freq-electric text-black' : 'bg-black/70 text-tw-muted'}`}
+                key={listenerOnAir ? 'live' : preStream ? 'pre' : 'off'}
+                className={`freq-badge-pop rounded-full px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide ${listenerOnAir ? 'freq-live-badge' : preStream ? 'bg-freq-electric text-black' : 'bg-black/70 text-tw-muted'}`}
               >
                 {listenerOnAir ? BROADCAST.onAir : preStream ? BROADCAST.preStream : BROADCAST.offAirChannel}
               </span>
               <span className="flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">
-                <i className="freq-live-dot" />
-                {compact(station.listeners)} listening
+                {listenerOnAir ? <i className="freq-live-dot" /> : <Headphones className="h-3.5 w-3.5" aria-hidden="true" />}
+                <RollingNumber value={compact(station.listeners)} ariaLabel={`${compact(station.listeners)} listening`} /> listening
               </span>
               {(listenerOnAir || station.teamLive) && (
                 <span className="max-w-[70vw] truncate rounded-full border border-freq-neon/40 bg-black/75 px-2.5 py-1 text-xs font-bold text-[#dbe6d3] backdrop-blur" title="Who is on air right now">
@@ -1059,7 +1089,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               <span className="ml-auto flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-white">
                 {listenerOnAir ? (
                   <>
-                    <i className="h-2 w-2 animate-pulse rounded-full bg-tw-live" /> {BROADCAST.onAir}
+                    <i className="h-2 w-2 rounded-full bg-tw-live" /> {BROADCAST.onAir}
                   </>
                 ) : (
                   preStream ? BROADCAST.preStream : BROADCAST.offAirChannel
@@ -1142,11 +1172,14 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => void onToggleFollow()}
               aria-pressed={following}
+              onClick={() => {
+                setHeartPop((value) => value + 1);
+                void onToggleFollow();
+              }}
               className={`flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
             >
-              <Heart className={`h-4 w-4 ${following ? 'fill-current text-freq-live' : ''}`} />
+              <Heart key={heartPop} className={`freq-heart-pop h-4 w-4 ${following ? 'fill-current text-freq-live' : ''}`} />
               {following ? 'Following' : 'Follow'}
               {typeof stats?.followers === 'number' && <span className="font-mono text-xs opacity-80">{stats.followers}</span>}
             </button>
@@ -1172,19 +1205,27 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           />
         )}
 
-        <div className="tw-scroll flex shrink-0 overflow-x-auto border-b border-tw-border px-2 md:gap-1 md:px-4 lg:gap-1 lg:px-6">
+        <div
+          ref={tabGlide.ref}
+          className="tw-scroll relative flex shrink-0 overflow-x-auto border-b border-tw-border px-2 md:gap-1 md:px-4 lg:gap-1 lg:px-6"
+          role="tablist"
+          aria-label="Station sections"
+        >
+          <span aria-hidden="true" className="freq-glide freq-glide-underline" style={tabGlide.style} data-ready={tabGlide.ready} />
           {tabs.map((item) => (
             <button
               key={item.id}
               type="button"
+              role="tab"
+              aria-selected={activeTab === item.id}
+              data-glide-active={activeTab === item.id}
               onClick={() => setTab(item.id)}
-              className={`relative whitespace-nowrap px-4 py-3 text-sm font-semibold ${item.hideOnDesktop ? 'md:hidden' : ''} ${
+              className={`relative z-10 whitespace-nowrap px-4 py-3 text-sm font-semibold ${item.hideOnDesktop ? 'md:hidden' : ''} ${
                 activeTab === item.id ? 'text-tw-purple-l' : 'text-tw-muted hover:text-tw-text'
               }`}
             >
               {item.label}
               {item.dot && <i className="absolute right-2 top-2.5 h-2 w-2 rounded-full bg-tw-live" />}
-              {activeTab === item.id && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded bg-tw-purple" />}
             </button>
           ))}
         </div>
@@ -1295,12 +1336,11 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             <div className="mx-auto max-w-6xl space-y-4 px-4 pb-8 pt-4 md:px-6">
               <ChannelTeamPanel stationId={station.id} channelName={station.name} />
               <HostSongRequests stationId={station.id} />
-              <details className="rounded-lg border border-tw-border bg-tw-card px-3 py-2">
-                <summary className="cursor-pointer text-xs font-bold text-tw-text">Co-host invite links (older flow)</summary>
+              <GlideDetails className="rounded-lg border border-tw-border bg-tw-card px-3 py-2" summary="Co-host invite links (older flow)">
                 <div className="mt-3">
                   <StationOwnerCohosts stationId={station.id} />
                 </div>
-              </details>
+              </GlideDetails>
             </div>
           )}
 
@@ -1315,11 +1355,14 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
               </p>
               <button
                 type="button"
-                onClick={() => void onToggleFollow()}
+                onClick={() => {
+                  setHeartPop((value) => value + 1);
+                  void onToggleFollow();
+                }}
                 aria-pressed={following}
                 className={`mt-4 flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${following ? 'border border-freq-neon/60 bg-freq-neon/10 text-freq-neon' : 'bg-tw-purple text-black hover:bg-tw-purple-hover'}`}
               >
-                <Heart className={`h-4 w-4 ${following ? 'fill-current text-freq-live' : ''}`} />
+                <Heart key={heartPop} className={`freq-heart-pop h-4 w-4 ${following ? 'fill-current text-freq-live' : ''}`} />
                 {following ? 'Following' : 'Follow station'}
               </button>
             </div>
@@ -1331,11 +1374,6 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
       <aside className="hidden h-full w-[250px] shrink-0 border-l border-black md:flex lg:w-[300px] xl:w-[340px]">
         <ChatPanel messages={displayMessages} user={user} onSend={send} onNeedSignIn={onNeedSignIn} pinned={pollCard} className="w-full" guestChat={localStudio && !cloudChat} error={chatError} />
       </aside>
-      )}
-      {betaToast && (
-        <div role="status" className="fixed bottom-20 left-1/2 z-[80] -translate-x-1/2 whitespace-nowrap rounded-full border border-freq-neon/40 bg-[#2a3725] px-4 py-2 text-xs font-bold text-freq-neon shadow-xl lg:bottom-8">
-          {betaToast}
-        </div>
       )}
       {nowPlayingOpen && (
         <NowPlayingScreen

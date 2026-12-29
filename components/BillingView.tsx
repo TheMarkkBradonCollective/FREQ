@@ -39,13 +39,9 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
     setBusyPlan(planId);
     setPlanError('');
     try {
-      await updateBilling({
-        planId,
-        planLabel: plan.name,
-        status: planId === 'free' ? 'active' : 'trialing',
-        renewsAt: planId === 'free' ? null : new Date(Date.now() + 30 * 86400000).toISOString(),
-        paymentMethodLast4: planId === 'free' ? null : '4242',
-      });
+      // Send only the plan id. The server owns the label and status, and FREQ
+      // does not store a card number or fake a payment method here.
+      await updateBilling({ planId });
       await refreshUser();
     } catch (err) {
       setPlanError(err instanceof Error ? err.message : 'Could not save that plan. Try again.');
@@ -70,6 +66,7 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
           <p className="text-xs font-mono text-tw-text uppercase">Current plan</p>
           <p className="text-xl font-bold text-white">{user.billing.planLabel}</p>
           <p className="text-sm text-tw-text capitalize">Status: {user.billing.status.replace('_', ' ')}</p>
+          <p className="mt-1 text-xs text-tw-muted">No card is charged in FREQ yet. Changing a plan only saves it on your account.</p>
         </div>
         {user.billing.paymentMethodLast4 && (
           <div className="flex items-center gap-2 text-tw-text">
@@ -95,11 +92,13 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
               ))}
             </ul>
             <button
+              type="button"
               onClick={() => selectPlan(plan.id)}
               disabled={user.billing.planId === plan.id || Boolean(busyPlan)}
-              className="w-full py-2 text-sm font-bold rounded-lg border border-tw-border hover:border-freq-neon disabled:opacity-50"
+              title={user.billing.planId === plan.id ? 'This is your current plan' : `Switch to ${plan.name}`}
+              className="w-full py-2 text-sm font-bold rounded-lg border border-tw-border hover:border-freq-neon disabled:opacity-60"
             >
-              {busyPlan === plan.id ? 'Saving…' : user.billing.planId === plan.id ? 'Current' : 'Select'}
+              {busyPlan === plan.id ? 'Saving plan…' : user.billing.planId === plan.id ? 'Current plan' : `Choose ${plan.name}`}
             </button>
           </div>
         ))}
@@ -119,7 +118,7 @@ const BillingView: React.FC<BillingViewProps> = ({ onBack, onNavigate }) => {
       </button>
 
       <p className="text-[11px] text-tw-muted mt-6">
-        Plan changes are saved to your billing row. Card charging still needs a payment provider.
+        Plan changes are saved to your account. FREQ does not take card payments yet, so no charge is made and no card details are stored.
       </p>
     </div>
   );

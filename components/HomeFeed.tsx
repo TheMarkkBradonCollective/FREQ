@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
 import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
@@ -16,6 +16,9 @@ import { isLocalNetworkStation } from '../lib/listenerCatalog';
 import { dedupeStations } from '../shared/stationList';
 import ListenerSkeleton from './ListenerSkeleton';
 import ChannelShelf from './ChannelShelf';
+import { useFlip } from '../lib/useFlip';
+import { matchesSearch } from '../shared/search';
+import { prefersReducedMotion } from '../lib/craft';
 
 const bundledShell = isBundledListener();
 
@@ -63,13 +66,24 @@ const Section: React.FC<{ title: string; children: React.ReactNode; action?: Rea
   </section>
 );
 
-const Grid: React.FC<{ stations: Station[]; onTuneIn: (station: Station) => void }> = ({ stations, onTuneIn }) => (
-  <div className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-    {stations.map((station) => (
-      <StationCard key={station.id} station={station} onClick={() => onTuneIn(station)} />
-    ))}
-  </div>
-);
+const Grid: React.FC<{ stations: Station[]; onTuneIn: (station: Station) => void }> = ({ stations, onTuneIn }) => {
+  const gridRef = useRef<HTMLDivElement>(null);
+  useFlip<HTMLDivElement>(gridRef, stations.map((station) => station.id).join('|'));
+  return (
+    <div ref={gridRef} className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      {stations.map((station, index) => (
+        <div
+          key={station.id}
+          data-flip-id={station.id}
+          data-reveal
+          style={{ '--reveal-i': Math.min(index, 8) } as React.CSSProperties}
+        >
+          <StationCard station={station} onClick={() => onTuneIn(station)} />
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const CategoryGrid: React.FC<{ active: string | null; stations: Station[]; onPick: (name: string | null) => void }> = ({ active, stations, onPick }) => (
   <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8">
@@ -169,8 +183,8 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
   }
 
   if (tab === 'SEARCH') {
-    const q = query.trim().toLowerCase();
-    const results = q ? uniqueStations.filter((s) => [s.name, s.host, s.genre, s.description].some((field) => field.toLowerCase().includes(q))) : [];
+    const q = query.trim();
+    const results = q ? uniqueStations.filter((s) => matchesSearch([s.name, s.host, s.genre, s.description, s.currentTrack], q)) : [];
     return (
       <div className="h-full min-h-0 overflow-y-auto p-4 sm:p-6">
         <h1 className="mb-4 text-2xl font-bold text-tw-text">
@@ -181,7 +195,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
             <PrimaryButton onClick={onBrowse}>Browse all stations</PrimaryButton>
           </Empty>
         ) : results.length === 0 ? (
-          <Empty icon={SearchX} title="No stations found" body="Check the spelling or try a genre like house, lofi, or talk.">
+          <Empty icon={SearchX} title="No stations found" body="Check the spelling or try another word, like house, lofi, or talk. Small typos are fine.">
             <SecondaryButton onClick={onBrowse}>Browse all stations</SecondaryButton>
           </Empty>
         ) : (
@@ -226,7 +240,7 @@ const HomeFeed: React.FC<HomeFeedProps> = ({
     const pickCategory = (name: string | null) => {
       onCategory(name);
       if (typeof window !== 'undefined' && window.innerWidth < 768) {
-        window.setTimeout(() => document.getElementById('browse-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+        window.setTimeout(() => document.getElementById('browse-results')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }), 50);
       }
     };
     return (

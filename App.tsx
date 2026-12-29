@@ -38,6 +38,7 @@ import { buildListenerHomeCatalog, isLocalNetworkStation } from './lib/listenerC
 import { servedByStudioWifi } from './lib/hostBase';
 import { useOnline } from './lib/useOnline';
 import CohostConsole from './components/CohostConsole';
+import { showToast } from './lib/toast';
 import {
   claimCohostInvite,
   peekInvite,
@@ -94,6 +95,41 @@ const App: React.FC = () => {
   const listenBackView = useRef<AppView>(AppView.HOME);
   const currentViewRef = useRef(currentView);
   currentViewRef.current = currentView;
+  const mainRef = useRef<HTMLElement>(null);
+  const scrollMemory = useRef<Partial<Record<AppView, number>>>({});
+  const lastViewRef = useRef<AppView>(currentView);
+  const prevCatalogRef = useRef(catalogState);
+  const [handoff, setHandoff] = useState(false);
+
+  // Skeleton handoff: when the first catalog lands, fade the real home in.
+  useEffect(() => {
+    if (prevCatalogRef.current === 'loading' && catalogState === 'ready') {
+      setHandoff(true);
+      const timer = window.setTimeout(() => setHandoff(false), 420);
+      prevCatalogRef.current = catalogState;
+      return () => window.clearTimeout(timer);
+    }
+    prevCatalogRef.current = catalogState;
+    return undefined;
+  }, [catalogState]);
+
+  // Preserve the scroll position of each page when moving back and forward.
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const previousView = lastViewRef.current;
+    if (previousView === currentView) return;
+    scrollMemory.current[previousView] = main.scrollTop;
+    lastViewRef.current = currentView;
+    const saved = scrollMemory.current[currentView] ?? 0;
+    window.requestAnimationFrame(() => {
+      if (mainRef.current) mainRef.current.scrollTop = saved;
+    });
+  }, [currentView]);
+
+  useEffect(() => {
+    if (currentView === AppView.LISTEN && mainRef.current) mainRef.current.scrollTop = 0;
+  }, [activeStation?.id, currentView]);
 
   // FREQ co-host invite links (?station=<id>&cohost=<token>) open the co-host console that controls the desk.
   const initialParamsRef = useRef(new URLSearchParams(window.location.search));
@@ -383,7 +419,10 @@ const App: React.FC = () => {
   );
 
   const handleMarkAllRead = () => {
+    if (!notifications.some((n) => !n.read)) return;
+    const before = notifications;
     setNotifications(notifications.map((n) => ({ ...n, read: true })));
+    showToast('All alerts marked read.', { action: { label: 'Undo', run: () => setNotifications(before) } });
   };
 
   const enterApp = useCallback(() => {
@@ -471,7 +510,7 @@ const App: React.FC = () => {
 
   return (
     <div
-      className="h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans animate-fade-in relative flex flex-col selection:bg-freq-neon selection:text-black"
+      className="h-dvh overflow-hidden bg-tw-bg text-tw-text font-sans relative flex flex-col selection:bg-freq-neon selection:text-black"
     >
       <div className="freq-aurora" aria-hidden="true" />
       {cohostInviteToken && !user && !authLoading && currentView !== AppView.AUTH && (
@@ -525,7 +564,7 @@ const App: React.FC = () => {
       )}
       {!online && (
         <div className="freq-offline relative z-20 px-4 py-2 text-center text-xs font-bold">
-          You are offline — showing saved stations. Listening and your page come back when the network does.
+          You are offline. Showing saved stations. Listening and your page come back when the network does.
         </div>
       )}
       {!isBackendConfigured() && !bundledListener && (
@@ -566,7 +605,8 @@ const App: React.FC = () => {
         />
       )}
       <main
-        className="tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 md:pb-0"
+        ref={mainRef}
+        className={`tw-scroll flex-1 min-w-0 min-h-0 flex flex-col relative overflow-y-auto overflow-x-hidden pb-14 md:pb-0 ${handoff ? 'freq-handoff' : ''}`}
         {...(bundledListener ? pull.handlers : {})}
       >
         {bundledListener && currentView !== AppView.LISTEN && currentView !== AppView.AUTH && (

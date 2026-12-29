@@ -1,13 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, Radio } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, Radio } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { EmailConfirmationRequired } from '../services/authService';
-import { MIN_PASSWORD_LENGTH, PASSWORD_MIN_ERROR, PASSWORD_MIN_HINT, PASSWORD_MIN_PLACEHOLDER } from '../shared/passwordRules';
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  PASSWORD_MIN_ERROR,
+  passwordRules,
+} from '../shared/passwordRules';
+import { ACCOUNT_EMAIL_RE } from '../shared/accountValidation';
+import FreqField from './FreqField';
+import { useGlide } from '../lib/useGlide';
 
 interface AuthViewProps {
   onClose: () => void;
   initialMode?: 'signin' | 'signup';
 }
+
+type FieldKey = 'name' | 'email' | 'password' | 'consent';
 
 const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) => {
   const { signIn, signUp, backendReady } = useAuth();
@@ -16,26 +26,56 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const glide = useGlide<HTMLDivElement>(mode);
 
   useEffect(() => {
     setMode(initialMode);
     setError('');
     setNotice('');
+    setTouched({});
+    setSubmitted(false);
+    setDone(false);
+    setAgreed(false);
+    setShowPassword(false);
   }, [initialMode]);
 
   const switchMode = (next: 'signin' | 'signup') => {
     setMode(next);
     setError('');
     setNotice('');
+    setSubmitted(false);
+    setDone(false);
+    setTouched({});
   };
+
+  const emailClean = email.trim();
+  const emailError = !emailClean
+    ? 'Enter your email.'
+    : !ACCOUNT_EMAIL_RE.test(emailClean)
+      ? 'Enter a valid email, like you@example.com.'
+      : '';
+  const nameError = mode === 'signup' && !displayName.trim()
+    ? 'Enter a display name so listeners know who you are.'
+    : '';
+  const passwordError = mode === 'signup' && password.length < MIN_PASSWORD_LENGTH ? PASSWORD_MIN_ERROR : '';
+  const consentError = mode === 'signup' && !agreed
+    ? 'Tick the box to agree to the Terms of Use and Privacy Policy.'
+    : '';
+  const showError = (key: FieldKey, message: string) => (submitted || touched[key] ? message : '');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setNotice('');
+    setSubmitted(true);
+    setDone(false);
     if (!backendReady) {
       setError('Log in is not available right now. You can still listen without an account.');
       return;
@@ -48,13 +88,27 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
       setError(PASSWORD_MIN_ERROR);
       return;
     }
+    if (mode === 'signup' && password.length > MAX_PASSWORD_LENGTH) {
+      setError(`Use ${MAX_PASSWORD_LENGTH} characters or fewer for your password.`);
+      return;
+    }
+    if (mode === 'signup' && !agreed) {
+      setError(consentError);
+      return;
+    }
+    if (emailError) {
+      setError(emailError);
+      return;
+    }
     setBusy(true);
     try {
       if (mode === 'signup') {
-        await signUp(email.trim(), password, displayName.trim());
+        await signUp(emailClean, password, displayName.trim());
       } else {
-        await signIn(email.trim(), password);
+        await signIn(emailClean, password);
       }
+      setDone(true);
+      await new Promise((resolve) => window.setTimeout(resolve, 340));
       onClose();
     } catch (err) {
       if (err instanceof EmailConfirmationRequired) {
@@ -67,9 +121,23 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
     }
   };
 
+  const passwordHint = mode === 'signup' ? (
+    <ul className="space-y-1" aria-live="polite">
+      {passwordRules(password).map((rule) => (
+        <li key={rule.id} className={`flex items-center gap-1.5 ${rule.ok ? 'text-[#adc899]' : 'text-tw-muted'}`}>
+          {rule.ok
+            ? <Check className="freq-check-draw h-3 w-3" aria-hidden="true" />
+            : <span className="inline-block h-3 w-3 rounded-full border border-current" aria-hidden="true" />}
+          <span>{rule.label}</span>
+          <span className="sr-only">{rule.ok ? 'met' : 'not met yet'}</span>
+        </li>
+      ))}
+      <li className="text-tw-muted">Letters, numbers and symbols are all fine.</li>
+    </ul>
+  ) : 'Passwords are case sensitive.';
+
   return (
     <div className="relative flex min-h-[calc(100vh-64px)] items-center justify-center p-6 pb-24 md:pb-8">
-      <div className="freq-aurora" aria-hidden="true" />
       <div className="freq-glass relative z-10 w-full max-w-md rounded-3xl p-8">
         <div className="mb-6 flex items-center gap-2.5">
           <span className="freq-nav-icon"><Radio className="h-5 w-5" /></span>
@@ -84,16 +152,23 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
         <p className="mb-6 text-sm leading-relaxed text-tw-muted">
           {mode === 'signin'
             ? 'Log in to follow stations, chat and react. You can always listen without an account.'
-            : 'One account for listening, chat and song requests. Radio only — no video.'}
+            : 'One account for listening, chat and song requests. Radio only. No video.'}
         </p>
 
-        <div className="mb-6 flex gap-1 rounded-full border border-white/10 bg-black/40 p-1" role="tablist" aria-label="Account options">
+        <div
+          ref={glide.ref}
+          className="relative mb-6 flex gap-1 rounded-full border border-white/10 bg-black/40 p-1"
+          role="tablist"
+          aria-label="Account options"
+        >
+          <span aria-hidden="true" className="freq-glide" style={glide.style} data-ready={glide.ready} />
           <button
             type="button"
             role="tab"
             aria-selected={mode === 'signin'}
+            data-glide-active={mode === 'signin'}
             onClick={() => switchMode('signin')}
-            className={`flex-1 rounded-full py-2 text-sm font-bold transition ${mode === 'signin' ? 'bg-tw-purple text-black' : 'text-tw-muted hover:text-white'}`}
+            className={`relative z-10 flex-1 rounded-full py-2 text-sm font-bold transition-colors ${mode === 'signin' ? 'text-black' : 'text-tw-muted hover:text-white'}`}
           >
             Log in
           </button>
@@ -101,78 +176,109 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
             type="button"
             role="tab"
             aria-selected={mode === 'signup'}
+            data-glide-active={mode === 'signup'}
             onClick={() => switchMode('signup')}
-            className={`flex-1 rounded-full py-2 text-sm font-bold transition ${mode === 'signup' ? 'bg-tw-purple text-black' : 'text-tw-muted hover:text-white'}`}
+            className={`relative z-10 flex-1 rounded-full py-2 text-sm font-bold transition-colors ${mode === 'signup' ? 'text-black' : 'text-tw-muted hover:text-white'}`}
           >
             Sign up
           </button>
         </div>
 
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} noValidate className="space-y-4">
           {mode === 'signup' && (
-            <div>
-              <label htmlFor="auth-display-name" className="mb-1 block text-xs font-bold uppercase tracking-wide text-tw-muted">Display name</label>
-              <input
-                id="auth-display-name"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="How listeners see you"
-                className="w-full rounded-xl border border-white/10 bg-black/50 p-3 text-white outline-none transition placeholder:text-tw-muted/60 focus:border-freq-neon"
-                autoComplete="name"
-                required
-              />
-            </div>
-          )}
-          <div>
-            <label htmlFor="auth-email" className="mb-1 block text-xs font-bold uppercase tracking-wide text-tw-muted">Email</label>
-            <input
-              id="auth-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="w-full rounded-xl border border-white/10 bg-black/50 p-3 text-white outline-none transition placeholder:text-tw-muted/60 focus:border-freq-neon"
-              autoComplete="email"
-              required
+            <FreqField
+              id="auth-display-name"
+              label="Display name"
+              value={displayName}
+              onChange={setDisplayName}
+              autoComplete="name"
+              maxLength={60}
+              error={showError('name', nameError)}
+              hint="How listeners see you."
+              onBlur={() => setTouched((current) => ({ ...current, name: true }))}
             />
-          </div>
-          <div>
-            <label htmlFor="auth-password" className="mb-1 block text-xs font-bold uppercase tracking-wide text-tw-muted">Password</label>
-            <div className="relative">
-              <input
-                id="auth-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'signup' ? PASSWORD_MIN_PLACEHOLDER : 'Your password'}
-                className="w-full rounded-xl border border-white/10 bg-black/50 p-3 pr-12 text-white outline-none transition placeholder:text-tw-muted/60 focus:border-freq-neon"
-                required
-                minLength={mode === 'signup' ? MIN_PASSWORD_LENGTH : undefined}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                aria-describedby="auth-password-hint"
-              />
+          )}
+          <FreqField
+            id="auth-email"
+            label="Email"
+            type="email"
+            value={email}
+            onChange={setEmail}
+            autoComplete="email"
+            error={showError('email', emailError)}
+            onBlur={() => setTouched((current) => ({ ...current, email: true }))}
+          />
+          <FreqField
+            id="auth-password"
+            label="Password"
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            onChange={setPassword}
+            maxLength={MAX_PASSWORD_LENGTH}
+            minLength={mode === 'signup' ? MIN_PASSWORD_LENGTH : undefined}
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+            error={showError('password', passwordError)}
+            hint={passwordHint}
+            onBlur={() => setTouched((current) => ({ ...current, password: true }))}
+            rightSlot={(
               <button
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 title={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-tw-muted hover:bg-white/5 hover:text-white"
+                className="grid h-8 w-8 place-items-center rounded-lg text-tw-muted hover:bg-white/5 hover:text-white"
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showPassword
+                  ? <EyeOff key="off" className="freq-icon-swap h-4 w-4" />
+                  : <Eye key="on" className="freq-icon-swap h-4 w-4" />}
               </button>
+            )}
+          />
+          {mode === 'signup' && (
+            <div>
+              <label htmlFor="auth-consent" className="flex items-start gap-2 text-xs leading-relaxed text-tw-muted">
+                <input
+                  id="auth-consent"
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(event) => {
+                    setAgreed(event.target.checked);
+                    setTouched((current) => ({ ...current, consent: true }));
+                  }}
+                  aria-invalid={showError('consent', consentError) ? true : undefined}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#8fae7b]"
+                />
+                <span>
+                  I agree to the{' '}
+                  <a href="/terms" target="_blank" rel="noreferrer" className="font-bold text-freq-neon underline">Terms of Use</a>
+                  {' '}and the{' '}
+                  <a href="/privacy" target="_blank" rel="noreferrer" className="font-bold text-freq-neon underline">Privacy Policy</a>.
+                </span>
+              </label>
+              {showError('consent', consentError) && (
+                <p role="alert" className="freq-field-error">{showError('consent', consentError)}</p>
+              )}
             </div>
-            <p id="auth-password-hint" className="mt-1 text-xs text-tw-muted">
-              {mode === 'signup' ? PASSWORD_MIN_HINT : 'Passwords are case sensitive.'}
-            </p>
-          </div>
+          )}
           {notice && <p role="status" className="rounded-lg border border-freq-neon/30 bg-freq-neon/10 px-3 py-2 text-sm text-freq-neon">{notice}</p>}
           {error && <p role="alert" className="rounded-lg border border-freq-alert/30 bg-freq-alert/10 px-3 py-2 text-sm text-freq-alert">{error}</p>}
           <button
             type="submit"
-            disabled={busy}
-            className="w-full rounded-full freq-orb py-3 text-sm font-black uppercase tracking-wide disabled:opacity-50"
+            disabled={busy || done}
+            data-magnetic
+            className="freq-orb flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-black uppercase tracking-wide disabled:opacity-60"
           >
-            {busy ? 'Please wait…' : mode === 'signin' ? 'Log in' : 'Create account'}
+            {done ? (
+              <>
+                <Check className="freq-check-draw h-4 w-4" aria-hidden="true" />
+                {mode === 'signin' ? 'Logged in' : 'Account created'}
+              </>
+            ) : busy ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                {mode === 'signin' ? 'Logging in…' : 'Creating account…'}
+              </>
+            ) : mode === 'signin' ? 'Log in' : 'Create account'}
           </button>
         </form>
 

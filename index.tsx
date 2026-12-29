@@ -3,15 +3,19 @@ import ReactDOM from 'react-dom/client';
 import './styles.css';
 import App from './App';
 import DeskPage from './components/DeskPage';
+import LegalPage, { type LegalKind } from './components/LegalPage';
+import ToastStack from './components/ToastStack';
 import FreqMark from './components/FreqMark';
 import { AuthProvider } from './context/AuthContext';
 import { installFreqTheme } from './shared/freqTheme';
 import { initInstallPromptCapture, registerFreqServiceWorker } from './lib/pwa';
 import { isBundledListener } from './lib/clientMode';
+import { installCraft } from './lib/craft';
 
 installFreqTheme();
 initInstallPromptCapture();
 registerFreqServiceWorker();
+installCraft();
 // Scoped polish for the Android listener app only; the website keeps its own look.
 if (isBundledListener()) document.documentElement.classList.add('freq-listener');
 
@@ -20,11 +24,18 @@ if (!rootElement) {
   throw new Error('Could not find root element to mount to');
 }
 
-const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/';
+const cleanPath = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
 // /desk is the installable FREQ Studio DJ/host desk for Chromebook: no account, no network needed.
 const isDeskRoute = cleanPath === '/desk';
 const isKnownAppRoute = cleanPath === '/' || cleanPath === '/index.html';
-const isNotFoundRoute = !isDeskRoute && !isKnownAppRoute;
+const legalKind: LegalKind | null = cleanPath === '/privacy'
+  ? 'privacy'
+  : cleanPath === '/terms'
+    ? 'terms'
+    : cleanPath === '/cookies'
+      ? 'cookies'
+      : null;
+const isNotFoundRoute = !isDeskRoute && !isKnownAppRoute && !legalKind;
 
 const NotFoundPage: React.FC = () => (
   <div className="flex min-h-screen flex-col items-center justify-center bg-freq-black px-6 text-center text-white">
@@ -46,12 +57,18 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     {isDeskRoute ? (
-      <DeskPage />
+      <>
+        <DeskPage />
+        <ToastStack />
+      </>
+    ) : legalKind ? (
+      <LegalPage kind={legalKind} />
     ) : isNotFoundRoute ? (
       <NotFoundPage />
     ) : (
       <AuthProvider>
         <App />
+        <ToastStack />
       </AuthProvider>
     )}
   </React.StrictMode>,

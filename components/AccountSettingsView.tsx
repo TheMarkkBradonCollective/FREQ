@@ -1,12 +1,16 @@
 import React, { useRef, useState } from 'react';
-import { ArrowLeft, Save, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, Save, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { resetPassword, updateUser } from '../services/authService';
+import { ACCOUNT_EMAIL_RE } from '../shared/accountValidation';
+import FreqField from './FreqField';
 import HostingPanel from './HostingPanel';
 
 interface AccountSettingsViewProps {
   onBack: () => void;
 }
+
+type FieldKey = 'handle' | 'name' | 'email';
 
 const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => {
   const { user, refreshUser } = useAuth();
@@ -17,28 +21,54 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
   const [saving, setSaving] = useState(false);
   const [resetNote, setResetNote] = useState('');
   const [saveError, setSaveError] = useState('');
+  const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
   const saveRef = useRef(false);
 
   if (!user) return null;
 
+  const cleanHandle = handle.trim().toLowerCase().replace(/^@+/, '');
+  const handleError = !cleanHandle
+    ? 'Enter a handle.'
+    : !/^[a-z0-9_]{3,20}$/.test(cleanHandle)
+      ? 'Handle must be 3 to 20 letters, numbers or underscores.'
+      : '';
+  const nameError = !displayName.trim()
+    ? 'Enter a display name.'
+    : displayName.trim().length > 60
+      ? 'Display name must be 60 characters or fewer.'
+      : '';
+  const emailClean = email.trim();
+  const emailError = !emailClean
+    ? 'Enter your email.'
+    : !ACCOUNT_EMAIL_RE.test(emailClean)
+      ? 'Enter a valid email, like you@example.com.'
+      : '';
+  const showError = (key: FieldKey, message: string) => (submitted || touched[key] ? message : '');
+
   const handleSave = async () => {
     if (saving || saveRef.current) return;
-    saveRef.current = true;
     setSaveError('');
+    setSubmitted(true);
     const clean = handle.trim().toLowerCase().replace(/^@+/, '');
     if (!/^[a-z0-9_]{3,20}$/.test(clean)) {
       setSaveError('Handle must be 3 to 20 letters, numbers or _.');
       return;
     }
+    if (nameError || emailError) {
+      setSaveError(nameError || emailError);
+      return;
+    }
+    saveRef.current = true;
     setSaving(true);
     try {
-      await updateUser({ displayName: displayName.trim(), handle: clean, email: email.trim() });
+      await updateUser({ displayName: displayName.trim(), handle: clean, email: emailClean });
       setHandle(clean);
-      await refreshUser();
       setSaved(true);
+      await refreshUser();
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not save.');
+      setSaveError(err instanceof Error ? err.message : 'Could not save. Check your connection and try again.');
     } finally {
       saveRef.current = false;
       setSaving(false);
@@ -46,58 +76,58 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
   };
 
   return (
-    <div className="p-6 max-w-2xl mx-auto pb-24 animate-fade-in">
-      <button onClick={onBack} className="flex items-center gap-2 text-tw-text hover:text-white mb-6">
-        <ArrowLeft className="w-5 h-5" /> Back
+    <div className="mx-auto max-w-2xl p-6 pb-24">
+      <button type="button" onClick={onBack} className="mb-6 flex items-center gap-2 text-tw-text hover:text-white">
+        <ArrowLeft className="h-5 w-5" /> Back
       </button>
-      <h1 className="text-3xl font-black tracking-tighter mb-2">Settings</h1>
-      <p className="text-tw-text text-sm mb-8">Profile, login and hosting for your FREQ account.</p>
+      <h1 className="mb-2 text-3xl font-black tracking-tighter">Settings</h1>
+      <p className="mb-8 text-sm text-tw-text">Profile, login and hosting for your FREQ account.</p>
 
       <HostingPanel />
 
-      <div className="bg-tw-card border border-tw-border rounded-xl p-6 space-y-4">
-        <div className="flex items-center gap-4 mb-4">
-          <div className="w-16 h-16 rounded-full bg-tw-hover flex items-center justify-center">
-            <User className="w-8 h-8 text-tw-text" />
+      <div className="space-y-4 rounded-xl border border-tw-border bg-tw-card p-6">
+        <div className="mb-4 flex items-center gap-4">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-tw-hover">
+            <User className="h-8 w-8 text-tw-text" />
           </div>
           <div>
             <p className="font-mono text-xs text-tw-text">@{user.handle}</p>
             <p className="text-xs text-tw-muted">Member since {new Date(user.createdAt).toLocaleDateString()}</p>
           </div>
         </div>
+        <FreqField
+          id="settings-handle"
+          label="Handle"
+          value={handle}
+          onChange={(value) => setHandle(value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20))}
+          autoComplete="username"
+          error={showError('handle', handleError)}
+          hint={`3 to 20 letters, numbers or _. Your profile link uses @${cleanHandle || user.handle}.`}
+          onBlur={() => setTouched((current) => ({ ...current, handle: true }))}
+        />
+        <FreqField
+          id="settings-display-name"
+          label="Display name"
+          value={displayName}
+          onChange={setDisplayName}
+          autoComplete="name"
+          maxLength={60}
+          error={showError('name', nameError)}
+          onBlur={() => setTouched((current) => ({ ...current, name: true }))}
+        />
+        <FreqField
+          id="settings-email"
+          label="Email"
+          type="email"
+          value={email}
+          onChange={setEmail}
+          autoComplete="email"
+          error={showError('email', emailError)}
+          hint="We use this email only for your account and sign-in."
+          onBlur={() => setTouched((current) => ({ ...current, email: true }))}
+        />
         <div>
-          <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Handle</label>
-          <div className="flex items-center gap-1">
-            <span className="text-tw-text">@</span>
-            <input
-              value={handle}
-              onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-              maxLength={20}
-              placeholder="your_handle"
-              className="w-full bg-black border border-tw-border rounded-lg p-3 text-white focus:border-freq-neon outline-none"
-            />
-          </div>
-          <p className="mt-1 text-xs text-tw-text">3 to 20 letters, numbers or _. Your profile link uses @{handle || user.handle}.</p>
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Display name</label>
-          <input
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            className="w-full bg-black border border-tw-border rounded-lg p-3 text-white focus:border-freq-neon outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Email</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full bg-black border border-tw-border rounded-lg p-3 text-white focus:border-freq-neon outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-tw-text mb-1 uppercase">Password</label>
+          <p className="freq-field-label-static">Password</p>
           <button
             type="button"
             className="text-sm font-bold text-freq-electric hover:underline"
@@ -113,17 +143,25 @@ const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({ onBack }) => 
           >
             Send password reset link
           </button>
-          {resetNote && <p className="text-xs text-tw-text mt-2">{resetNote}</p>}
+          {resetNote && <p role="status" className="mt-2 text-xs text-tw-text">{resetNote}</p>}
         </div>
-        {saveError && <p className="text-xs text-[#d6bcbc]" role="alert">{saveError}</p>}
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-2 px-6 py-2 bg-white text-black font-bold rounded-lg hover:bg-freq-neon disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" /> {saving ? 'Saving…' : saved ? 'Saved' : 'Save changes'}
-        </button>
+        <div className="freq-action-bar">
+          {saveError && <p className="text-xs text-[#d6bcbc]" role="alert">{saveError}</p>}
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving || saved}
+            className={`flex items-center gap-2 rounded-lg bg-white px-6 py-2 font-bold text-black hover:bg-freq-neon disabled:opacity-60 ${saved ? 'freq-pulse-confirm' : ''}`}
+          >
+            {saving ? (
+              <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Saving…</>
+            ) : saved ? (
+              <><CheckCircle2 className="freq-check-draw h-4 w-4" aria-hidden="true" /> Saved</>
+            ) : (
+              <><Save className="h-4 w-4" aria-hidden="true" /> Save changes</>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );
