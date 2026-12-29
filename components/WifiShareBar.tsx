@@ -31,7 +31,7 @@ const WifiShareBar: React.FC = () => {
   const link = publicStationShareUrl(stationId, typeof window !== 'undefined' ? window.location.origin : null);
 
   return (
-    <div className="border-b border-freq-neon/25 bg-gradient-to-r from-freq-neon/10 via-freq-electric/10 to-freq-hot/10 px-4 py-3 text-sm backdrop-blur">
+    <div className="border-b border-freq-neon/25 bg-freq-neon/10 px-4 py-3 text-sm">
       <div className="max-w-7xl mx-auto flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-2 text-white">
           <Wifi className="w-4 h-4 text-freq-neon" />

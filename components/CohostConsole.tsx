@@ -138,8 +138,8 @@ const DeckCard: React.FC<{
         <div className="truncate text-xs text-tw-muted">{deck.artist || (deck.hasTrack ? 'Owner Studio library' : 'Load a track below')}</div>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-tw-muted">
           <span className="text-freq-neon">{fmtTime(deck.positionSec)} / {fmtTime(deck.durationSec)}</span>
-          <span>{deck.bpm ? `${Math.round(deck.bpm * 10) / 10} BPM` : '— BPM'}</span>
-          <span>{deck.key || '— key'}</span>
+          <span>{deck.bpm ? `${Math.round(deck.bpm * 10) / 10} BPM` : 'BPM not set'}</span>
+          <span>{deck.key || 'Key not set'}</span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-freq-neon transition-[width] duration-300" style={{ width: `${deck.durationSec > 0 ? Math.min(100, (deck.positionSec / deck.durationSec) * 100) : 0}%` }} />
@@ -187,7 +187,7 @@ const DeckCard: React.FC<{
         <button type="button" disabled={blocked || isBusy} onClick={() => onCommand('deck.fx', { deck: id, on: !deck.fxOn })}
           className={`h-10 rounded-xl border px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${deck.fxOn ? 'border-freq-neon bg-freq-neon/15 text-freq-neon' : 'border-tw-border bg-tw-side text-tw-muted hover:text-tw-text'}`}
           aria-pressed={deck.fxOn}>
-          {deck.fxOn ? 'FX On — turn off' : 'FX Off — turn on'}
+          {deck.fxOn ? 'FX On (turn off)' : 'FX Off (turn on)'}
         </button>
         <div className="flex min-w-[180px] flex-1 items-center gap-1.5">
           <select
@@ -200,7 +200,7 @@ const DeckCard: React.FC<{
             <option value="">{library.length ? 'Choose a track from the owner library…' : 'No tracks in the owner library'}</option>
             {library.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.title}{item.artist ? ` — ${item.artist}` : ''}{item.bpm ? ` · ${Math.round(item.bpm)}` : ''}
+                {item.title}{item.artist ? ` by ${item.artist}` : ''}{item.bpm ? ` · ${Math.round(item.bpm)}` : ''}
               </option>
             ))}
           </select>

@@ -3,6 +3,7 @@ import { Mic2, PhoneOff, BarChart2, ListMusic, Music, Radio } from 'lucide-react
 import type { PublicLiveShow } from '../shared/liveShow';
 import { isLocalStudioSession, studioApiBase } from '../lib/hostBase';
 import { BROADCAST } from '../shared/broadcastLanguage';
+import { randomTokenHex } from '../shared/security';
 import {
   getEphemeralCallerId,
   getEphemeralCallerName,
@@ -15,11 +16,11 @@ function persistedCallerId() {
   try {
     const existing = sessionStorage.getItem(key);
     if (existing) return existing;
-    const next = `c_${crypto.randomUUID?.() ?? Math.random().toString(36).slice(2, 12)}`;
+    const next = `c_${crypto.randomUUID()}`;
     sessionStorage.setItem(key, next);
     return next;
   } catch {
-    return `c_${Math.random().toString(36).slice(2, 12)}`;
+    return `c_${randomTokenHex(6)}`;
   }
 }
 
@@ -180,7 +181,7 @@ const LiveShow: React.FC<LiveShowProps> = ({ onAvailability, onNeedSignIn, signe
           {BROADCAST.onAir} with the host
           {ephemeral && (
             <span className="rounded border border-tw-purple/40 bg-tw-purple/10 px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-tw-purple-l">
-              Local test — nothing saved
+              Local test, nothing saved
             </span>
           )}
         </div>

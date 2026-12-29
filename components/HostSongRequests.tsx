@@ -99,7 +99,7 @@ const HostSongRequests: React.FC<Props> = ({ stationId, onLoadTrack, showSwitch 
   };
 
   const trackLine = (request: SongRequest) =>
-    `${request.trackTitle}${request.trackArtist ? ` — ${request.trackArtist}` : ''}`;
+    `${request.trackTitle}${request.trackArtist ? ` by ${request.trackArtist}` : ''}`;
 
   return (
     <section className="rounded-lg border border-tw-border bg-black/30 p-3" aria-label="Song requests for the host">

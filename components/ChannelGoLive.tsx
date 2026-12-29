@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Headphones } from 'lucide-react';
+import { Headphones } from 'lucide-react';
 import type { Station } from '../types';
 import { dedupeStations } from '../shared/stationList';
 
@@ -45,9 +45,6 @@ export const LiveNowRow: React.FC<LiveNowRowProps> = ({ stations, onTuneIn }) =>
                 <span className="mt-1 flex items-center gap-1 text-[11px] font-bold text-freq-neon">
                   <Headphones className="h-3 w-3" /> {station.listeners} {station.listeners === 1 ? 'listener' : 'listeners'}
                 </span>
-              </span>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-freq-neon/15 text-freq-neon transition group-hover:bg-freq-neon group-hover:text-black">
-                <ArrowRight className="h-4 w-4" />
               </span>
             </button>
           ))}

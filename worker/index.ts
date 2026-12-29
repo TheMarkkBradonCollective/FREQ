@@ -9,6 +9,7 @@
  */
 import { onRequest } from '../functions/api/[[path]]';
 import { publicStreamUrl } from '../shared/publicLinks';
+import { sniffVisualType } from '../shared/security';
 
 type WorkerEnv = {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -296,6 +297,11 @@ export class LiveRelay {
     if (body.byteLength > MAX_VISUAL_BYTES) {
       return json({ error: 'The live visual is too big. Keep it under 12 MB.' }, 413);
     }
+    // Never trust the file extension or Content-Type header: check the real bytes.
+    const sniffed = sniffVisualType(body);
+    if (!sniffed || sniffed !== rawType) {
+      return json({ error: 'That file is not a real PNG, JPG, GIF, WebP, MP4 or WebM picture.' }, 415);
+    }
     const chunks = Math.ceil(body.byteLength / VISUAL_CHUNK_BYTES);
     const previous = this.visualMeta?.chunks ?? 0;
     try {
@@ -470,17 +476,21 @@ export class LiveRelay {
   }
 }
 
-async function accountAllowsIngest(request: Request, env: WorkerEnv, url: URL): Promise<boolean> {
+async function accountAllowsIngest(request: Request, env: WorkerEnv, url: URL, station: string): Promise<boolean> {
   if (env.RELAY_DEV === '1') return true;
   const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  if (!token) return false;
+  if (!token || !station) return false;
   try {
-    const check = new Request(new URL('/api/account', url).toString(), {
+    // The API checks that the signed-in account owns this station handle. A valid
+    // session alone is not enough: nobody can publish to another host's relay.
+    const check = new Request(new URL(`/api/station-relay-access?station=${encodeURIComponent(station)}`, url).toString(), {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` },
     });
     const res = await onRequest({ request: check, env });
-    return res.ok;
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => null)) as { allowed?: boolean } | null;
+    return data?.allowed === true;
   } catch {
     return false;
   }
@@ -541,7 +551,7 @@ async function handleRelay(request: Request, env: WorkerEnv, url: URL): Promise<
   // Studio sends the current song and controller activity while on air. The
   // listener page reads them from GET /api/stations (merged below).
   if (url.pathname === '/api/relay/show' && request.method === 'POST') {
-    if (!(await accountAllowsIngest(request, env, url))) {
+    if (!(await accountAllowsIngest(request, env, url, station))) {
       return json({ error: 'Sign in to publish show info.' }, 401);
     }
     let body: { currentTrack?: unknown; activity?: unknown } = {};
@@ -563,7 +573,7 @@ async function handleRelay(request: Request, env: WorkerEnv, url: URL): Promise<
       return stub.fetch('https://relay.internal/visual', { method: 'GET' });
     }
     if (request.method === 'POST' || request.method === 'DELETE') {
-      if (!(await accountAllowsIngest(request, env, url))) {
+      if (!(await accountAllowsIngest(request, env, url, station))) {
         return json({ error: 'Sign in to set a live visual.' }, 401);
       }
       if (request.method === 'DELETE') {
@@ -582,7 +592,7 @@ async function handleRelay(request: Request, env: WorkerEnv, url: URL): Promise<
   // New Studio path: start, then small chunk uploads, then end. Each request
   // has a complete body, so Cloudflare edge buffering does not stall the show.
   if (url.pathname === '/api/relay/ingest/start' && request.method === 'POST') {
-    if (!(await accountAllowsIngest(request, env, url))) {
+    if (!(await accountAllowsIngest(request, env, url, station))) {
       return json({ error: 'Sign in to FREQ Studio to go live on the web.' }, 401);
     }
     await stub.fetch('https://relay.internal/reset', { method: 'POST' });
@@ -615,7 +625,7 @@ async function handleRelay(request: Request, env: WorkerEnv, url: URL): Promise<
 
   // Legacy streaming ingest. Works in local dev; useful for tools and tests.
   if (url.pathname === '/api/relay/ingest' && request.method === 'POST') {
-    if (!(await accountAllowsIngest(request, env, url))) {
+    if (!(await accountAllowsIngest(request, env, url, station))) {
       return json({ error: 'Sign in to FREQ Studio to go live on the web.' }, 401);
     }
     return stub.fetch(`https://relay.internal/ingest?station=${encodeURIComponent(station)}`, {

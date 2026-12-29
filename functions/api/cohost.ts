@@ -48,6 +48,7 @@ import {
 } from '../../shared/songRequests.ts';
 import { teamDeckLockError, teamLiveNotice, teamPermissionFor, teamPublicFieldsForStation } from './team.ts';
 import { publicStreamUrl } from '../../shared/publicLinks.ts';
+import { hasThreeJwtParts, isValidJwtHeader } from '../../shared/security.ts';
 
 type Row = Record<string, any>;
 type Sql = any;
@@ -97,8 +98,10 @@ async function signCohostJwt(env: { JWT_SECRET: string }, claims: CohostClaims):
 }
 
 async function verifyCohostJwt(env: { JWT_SECRET: string }, token: string): Promise<CohostClaims | null> {
+  if (!env.JWT_SECRET || !hasThreeJwtParts(token)) return null;
   const [head, body, sig] = token.split('.');
-  if (!head || !body || !sig || !env.JWT_SECRET) return null;
+  // Pin the algorithm and type before the HMAC check (rejects alg none and RS256).
+  if (!isValidJwtHeader(head)) return null;
   try {
     const ok = await crypto.subtle.verify('HMAC', await hmacKey(env.JWT_SECRET), unb64u(sig), enc.encode(`${head}.${body}`));
     if (!ok) return null;
@@ -1133,6 +1136,9 @@ export async function handleCohostRequest(deps: CohostApiDeps): Promise<Response
     if (!station) throw new HttpError(404, 'Station not found.');
     if (!isSongRequestsEnabled(station.song_requests_enabled)) {
       throw new HttpError(403, 'Song requests are off for this channel.', 'requests_off');
+    }
+    if (!(await rateLimit(sql, `vote:${uid}`, 90, 60))) {
+      throw new HttpError(429, 'Slow down: too many votes. Try again in a minute.', 'rate_limited');
     }
     const requestId = String(body.requestId || '').trim();
     if (!UUID_RE.test(requestId)) throw new HttpError(400, 'A valid requestId is required.');

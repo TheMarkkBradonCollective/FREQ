@@ -1,3 +1,5 @@
+import { randomTokenHex } from './security.ts';
+
 /**
  * Durable DJ session model (FREQ 1.4.19).
  *
@@ -264,7 +266,7 @@ export function saveSession(
   const existing = cleanLibrary.sessions.find((item) => item.id === wantedId)
     ?? cleanLibrary.sessions.find((item) => item.name.toLowerCase() === wantedName.toLowerCase());
   const baseSession: SessionSnapshot = existing ?? {
-    id: wantedId || `session-${stamp.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: wantedId || `session-${stamp.toString(36)}-${randomTokenHex(2)}`,
     name: wantedName,
     updatedAt: 0,
     items: {},

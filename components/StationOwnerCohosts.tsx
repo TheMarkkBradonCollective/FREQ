@@ -9,9 +9,9 @@ import {
 import { roleLabel, type CohostRole } from '../shared/cohost';
 
 function when(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'Not yet';
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '—';
+  if (!Number.isFinite(date.getTime())) return 'Not yet';
   return date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
@@ -166,8 +166,8 @@ export const StationOwnerCohosts: React.FC<{ stationId: string }> = ({ stationId
         <label className="block">
           <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-tw-muted">Role</span>
           <select value={role} onChange={(event) => setRole(event.target.value as CohostRole)} className="h-10 w-full rounded-xl border border-tw-border bg-tw-bg px-2 text-xs text-tw-text focus:border-freq-neon focus:outline-none">
-            <option value="cohost">Co-host — decks, mix, FX, relay, chat moderation</option>
-            <option value="producer">Producer — read + chat only</option>
+            <option value="cohost">Co-host: decks, mix, FX, relay, chat moderation</option>
+            <option value="producer">Producer: read and chat only</option>
           </select>
         </label>
         <label className="block">
@@ -194,7 +194,7 @@ export const StationOwnerCohosts: React.FC<{ stationId: string }> = ({ stationId
 
       {link && (
         <div className="mt-3 rounded-xl border border-freq-neon/45 bg-freq-neon/10 p-3" role="status">
-          <div className="text-xs font-bold text-tw-text">Invite link ready — shown once, never your password or stream key.</div>
+          <div className="text-xs font-bold text-tw-text">Invite link ready. It is shown once and is never your password or stream key.</div>
           <div className="mt-2 flex flex-wrap gap-2">
             <input ref={linkRef} readOnly value={link} onFocus={(event) => event.currentTarget.select()} aria-label="Invite link"
               className="h-9 min-w-0 flex-1 rounded-lg border border-tw-border bg-tw-bg px-2 font-mono text-[11px] text-tw-text" />

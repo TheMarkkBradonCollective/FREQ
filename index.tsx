@@ -42,7 +42,7 @@ const legalKind: LegalKind | null = cleanPath === '/privacy'
 const isNotFoundRoute = route.route === 'not_found' && !legalKind;
 
 const NotFoundPage: React.FC = () => (
-  <div className="flex min-h-screen flex-col items-center justify-center bg-freq-black px-6 text-center text-white">
+  <div className="flex min-h-dvh flex-col items-center justify-center bg-freq-black px-6 text-center text-white">
     <div className="mb-5 grid h-20 w-20 place-items-center rounded-2xl border border-tw-border bg-tw-card">
       <FreqMark size={56} />
     </div>

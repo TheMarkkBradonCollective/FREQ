@@ -11,18 +11,9 @@ interface NotificationsPanelProps {
 const NotificationsPanel: React.FC<NotificationsPanelProps> = ({ notifications, onClose, onMarkAllRead }) => {
   const getIcon = (type: AppNotification['type']) => {
     switch (type) {
-      case 'LIVE': return <Radio className="w-4 h-4 text-freq-alert animate-pulse" />;
+      case 'LIVE': return <Radio className="w-4 h-4 text-freq-alert" />;
       case 'REMINDER': return <Calendar className="w-4 h-4 text-freq-electric" />;
       case 'ANNOUNCEMENT': return <Megaphone className="w-4 h-4 text-freq-neon" />;
-    }
-  };
-
-  const getBorderColor = (type: AppNotification['type']) => {
-    switch (type) {
-      case 'LIVE': return 'border-l-freq-alert';
-      case 'REMINDER': return 'border-l-freq-electric';
-      case 'ANNOUNCEMENT': return 'border-l-freq-neon';
-      default: return 'border-l-zinc-700';
     }
   };
 
@@ -60,7 +51,7 @@ const NotificationsPanel: React.FC<NotificationsPanelProps> = ({ notifications, 
             {notifications.map((notification) => (
               <div 
                 key={notification.id} 
-                className={`p-4 hover:bg-tw-hover transition-colors cursor-pointer border-l-4 ${getBorderColor(notification.type)} ${notification.read ? 'opacity-60' : 'bg-white/5'}`}
+                className={`p-4 hover:bg-tw-hover transition-colors cursor-pointer ${notification.read ? 'opacity-60' : 'bg-white/5'}`}
               >
                 <div className="flex items-start gap-3">
                   <div className="mt-1 p-1.5 rounded-full bg-black border border-tw-border">

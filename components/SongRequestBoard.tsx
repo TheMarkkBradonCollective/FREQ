@@ -15,6 +15,8 @@ import {
 } from '../services/songRequestService';
 import HoldButton from './HoldButton';
 import RetryButton from './RetryButton';
+import AvatarFan from './AvatarFan';
+import SwipeRow from './SwipeRow';
 import { prefersReducedMotion } from '../lib/craft';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -203,7 +205,16 @@ const SongRequestBoard: React.FC<Props> = ({
           <h3 className="freq-panel-title flex items-center gap-2">
             <ListMusic className="h-4 w-4 text-freq-neon" /> Song requests
           </h3>
-          <span className="freq-panel-note">ranked by votes</span>
+          <div className="flex min-w-0 items-center gap-2">
+            {board && board.requests.length > 1 && (
+              <AvatarFan
+                label={`${board.requests.length} asked`}
+                max={4}
+                people={board.requests.map((request) => ({ id: request.id, name: request.requesterName, role: request.trackTitle }))}
+              />
+            )}
+            <span className="freq-panel-note">ranked by votes</span>
+          </div>
         </div>
       )}
 
@@ -239,8 +250,55 @@ const SongRequestBoard: React.FC<Props> = ({
                     data-testid="song-request-row"
                     data-request-id={request.id}
                     data-score={request.score}
-                    className="flex flex-wrap items-start gap-3 px-3 py-3 sm:px-4"
+                    className="freq-request-row"
                   >
+                    <SwipeRow
+                      width={board.canManage ? 156 : 124}
+                      actionsLabel={`Swipe actions for ${request.trackTitle}`}
+                      actions={board.canManage ? (
+                        <div className="flex h-full flex-col items-stretch justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleResolve(request, 'accept')}
+                            disabled={anyBusy}
+                            aria-label={`Accept ${request.trackTitle}`}
+                            className="flex h-8 items-center justify-center gap-1 rounded bg-freq-neon px-2 text-[11px] font-bold text-black disabled:opacity-50"
+                          >
+                            {busyResolve === `accept:${request.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} Accept
+                          </button>
+                          <HoldButton
+                            disabled={anyBusy}
+                            label={`Press and hold to confirm: Dismiss ${request.trackTitle}`}
+                            className="flex h-8 items-center justify-center gap-1 rounded border border-freq-alert/50 px-2 text-[11px] font-bold text-[#e2b7b7] disabled:opacity-50"
+                            onConfirm={() => void handleResolve(request, 'dismiss')}
+                          >
+                            {busyResolve === `dismiss:${request.id}` ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <X className="h-3 w-3" aria-hidden="true" />} Dismiss
+                          </HoldButton>
+                        </div>
+                      ) : (
+                        <div className="flex h-full items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleVote(request, 1)}
+                            disabled={!askSignIn && anyBusy}
+                            aria-label={`Upvote ${request.trackTitle}`}
+                            className="grid h-10 w-11 place-items-center rounded-md border border-freq-neon/50 bg-freq-neon/10 text-freq-neon"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleVote(request, -1)}
+                            disabled={!askSignIn && anyBusy}
+                            aria-label={`Downvote ${request.trackTitle}`}
+                            className="grid h-10 w-11 place-items-center rounded-md border border-tw-border text-tw-muted"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    >
+                    <div className="flex flex-wrap items-start gap-3 px-3 py-3 sm:px-4">
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -312,6 +370,8 @@ const SongRequestBoard: React.FC<Props> = ({
                     )}
                     {voting && <span className="sr-only">Saving vote…</span>}
                     {resolving && <span className="sr-only">Updating request…</span>}
+                    </div>
+                    </SwipeRow>
                   </li>
                 );
               })}

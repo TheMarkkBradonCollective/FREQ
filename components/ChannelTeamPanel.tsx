@@ -6,6 +6,7 @@ import {
   type InviteRole,
   type TeamRole,
 } from '../shared/channelTeam';
+import AvatarFan from './AvatarFan';
 import {
   cancelTeamInvite,
   fetchChannelTeam,
@@ -134,6 +135,15 @@ const ChannelTeamPanel: React.FC<ChannelTeamPanelProps> = ({ stationId, channelN
             <span className="ml-1 rounded border border-tw-border px-1 text-[9px] font-semibold uppercase tracking-wide text-tw-muted">{team.me.roleLabel}</span>
             {team.onAirName ? ` · On air: ${team.onAirName}` : ''}
           </p>
+          <AvatarFan
+            className="mt-2"
+            label={`${team.members.length} on the team`}
+            people={team.members.map((member) => ({
+              id: member.userId,
+              name: member.displayName || member.handle,
+              role: member.roleLabel,
+            }))}
+          />
         </div>
         <button type="button" onClick={() => void load()} className="freq-btn text-xs">Refresh</button>
       </header>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Play, Radio } from 'lucide-react';
+import { Play } from 'lucide-react';
 import type { Station } from '../types';
 import { compact } from '../lib/format';
 import DecodeText from './DecodeText';
@@ -21,12 +21,8 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
 
   return (
     <section className="freq-glass relative mb-9 overflow-hidden rounded-3xl p-6 sm:p-9">
-      <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-freq-electric/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -left-16 h-72 w-72 rounded-full bg-freq-neon/15 blur-3xl" />
       <div className="relative z-10">
-        <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/40 px-3 py-1 text-[10.5px] font-extrabold uppercase tracking-[0.2em] text-freq-neon">
-          <Radio className="h-3.5 w-3.5" /> Radio, live · no video
-        </p>
+        <p className="mb-3 text-xs font-bold text-freq-neon">Live radio, no video</p>
         <h1 className="text-4xl font-black leading-[0.95] tracking-tighter text-white sm:text-5xl xl:text-6xl">
           <DecodeText text="Own the air." />
           <span className="block text-freq-neon">
@@ -48,8 +44,8 @@ const FreqHero: React.FC<FreqHeroProps> = ({ stations, signedIn, onBrowse, onTun
             <Play className="h-4 w-4 fill-current" /> {featured ? 'Listen live' : 'Browse stations'}
           </button>
           {!signedIn && (
-            <button type="button" onClick={onSignIn} className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-5 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
-              Log in <ArrowRight className="h-4 w-4" />
+            <button type="button" onClick={onSignIn} className="inline-flex h-11 items-center rounded-full border border-white/15 bg-white/5 px-5 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
+              Log in
             </button>
           )}
         </div>

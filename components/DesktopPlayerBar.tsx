@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import type { Station } from '../types';
 import { stationThumb } from '../lib/stationArt';
 import { compact } from '../lib/format';
@@ -87,7 +87,7 @@ const DesktopPlayerBar: React.FC<DesktopPlayerBarProps> = ({ station, onOpen, on
               onClick={onBrowse}
               className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 text-xs font-bold text-white transition hover:border-freq-neon"
             >
-              Browse stations <ArrowRight className="h-3.5 w-3.5" />
+              Browse stations
             </button>
           )}
         </div>
@@ -140,7 +140,7 @@ const DesktopPlayerBar: React.FC<DesktopPlayerBarProps> = ({ station, onOpen, on
         onClick={() => onOpen(station)}
         className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-tw-purple px-4 text-xs font-black text-black transition hover:bg-tw-purple-hover"
       >
-        Open station <ArrowRight className="h-3.5 w-3.5" />
+        Open station
       </button>
     </div>
   );

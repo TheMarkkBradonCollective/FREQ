@@ -441,7 +441,7 @@ const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) 
       </div>
 
       {api.supportMessage ? (
-        <p className="border-l-2 border-freq-neon pl-2 text-[11px] leading-relaxed text-tw-text/85">{api.supportMessage}</p>
+        <p className="rounded border border-freq-neon/35 px-2 py-1 text-[11px] leading-relaxed text-tw-text/85">{api.supportMessage}</p>
       ) : !api.signedIn ? (
         signInBox
       ) : !api.authChecked || (api.channelsLoading && api.channels.length === 0) ? (
@@ -450,7 +450,7 @@ const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) 
         <>
           {api.channelError ? (
             <div className="flex flex-wrap items-center gap-2">
-              <p className="border-l-2 border-freq-neon pl-2 text-[11px] leading-relaxed text-tw-text/85">
+              <p className="rounded border border-freq-neon/35 px-2 py-1 text-[11px] leading-relaxed text-tw-text/85">
                 Could not load your channels. Check your connection, then try again.
               </p>
               <button type="button" onClick={() => void api.refreshChannels()} className="freq-btn px-3 py-1.5 text-xs">
@@ -567,7 +567,7 @@ const DeskLivePanel: React.FC<Props> = ({ api, bridgeInfo, onLoadSongRequest }) 
             )}
             <span className="text-[11px] text-tw-muted">
               {!online
-                ? 'Offline — Go Live waits for the network. Local mixing and set prep still work.'
+                ? 'Offline. Go Live waits for the network. Local mixing and set prep still work.'
                 : live
                   ? `On air on ${selected?.name ?? ''}`
                   : connecting

@@ -137,7 +137,7 @@ const AuthView: React.FC<AuthViewProps> = ({ onClose, initialMode = 'signin' }) 
   ) : 'Passwords are case sensitive.';
 
   return (
-    <div className="relative flex min-h-[calc(100vh-64px)] items-center justify-center p-6 pb-24 md:pb-8">
+    <div className="relative flex min-h-[calc(100dvh-64px)] items-center justify-center p-6 pb-24 md:pb-8">
       <div className="freq-glass relative z-10 w-full max-w-md rounded-3xl p-8">
         <div className="mb-6 flex items-center gap-2.5">
           <span className="freq-nav-icon"><Radio className="h-5 w-5" /></span>

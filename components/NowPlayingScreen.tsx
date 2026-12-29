@@ -193,7 +193,7 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({
               )
             ) : (
               <p className="mt-1.5 text-center text-base font-semibold text-[#9aa394]">
-                {station.isLive ? 'Live stream — the host has not posted a track.' : 'No track posted.'}
+                {station.isLive ? 'Live stream. The host has not posted a track.' : 'No track posted.'}
               </p>
             )}
           </div>

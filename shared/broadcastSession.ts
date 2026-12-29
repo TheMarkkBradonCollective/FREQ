@@ -59,19 +59,19 @@ const EXTENDED_DESKS = new Set(['broadcast', 'digital']);
 
 export function makeConnectKey(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let key = '';
-  for (let i = 0; i < 6; i += 1) key += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return key;
+  // 32 letters divides 256 evenly, so each character has the same chance.
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return [...bytes].map((value) => alphabet[value % alphabet.length]).join('');
 }
 
 export function makeStationId(): string {
   const cryptoObj = globalThis.crypto;
   if (cryptoObj && typeof cryptoObj.randomUUID === 'function') return cryptoObj.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
-    const rand = Math.floor(Math.random() * 16);
-    const value = char === 'x' ? rand : (rand & 0x3) | 0x8;
-    return value.toString(16);
-  });
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export function normalizeHandle(value: string): string {

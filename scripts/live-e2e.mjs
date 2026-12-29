@@ -1,29 +1,25 @@
 // Live end-to-end check against the deployed Worker using Studio's chunk protocol:
-// signup test account -> stream real MP3 in chunks -> publish station -> fetch station JSON ->
-// listen over HTTPS -> decode audio -> go off air -> confirm live clears and stream is gone.
+// stream real MP3 in chunks -> publish station -> fetch station JSON -> listen over HTTPS ->
+// decode audio -> go off air -> confirm live clears and stream is gone.
+// Needs an approved host account that owns the station handle:
+//   RELAY_TOKEN=<session token> STATION=<relay key> node scripts/live-e2e.mjs
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 
 const FF = process.env.FFMPEG || 'ffmpeg';
-const BASE = 'https://freq.themarkkbrandoncollective.workers.dev';
+const BASE = process.env.BASE || 'https://freq.themarkkbrandoncollective.workers.dev';
 const stamp = Date.now().toString(36);
-const email = `relay-e2e-${stamp}@example.com`;
-const password = `Pass-${stamp}-12345`;
-const handle = `e2e${stamp}`.slice(0, 20);
+const token = process.env.RELAY_TOKEN || '';
+const handle = process.env.STATION || '';
+if (!token || !handle) {
+  console.error('Set RELAY_TOKEN (approved host session) and STATION (owned station relay key).');
+  process.exit(1);
+}
+const email = '';
+const userId = '';
 const outFile = `/tmp/freq-live-e2e-${stamp}.mp3`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const signup = await fetch(`${BASE}/api/auth/signup`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ email, password, displayName: 'E2E Test' }),
-});
-const signupBody = await signup.json();
-console.log('signup:', signup.status, signupBody.user?.id ? 'ok' : JSON.stringify(signupBody));
-if (!signup.ok) process.exit(1);
-const token = signupBody.token;
-const userId = signupBody.user.id;
-console.log('handle:', handle, 'userId:', userId);
+console.log('handle:', handle);
 fs.writeFileSync('/tmp/freq-live-e2e-result.json', JSON.stringify({ ok: false, email, userId, handle }));
 const auth = { Authorization: `Bearer ${token}` };
 

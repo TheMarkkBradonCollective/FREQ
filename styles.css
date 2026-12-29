@@ -1566,3 +1566,158 @@ html.freq-craft img.freq-img-in[data-loaded="1"] { filter: none; }
   .freq-shelf-stage.is-dragging .freq-shelf-card.is-center .freq-shelf-art { rotate: none !important; }
 }
 
+/* =====================================================================
+   FREQ craft layer 2 (Lists H, I, J, M, N, Q): avatar fan, swipe rows,
+   masked reveals, blur icon swaps, slashed zeros and typography calm-down.
+   ===================================================================== */
+
+/* F5: grouped avatar control. Overlapped by default; fans out in an arc on
+   hover, keyboard focus or tap. All tones stay in the green/charcoal hue. */
+.freq-avatar-fan { display: inline-flex; max-width: 100%; min-width: 0; }
+.freq-avatar-fan-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 2px 4px;
+  border-radius: 999px;
+  text-align: left;
+}
+.freq-avatar-fan-stack { display: inline-flex; align-items: center; flex: none; }
+.freq-avatar-fan-item {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -8px;
+  border-radius: 999px;
+  border: 2px solid #0b0d0b;
+  background: #1c241d;
+  color: #dbe6d3;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  z-index: calc(10 - var(--fan-i, 0));
+  transform-origin: 50% 100%;
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), margin-left 0.28s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.freq-avatar-fan-item:first-child { margin-left: 0; }
+.freq-avatar-fan-item[data-tone="0"] { background: #243021; color: #cfe0c3; }
+.freq-avatar-fan-item[data-tone="1"] { background: #1d2a26; color: #bcd6cb; }
+.freq-avatar-fan-item[data-tone="2"] { background: #2a2f1f; color: #d6dfb8; }
+.freq-avatar-fan-item[data-tone="3"] { background: #1c241d; color: #a9c79a; }
+.freq-avatar-fan:hover .freq-avatar-fan-item,
+.freq-avatar-fan:focus-within .freq-avatar-fan-item,
+.freq-avatar-fan.is-open .freq-avatar-fan-item {
+  margin-left: 2px;
+  transform: translateX(calc((var(--fan-i, 0) - (var(--fan-n, 1) - 1) / 2) * 4px))
+    translateY(calc((var(--fan-i, 0) - (var(--fan-n, 1) - 1) / 2) * -1.5px))
+    rotate(calc((var(--fan-i, 0) - (var(--fan-n, 1) - 1) / 2) * 6deg));
+}
+.freq-avatar-fan-more { flex: none; font-size: 11px; font-weight: 800; color: #9aa394; }
+.freq-avatar-fan-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9aa394;
+}
+
+/* F7: mobile swipe rows with trailing actions. */
+.freq-swipe-row {
+  position: relative;
+  overflow: hidden;
+  background: #121612;
+  touch-action: pan-y;
+  border-radius: 8px;
+}
+.freq-swipe-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--swipe-w, 136px);
+  padding: 6px 8px;
+  background: #171c17;
+  border-left: 1px solid #252c24;
+}
+.freq-swipe-front {
+  position: relative;
+  z-index: 1;
+  background: inherit;
+  transform: translateX(0);
+  transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.freq-swipe-row.is-open .freq-swipe-front { transform: translateX(calc(var(--swipe-w, 136px) * -1)); }
+.freq-swipe-row.is-dragging .freq-swipe-front { transition: none; }
+.freq-request-row { background: #121612; }
+
+/* H3: icon swaps crossfade with a soft blur. */
+.freq-icon-swap { animation-name: freqIconSwapBlur; }
+@keyframes freqIconSwapBlur {
+  from { opacity: 0; scale: 0.72; rotate: -10deg; filter: blur(2.5px); }
+  to { opacity: 1; scale: 1; rotate: 0deg; filter: blur(0); }
+}
+
+/* H5: scroll reveal through a clip mask instead of a slide. */
+html.freq-craft [data-reveal] {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(0 0 100% 0);
+  transition: clip-path 0.46s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: calc(var(--reveal-i, 0) * 45ms);
+}
+html.freq-craft [data-reveal].is-visible { clip-path: inset(0 0 0 0); }
+
+/* I10: everyday UI enters with a strong ease out, no bounce. The mobile
+   share sheet keeps its spring as the fun moment. */
+.freq-toast { animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (min-width: 768px) {
+  .freq-share-pop { animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1) !important; }
+}
+
+/* Q7: slashed zeros in code, times, counters and ids. */
+.font-mono, code, kbd, samp, pre, time, .freq-roll, .freq-chart-rank, .tabular-nums {
+  font-feature-settings: 'zero' 1;
+  font-variant-numeric: slashed-zero tabular-nums;
+}
+
+/* N17: calm letter spacing on headings (was squeezed). */
+.tracking-tighter { letter-spacing: -0.02em !important; }
+
+/* Q13: small labels stay readable at 11px instead of 9-10px. */
+.freq-panel-note { font-size: 11px; }
+
+/* S2: phone tab bar floats as a pill above the bottom edge, with room for it. */
+@media (max-width: 767px) {
+  html.freq-craft .freq-tabbar {
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    border: 1px solid #2d362b;
+    border-radius: 999px;
+    background: #121612;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+  }
+  html.freq-craft .freq-tabbar > div { border-radius: 999px; }
+  html.freq-craft main.tw-scroll { padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.freq-craft [data-reveal] { clip-path: none !important; }
+  .freq-avatar-fan-item,
+  .freq-swipe-front { transition: none !important; }
+  .freq-avatar-fan:hover .freq-avatar-fan-item,
+  .freq-avatar-fan:focus-within .freq-avatar-fan-item,
+  .freq-avatar-fan.is-open .freq-avatar-fan-item { transform: none !important; margin-left: -8px; }
+  .freq-avatar-fan-item:first-child { margin-left: 0; }
+}
+
+

@@ -195,7 +195,7 @@ const StaffConsoleView: React.FC<StaffConsoleViewProps> = ({ onBack }) => {
                       {entry.handle ? `@${entry.handle} · ` : ''}{entry.email}
                     </p>
                     <p className="mt-1 text-[11px] text-tw-muted">
-                      Asked {entry.requestedAt ? new Date(entry.requestedAt).toLocaleDateString() : '—'}
+                      Asked {entry.requestedAt ? new Date(entry.requestedAt).toLocaleDateString() : 'not yet'}
                     </p>
                   </div>
                   {entry.status === 'pending' ? (

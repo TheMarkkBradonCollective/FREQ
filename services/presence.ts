@@ -15,10 +15,12 @@ let currentListenerId = '';
 /** One stable id per page load; each open player counts as one listener. */
 export function getListenerId(): string {
   if (!currentListenerId) {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
     const random =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
-        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        : `${Date.now().toString(36)}-${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
     currentListenerId = `l_${random}`;
   }
   return currentListenerId;

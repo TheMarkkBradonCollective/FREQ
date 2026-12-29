@@ -194,7 +194,7 @@ const DeskLibraryPanel: React.FC<Props> = ({ api, onLoad, onRemove, onClear }) =
       </div>
 
       {api.notice && (
-        <p className="border-l-2 border-freq-neon pl-2 text-[11px] leading-relaxed text-tw-text/85">{api.notice}</p>
+        <p className="rounded border border-freq-neon/35 px-2 py-1 text-[11px] leading-relaxed text-tw-text/85">{api.notice}</p>
       )}
 
       <div
@@ -262,8 +262,8 @@ const DeskLibraryPanel: React.FC<Props> = ({ api, onLoad, onRemove, onClear }) =
         <ul className="max-h-[420px] divide-y divide-tw-border/60 overflow-y-auto pr-0.5 lg:max-h-[360px]">
           {visible.map((track) => {
             const analysing = !track.analysed && api.analysisSupported;
-            const bpmText = track.bpm ? `${track.bpm.toFixed(1)} BPM` : analysing ? 'BPM …' : 'BPM —';
-            const keyText = track.key ? `${track.key}${track.keyName ? ` ${track.keyName}` : ''}` : analysing ? 'Key …' : 'Key —';
+            const bpmText = track.bpm ? `${track.bpm.toFixed(1)} BPM` : analysing ? 'BPM …' : 'No BPM';
+            const keyText = track.key ? `${track.key}${track.keyName ? ` ${track.keyName}` : ''}` : analysing ? 'Key …' : 'No key';
             const loud = formatLoudness(track.loudnessDb);
             return (
               <li key={track.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-3">

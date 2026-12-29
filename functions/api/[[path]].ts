@@ -19,7 +19,14 @@ import { ensureTeamSchema, handleTeamRequest, teamPublicFieldsForStation } from 
 import { ensureStudioSessionSchema, handleStudioSessionRequest } from './studioSessions';
 import { isPublicHost, publicStationShareUrl, publicStreamUrl, safeStoredStreamUrl } from '../../shared/publicLinks';
 import { validateAccountPatch } from '../../shared/accountValidation';
-import { MIN_PASSWORD_LENGTH } from '../../shared/passwordRules';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../../shared/passwordRules';
+import {
+  MAX_JSON_BODY_CHARS,
+  hasThreeJwtParts,
+  isValidJwtHeader,
+  normalizeIdentity,
+  parseJsonBody,
+} from '../../shared/security';
 
 interface Env { DATABASE_URL: string; JWT_SECRET: string; CORS_ORIGIN?: string }
 type Ctx = { request: Request; env: Env };
@@ -100,8 +107,11 @@ async function createSession(sql: Sql, env: Env, userId: string, email: string) 
 
 async function sessionUser(sql: Sql, req: Request, env: Env): Promise<string> {
   const auth = req.headers.get('Authorization') || '';
-  const [head, body, sig] = auth.startsWith('Bearer ') ? auth.slice(7).split('.') : [];
-  if (!head || !body || !sig) throw new HttpError(401, 'Not signed in', 'not_signed_in');
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token || !hasThreeJwtParts(token)) throw new HttpError(401, 'Not signed in', 'not_signed_in');
+  const [head, body, sig] = token.split('.');
+  // Pin the JWT algorithm: reject alg none, RS256 or a missing typ before checking the HMAC.
+  if (!isValidJwtHeader(head)) throw new HttpError(401, 'Invalid session', 'session_revoked');
   let ok = false;
   try {
     ok = await crypto.subtle.verify('HMAC', await hmacKey(env.JWT_SECRET), unb64u(sig), enc.encode(`${head}.${body}`));
@@ -186,9 +196,25 @@ async function staffRank(sql: Sql, id: string) {
 }
 
 const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
 async function readBody<T>(req: Request): Promise<T> {
-  try { return (await req.json()) as T; } catch { return {} as T; }
+  // One strict way to read JSON: cap the size, then parse with prototype keys removed.
+  const declared = Number(req.headers.get('Content-Length') || 0);
+  if (Number.isFinite(declared) && declared > MAX_JSON_BODY_CHARS) return {} as T;
+  try {
+    const text = await req.text();
+    const parsed = parseJsonBody<T>(text);
+    return parsed && typeof parsed === 'object' ? parsed : ({} as T);
+  } catch {
+    return {} as T;
+  }
 }
 
 // ------------------------------------------------------------------ listening history / charts
@@ -321,7 +347,8 @@ async function uniqueRelayKey(sql: Sql, base: string): Promise<string> {
     if (!clash.length) return key;
     key = `${base}_${i + 2}`;
   }
-  return `${base}_${Math.random().toString(36).slice(2, 6)}`;
+  const suffix = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 6);
+  return `${base}_${suffix}`;
 }
 
 let historySchemaReady = false;
@@ -502,11 +529,18 @@ async function handle(req: Request, env: Env): Promise<Response> {
   }
 
   if (path === '/auth/signup' && m === 'POST') {
+    if (cohostReady) {
+      const ip = req.headers.get('CF-Connecting-IP') || 'local';
+      if (!(await rateLimit(sql, `signup:${ip}`, 10, 600))) {
+        throw new HttpError(429, 'Too many sign-up attempts. Wait a few minutes and try again.', 'rate_limited');
+      }
+    }
     const b = await readBody<{ email?: string; password?: string; displayName?: string }>(req);
-    const email = (b.email ?? '').trim().toLowerCase();
-    const password = b.password ?? '';
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Enter a valid email.');
+    const email = normalizeIdentity(b.email, 254);
+    const password = typeof b.password === 'string' ? b.password : '';
+    if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Enter a valid email.');
     if (password.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+    if (password.length > MAX_PASSWORD_LENGTH) throw new HttpError(400, `Use ${MAX_PASSWORD_LENGTH} characters or fewer for your password.`);
     const base = (email.split('@')[0] || 'user').replace(/[^a-z0-9_]/g, '').slice(0, 20) || 'user';
     let handle = base;
     for (let i = 0; i < 8; i++) {
@@ -517,7 +551,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const mount = `/live/${handle}.mp3`;
     const streamKey = `sk_${[...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
     const hash = await hashPassword(password);
-    const display = (b.displayName ?? '').trim() || handle;
+    const display = normalizeIdentity(b.displayName, 60, false).replace(/\s+/g, ' ') || handle;
     const id = crypto.randomUUID();
     try {
       await sql.transaction([
@@ -536,7 +570,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
 
   if (path === '/auth/signin' && m === 'POST') {
     const b = await readBody<{ email?: string; password?: string }>(req);
-    const email = (b.email ?? '').trim().toLowerCase();
+    const email = normalizeIdentity(b.email, 254);
+    const password = typeof b.password === 'string' ? b.password.slice(0, MAX_PASSWORD_LENGTH) : '';
     if (cohostReady) {
       const ip = req.headers.get('CF-Connecting-IP') || 'local';
       if (!(await rateLimit(sql, `signin:${ip}`, 30, 600))) {
@@ -544,7 +579,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       }
     }
     const rows = (await sql`select id, password_hash from users where email = ${email}`) as Row[];
-    if (!rows[0] || !(await verifyPassword(b.password ?? '', rows[0].password_hash))) {
+    if (!rows[0] || !(await verifyPassword(password, rows[0].password_hash))) {
       throw new HttpError(401, 'Wrong email or password.');
     }
     return json({ token: await createSession(sql, env, rows[0].id, email), user: await readAccount(sql, rows[0].id, url.origin) });
@@ -722,6 +757,16 @@ async function handle(req: Request, env: Env): Promise<Response> {
   // Everything below needs a session (only the newest active session row is valid).
   const uid = await sessionUser(sql, req, env);
 
+  // Relay access: only the account that owns this station handle may publish or set its visual.
+  if (path === '/station-relay-access' && m === 'GET') {
+    const station = normalizeIdentity(url.searchParams.get('station'), 80);
+    if (!station) throw new HttpError(400, 'Missing station.');
+    const rows = (await sql`select id from stations
+      where owner_id = ${uid} and lower(coalesce(nullif(relay_key, ''), host_name)) = ${station} limit 1`) as Row[];
+    if (!rows[0]) throw new HttpError(403, 'You do not own this station.', 'not_station_owner');
+    return json({ allowed: true, stationId: String(rows[0].id) });
+  }
+
   if (path === '/account' && m === 'GET') return json({ user: await readAccount(sql, uid, url.origin) });
 
   if (path === '/account' && m === 'PATCH') {
@@ -735,7 +780,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
         await requireHostingApproval(sql, uid, HttpError);
       }
       if (p.email !== undefined) {
-        const email = String(p.email).trim().toLowerCase();
+        const email = normalizeIdentity(p.email, 254);
         const clash = (await sql`select id from users where email = ${email} and id <> ${uid}`) as Row[];
         if (clash.length) throw new HttpError(409, 'That email is already in use.');
         await sql`update users set email = ${email} where id = ${uid}`;
@@ -743,14 +788,14 @@ async function handle(req: Request, env: Env): Promise<Response> {
       }
       let nextHandle: string | null = null;
       if (p.handle !== undefined && p.handle !== null) {
-        nextHandle = String(p.handle).trim().toLowerCase().replace(/^@+/, '');
+        nextHandle = normalizeIdentity(p.handle, 40).replace(/^@+/, '');
         const clash = (await sql`select id from profiles where handle = ${nextHandle} and id <> ${uid}`) as Row[];
         if (clash.length) throw new HttpError(409, 'That handle is already taken.');
       }
       const displayName =
-        p.displayName === undefined || p.displayName === null ? null : String(p.displayName).trim().replace(/\s+/g, ' ');
+        p.displayName === undefined || p.displayName === null ? null : normalizeIdentity(p.displayName, 60, false).replace(/\s+/g, ' ');
       const stationName = 'stationName' in p && p.stationName !== null && p.stationName !== undefined
-        ? String(p.stationName).trim()
+        ? normalizeIdentity(p.stationName, 120, false)
         : null;
       await sql`update profiles set
         display_name = coalesce(${displayName}, display_name),

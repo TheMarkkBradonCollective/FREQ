@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, BarChart3, Headphones, Radio, Users } from 'lucide-react';
+import { BarChart3, Headphones, Radio, Users } from 'lucide-react';
 import type { Station } from '../types';
 import FreqMark from './FreqMark';
 import { compact } from '../lib/format';
@@ -34,8 +34,9 @@ const SiteLanding: React.FC<Props> = ({ stations, onEnter, onSignUp, onSignIn })
         <section className="border-b border-tw-border">
           <div className="mx-auto grid max-w-[1180px] gap-10 px-5 py-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-center lg:px-8 lg:py-20">
             <div>
-              <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-freq-neon/35 bg-freq-neon/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-freq-neon">
-                <i className="freq-live-dot" /> {live.length ? `${live.length} stations on air` : 'Live radio, built for everyone'}
+              <p className="mb-4 flex items-center gap-2 text-xs font-bold text-freq-neon">
+                {live.length > 0 && <i className="freq-live-dot" />}
+                {live.length ? `${live.length} stations on air right now` : 'Live radio, built for everyone'}
               </p>
               <h1 className="max-w-2xl text-[42px] font-black leading-[1.02] tracking-tight text-white sm:text-[56px] lg:text-[64px]">
                 Live radio,<br /><span className="text-freq-neon">your taste.</span>
@@ -45,7 +46,7 @@ const SiteLanding: React.FC<Props> = ({ stations, onEnter, onSignUp, onSignIn })
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <button type="button" onClick={onEnter} className="freq-btn freq-btn-primary h-11 px-5 text-sm"><Headphones className="h-4 w-4" /> Open FREQ</button>
-                <button type="button" onClick={onSignUp} className="freq-btn h-11 px-5 text-sm">Create a profile <ArrowRight className="h-4 w-4" /></button>
+                <button type="button" onClick={onSignUp} className="freq-btn h-11 px-5 text-sm">Create a profile</button>
               </div>
               <div className="mt-8 flex flex-wrap gap-6 border-t border-tw-border pt-5 text-xs text-tw-muted">
                 <span><b className="block font-mono text-xl text-white">{compact(totalListeners)}</b> listening right now</span>
@@ -82,18 +83,22 @@ const SiteLanding: React.FC<Props> = ({ stations, onEnter, onSignUp, onSignIn })
           </div>
         </section>
 
-        <section className="mx-auto grid max-w-[1180px] gap-4 px-5 py-12 sm:grid-cols-3 lg:px-8">
-          {[
-            { icon: Radio, title: 'Live stations', body: 'Tune in to real stations from FREQ Studio. No video, no noise. Just live radio, chat and reactions.' },
-            { icon: BarChart3, title: 'Charts from real plays', body: 'Most played tracks and artists come from real station play history, not a hand-picked list.' },
-            { icon: Users, title: 'Your music profile', body: 'Follow stations, keep your listening history, and see your top artists and recent plays on your profile.' },
-          ].map((item) => (
-            <article key={item.title} className="freq-panel p-5">
-              <span className="grid h-10 w-10 place-items-center rounded-md bg-freq-neon/12 text-freq-neon"><item.icon className="h-5 w-5" /></span>
-              <h2 className="mt-4 text-[17px] font-bold text-white">{item.title}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-tw-muted">{item.body}</p>
-            </article>
-          ))}
+        <section className="mx-auto max-w-[1180px] px-5 py-12 lg:px-8">
+          <div className="freq-panel divide-y divide-tw-border">
+            {[
+              { icon: Radio, title: 'Live stations', body: 'Tune in to real stations from FREQ Studio. No video, no noise. Just live radio, chat and reactions.' },
+              { icon: BarChart3, title: 'Charts from real plays', body: 'Most played tracks and artists come from real station play history, not a hand-picked list.' },
+              { icon: Users, title: 'Your music profile', body: 'Follow stations, keep your listening history, and see your top artists and recent plays on your profile.' },
+            ].map((item) => (
+              <article key={item.title} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:gap-4">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-freq-neon/12 text-freq-neon"><item.icon className="h-5 w-5" /></span>
+                <div className="min-w-0">
+                  <h2 className="text-[17px] font-bold text-white">{item.title}</h2>
+                  <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-tw-muted">{item.body}</p>
+                </div>
+              </article>
+            ))}
+          </div>
         </section>
 
         <section className="border-t border-tw-border">

@@ -4,6 +4,7 @@
  * optimistic line, server confirmation, rollback and plain error text.
  */
 import type { StationChatMessage } from './cohost.ts';
+import { randomTokenHex } from './security.ts';
 
 export const CHAT_SIGN_IN_TEXT = 'Sign in to chat.';
 export const CHAT_SEND_FAILED_TEXT = 'Could not send. Try again.';
@@ -63,7 +64,7 @@ export function optimisticChatMessage(input: {
   const at = input.now ?? Date.now();
   const author = input.authorName.trim() || 'Listener';
   return {
-    id: input.id || `pending-${at}-${Math.random().toString(36).slice(2, 8)}`,
+    id: input.id || `pending-${at}-${randomTokenHex(3)}`,
     stationId: input.stationId,
     userId: input.userId ?? null,
     authorKey: input.userId ? `user:${input.userId}` : 'pending',
@@ -102,7 +103,7 @@ export async function sendStationChat(input: {
     return { ok: false, error: { text: CHAT_SEND_FAILED_TEXT, signIn: false } };
   }
   const now = input.now ? input.now() : Date.now();
-  const pendingId = `pending-${now}-${Math.random().toString(36).slice(2, 8)}`;
+  const pendingId = `pending-${now}-${randomTokenHex(3)}`;
   const optimistic = optimisticChatMessage({
     stationId: input.stationId,
     text,

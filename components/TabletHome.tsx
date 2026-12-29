@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowRight, Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
+import { Compass, Heart, Play, Radio, SearchX } from 'lucide-react';
 import { BROADCAST, CATALOG } from '../shared/broadcastLanguage';
 import type { Station } from '../types';
 import StationCard from './StationCard';
@@ -226,15 +226,11 @@ const TabletHome: React.FC<TabletHomeProps> = ({
     <div className="h-full min-h-0 overflow-y-auto tw-scroll">
       <div className="tablet-home mx-auto w-full max-w-[980px] px-5 py-5">
         <section className="freq-glass tablet-hero relative mb-5 grid grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] items-center gap-5 overflow-hidden rounded-3xl p-6">
-          <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-freq-electric/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-freq-neon/15 blur-3xl" />
           <div className="relative z-10">
-            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/40 px-3 py-1 text-[10.5px] font-extrabold uppercase tracking-[0.18em] text-freq-neon">
-              <Radio className="h-3.5 w-3.5" /> Radio, live · no video
-            </p>
+            <p className="mb-3 text-xs font-bold text-freq-neon">Live radio, no video</p>
             <h1 className="text-[34px] font-black leading-[0.98] tracking-tighter text-white">
               Own the air.
-              <span className="block bg-gradient-to-r from-freq-neon via-freq-electric to-freq-hot bg-clip-text text-transparent">
+              <span className="block text-freq-neon">
                 One link. Every listener.
               </span>
             </h1>
@@ -250,8 +246,8 @@ const TabletHome: React.FC<TabletHomeProps> = ({
                 <Play className="h-4 w-4 fill-current" /> Listen live
               </button>
               {!signedIn && (
-                <button type="button" onClick={onSignIn} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
-                  Log in <ArrowRight className="h-4 w-4" />
+                <button type="button" onClick={onSignIn} className="inline-flex h-10 items-center rounded-full border border-white/15 bg-white/5 px-4 text-sm font-bold text-tw-text transition hover:border-freq-electric hover:bg-freq-electric/10">
+                  Log in
                 </button>
               )}
             </div>

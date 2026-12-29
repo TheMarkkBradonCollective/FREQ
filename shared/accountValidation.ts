@@ -33,7 +33,7 @@ export function validateAccountPatch(input: unknown): string | null {
   if (p !== undefined && p !== null) {
     if (!isPlainRecord(p)) return 'Profile update must be an object.';
     if (p.email !== undefined) {
-      const email = typeof p.email === 'string' ? p.email.trim().toLowerCase() : '';
+      const email = typeof p.email === 'string' ? p.email.normalize('NFKC').trim().toLowerCase() : '';
       if (!email || email.length > 254 || !ACCOUNT_EMAIL_RE.test(email)) return 'Enter a valid email.';
     }
     if (hasValue(p.displayName)) {
@@ -47,7 +47,7 @@ export function validateAccountPatch(input: unknown): string | null {
       if (p.stationName.trim().length > 120) return 'Station name must be 120 characters or fewer.';
     }
     if (hasValue(p.handle)) {
-      const next = typeof p.handle === 'string' ? p.handle.trim().toLowerCase().replace(/^@+/, '') : '';
+      const next = typeof p.handle === 'string' ? p.handle.normalize('NFKC').trim().toLowerCase().replace(/^@+/, '') : '';
       if (!/^[a-z0-9_]{3,20}$/.test(next)) return 'Handle must be 3 to 20 letters, numbers or underscores.';
     }
     if (hasValue(p.hasStation) && typeof p.hasStation !== 'boolean') return 'hasStation must be true or false.';

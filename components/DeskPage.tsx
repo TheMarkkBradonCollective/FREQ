@@ -2042,7 +2042,7 @@ const DeskPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full bg-freq-black text-tw-text">
+    <div className="min-h-dvh w-full bg-freq-black text-tw-text">
       <header className="flex flex-wrap items-center gap-3 border-b border-tw-border px-4 py-3">
         <FreqMark size={34} />
         <div className="min-w-0 flex-1">
@@ -2054,7 +2054,7 @@ const DeskPage: React.FC = () => {
             role="status"
             className="rounded border border-freq-neon/40 bg-freq-neon/10 px-2 py-1 text-[11px] font-semibold text-freq-neon"
           >
-            Offline — local mixing works. Go Live waits for the network.
+            Offline. Local mixing works. Go Live waits for the network.
           </span>
         )}
         <DeskInstallButton />

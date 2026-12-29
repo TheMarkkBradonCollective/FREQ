@@ -84,10 +84,10 @@ const DeckCard: React.FC<{ label: string; deck: DeckBreakdown; breakdown: LiveBr
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
         <span className="rounded-md border border-white/10 bg-black/40 px-2 py-1 font-mono text-[10.5px] font-bold text-tw-text">
-          {deck.bpm ? `${Number(deck.bpm).toFixed(Number(deck.bpm) % 1 === 0 ? 0 : 1)} BPM` : '— BPM'}
+          {deck.bpm ? `${Number(deck.bpm).toFixed(Number(deck.bpm) % 1 === 0 ? 0 : 1)} BPM` : 'BPM not set'}
         </span>
         <span className="rounded-md border border-white/10 bg-black/40 px-2 py-1 font-mono text-[10.5px] font-bold text-tw-text">
-          {deck.key || '— key'}
+          {deck.key || 'Key not set'}
         </span>
       </div>
     </div>
@@ -170,7 +170,7 @@ const StudioBreakdownPanel: React.FC<StudioBreakdownPanelProps> = ({
           <div className="px-4 py-8 text-center lg:px-6">
             <p className="text-sm font-bold text-white">Studio is off air.</p>
             <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-tw-muted">
-              The live breakdown — controller, DJ, both decks and playing times — appears here when the host goes live from FREQ Studio.
+              The live breakdown (controller, DJ, both decks and playing times) appears here when the host goes live from FREQ Studio.
             </p>
           </div>
         ) : !hasReport ? (
@@ -226,7 +226,7 @@ const StudioBreakdownPanel: React.FC<StudioBreakdownPanelProps> = ({
                   <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-tw-muted">
                     <Heart className="h-3.5 w-3.5 text-freq-neon" /> Followers
                   </p>
-                  <p className="mt-1.5 font-mono text-2xl font-black text-white">{followers === undefined ? '—' : followers}</p>
+                  <p className="mt-1.5 font-mono text-2xl font-black text-white">{followers === undefined ? 'Not yet' : followers}</p>
                   <button
                     type="button"
                     onClick={onToggleFollow}
@@ -241,7 +241,7 @@ const StudioBreakdownPanel: React.FC<StudioBreakdownPanelProps> = ({
                     <Clock className="h-3.5 w-3.5 text-freq-neon" /> Show started
                   </p>
                   <p className="mt-1 font-mono text-base font-black text-white">
-                    {startedLabel || '—'}
+                    {startedLabel || 'Not yet'}
                     {startedLabel && live && <span className="ml-2 text-[11px] font-bold text-tw-muted">on air {showMinutes} min</span>}
                   </p>
                 </div>
@@ -300,7 +300,7 @@ const StudioBreakdownPanel: React.FC<StudioBreakdownPanelProps> = ({
           </p>
           <div className="mt-3 flex items-end gap-3">
             <p className="font-mono text-4xl font-black leading-none text-white">
-              {rating.count > 0 ? rating.average.toFixed(1) : '—'}
+              {rating.count > 0 ? rating.average.toFixed(1) : 'No ratings'} 
             </p>
             <div className="pb-0.5">
               <div className="flex items-center gap-1">

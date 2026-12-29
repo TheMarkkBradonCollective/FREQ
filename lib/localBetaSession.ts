@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../types';
 import { isLocalStudioSession } from './hostBase';
+import { randomTokenHex } from '../shared/security';
 
 /** Local WiFi beta: full UI, nothing persisted to the cloud or device storage. */
 export function isLocalBetaTestMode(): boolean {
@@ -36,7 +37,7 @@ let ephemeralCallerId: string | null = null;
 let ephemeralCallerName = '';
 
 function newCallerId() {
-  return `c_${crypto.randomUUID?.() ?? Math.random().toString(36).slice(2, 12)}`;
+  return `c_${randomTokenHex(6)}`;
 }
 
 /** In-memory caller id for WiFi beta (never written to storage). */

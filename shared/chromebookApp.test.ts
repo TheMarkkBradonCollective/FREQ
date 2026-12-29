@@ -89,7 +89,7 @@ test('desk install button text is exact and hides when already installed', () =>
   const desk = read('components/DeskPage.tsx');
   assert.match(desk, /import DeskInstallButton from '\.\/DeskInstallButton';/);
   assert.match(desk, /<DeskInstallButton \/>/);
-  assert.match(desk, /Offline — local mixing works\. Go Live waits for the network\./);
+  assert.match(desk, /Offline\. Local mixing works\. Go Live waits for the network\./);
 });
 
 test('desk keeps every DJ and host feature and blocks Go Live offline', () => {

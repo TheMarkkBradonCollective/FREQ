@@ -78,7 +78,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, user, onSend, onNeedSig
       <div className="chat-scroll min-h-0 flex-1 overflow-y-auto py-2">
         {messages.map((message) =>
           message.isRequest ? (
-            <div key={message.id} className="mx-3 my-1 rounded border-l-4 border-tw-purple bg-tw-purple/10 px-3 py-1.5 text-[13px] leading-5">
+            <div key={message.id} className="mx-3 my-1 rounded border border-tw-purple/40 bg-tw-purple/10 px-3 py-1.5 text-[13px] leading-5">
               <Music className="mr-1.5 inline h-3.5 w-3.5 -translate-y-px text-tw-purple-l" />
               <span className="font-bold" style={{ color: message.color }}>{message.user}</span>
               <span className="text-tw-muted"> requested </span>

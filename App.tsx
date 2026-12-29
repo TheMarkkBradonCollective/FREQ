@@ -425,6 +425,14 @@ const App: React.FC = () => {
     showToast('All alerts marked read.', { action: { label: 'Undo', run: () => setNotifications(before) } });
   };
 
+  const handleMarkRead = (id: string) => {
+    const before = notifications;
+    const target = notifications.find((n) => n.id === id);
+    if (!target || target.read) return;
+    setNotifications(notifications.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    showToast(`Marked ${target.title} read.`, { action: { label: 'Undo', run: () => setNotifications(before) } });
+  };
+
   const enterApp = useCallback(() => {
     try { window.localStorage.setItem('freq.entered', '1'); } catch { /* private mode */ }
     setShowLanding(false);
@@ -711,7 +719,7 @@ const App: React.FC = () => {
           />
         )}
         {currentView === AppView.NOTIFICATIONS && (
-          <NotificationsView notifications={notifications} onMarkAllRead={handleMarkAllRead} />
+          <NotificationsView notifications={notifications} onMarkAllRead={handleMarkAllRead} onMarkRead={handleMarkRead} />
         )}
       </main>
       </div>

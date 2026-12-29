@@ -79,6 +79,7 @@ import { isBundledListener } from '../lib/clientMode';
 import NowPlayingScreen from './NowPlayingScreen';
 import RollingNumber from './RollingNumber';
 import GlideDetails from './GlideDetails';
+import AvatarFan from './AvatarFan';
 import { showToast } from '../lib/toast';
 import { useGlide } from '../lib/useGlide';
 
@@ -922,6 +923,14 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
 
   const activeTab = tabs.some((item) => item.id === tab) ? tab : (tabs[0]?.id ?? 'LIVE');
   const tabGlide = useGlide<HTMLDivElement>(activeTab, 'underline');
+  const crewPeople = [
+    { id: 'host', name: station.onAirName || station.driverName || station.host || station.name, role: station.driverRole || 'Host' },
+    ...(station.deckAHolderName ? [{ id: 'deck-a', name: station.deckAHolderName, role: 'Deck A' }] : []),
+    ...(station.deckBHolderName ? [{ id: 'deck-b', name: station.deckBHolderName, role: 'Deck B' }] : []),
+    ...(station.onAirName && station.host && station.onAirName !== station.host
+      ? [{ id: 'owner', name: station.host, role: 'Owner' }]
+      : []),
+  ];
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-tw-bg md:flex-row">
@@ -1105,7 +1114,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
             >
               <p role={listen.phase === 'error' ? 'alert' : 'status'} className="min-w-0 flex-1 truncate">
                 {listen.phase !== 'idle'
-                  ? `${connectionLabel(listen.phase)} — ${listenStatusText(listen)}`
+                  ? `${connectionLabel(listen.phase)}: ${listenStatusText(listen)}`
                   : nativePlayer && nativeState.buffering
                     ? listenStatusText({ phase: 'connecting' })
                     : preStream
@@ -1129,7 +1138,7 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
           )}
           {listenerOnAir && station.studioWindowClosed && station.studioOnline && (
             <div className="border-t border-freq-neon/25 bg-freq-neon/10 px-3 py-1.5 text-xs font-semibold text-freq-neon">
-              Owner Studio window is closed — the show is still on air in the background while a co-host runs it.
+              Owner Studio window is closed. The show is still on air in the background while a co-host runs it.
             </div>
           )}
         </div>
@@ -1162,6 +1171,9 @@ const StationListenerView: React.FC<StationListenerViewProps> = ({ station, onNe
                 ) : `@${station.host}`}
               </p>
               {station.crew && <p className="hidden truncate text-[13px] leading-5 text-tw-muted sm:block">{station.crew}</p>}
+              {(listenerOnAir || station.teamLive) && (
+                <AvatarFan className="mt-2" label="On air crew" people={crewPeople} max={4} />
+              )}
               <div className="mt-1.5 hidden flex-wrap gap-1.5 sm:flex">
                 {station.genre.split('/').map((tag) => (
                   <span key={tag} className="rounded-full bg-tw-border px-2.5 py-0.5 text-xs font-semibold text-tw-muted">{tag.trim()}</span>
