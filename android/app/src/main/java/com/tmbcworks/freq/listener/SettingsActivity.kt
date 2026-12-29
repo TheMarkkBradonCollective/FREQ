@@ -239,9 +239,16 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun openExternal(url: String) {
         linkError = ""
+        // Downloads must open the real website in the browser, never the bundled WebView host.
+        val safe = ListenerShellRules.externalBrowserUrl(url)
+        if (safe == null || !ListenerShellRules.isAbsoluteHttps(safe)) {
+            linkError = "Could not open the download page."
+            renderHosting()
+            return
+        }
         try {
             startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                Intent(Intent.ACTION_VIEW, Uri.parse(safe)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
             )

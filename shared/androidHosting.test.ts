@@ -15,7 +15,7 @@ test('Android listener Hosting copy is plain, asks once and never starts a show'
   assert.equal(ANDROID_HOSTING_COPY.sentButton, 'Request sent. We will review it.');
   assert.equal(ANDROID_HOSTING_COPY.windowsButton, 'Download FREQ Studio for Windows');
   assert.equal(ANDROID_HOSTING_COPY.chromebookButton, 'Get FREQ Studio for Chromebook');
-  assert.match(HOSTING_WINDOWS_URL, /FREQ-Studio-1\.4\.20-Setup\.exe$/);
+  assert.match(HOSTING_WINDOWS_URL, /FREQ-Studio-1\.4\.21-Setup\.exe$/);
   assert.equal(HOSTING_CHROMEBOOK_PAGE_URL, 'https://freq.themarkkbrandoncollective.workers.dev/desk');
   for (const text of Object.values(ANDROID_HOSTING_COPY)) {
     assert.doesNotMatch(text, /go live|go on air|start show|broadcaster/i);

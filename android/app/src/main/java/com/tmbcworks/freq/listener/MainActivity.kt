@@ -198,13 +198,17 @@ class MainActivity : AppCompatActivity() {
                         openExternalHostTool(url)
                         return true
                     }
-                    if (
-                        url.startsWith("http://") ||
-                        url.startsWith("https://") ||
-                        url.startsWith("file://")
-                    ) {
+                    if (ListenerShellRules.isBundledHostUrl(url)) {
+                        // Keep every internal link inside the served bundle. / and unknown paths go to the bundle entry.
+                        val target = ListenerShellRules.bundledTarget(url) ?: return true
+                        if (target != url) {
+                            view.loadUrl(target)
+                            return true
+                        }
                         return false
                     }
+                    // Any other host (GitHub, FREQ website, share links) opens in the phone browser as absolute https.
+                    openExternalHostTool(url)
                     return true
                 }
 
@@ -719,14 +723,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openExternalHostTool(url: String) {
+        // Never hand a relative or non-https URL to the browser. appassets host tools map to the real desk URL.
+        val safe = ListenerShellRules.externalBrowserUrl(url) ?: return
+        if (!ListenerShellRules.isAbsoluteHttps(safe)) return
         try {
             startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                Intent(Intent.ACTION_VIEW, Uri.parse(safe)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
             )
         } catch (_: Exception) {
-            Log.w(TAG, "Could not open browser for host page")
+            Log.w(TAG, "Could not open browser for external page")
         }
     }
 

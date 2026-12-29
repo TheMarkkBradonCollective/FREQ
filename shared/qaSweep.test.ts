@@ -8,9 +8,14 @@ test('unknown paths render a real 404 page while /desk and / keep their routes',
   const index = read('../index.tsx');
   assert.match(index, /const NotFoundPage/);
   assert.match(index, />404</);
-  assert.match(index, /isNotFoundRoute/);
-  assert.match(index, /cleanPath === '\/desk'/);
-  assert.match(index, /href="\/"/);
+  assert.match(index, /resolveAppRoute\(window\.location\.pathname, bundledListener\)/);
+  assert.match(index, /isNotFoundRoute = route\.route === 'not_found'/);
+  assert.match(index, /isDeskRoute = route\.route === 'desk'/);
+  assert.match(index, /href=\{route\.homeHref\}/);
+  const route = read('../shared/appRoute.ts');
+  assert.match(route, /const isDeskRoute = !bundled && path === '\/desk'/);
+  assert.match(route, /const knownAppRoute = path === '\/'/);
+  assert.match(route, /BUNDLE_ENTRY_PATH/);
 });
 
 test('offline station share links fetch the single station instead of falling back to Home', () => {

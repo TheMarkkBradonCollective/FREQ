@@ -37,7 +37,7 @@ class HostingRulesTest {
                 )
                 assertEquals(HostingRules.WINDOWS_URL, ui.downloads[0].url)
                 assertEquals(HostingRules.CHROMEBOOK_URL, ui.downloads[1].url)
-                assertTrue(ui.downloads[0].url.endsWith("FREQ-Studio-1.4.20-Setup.exe"))
+                assertTrue(ui.downloads[0].url.endsWith("FREQ-Studio-1.4.21-Setup.exe"))
                 assertEquals("https://freq.themarkkbrandoncollective.workers.dev/desk", ui.downloads[1].url)
             } else {
                 assertTrue("${status.wire} must not show downloads", ui.downloads.isEmpty())
