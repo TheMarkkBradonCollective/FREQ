@@ -92,7 +92,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add desktop/package.json desktop/package-lock.json android/app/build.gradle.kts
+          git add package.json package-lock.json desktop/package.json desktop/package-lock.json android/app/build.gradle.kts shared/hosting.ts shared/version.test.ts android/app/src/main/java/com/tmbcworks/freq/listener/HostingRules.kt android/app/src/test/java/com/tmbcworks/freq/listener/HostingRulesTest.kt android/app/src/test/java/com/tmbcworks/freq/listener/ListenerShellRulesTest.kt
           if git diff --staged --quiet; then
             echo "Version files already match inputs."
           else

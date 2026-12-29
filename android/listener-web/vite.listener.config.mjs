@@ -194,10 +194,9 @@ function androidListenerPatch() {
       }
 
       if (clean.endsWith('/components/LegalPage.tsx')) {
-        return {
-          code: replaceOnce(code, 'Free Listener, Creator and Pro', 'Free Listener and Pro', 'LegalPage plan wording'),
-          map: null,
-        };
+        let legal = replaceOnce(code, 'Free Listener, Creator and Pro', 'Free Listener and Pro', 'LegalPage plan wording');
+        legal = legal.replaceAll('href="/"', 'href="/freq-web/index.html"');
+        return { code: legal, map: null };
       }
 
       if (clean.endsWith('/shared/channelTeam.ts')) {

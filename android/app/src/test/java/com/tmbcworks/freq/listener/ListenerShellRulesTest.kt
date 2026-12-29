@@ -54,10 +54,10 @@ class ListenerShellRulesTest {
     @Test
     fun externalHostsOpenAsAbsoluteHttpsAndHttpIsUpgraded() {
         val github = ListenerShellRules.externalBrowserUrl(
-            "https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.21/FREQ-Studio-1.4.21-Setup.exe",
+            "https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.22/FREQ-Studio-1.4.22-Setup.exe",
         )
         assertEquals(
-            "https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.21/FREQ-Studio-1.4.21-Setup.exe",
+            "https://github.com/TheMarkkBradonCollective/FREQ/releases/download/v1.4.22/FREQ-Studio-1.4.22-Setup.exe",
             github,
         )
         assertTrue(ListenerShellRules.isAbsoluteHttps(github!!))
@@ -108,6 +108,6 @@ class ListenerShellRulesTest {
             assertFalse("${download.label} is a browser link, not a bundled path", ListenerShellRules.isBundledHostUrl(download.url))
             assertEquals(download.url, ListenerShellRules.externalBrowserUrl(download.url))
         }
-        assertTrue(approved.downloads[0].url.endsWith("FREQ-Studio-1.4.21-Setup.exe"))
+        assertTrue(approved.downloads[0].url.endsWith("FREQ-Studio-1.4.22-Setup.exe"))
     }
 }
